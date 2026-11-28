@@ -1,6 +1,19 @@
 # Build and release
 
-How to rebuild the native library, regenerate the motion table, and what the export and the release do. [README.md](../README.md) says how to build and run the game from source; the generated files and their commands are listed in [AGENTS.md](../AGENTS.md#generated-files).
+How to rebuild the native library, regenerate the motion table, and what the export and the release do. [README.md](../README.md) says how to build and run the game from source.
+
+## Generated files
+
+A generated file is never edited: edit its source and run the generator from the project root.
+
+| File | Source | Command | Stale check |
+|---|---|---|---|
+| `scenes/menu_theme.tres` | `design/tokens.json`, `tools/gen_theme.py` | `python3 tools/gen_theme.py`, then `godot --headless --path . --import` | `design_tokens_test` |
+| `docs/design-system.html` | `design/tokens.json`, `tools/gen_design.py` | `python3 tools/gen_design.py` | `design_tokens_test` |
+| `gpu/shaders/*.glsl` | `gpu/kernels*.gd` | `godot --headless --path . -s tools/gen_gpu_shaders.gd`, then `--import` | `gpu_shaders_test` |
+| `scripts/motion_table.gd` | `tools/gen_motion_table.gd` | [The motion table](#the-motion-table) | `motion_table_test` |
+
+Details: [interface.md](interface.md#the-theme-is-generated), [simulation.md](simulation.md#the-kernels).
 
 ## Native code
 

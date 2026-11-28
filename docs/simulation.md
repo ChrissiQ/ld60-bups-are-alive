@@ -474,7 +474,7 @@ Each file has a `register(out)`. `gpu/kernels.gd` (`GpuKernels`) is how a kernel
 
 The game runs the `pool_*` kernels (and `ev_deposits`, and `view_*` on the main device). The GLSL text of a kernel that is not registered (`K_LIFE`, `K_EVENTS`, `K_STATS1`, `K_SWIM`...) is the template the pooled kernels are made from (`GpuKernelsLife.swapped`, `pool_life_slot`). The motion table's hash of `K_SWIM` therefore covers text the game runs only through `pool_swim`.
 
-After editing a kernel, regenerate the shaders and import ([Generated files](../AGENTS.md#generated-files)). The importer reports success even when a shader fails to compile; `tests/gpu_shaders_test.gd` reads the errors and fails on stale files.
+After editing a kernel, regenerate the shaders and import ([Generated files](build-and-release.md#generated-files)). The importer reports success even when a shader fails to compile; `tests/gpu_shaders_test.gd` reads the errors and fails on stale files.
 
 ### Layouts
 
