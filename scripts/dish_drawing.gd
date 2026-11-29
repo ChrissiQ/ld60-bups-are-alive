@@ -324,11 +324,8 @@ func draw_bups_view() -> void:
 	if picture != null:
 		if density_sprite.texture != picture:
 			density_sprite.texture = picture
-		# Round position to nearest texel boundary at current pixel_um to avoid sub-pixel sampling artifacts (density banding at dish edges)
-		var px := dish.pixel()
-		var rounded_pos := Vector2(camera.position.x / px, camera.position.y / px).round() * px
-		density_sprite.position = rounded_pos
-		density_sprite.scale = Vector2.ONE * px
+		density_sprite.position = camera.position
+		density_sprite.scale = Vector2.ONE * dish.pixel()
 
 
 ## Asks which bup is at `local` (dish-local µm) within `slack`, and how many lie within Dish.SOURCE_NEARBY of it (ViewRenderer.pick).
