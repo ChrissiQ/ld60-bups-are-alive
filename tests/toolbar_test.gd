@@ -5,6 +5,7 @@ extends SceneTree
 ## and the bups, sources and plankton it serves come back in the snapshots a frame or two later.
 
 const KEEPER_Y := 280.0  ## µm: where the bup that keeps a cleared dish alive lies
+const SCRATCH := "user://toolbar_test_save.json"  ## where the goal-mode quit below saves, so the real save is never touched
 
 var fake: FakeWorld
 
@@ -1029,6 +1030,7 @@ func _initialize() -> void:
 	Session.mode = Session.Mode.GOALS
 	Session.load_requested = false
 	var g: Node = load(Scenes.GAME).instantiate()
+	g.save_path = SCRATCH  # set before the screen is in the tree, as freezer_test does
 	root.add_child(g)
 	await _settle()
 	TestUtil.check(not g.paused and not g.pause_ring.visible, "goal mode starts running, no ring")
