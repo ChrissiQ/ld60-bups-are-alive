@@ -2,7 +2,7 @@ extends SceneTree
 ## Run: godot --headless --path . -s tests/bup_gauges_test.gd
 ## Checks the two bars of a bup's panel (BupGauges, GaugeBar) from the figures they are given: the lengths, ticks and marks (derived below from the figures), the tone that says how
 ## the bup stands, and the grey of a dead bup. The bars read only an info dictionary, so no simulation is involved.
-## Constants the expectations come from: Cell.MAINTENANCE_FLOOR = 5, food-limited at or below 1.25 x the floor (6.25), starving below 0.5 x the floor (2.5),
+## Constants the expectations come from: Bup.MAINTENANCE_FLOOR = 5, food-limited at or below 1.25 x the floor (6.25), starving below 0.5 x the floor (2.5),
 ## Biology.STARVE_MIN_MASS_SHARE = 0.25.
 
 

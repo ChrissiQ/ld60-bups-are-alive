@@ -2,7 +2,7 @@ extends SceneTree
 ## Run: godot --headless --path . -s tests/record_codec_test.gd
 ## RecordCodec.info_from_record against the pooled world's record layout (gpu/gpu_layout.gd), headless.
 ## Expected values, each word read at the place the layout names (R_*) and each figure worked out here from
-## the game's constants (Cell, Biology) and the formulas the step kernel uses (gpu/kernels_field.gd `apply`: upkeep = scale x (base +
+## the game's constants (Bup, Biology) and the formulas the step kernel uses (gpu/kernels_field.gd `apply`: upkeep = scale x (base +
 ## per_mass x mass) + drag x speed² x size + sense_upkeep x sense, with size = sqrt(mass)) [derived]:
 ##  - records made as the world loads them (Scenario.founder_records with every flag on: donors, acetate keys, all founders' words) and
 ##    records made by hand with every word set to its own value (ids past 2^32, a raised ceiling word, a donor), 200 in all: the
@@ -40,7 +40,7 @@ func _init() -> void:
 	TestUtil.check(given["born"] == 77 and given["steering"] == 0.9, "born and steering are the arguments given")
 	var scale := 3.0
 	var mass: float = given["mass"]
-	var expect: float = scale * (Cell.BASE_UPKEEP + Cell.MAINTENANCE_PER_MASS * mass) + Cell.DRAG_UPKEEP * given["speed"] * given["speed"] * sqrt(mass) + Cell.SENSE_UPKEEP * given["sense"]
+	var expect: float = scale * (Bup.BASE_UPKEEP + Bup.MAINTENANCE_PER_MASS * mass) + Bup.DRAG_UPKEEP * given["speed"] * given["speed"] * sqrt(mass) + Bup.SENSE_UPKEEP * given["sense"]
 	TestUtil.check(absf(given["upkeep"] - expect) <= 1e-6 * expect, "an upkeep scale of 3 multiplies the base and per-mass parts only (%s against %s)" % [given["upkeep"], expect])
 	TestUtil.check(RecordCodec.info_from_record(records, COUNT, constants).is_empty(), "an index past the end gives an empty dictionary")
 	TestUtil.check(RecordCodec.info_from_record(records, -1, constants).is_empty(), "an index below 0 gives an empty dictionary")
@@ -62,7 +62,7 @@ func _by_hand(n: int) -> PackedByteArray:
 		out.encode_float(o + GpuLayout.R_DY * 4, sin(f))
 		var mass := 3.0 + 0.37 * f
 		out.encode_float(o + GpuLayout.R_MASS * 4, mass)
-		out.encode_float(o + GpuLayout.R_ENERGY * 4, minf(Cell.RESERVE_PER_MASS * mass, 4.0 + 1.9 * f))
+		out.encode_float(o + GpuLayout.R_ENERGY * 4, minf(Bup.RESERVE_PER_MASS * mass, 4.0 + 1.9 * f))
 		out.encode_float(o + GpuLayout.R_BIRTH_MASS * 4, 2.0 + 0.01 * f)
 		out.encode_float(o + GpuLayout.R_SPEED * 4, 5.0 + 0.4 * f)
 		out.encode_float(o + GpuLayout.R_SENSE * 4, 20.0 + 1.3 * f)
@@ -110,12 +110,12 @@ func _check_record(records: PackedByteArray, i: int, info: Dictionary) -> void:
 	ok = ok and info["mutations"] == int(_word(records, i, GpuLayout.R_MUTATIONS)) and info["divisions"] == int(_word(records, i, GpuLayout.R_DIVISIONS))
 	TestUtil.check(ok, "record %d: the words come out as they are (id %d)" % [i, id])
 	var size := sqrt(mass)
-	var building := Cell.ADD_MASS_FACTOR * size_gene * size_gene
-	var upkeep: float = Cell.BASE_UPKEEP + Cell.MAINTENANCE_PER_MASS * mass + Cell.DRAG_UPKEEP * speed * speed * size + Cell.SENSE_UPKEEP * sense
-	var derived: bool = info["max_energy"] == Cell.RESERVE_PER_MASS * mass and info["length"] == mass * Cell.MASS_UM and info["size"] == size
+	var building := Bup.ADD_MASS_FACTOR * size_gene * size_gene
+	var upkeep: float = Bup.BASE_UPKEEP + Bup.MAINTENANCE_PER_MASS * mass + Bup.DRAG_UPKEEP * speed * speed * size + Bup.SENSE_UPKEEP * sense
+	var derived: bool = info["max_energy"] == Bup.RESERVE_PER_MASS * mass and info["length"] == mass * Bup.MASS_UM and info["size"] == size
 	derived = derived and absf(info["div_mass"] - (birth + building)) <= 1e-6 * (birth + building)
 	derived = derived and info["donor"] == (_word(records, i, GpuLayout.R_DONOR) > 0.5)
 	derived = derived and info["reach"] == int(_word(records, i, GpuLayout.R_REACH) + 0.5)
-	derived = derived and is_equal_approx(info["sense_range"], sense * sqrt(size / Cell.REFERENCE_SIZE))
+	derived = derived and is_equal_approx(info["sense_range"], sense * sqrt(size / Bup.REFERENCE_SIZE))
 	derived = derived and absf(info["upkeep"] - upkeep) <= 1e-6 * upkeep
 	TestUtil.check(derived, "record %d: max_energy, length, size, div_mass, donor, reach, sense_range and upkeep follow from the words" % i)

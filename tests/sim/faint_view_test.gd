@@ -105,14 +105,14 @@ func _init() -> void:
 			var i := cy * n + cx
 			var want := conc[i] + listed[i] + faint[i]
 			worst = maxf(worst, (absf(shown[i] - want) - 1e-10) / maxf(want, 1e-10))
-			if want > Cell.DETECTION_FLOOR:
+			if want > Bup.DETECTION_FLOOR:
 				faint_share = maxf(faint_share, faint[i] / want)
 			faint_most = maxf(faint_most, faint[i])
 	TestUtil.show(int(core.overflow()) == 0 and h.count(row) == 0, "no overflow and no bups (%d clouds)" % (clouds.size() / 8))
 	TestUtil.show(int(core._dishes[row].base) > 0, "the dish shown is not the pool's first (its cells begin at %d)" % int(core._dishes[row].base))
 	TestUtil.show(faint_clouds == FAINT and listed_clouds == STRONG, "%d clouds have no reach and %d have one (%d, %d)" % [FAINT, STRONG, faint_clouds, listed_clouds])
 	TestUtil.show(absi(entries - entries_want) <= 4 * STRONG, "the lists hold the clouds with a reach alone: %d entries, %d squares their reach covers (a square more or less a cloud for rounding)" % [entries, entries_want])
-	TestUtil.show(faint_share > 0.5, "in some shown cell the clouds with no reach are over half of it (the most: %.3f of the cell, %.1f detection floors)" % [faint_share, faint_most / Cell.DETECTION_FLOOR])
+	TestUtil.show(faint_share > 0.5, "in some shown cell the clouds with no reach are over half of it (the most: %.3f of the cell, %.1f detection floors)" % [faint_share, faint_most / Bup.DETECTION_FLOOR])
 	TestUtil.show(worst < 1e-4, "each of %d cells well inside shows its concentration and every cloud's (worst relative difference %.7f)" % [inside, worst])
 	core.release()
 	TestUtil.finish(self, "OK faint_view_test")

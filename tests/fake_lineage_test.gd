@@ -13,7 +13,7 @@ const DISH := 1
 
 func _init() -> void:
 	var store := LineageStore.new()
-	store.set_constants(Cell.RESERVE_PER_MASS, Cell.ADD_MASS_FACTOR)
+	store.set_constants(Bup.RESERVE_PER_MASS, Bup.ADD_MASS_FACTOR)
 	var fake := FakeSimBackend.new()
 	fake.lineage_store = store
 	TestUtil.check(fake.has_method("lineage") and fake.lineage() == store, "the store is reached through a method named lineage, as WorldClient looks for it")

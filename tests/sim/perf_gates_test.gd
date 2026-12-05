@@ -273,7 +273,7 @@ static func filled_records(n: int, radius: float, number: int, seed_value: int) 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value * 7919 + 17
 	var founder := Genome.founder()
-	var born: float = Cell.mass_to_add(founder)
+	var born: float = Bup.mass_to_add(founder)
 	var one := PackedFloat32Array()
 	one.resize(GpuLayout.RECORD_WORDS)
 	for g in GpuLayout.GENE_NAMES.size():

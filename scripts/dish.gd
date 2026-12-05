@@ -504,7 +504,7 @@ func _founder_records(start: StartConditions, count: int) -> PackedByteArray:
 		var chosen: Dictionary = start.founders[i] if i < start.founders.size() else {}
 		if chosen.has("color"):
 			founder = Genome.with_color(founder, Genome.color_from_hex(chosen["color"]))
-		var born: float = Cell.mass_to_add(founder)
+		var born: float = Bup.mass_to_add(founder)
 		var o := i * w
 		for g in GpuLayout.GENE_NAMES.size():
 			all[o + GpuLayout.R_SPEED + g] = founder[GpuLayout.GENE_NAMES[g]]
@@ -515,7 +515,7 @@ func _founder_records(start: StartConditions, count: int) -> PackedByteArray:
 		all[o + GpuLayout.R_BIRTH_MASS] = born
 		var mass := born * (1.0 + _rng.randf())
 		all[o + GpuLayout.R_MASS] = mass
-		all[o + GpuLayout.R_ENERGY] = minf(FOUNDER_ENERGY, Cell.RESERVE_PER_MASS * mass)  # a body holds at most this
+		all[o + GpuLayout.R_ENERGY] = minf(FOUNDER_ENERGY, Bup.RESERVE_PER_MASS * mass)  # a body holds at most this
 		var at := Vector2.from_angle(_rng.randf() * TAU) * (spread * sqrt(_rng.randf()))
 		all[o + GpuLayout.R_X] = at.x
 		all[o + GpuLayout.R_Y] = at.y

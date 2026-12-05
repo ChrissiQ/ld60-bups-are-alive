@@ -1,4 +1,4 @@
-class_name Cell
+class_name Bup
 extends RefCounted
 ## What a bup is, as numbers and formulas. The living bups themselves are in the pooled GPU world
 ## (scripts/sim/sim_core.gd, gpu/kernels_life.gd), which reads every constant here through scripts/sim_constants.gd.

@@ -52,7 +52,7 @@ var _lineage_done := 0  ## and done
 
 
 func _init() -> void:
-	store.set_constants(Cell.RESERVE_PER_MASS, Cell.ADD_MASS_FACTOR)
+	store.set_constants(Bup.RESERVE_PER_MASS, Bup.ADD_MASS_FACTOR)
 	_publish(clock)  # (a world that has been running has a snapshot before the game asks for anything)
 
 

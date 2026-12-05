@@ -143,7 +143,7 @@ func founder_records(dish_number: int) -> PackedByteArray:
 	var founder := Genome.founder()
 	for g in founder_genes:
 		founder[g] = founder_genes[g]
-	var born: float = Cell.mass_to_add(founder)
+	var born: float = Bup.mass_to_add(founder)
 	var out := PackedByteArray()
 	out.resize(bups * GpuLayout.RECORD_BYTES)
 	for i in bups:
@@ -156,7 +156,7 @@ func founder_records(dish_number: int) -> PackedByteArray:
 		out.encode_float(o + GpuLayout.R_DX * 4, dir.x)
 		out.encode_float(o + GpuLayout.R_DY * 4, dir.y)
 		var mass := born * (1.0 + rng.randf())  # (not all at the same point in the cycle, as the game's founders)
-		out.encode_float(o + GpuLayout.R_ENERGY * 4, minf(founder_energy, Cell.RESERVE_PER_MASS * mass))  # (a body holds at most this)
+		out.encode_float(o + GpuLayout.R_ENERGY * 4, minf(founder_energy, Bup.RESERVE_PER_MASS * mass))  # (a body holds at most this)
 		out.encode_float(o + GpuLayout.R_MASS * 4, mass)
 		out.encode_float(o + GpuLayout.R_BIRTH_MASS * 4, born)
 		for g in GpuLayout.GENE_NAMES.size():

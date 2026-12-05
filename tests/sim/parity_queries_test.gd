@@ -125,7 +125,7 @@ static func _read_clouds(puffs: PackedFloat32Array, p: Vector2) -> Vector2:
 		var mass := float(puffs[o + 2])
 		var v := float(puffs[o + 3])
 		var peak := mass / (TAU * v)
-		var cut := maxf(Dish.CLOUD_CUT * float(puffs[o + 4]) * Cell.DETECTION_FLOOR, 1e-30)
+		var cut := maxf(Dish.CLOUD_CUT * float(puffs[o + 4]) * Bup.DETECTION_FLOOR, 1e-30)
 		if peak <= cut:
 			continue
 		var reach2 := 2.0 * v * log(peak / cut)

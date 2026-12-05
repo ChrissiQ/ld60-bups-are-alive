@@ -204,7 +204,7 @@ func _send_view(w: WorldClient) -> void:
 	v.want_husks = husks
 	v.want_thumbnails = dish.want_thumbnails
 	v.steer = steer
-	v.haze = Vector3(Cell.DETECTION_FLOOR, 0.5 * 255.0 / sqrt(10.0 * Cell.HALF_SATURATION), 0.45 * 255.0)
+	v.haze = Vector3(Bup.DETECTION_FLOOR, 0.5 * 255.0 / sqrt(10.0 * Bup.HALF_SATURATION), 0.45 * 255.0)
 	v.steer_alpha = Dish.STEER_ALPHA
 	w.set_view(dish.row, v)
 
@@ -422,7 +422,7 @@ func view_ring(id: int) -> Variant:
 				break
 	if at == null:
 		return null
-	return Vector3(at.x, at.y, 0.5 * maxf(at.z, Cell.MIN_VISIBLE_LENGTH_PX * dish.pixel()))
+	return Vector3(at.x, at.y, 0.5 * maxf(at.z, Bup.MIN_VISIBLE_LENGTH_PX * dish.pixel()))
 
 
 ## The dish, drawn on its own canvas (Dish._draw): under the bups, which are a child node drawn on top of this; the rings and the

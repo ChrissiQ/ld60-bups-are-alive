@@ -27,9 +27,9 @@ func show_info(info: Dictionary) -> void:
 static func body_length(info: Dictionary) -> float:
 	var reserve := float(info.get("max_energy", 0.0))
 	if reserve <= 0.0:
-		var added := Cell.mass_to_add({"size": float(info.get("size_gene", Cell.REFERENCE_SIZE))})
-		return maxf(2.0 * added * Cell.MASS_UM, Biology.WIDTH)
-	return maxf(reserve / Cell.RESERVE_PER_MASS * Cell.MASS_UM, Biology.WIDTH)
+		var added := Bup.mass_to_add({"size": float(info.get("size_gene", Bup.REFERENCE_SIZE))})
+		return maxf(2.0 * added * Bup.MASS_UM, Biology.WIDTH)
+	return maxf(reserve / Bup.RESERVE_PER_MASS * Bup.MASS_UM, Biology.WIDTH)
 
 
 ## The capsule's length and width on screen, in pixels, for the control's present size: it lies on the diagonal, as long as will fit in the square, and keeps the

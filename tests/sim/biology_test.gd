@@ -3,14 +3,14 @@ extends SceneTree
 ##
 ## Expected values:
 ## - Doubling time (derived from Biology.DOUBLING_SECONDS = 2400 s, which holds for a bup that is fed to saturation): one unit of nutrient
-##   is NUTRIENT_ENERGY 16, so 64 units/mm2 is 64 x 16 / 1e6 = 0.001 energy/um2, below Cell.HALF_SATURATION 0.002: uptake is c/(c+K) = 0.34
+##   is NUTRIENT_ENERGY 16, so 64 units/mm2 is 64 x 16 / 1e6 = 0.001 energy/um2, below Bup.HALF_SATURATION 0.002: uptake is c/(c+K) = 0.34
 ##   of its maximum, and the bups are food-limited by concentration, not by the dish's total (that is 64 x 28.3 mm2 x 16 = 29,000 energy,
 ##   900 bups' worth). Growth at that density is about 0.4 of the full rate, a doubling of about 7000 s.
 ##   The test needs saturation, c >> K: 1000 units/mm2 (the density cap) is 0.016 energy/um2, c/(c+K) = 0.89, so intake covers the full
 ##   rate, and 20 founders eat under 1% of the dish in 3 h, so c stays put. Then log2(count at 3 h / count at 1 h) = 7200 / doubling and
 ##   the doubling time from that slope is within 5% of 2400 s (2280-2520 s) [the 5% is a placeholder for the sample noise: 20 founders over
 ##   2 h are about 20 x 2^1.5 to 20 x 2^4.5 bups].
-## - Starvation (derived, docs/simulation.md "Starvation"): a bup starves only once its reserve is at Cell.MAINTENANCE_FLOOR 5, and then pays
+## - Starvation (derived, docs/simulation.md "Starvation"): a bup starves only once its reserve is at Bup.MAINTENANCE_FLOOR 5, and then pays
 ##   STARVE_MAINTENANCE 0.08/day of its body's energy (mass 8 x COST_PER_MASS 4 = 32), 0.08 x 32 / 86400 = 3.0e-5 energy/s, from the reserve
 ##   first: 5 of reserve lasts 47 h, while a reserve of 50 is spent growing and dividing. With stationary phase on, no nutrient and
 ##   founders at reserve 0, each alone in its own dish (in one dish the dead's clouds, DEATH_RELEASE, would feed the living): no growth, and the mass pays at once, 8% of itself a day, so over 12 h it falls to 8 x exp(-0.04) = 7.69 (below

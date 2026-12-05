@@ -86,7 +86,7 @@ static func _pipette_number(thread: SimThread, row: int, new_row: int) -> int:
 
 func _games() -> void:
 	var store: Object = ClassDB.instantiate("LineageStore")
-	store.set_constants(Cell.RESERVE_PER_MASS, Cell.ADD_MASS_FACTOR)
+	store.set_constants(Bup.RESERVE_PER_MASS, Bup.ADD_MASS_FACTOR)
 	var thread := _start(store)
 
 	# Game 1.

@@ -45,7 +45,7 @@ func _init() -> void:
 
 static func _new_store() -> LineageStore:
 	var store := LineageStore.new()
-	store.set_constants(Cell.RESERVE_PER_MASS, Cell.ADD_MASS_FACTOR)
+	store.set_constants(Bup.RESERVE_PER_MASS, Bup.ADD_MASS_FACTOR)
 	return store
 
 
@@ -240,8 +240,8 @@ func _events_and_queries() -> void:
 	_died(store, 20, [_death(a2, C, 2, 6.5)])
 	var d := store.info(a2)
 	TestUtil.check(not d["alive"] and d["died"] == int((20 * 60.0 + 40.0) / 60.0) and d["home"] == C, "a death is stamped with its step's minute (the step word's low bits) and sets the home from its dish bits")
-	TestUtil.check(is_equal_approx(d["max_energy"], Cell.RESERVE_PER_MASS * 6.5) and d["mass"] == 6.5 and d["energy"] == 1.5 and d["birth_mass"] == 4.0 and d["reach"] == 9 and d["size_gene"] == 13.0 and d["divisions"] == 7, "a death keeps the figures of the event")
-	TestUtil.check(is_equal_approx(d["div_mass"], 4.0 + Cell.ADD_MASS_FACTOR * 13.0 * 13.0), "div_mass is the birth mass plus what the size gene adds")
+	TestUtil.check(is_equal_approx(d["max_energy"], Bup.RESERVE_PER_MASS * 6.5) and d["mass"] == 6.5 and d["energy"] == 1.5 and d["birth_mass"] == 4.0 and d["reach"] == 9 and d["size_gene"] == 13.0 and d["divisions"] == 7, "a death keeps the figures of the event")
+	TestUtil.check(is_equal_approx(d["div_mass"], 4.0 + Bup.ADD_MASS_FACTOR * 13.0 * 13.0), "div_mass is the birth mass plus what the size gene adds")
 	TestUtil.check(store.has_record(a2) and store.has_record(a1), "a dead record with a living descendant stays")
 	_died(store, 30, [_death(a3, A)])
 	TestUtil.check(not store.has_record(a3) and not store.has_record(a2) and store.has_record(a1) and store.holds(a1) == 0, "the last descendant's death frees the dead line above it, up to the living ancestor")

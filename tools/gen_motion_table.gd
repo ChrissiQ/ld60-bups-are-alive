@@ -193,7 +193,7 @@ static func crowd_records(t: Dictionary, seed_value: int) -> PackedByteArray:
 		out.encode_float(o + GpuLayout.R_Y * 4, at.y)
 		out.encode_float(o + GpuLayout.R_DX * 4, dir.x)
 		out.encode_float(o + GpuLayout.R_DY * 4, dir.y)
-		out.encode_float(o + GpuLayout.R_ENERGY * 4, Cell.RESERVE_PER_MASS * BUP_MASS)
+		out.encode_float(o + GpuLayout.R_ENERGY * 4, Bup.RESERVE_PER_MASS * BUP_MASS)
 		out.encode_float(o + GpuLayout.R_MASS * 4, BUP_MASS)
 		out.encode_float(o + GpuLayout.R_BIRTH_MASS * 4, NEVER_DIVIDES)
 		for g in GpuLayout.GENE_NAMES.size():
@@ -727,13 +727,13 @@ func _lattice_drift(s_axis: Array, e_axis: Array, drift: Array, s: float, eps: f
 ## estimate suggests (a signal that is noise alone still lowers it when the noise reads as an improvement), so the rate
 ## is the base rate times the mean of clamp(1 - gain * eps * z, up_factor, 1) for z a standard normal.
 func _flat_diffusion(eps: float) -> float:
-	var gain: float = Cell.CHEMOTAXIS_GAIN * eps
+	var gain: float = Bup.CHEMOTAXIS_GAIN * eps
 	var floor_rate: float = Biology.TUMBLE_UP_FACTOR
 	var share := 1.0
 	if gain > 0.0:  # (z < 0 gives 1, 0 < z < u gives 1 - gain z, z > u gives the floor: u = (1 - floor) / gain)
 		var u := (1.0 - floor_rate) / gain
 		share = 0.5 + (_phi_cdf(u) - 0.5) - gain * (_phi_pdf(0.0) - _phi_pdf(u)) + floor_rate * (1.0 - _phi_cdf(u))
-	var rate: float = Cell.TUMBLE_BASE * share
+	var rate: float = Bup.TUMBLE_BASE * share
 	var cos_turn := exp(-Biology.TUMBLE_TURN_SPREAD * Biology.TUMBLE_TURN_SPREAD / 2.0) * cos(Biology.TUMBLE_TURN_MEAN)
 	var rotation: float = Biology.ROTATIONAL_DIFFUSION * Biology.ROTATIONAL_DIFFUSION / 2.0
 	return 1.0 / (2.0 * (rate * (1.0 - cos_turn) + rotation)) / (1.0 + rate * Biology.TUMBLE_SECONDS)

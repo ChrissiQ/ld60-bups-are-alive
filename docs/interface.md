@@ -155,7 +155,7 @@ The pinned panel shows, in order: the name row, `BupGauges`, then born, division
 **The gauges.** MASS and RESERVE are two bars (`ui/gauge_bar.gd`, `ui/bup_gauges.gd`).
 
 - *Mass bar.* Its length is the body's (mass drawn as a length). A white tick marks the birth mass and the end is where it divides (`div_mass`: birth mass plus what its size gene adds, from the simulation). With starvation on, a red tick marks the death mass. Its number is the mass.
-- *Reserve bar.* Its track is the most the body can hold and its fill is the energy, with a tick and a muted band at `Cell.MAINTENANCE_FLOOR`. The fill and word are amber while the reserve sits at the floor and the bup still grows (food-limited), red when starving (mass below birth mass with starvation on, or far below the floor without), and green otherwise. Amber is also this reserve state, besides goals and names.
+- *Reserve bar.* Its track is the most the body can hold and its fill is the energy, with a tick and a muted band at `Bup.MAINTENANCE_FLOOR`. The fill and word are amber while the reserve sits at the floor and the bup still grows (food-limited), red when starving (mass below birth mass with starvation on, or far below the floor without), and green otherwise. Amber is also this reserve state, besides goals and names.
 
 **A dead bup** shows its bars as they were when it died, in grey. The record keeps `mass`, `energy` and `birth_mass` (taken by `record_death` and carried by the GPU's death events, which are 14 words: words 8 and 9 the energy and the birth mass, 10-13 the genes; the layout is `ED_*` in `gpu/gpu_layout.gd`).
 

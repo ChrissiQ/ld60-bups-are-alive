@@ -1,0 +1,69 @@
+# Bups Are Alive
+
+A realistic life simulator of bacteria evolving in petri dishes. This glossary holds the terms the player meets and the terms the design uses.
+
+## Organisms and populations
+
+**Bup**:
+A single bacterium in a dish. Its size word and number make its name.
+_Avoid_: Cell, organism, individual
+
+**Divisions**:
+The number of divisions on one bup's line since its founding ancestor. A property of a bup.
+_Avoid_: Generation
+
+**Dish**:
+One petri dish and the bups, nutrients, plankton and husks in it. A dish is a population.
+_Avoid_: Population, colony, world
+
+**Generation**:
+A dish's count of its deepest lineage's divisions since the dish began. A property of a dish, starting at 0 in a new dish, and only rising. A bup's divisions before it entered the dish do not count.
+_Avoid_: Divisions, population doublings
+
+**Lineage**:
+One bup's line of descent: its ancestors and descendants.
+_Avoid_: Family tree, bloodline
+
+**Family tree**:
+The record of every bup in every dish, living and dead, and who descends from whom.
+_Avoid_: Lineage, pedigree
+
+## Time
+
+**World**:
+All running dishes together, sharing one simulation clock.
+_Avoid_: Game, save, session
+
+**Step**:
+One fixed-length update of the simulation.
+_Avoid_: Tick, frame
+
+**Iteration**:
+A batch of steps run together before the next picture of the dishes is shown.
+_Avoid_: Tick, batch
+
+## Food and what the dish holds
+
+**Nutrient**:
+The dissolved food in a dish's medium. The general term.
+_Avoid_: Food (outside informal speech)
+
+**Glucose**:
+The main nutrient a bup takes in.
+_Avoid_: Sugar
+
+**Acetate**:
+The second nutrient, which a bup releases when it takes in more glucose than its growth can use, and which other bups can take up.
+_Avoid_: Second food
+
+**Plankton**:
+A food source placed in a dish that later bursts into a cloud of nutrient.
+_Avoid_: Food patch, bloom
+
+**Cloud**:
+A puff of nutrient released by a plankton bursting or by a bup dying.
+_Avoid_: Plankton, puff
+
+**Husk**:
+The remnant a death leaves in place of a cloud when husks are on.
+_Avoid_: Corpse, cloud

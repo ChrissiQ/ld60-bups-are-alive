@@ -1332,14 +1332,14 @@ func _upload_events(ev: Dictionary) -> void:
 ## and a step of 20 s (the longest) it is 1 + (ln 2 / 2400 s) x (2.0 x 1.5) x 0.85 x 20 s = 1.0147.
 static func growth_factor_max(delta: float) -> float:
 	var metabolism_top: float = Genome.GENES["metabolism"][1] * Genome.REACH_FACTOR_3
-	return 1.0 + Cell.GROWTH_RATE * metabolism_top * maxf(0.2, 1.0 - Genome.REACH_COST * 3.0) * maxf(delta, 0.0)
+	return 1.0 + Bup.GROWTH_RATE * metabolism_top * maxf(0.2, 1.0 - Genome.REACH_COST * 3.0) * maxf(delta, 0.0)
 
 
 ## The least mass a bup that divides has: it divides only when its mass is at least its birth mass plus ADD_MASS_FACTOR x its size gene
 ## squared, so at least that, with the size gene at the bottom of its range: 0.5 x 2.0^2 = 2.
 static func division_mass_min() -> float:
 	var size_least: float = Genome.GENES["size"][0]
-	return Cell.ADD_MASS_FACTOR * size_least * size_least
+	return Bup.ADD_MASS_FACTOR * size_least * size_least
 
 
 ## The most bups a dish of `count` bups holds at the start of each of `steps` steps and after the last (`steps` + 1 numbers, the first

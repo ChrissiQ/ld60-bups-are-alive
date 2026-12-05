@@ -29,7 +29,7 @@ static func random_pool() -> Array[String]:
 
 ## "lil bup #578": its size word, going by the size its genome grows to, and its number (its id).
 static func default_name(size_gene: float, id: int) -> String:
-	return Strings.t("bups.name", [Cell.title_for(size_gene), UiText.group(str(id))])
+	return Strings.t("bups.name", [Bup.title_for(size_gene), UiText.group(str(id))])
 
 
 ## What a typed name becomes: no line breaks or control characters, spaces trimmed, a sensible length.

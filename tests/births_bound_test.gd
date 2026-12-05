@@ -18,13 +18,13 @@ func _init() -> void:
 
 func _constants() -> void:
 	var g := SimCore.growth_factor_max(Governor.MAX_STEP)
-	var expected := 1.0 + Cell.GROWTH_RATE * 3.0 * 0.85 * 20.0
+	var expected := 1.0 + Bup.GROWTH_RATE * 3.0 * 0.85 * 20.0
 	TestUtil.check(is_equal_approx(g, expected), "growth_factor_max(20 s) is 1 + GROWTH_RATE x 3.0 x 0.85 x 20 (%s, expected %s)" % [g, expected])
 	TestUtil.check(g > 1.014 and g < 1.015, "the fastest growth in a 20 s step is about 1.47%% (%s)" % g)
 	TestUtil.check(is_equal_approx(SimCore.division_mass_min(), 2.0), "the least mass that divides is 2")
 	TestUtil.check(Genome.GENES["metabolism"][1] == 2.0 and Genome.GENES["size"][0] == 2.0, "the gene ranges the bound is derived from (metabolism max 2.0, size min 2.0)")
 	TestUtil.check(Genome.REACH_FACTOR_1 < Genome.REACH_FACTOR_2 and Genome.REACH_FACTOR_2 < Genome.REACH_FACTOR_3, "the raised ceilings ascend, the third is the largest")
-	TestUtil.check(is_equal_approx(Genome.REACH_COST, 0.05) and Cell.ADD_MASS_FACTOR == 0.5, "REACH_COST 0.05 and ADD_MASS_FACTOR 0.5, as the derivation uses")
+	TestUtil.check(is_equal_approx(Genome.REACH_COST, 0.05) and Bup.ADD_MASS_FACTOR == 0.5, "REACH_COST 0.05 and ADD_MASS_FACTOR 0.5, as the derivation uses")
 	TestUtil.check(Genome.REACH_COST * 3.0 < 0.8, "three raises never meet the kernel's 0.2 floor on the reach factor")
 	TestUtil.check(SimCore.growth_factor_max(1.0) < g and SimCore.growth_factor_max(0.0) == 1.0, "growth falls with the step and is 1 with none")
 

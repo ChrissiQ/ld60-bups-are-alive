@@ -502,7 +502,7 @@ func _numbers_and_clock() -> void:
 		print("SKIP world_gaps_test numbers: no LineageStore in this build")
 		return
 	var store: Object = ClassDB.instantiate("LineageStore")
-	store.set_constants(Cell.RESERVE_PER_MASS, Cell.ADD_MASS_FACTOR)
+	store.set_constants(Bup.RESERVE_PER_MASS, Bup.ADD_MASS_FACTOR)
 	var thread := _start(store)
 	var spec := _spec(1, 1500.0)
 	spec.founders = Scenario.small(30, 1500.0).seed(51).founder_records(1)

@@ -44,7 +44,7 @@ func start(limits: RefCounted) -> void:
 	if thread != null:
 		return
 	store = LineageStore.new()
-	store.set_constants(Cell.RESERVE_PER_MASS, Cell.ADD_MASS_FACTOR)
+	store.set_constants(Bup.RESERVE_PER_MASS, Bup.ADD_MASS_FACTOR)
 	thread = SimThread.new(limits if limits != null else PoolLimits.from_settings(), store)
 	thread.start()
 

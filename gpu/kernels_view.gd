@@ -57,7 +57,7 @@ const VO_PLACES := VO_PICKED + VO_PLACE_WORDS  ## each found bup: id low, id hig
 const VO_LARGE := VO_PLACES + FINDS * VO_PLACE_WORDS  ## density mode: the bups that are not under their least footprint (the capsule path draws them; none: it need not run)
 const VO_WORDS := VO_LARGE + 1
 
-## Density mode: a bup under its least footprint (its length below Cell.MIN_VISIBLE_LENGTH_PX
+## Density mode: a bup under its least footprint (its length below Bup.MIN_VISIBLE_LENGTH_PX
 ## screen pixels: the capsule is then the least footprint, a rod of that length and width) adds its coverage to the pixels it lies on
 ## instead of being drawn. A pixel's coverage is what the capsule path's blending leaves: 1 - the product of what each footprint leaves uncovered of
 ## it, so each footprint adds L = -ln(1 - its share of the pixel) to a sum, and the pixel's coverage is 1 - exp(-sum L): one bup on a
@@ -266,7 +266,7 @@ GRID_LOOP(f, VP[VW_DEN_W] * VP[VW_DEN_H] * DENSITY_WORDS)
 """
 
 ## density_splat: one thread a bup (bups off the picture return at once). The footprint is the least one's rod (the least length by the
-## width, no less than the least width, with round ends: Cell.MIN_VISIBLE_*_PX and the body's own width), its area in pixels.
+## width, no less than the least width, with round ends: Bup.MIN_VISIBLE_*_PX and the body's own width), its area in pixels.
 const K_DENSITY_SPLAT := """
 const float PI_QUARTER = 0.7853982;
 uint hash_u(uint x) {

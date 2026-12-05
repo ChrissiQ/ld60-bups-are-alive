@@ -1,6 +1,6 @@
 extends SceneTree
 ## The game screen (Main) with one paused dish of `bups` founders spread over its middle in 16 colours, saved at interface sizes 100%, 150% and
-## 250% at fit zoom and at four closer zooms (the density picture's crossing is at a bup length of Cell.MIN_VISIBLE_LENGTH_PX screen pixels: a
+## 250% at fit zoom and at four closer zooms (the density picture's crossing is at a bup length of Bup.MIN_VISIBLE_LENGTH_PX screen pixels: a
 ## founder is 2 to 4 µm long, so a zoom of 0.5 px/µm has every bup under it, 0.75 some, 1.5 none), and each again right after with density off (the
 ## capsule drawing the same view gets without it: cap_*.png). Prints each view's density state.
 ## On macOS:

@@ -260,7 +260,7 @@ func _founders() -> void:
 	var s := Scenario.small(20, 1500.0).seed(41)
 	var spec := _spec(1, s)
 	var store: Object = ClassDB.instantiate("LineageStore")
-	store.set_constants(Cell.RESERVE_PER_MASS, Cell.ADD_MASS_FACTOR)
+	store.set_constants(Bup.RESERVE_PER_MASS, Bup.ADD_MASS_FACTOR)
 	store.apply_events(SimCore.founder_births(spec.founders, spec.number), PackedByteArray(), 0.0, 0.0)
 	var founders := {}
 	for i in 20:
@@ -288,7 +288,7 @@ func _founders() -> void:
 	var live := core.live_ids(row)
 	var ex: Dictionary = store.export_dish(1, live)
 	var other: Object = ClassDB.instantiate("LineageStore")
-	other.set_constants(Cell.RESERVE_PER_MASS, Cell.ADD_MASS_FACTOR)
+	other.set_constants(Bup.RESERVE_PER_MASS, Bup.ADD_MASS_FACTOR)
 	other.import_bytes(ex["bytes"], PackedInt64Array(), live, 1)
 	var same := 0
 	for id: int in live:
@@ -538,7 +538,7 @@ func _through_thread() -> void:
 		print("SKIP core_calls_test through SimThread: no LineageStore in this build")
 		return
 	var store: Object = ClassDB.instantiate("LineageStore")
-	store.set_constants(Cell.RESERVE_PER_MASS, Cell.ADD_MASS_FACTOR)
+	store.set_constants(Bup.RESERVE_PER_MASS, Bup.ADD_MASS_FACTOR)
 	var thread := SimThread.new(PoolLimits.new(), store)
 	thread.start()
 	var until := Time.get_ticks_msec() + 20000

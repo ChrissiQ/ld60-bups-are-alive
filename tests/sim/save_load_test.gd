@@ -70,7 +70,7 @@ func _alive_ids(records: PackedByteArray) -> Array:
 
 func _run() -> void:
 	var store: Object = ClassDB.instantiate("LineageStore")
-	store.set_constants(Cell.RESERVE_PER_MASS, Cell.ADD_MASS_FACTOR)
+	store.set_constants(Bup.RESERVE_PER_MASS, Bup.ADD_MASS_FACTOR)
 	var thread := SimThread.new(PoolLimits.new(), store)
 	thread.start()
 	var until := Time.get_ticks_msec() + 20000
