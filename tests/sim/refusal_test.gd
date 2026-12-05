@@ -12,6 +12,13 @@ extends SceneTree
 ##  - The sim thread tells a memory watch the world is waiting for room while the iterations are refused (`MemoryWatch.waiting`), and not after.
 ##  - Pausing a refused world: within 0.5 s the snapshot says nothing (a paused world waits for nothing); resuming it, still over the budget, is
 ##    refused again within 0.5 s.
+##  - Two dishes of 8,000 founders in 3,000 um dishes with the budget at the bytes the pool holds: the iterations are refused. A trash of one
+##    (and, in a second world, a freeze of one) is then the only thing that happens, and the clock runs again, 100 s of the world's time
+##    within 1.5 s at x600, with no change of the budget [derived: the dish that stays asks what one dish asked in the first of these,
+##    which the pool held with room to spare; the leaver's record, cloud and husk slots are in the world's counts until a compaction and
+##    no step runs while the iterations are refused, so a refusal closes them with no step (`SimCore._close_gaps`) and asks again]. The dish
+##    that stayed may outgrow the budget as it grows, so the world is not asked to stay unrefused. A frozen dish is thawed into the room its
+##    freeze left (the budget at the bytes held): the dish is added, not refused.
 ##  - A dish refused as it is added (its limit alone is past the budget) with its row freed and given to another dish before the snapshot: the
 ##    snapshot says the refusal is of the epoch the first dish was asked under, not the second's, and the second dish runs.
 
@@ -24,6 +31,9 @@ func _init() -> void:
 	_resumes_by_itself()
 	_watch_told()
 	_paused()
+	_leaver_makes_room(false)
+	_leaver_makes_room(true)
+	_thaw_into_the_gap()
 	_stale_refusal()
 	TestUtil.finish(self, "OK refusal_test")
 
@@ -145,6 +155,48 @@ func _paused() -> void:
 	var again := _until(thread, 1500, func(sn: Snapshot) -> bool: return String(sn.timing.get("refused_iteration", "")) != "")
 	TestUtil.show(again, "resumed, still over the budget, it is refused again")
 	thread.stop()
+
+
+## Two dishes with the budget at the bytes held, refused; one leaves (`freeze`: frozen, else trashed) and nothing else changes.
+func _leaver_makes_room(freeze: bool) -> void:
+	var what := "a freeze" if freeze else "a trash"
+	var limits := PoolLimits.new()
+	var thread := _start(limits)
+	for k in 2:
+		var s := Scenario.small(8000, 3000.0).seed(57 + k)
+		s.limit = 1000000
+		thread.submit(SimCommand.new(SimCommand.KIND_ADD_DISH, {"row": k, "spec": _spec(k + 1, s)}))
+	var held := _held(thread)
+	limits.memory_budget_bytes = held
+	TestUtil.show(_until(thread, 3000, func(sn: Snapshot) -> bool: return String(sn.timing.get("refused_iteration", "")) != ""), "%s: two dishes with the budget at what the pool holds are refused" % what)
+	var clock := _snap(thread).sim_time
+	if freeze:
+		var reply := SimReply.new()
+		thread.submit(SimCommand.new(SimCommand.KIND_FREEZE, {"row": 1}, reply))
+		_wait(reply)
+	else:
+		thread.submit(SimCommand.new(SimCommand.KIND_REMOVE_DISH, {"row": 1}))
+	var ran := _until(thread, 1500, func(sn: Snapshot) -> bool: return sn.sim_time > clock + 100.0)  # (the dish that stayed may outgrow the budget again, as it grows)
+	TestUtil.show(ran, "...%s of one makes room for the other and the world runs with no change of the budget (clock %.1f, was %.1f)" % [what, _snap(thread).sim_time, clock])
+	thread.stop()
+
+
+## A dish frozen from a world held at its budget is thawed into the room it left, with no step between.
+func _thaw_into_the_gap() -> void:
+	var limits := PoolLimits.new()
+	var core := SimCore.new(limits)
+	for k in 2:
+		var s := Scenario.small(3000, 1500.0).seed(61 + k)
+		s.limit = 6000
+		core.add_dish(_spec(k + 1, s))
+	core.run(3, 20.0)
+	limits.memory_budget_bytes = core.arena.bytes_now()
+	var blob := core.freeze(1)
+	var row := core.thaw(blob)
+	TestUtil.show(row >= 0 and core.errors.is_empty(), "a frozen dish is thawed into the room it left, with the budget at what the pool held (row %d)" % row)
+	core.run(2, 20.0)
+	TestUtil.show(core.errors.is_empty() and core.world_word(GpuLayout.WD_SLOTS) > 0, "...and the world runs on %s" % [core.errors])
+	core.release()
 
 
 func _stale_refusal() -> void:

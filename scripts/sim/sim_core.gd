@@ -84,6 +84,7 @@ var _births_per_step := 0.0
 var _husk_due := PackedInt64Array()  ## bucket b: the pieces the husks have that fall due within Governor.MAX_STEP x 2^b s (and not the bucket before): taken from the device after each iteration that stepped (`pool_husk_due`), and the husks `load_dish` puts in added to it
 var _need_bytes := -1  ## the bytes the running dishes need (`need_bytes`), -1 when a dish came or went since it was worked out
 var _leave_owed := false  ## a dish left and the arena has not yet given back what it held (`_give_back`)
+var _gap_steps := 0  ## the steps the compactions' cadence still needs to close the slots a dish that left held (0: none are open; `_close_gaps` closes them at once)
 var _last_steps := 0  ## the steps of the last iteration that stepped (a dish's DS_BIRTHS are that iteration's)
 var _textures := {}  ## kind -> Array of `ring_of(kind)` texture RIDs (publish)
 var _texture_seqs := {}  ## kind -> Array: the publish each texture holds (-1: never written)
@@ -307,7 +308,7 @@ func load_dish(blob: DishBlob, at_row := -1) -> int:
 	return row
 
 
-## Takes a dish out of the world at once: its blocks become padding (the next step's compaction closes the gap), its clouds and husks
+## Takes a dish out of the world at once: its blocks become padding (the next step's compaction closes the gap, or `_close_gaps` when room is asked first), its clouds and husks
 ## empty slots, its field block and squares free, its queued edits dropped (its row may be another dish's before the next batch).
 ## Returns the ids of its live bups (for LineageStore.release_dish).
 func remove_dish(row: int) -> PackedInt64Array:
@@ -347,7 +348,44 @@ func remove_dish(row: int) -> PackedInt64Array:
 	version += 1
 	_need_bytes = -1
 	_leave_owed = true
+	_gap_steps = maxi(CLOUD_COMPACT_EVERY, HUSK_CULL_EVERY)
 	return ids
+
+
+## Closes the gaps a dish that left owes, without a step, when an ask for room is refused for them (the record slots, cloud slots and husk
+## slots the leaver held are in the world's counts until a compaction, and no step runs while the iterations are refused): the records are
+## laid out again by the pipette's pass, moving nothing, and the cloud and husk slots compacted as a step's cadence does. Then the arena gives
+## back what the dishes that are left do not need (`_give_back`: for an ask of `steps` steps, if any). Returns whether the gaps were closed
+## (false: none were open, or no row of no bups to name as the pass's source, and nothing was done). Only for an ask that would be refused:
+## a leave costs a step nothing.
+func _close_gaps(steps := 0, world_clouds := 0) -> bool:
+	if _gap_steps <= 0:
+		return false
+	var idle := -1
+	for row in D_MAX:
+		if _ds(row, GpuLayout.DS_COUNT) == 0 and not _dishes.has(row):
+			idle = row
+			break
+	if idle < 0:
+		for row: int in _dishes:
+			if _ds(row, GpuLayout.DS_COUNT) == 0:
+				idle = row
+				break
+	if idle < 0:
+		return false
+	var bg := _bup_groups()
+	_run_list(func(cl: int) -> void:
+		_record_pipette(cl, bg, Vector2.ZERO, 0.0, float(idle + idle * D_MAX))
+		_record_cloud_compact(cl)
+		_record_husk_cull(cl))
+	if failure != "":
+		return false
+	_event_rows.clear()
+	_mark_stats_fresh()
+	version += 1
+	_gap_steps = 0
+	_give_back(true, steps, world_clouds)
+	return true
 
 
 ## What a dish is now, as a DishBlob (a blocking read): see DishBlob. The queued edits are made first, so a drop just before a freeze
@@ -411,7 +449,11 @@ func pipette(row: int, centre: Vector2, radius: float, dest: Variant = null, gri
 		return {}
 	_apply_edits()
 	var need := _wd(GpuLayout.WD_SLOTS) + _align(_ds(row, GpuLayout.DS_COUNT)) + BLK
-	if not arena.ensure_slots(need):
+	var held := arena.ensure_slots(need)
+	if not held and _close_gaps():  # (a dish that left owes its gaps, which are in the world's slots until closed)
+		need = _wd(GpuLayout.WD_SLOTS) + _align(_ds(row, GpuLayout.DS_COUNT)) + BLK
+		held = arena.ensure_slots(need)
+	if not held:
 		_after_growth()
 		if made:
 			remove_dish(dst)
@@ -875,6 +917,7 @@ func run(steps: int, delta: float, plan: Variant = null) -> Dictionary:
 	out["answer_usec"] = answer_usec + t_pub_took - t_took
 	out["publish_usec"] = publish_usec + Time.get_ticks_usec() - t_pub_took
 	out["read_usec"] = read_usec
+	_gap_steps = maxi(_gap_steps - steps, 0)
 	if _leave_owed:
 		_give_back(steps > 0)
 	if steps > 0:
@@ -1100,21 +1143,31 @@ func _record_step(cl: int, s: int) -> int:
 	_disp(cl, "pool_setcount", D_MAX / 64, 1.0)
 	_flipped = not _flipped
 	if _world_step % CLOUD_COMPACT_EVERY == CLOUD_COMPACT_EVERY - 1:
-		var hint := maxi(_wd(GpuLayout.WD_CLOUD_SLOTS), 64)
-		_disp(cl, "pool_pmark", hg)
-		_scan(cl, "pool_pf", hint)
-		_disp(cl, "pool_pcompact", _groups(hint * 2))
-		_disp(cl, "pool_pcopy", _groups(hint * 2))
-		_disp(cl, "pool_psetcount", 1)
+		_record_cloud_compact(cl)
 	if _world_step % HUSK_CULL_EVERY == HUSK_CULL_EVERY - 1:
-		var hint := maxi(_wd(GpuLayout.WD_HUSK_SLOTS), 64)
-		_disp(cl, "pool_husk_mark", kg)
-		_scan(cl, "pool_hc", hint)
-		_disp(cl, "pool_husk_compact", kg)
-		_disp(cl, "pool_husk_copy", _groups(hint * 8))
-		_disp(cl, "pool_husk_set_count", 1)
+		_record_husk_cull(cl)
 	_world_step += 1
 	return cl
+
+
+## The cloud slots' compaction: the dead slots (a dish that left cleared its own) close up and the live ones keep their order.
+func _record_cloud_compact(cl: int) -> void:
+	var hint := maxi(_wd(GpuLayout.WD_CLOUD_SLOTS), 64)
+	_disp(cl, "pool_pmark", _groups(hint))
+	_scan(cl, "pool_pf", hint)
+	_disp(cl, "pool_pcompact", _groups(hint * 2))
+	_disp(cl, "pool_pcopy", _groups(hint * 2))
+	_disp(cl, "pool_psetcount", 1)
+
+
+## The husk slots' cull: the dead husks and those with no piece left to let go close up.
+func _record_husk_cull(cl: int) -> void:
+	var hint := maxi(_wd(GpuLayout.WD_HUSK_SLOTS), 64)
+	_disp(cl, "pool_husk_mark", _groups(hint))
+	_scan(cl, "pool_hc", hint)
+	_disp(cl, "pool_husk_compact", _groups(hint))
+	_disp(cl, "pool_husk_copy", _groups(hint * 8))
+	_disp(cl, "pool_husk_set_count", 1)
 
 
 ## The clouds' lookup lists made afresh from the clouds as they are (every step makes them before anything reads them; the words a cloud
@@ -1339,11 +1392,15 @@ func need_bytes() -> int:
 
 
 ## Gives back what a dish that left held, without the wait of the ordinary shrink (`SimArena.give_back`), after the iteration or pass that
-## read its state back. The slots of the dish stay in the world's count until a step closes the gap, so a pass of no steps gives back
-## the rest and the order stands until a step has run.
-func _give_back(stepped: bool) -> void:
-	var blocked := arena.give_back(room_needed(maxi(_last_steps, 1), 0, true), {"slots": _wd(GpuLayout.WD_SLOTS), "clouds": _wd(GpuLayout.WD_CLOUD_SLOTS), "husks": _wd(GpuLayout.WD_HUSK_SLOTS)})
-	_leave_owed = blocked and not stepped
+## read its state back. The slots of the dish stay in the world's count until the gap is closed (`closed`: a step ran, or `_close_gaps`
+## did it), so a pass of no steps gives back the rest and the order stands until then. `steps` > 0: an ask for room of that many steps was
+## refused, and the classes are given back down to exactly what it needs (`world_clouds`: the world's events' clouds), with none of the slack
+## the arena keeps against remaking them for a small change, which may have held the ask up.
+func _give_back(closed: bool, steps := 0, world_clouds := 0) -> void:
+	var asked := steps > 0
+	var room := room_needed(steps, world_clouds, false) if asked else room_needed(maxi(_last_steps, 1), 0, true)
+	var blocked := arena.give_back(room, {"slots": _wd(GpuLayout.WD_SLOTS), "clouds": _wd(GpuLayout.WD_CLOUD_SLOTS), "husks": _wd(GpuLayout.WD_HUSK_SLOTS)}, 1.0 if asked else SimArena.GROW)
+	_leave_owed = blocked and not closed
 	if arena.changed:
 		_after_growth()
 
@@ -1430,11 +1487,27 @@ func room_needed(steps: int, world_clouds: int, stale_mass: bool) -> Dictionary:
 ## each step's deaths are at most its bups (the same bound), each death and plankton husk makes at most a cloud or a husk, and each husk lets
 ## go at most min(12, steps x (delta / a quarter of its life + 1)) pieces; past it, to an estimate of what the steps until the next
 ## compaction append (a kernel that finds a buffer full raises the overflow flag and keeps inside it). The ring, when it is sized from
-## what the last iterations had, still grows only to the bound. False, with OVERFLOW_BUDGET set and the reason in `errors`, when the room
-## would pass the memory budget.
+## what the last iterations had, still grows only to the bound. A refusal while a dish that left still owes its gaps (`_gap_steps`) closes
+## them (`_close_gaps`) and asks again, since the leaver's slots are in the world's counts until then and no step would close them. False, with
+## OVERFLOW_BUDGET set and the reason in `errors`, when the room would pass the memory budget.
 func _ensure_room(steps: int, ev: Dictionary) -> bool:
 	var world_clouds: int = (ev["puffs"] as PackedFloat32Array).size() / GpuLayout.EV_PUFF_FLOATS
 	var room := room_needed(steps, world_clouds, false)
+	var refused := _grow_for(room)
+	if not refused.is_empty() and _close_gaps(steps, world_clouds):  # (what a dish that left held is counted until a step, and none runs while the iterations are refused)
+		room = room_needed(steps, world_clouds, false)
+		refused = _grow_for(room)
+	if refused.is_empty():
+		return true
+	var limit := "the memory budget of %d bytes" % limits.memory_budget_bytes
+	if arena.passes_buffer_limit(room["slots"], 0, 0, room["clouds"], room["husks"], room["events"]):
+		limit = "the limit of %d bytes a buffer" % SimArena.BUFFER_MOST
+	_refuse("an iteration of %d steps needs %s, past %s" % [steps, ", ".join(refused), limit])
+	return false
+
+
+## The arena grown for `room` (`room_needed`): what it refused, as the classes and the slots asked (empty: all of it fits).
+func _grow_for(room: Dictionary) -> Array[String]:
 	_need_bytes = arena.need_bytes(room)
 	var refused: Array[String] = []
 	var reserve := arena.caps_for(room)  # (what the classes grown after the slots are asked for, which a growth to the most that fits leaves free)
@@ -1456,13 +1529,7 @@ func _ensure_room(steps: int, ev: Dictionary) -> bool:
 	if _entry_density > 0:
 		arena.ensure_entries(SimArena.entries_for(mini(room["entry_clouds"], arena.cloud_cap), ceili(_entry_density * ENTRY_MARGIN)))
 	_after_growth()
-	if refused.is_empty():
-		return true
-	var limit := "the memory budget of %d bytes" % limits.memory_budget_bytes
-	if arena.passes_buffer_limit(room["slots"], 0, 0, room["clouds"], room["husks"], room["events"]):
-		limit = "the limit of %d bytes a buffer" % SimArena.BUFFER_MOST
-	_refuse("an iteration of %d steps needs %s, past %s" % [steps, ", ".join(refused), limit])
-	return false
+	return refused
 
 
 ## The budget refused the room something needs: OVERFLOW_BUDGET is set and the reason kept in `errors` (and pushed as an error), once while the
@@ -1492,16 +1559,16 @@ func _put_world_capacities() -> void:
 	_set_wd(GpuLayout.WD_ENTRY_CAPACITY, arena.entry_cap)
 
 
-## A row's field block, squares and table rows; false when the arena cannot hold them within the budget.
+## A row's field block, squares and table rows; false when the arena cannot hold them within the budget. A dish that left owes its gaps
+## (`_gap_steps`), which count against the room until closed: a refusal closes them (`_close_gaps`) and asks again.
 func _make_room(row: int, s: DishSpec, grid: DishGrid, count: int, clouds := 0, husks := 0) -> bool:
 	var cells := _align(grid.n * grid.n)
 	var bins_across := maxi(1, ceili(2.0 * s.radius / (0.5 * grid.spacing)) + 1)
 	var bins := bins_across * bins_across
-	if not arena.fits(_wd(GpuLayout.WD_SLOTS) + _align(count) + (_align(s.limit) if count > 0 else 0), cells, bins, _wd(GpuLayout.WD_CLOUD_SLOTS) + clouds, _wd(GpuLayout.WD_HUSK_SLOTS) + husks):
-		return false
-	if not arena.ensure_slots(_wd(GpuLayout.WD_SLOTS) + _align(count)) or not arena.ensure_clouds(_wd(GpuLayout.WD_CLOUD_SLOTS) + clouds + 1024) \
-			or not arena.ensure_husks(_wd(GpuLayout.WD_HUSK_SLOTS) + husks + 1024):
-		_after_growth()
+	var held := _grow_for_dish(s, count, cells, bins, clouds, husks)
+	if not held and _close_gaps():
+		held = _grow_for_dish(s, count, cells, bins, clouds, husks)
+	if not held:
 		return false
 	var cd := CoreDish.new()
 	cd.spec = s
@@ -1531,6 +1598,17 @@ func _make_room(row: int, s: DishSpec, grid: DishGrid, count: int, clouds := 0, 
 	rd.buffer_update(arena.buf("BINDISH"), cd.bin_base * 4, sq.size(), sq)
 	_set_wd(GpuLayout.WD_CELLS, arena.cell_top)
 	_set_wd(GpuLayout.WD_BINS, arena.bin_top)
+	return true
+
+
+## Whether the arena holds a dish of `count` bups, `cells` and `bins` and its clouds and husks beside what the world counts, grown for it.
+func _grow_for_dish(s: DishSpec, count: int, cells: int, bins: int, clouds: int, husks: int) -> bool:
+	if not arena.fits(_wd(GpuLayout.WD_SLOTS) + _align(count) + (_align(s.limit) if count > 0 else 0), cells, bins, _wd(GpuLayout.WD_CLOUD_SLOTS) + clouds, _wd(GpuLayout.WD_HUSK_SLOTS) + husks):
+		return false
+	if not arena.ensure_slots(_wd(GpuLayout.WD_SLOTS) + _align(count)) or not arena.ensure_clouds(_wd(GpuLayout.WD_CLOUD_SLOTS) + clouds + 1024) \
+			or not arena.ensure_husks(_wd(GpuLayout.WD_HUSK_SLOTS) + husks + 1024):
+		_after_growth()
+		return false
 	return true
 
 

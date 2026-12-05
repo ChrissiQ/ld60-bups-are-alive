@@ -875,35 +875,36 @@ func need_bytes(room: Dictionary) -> int:
 
 ## Gives back at once what a dish that left held: each class that holds more than GROW times the room the running dishes need
 ## (`room`: `SimCore.room_needed`) is made smaller to that, never under what is in use (`used`: slots, clouds, husks, as the world counts
-## them; the slots of a dish that left count until a step closes the gap, so `blocked` is true while they are above the room the dishes
+## them; the slots of a dish that left count until its gap is closed (a step, or `SimCore._close_gaps`), so `blocked` is true while they are above the room the dishes
 ## need) and never under the limits' sizes. The wait of `maybe_shrink` is skipped: it is there for numbers that swing, and these have not.
-## Returns true when the slots held up the rest (the caller tries again after the next step).
-func give_back(room: Dictionary, used: Dictionary) -> bool:
+## `slack` is the share over the need a class keeps (GROW: the hysteresis that spares a remake for a small change; 1.0 when an ask for room was
+## refused, which the slack may have held up). Returns true when the slots held up the rest (the caller tries again once the gap is closed).
+func give_back(room: Dictionary, used: Dictionary, slack := GROW) -> bool:
 	var caps := caps_for(room)
 	var floor_slots := _align(int(used["slots"]))
-	var slots := maxi(_align(ceili(int(caps["slot"]) * GROW)), _align(ceili(floor_slots / FILL)))
+	var slots := maxi(_align(ceili(int(caps["slot"]) * slack)), _align(ceili(floor_slots / FILL)))
 	var remake: Array = []
 	if slots < slot_cap:
 		slot_cap = slots
 		remake.append_array(SLOT_CLASSES)
 		_shrank("slot")
-	var clouds := maxi(int(caps["cloud"] * GROW), ceili(int(used["clouds"]) / FILL))
+	var clouds := maxi(int(caps["cloud"] * slack), ceili(int(used["clouds"]) / FILL))
 	if clouds < cloud_cap:
 		cloud_cap = clouds
 		remake.append("cloud")
 		_shrank("cloud")
-	var husks := maxi(int(caps["husk"] * GROW), ceili(int(used["husks"]) / FILL))
+	var husks := maxi(int(caps["husk"] * slack), ceili(int(used["husks"]) / FILL))
 	if husks < husk_cap:
 		husk_cap = husks
 		remake.append("husk")
 		_shrank("husk")
-	var entries := maxi(int(caps["entry"] * GROW), GpuKernelsClouds.ENTRIES_PER_SLOT * cloud_cap)
+	var entries := maxi(int(caps["entry"] * slack), GpuKernelsClouds.ENTRIES_PER_SLOT * cloud_cap)
 	if entries < entry_cap:
 		entry_cap = entries
 		remake.append("entry")
 		_shrank("entry")
-	if int(caps["event"] * GROW) < event_cap:
-		_event_shrink_to = maxi(int(caps["event"] * GROW), SimCore.EVENT_FLOOR)
+	if int(caps["event"] * slack) < event_cap:
+		_event_shrink_to = maxi(int(caps["event"] * slack), SimCore.EVENT_FLOOR)
 	if not remake.is_empty():
 		_remake(remake)
 	for cls: String in ["slot", "cloud", "husk", "entry", "event"]:
