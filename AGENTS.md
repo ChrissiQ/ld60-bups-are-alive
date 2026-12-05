@@ -55,3 +55,17 @@ Kept true, complete and to concepts: a change to what an entry says (a constant,
 
 - GDScript: `%g` is not a supported format. Comparing a `String` to a `bool` with `==` is an error (check `is bool` first).
 - `.uid` files are tracked.
+
+## Agent skills
+
+### Issue tracker
+
+GitHub Issues in `ChrissiQ/ld60-bups-are-alive`, via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default triage labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
