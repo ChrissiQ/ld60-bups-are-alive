@@ -12,6 +12,7 @@ extends SceneTree
 ##  - The same when the dish had been brought into the main view before the refusal came: the view goes to a neighbour.
 ##  - A refusal of a dish that was trashed and whose row was given to another dish before the refusal came leaves that dish alone: it stays in
 ##    the set, keeps its row and is shown by the world as its own.
+##  - A refused new dish's number is handed out again (the numbers shown keep no gap for a dish the world never ran).
 ##  - Nothing is left holding the refused dish: the screen's rows table has no entry for its row and a further snapshot changes nothing.
 
 func _initialize() -> void:
@@ -45,6 +46,7 @@ func _run() -> void:
 	TestUtil.check(m.dishes.size() == 2 and m.dish == first and m.dish_strip.count() == 2 and m._asked_rows.is_empty() and not m._dish_numbers.has(refused), "...it is in no list of the screen and the view stays (%d dishes, %d tabs)" % [m.dishes.size(), m.dish_strip.count()])
 	TestUtil.check(not WorldClient.shared().rows().has(refused_row) and fake.calls_of(SimCommand.KIND_REMOVE_DISH).is_empty(), "...its row is free and no REMOVE_DISH was sent for a dish the world never had")
 	TestUtil.check(m.banner.text == Strings.t("banner.memory_budget"), "...and the screen says why (%s)" % m.banner.text)
+	TestUtil.check(m._labels_given == 2, "...and its number goes back to be handed out again (%d given)" % m._labels_given)
 	for i in 5:
 		await process_frame
 	TestUtil.check(m.dishes.size() == 2 and is_instance_valid(first) and is_instance_valid(kept) and kept.row >= 0, "later frames change nothing")

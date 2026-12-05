@@ -696,7 +696,8 @@ func _thawed(row: int) -> void:
 ## A pipette's refusal comes with its reply (`_finish_pipette`).
 func _on_refused(row: int, _why: String) -> void:
 	var d: Dish = null
-	if _thawing.has(row):
+	var thawed := _thawing.has(row)
+	if thawed:
 		d = _thawing[row]["dish"]
 		(_thawing[row]["entry"] as Dictionary).erase("thawing")
 		_thawing.erase(row)
@@ -707,6 +708,8 @@ func _on_refused(row: int, _why: String) -> void:
 		return
 	d.row = -1  # (its row is free again: the node must not hand it back)
 	_by_row_count = -1  # (the rows' table is made again)
+	if not thawed and _dish_numbers.get(d, 0) == _labels_given:
+		_labels_given -= 1  # (the newest number goes back to be handed out again: a dish the world never ran leaves no gap in the numbers)
 	if dishes.has(d) and dishes.size() > 1:
 		_remove_dish(d)
 	_show_banner(Strings.t("banner.memory_budget"), BANNER_SECONDS, true)
