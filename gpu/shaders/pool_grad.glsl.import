@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://cvo1rxq8jtedv"
+path="res://.godot/imported/pool_grad.glsl-c57a34b27c0e32d8c0214f36159cc06a.res"
+
+[deps]
+
+source_file="res://gpu/shaders/pool_grad.glsl"
+dest_files=["res://.godot/imported/pool_grad.glsl-c57a34b27c0e32d8c0214f36159cc06a.res"]
+
+[params]
+

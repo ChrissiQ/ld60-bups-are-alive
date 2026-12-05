@@ -26,6 +26,11 @@ extends SceneTree
 ## G  A dish whose glucose is a ramp c = 5.12e-4 + 5e-8 x (µm), no bups, no feed, after one 20 s step: the probe at its middle gives the
 ##    way (1, 0) (to 1e-4), and a gradient's size of 5e-8 /µm to 1e-3 relative (diffusion keeps a ramp a ramp; the rim's bend reaches
 ##    sqrt(D t) ~ 25 µm, not the middle).
+## L  The same kind of dish whose glucose is a parabola c = 5.12e-4 + 5e-11 x² (µm, x in µm, made of cell-centre values), no bups, no feed,
+##    after one 20 s step: the probe at x = ±600 µm moved 0.4 of a spacing either side of that cell-centre line, and at x = 630 µm midway
+##    between two lines (all at y = 0), gives the way (±1, 0) (to 1e-4) and a gradient's size of 2 b |x| at the probe's own place
+##    (1e-3 relative): the gradient the reader answers with follows the field's own slope, and does not step from cell to cell or jump
+##    where the quad's cells change.
 ## S  Through SimThread, with the main side's part played by the test (every texture it is shown told back as used, each frame): a 3 mm
 ##    dish with 300 husks shown with the haze and the husks wanted gives FieldViewInfo a steering texture and its publish (steer_index
 ##    >= 0), and over 2.4 s of frames at x60 (a field picture at most every 100 ms: about 24) more than 8 steering publishes come, so the
@@ -52,6 +57,7 @@ func _init() -> void:
 	_drop()
 	_drop_as_event()
 	_gradient()
+	_lines()
 	_through_thread()
 	_husks_at_speed()
 	_numbers_and_clock()
@@ -282,6 +288,35 @@ func _gradient() -> void:
 	core.run(1, 20.0)
 	var p := core.probe(row, PackedFloat32Array([0.0, 0.0, 20.0, 50.0]))
 	TestUtil.show(p.size() == GpuLayout.PROBE_FLOATS and absf(p[0] - 1.0) <= 1e-4 and absf(p[1]) <= 1e-4 and absf(p[4] - 5e-8) <= 1e-3 * 5e-8, "G a ramp's gradient: way (%.5f, %.5f), size %s (want 5e-8)" % [p[0] if p.size() > 0 else -1.0, p[1] if p.size() > 1 else -1.0, String.num_scientific(p[4] if p.size() > 4 else -1.0)])
+	core.release()
+
+
+## L: a parabola's field (a ramp's slope is exact for either reader; a parabola's is where the cell-stepping reader fails).
+func _lines() -> void:
+	var core := SimCore.new()
+	var spec := _spec(1, 3000.0)
+	var row := core.add_dish(spec)
+	var n := DishGrid.cells_across(spec.radius, spec.resolution)
+	var sp := 2.0 * spec.radius / n
+	var b := 5e-11
+	var values := PackedFloat32Array()
+	values.resize(n * n)
+	for cy in n:
+		for cx in n:
+			var x := (cx + 0.5) * sp - spec.radius
+			values[cy * n + cx] = 5.12e-4 + b * x * x
+	core.set_field(row, values)
+	core.run(1, 20.0)
+	var xs := [600.0 - 0.4 * sp, 600.0 + 0.4 * sp, -600.0 - 0.4 * sp, -600.0 + 0.4 * sp, 630.0]
+	var good := 0
+	for x: float in xs:
+		var p := core.probe(row, PackedFloat32Array([x, 0.0, 20.0, 50.0]))
+		var want := 2.0 * b * absf(x)
+		var ok := p.size() == GpuLayout.PROBE_FLOATS and absf(p[4] - want) <= 1e-3 * want and absf(absf(p[0]) - 1.0) <= 1e-4 and absf(p[1]) <= 1e-4
+		if not ok:
+			print("L probe at x=%.1f: way (%.5f, %.5f), size %s (want %s)" % [x, p[0] if p.size() > 0 else -1.0, p[1] if p.size() > 1 else -1.0, String.num_scientific(p[4] if p.size() > 4 else -1.0), String.num_scientific(want)])
+		good += 1 if ok else 0
+	TestUtil.show(good == xs.size(), "L the gradient is 2bx at the probe's own place, either side of a cell-centre line and midway between two (%d of %d)" % [good, xs.size()])
 	core.release()
 
 

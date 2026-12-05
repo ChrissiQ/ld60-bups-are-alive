@@ -1046,6 +1046,7 @@ func _record_step(cl: int, s: int) -> int:
 	_disp(cl, "pool_puff_advance", hg)
 	_disp(cl, "pool_dep_land", cg)
 	_disp(cl, "pool_snapshot", cg)
+	_disp(cl, "pool_grad", cg)
 	_record_lists(cl, hg)
 	if lone_field:
 		_disp(cl, "pool_clear", cg)

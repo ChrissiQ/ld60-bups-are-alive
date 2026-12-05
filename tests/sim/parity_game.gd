@@ -312,6 +312,7 @@ func fixture_dish(number := 1) -> Array:
 		core._set_ds_row(cr, ds)
 		core._run_list(func(cl: int) -> void:
 			core._disp(cl, "pool_snapshot", SimCore._groups(core.arena.cell_top))
+			core._disp(cl, "pool_grad", SimCore._groups(core.arena.cell_top))
 			core._record_lists(cl, SimCore._groups(maxi(core._wd(GpuLayout.WD_CLOUD_SLOTS), 64))))
 		return 0)
 	var blob: DishBlob = await gather(d)

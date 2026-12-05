@@ -6,10 +6,15 @@ extends SceneTree
 ##
 ## Expected values [derived unless marked]:
 ## L  The pool holds the fixture word for word.
-## Q  At the fixture's 50 medium points (medium_points.txt: field.read's concentration and gradient), Dish.nutrient_at's concentration is
-##    the fixture's within 1e-4 relative (the bound; the probe sums the grid's bilinear read and the clouds in float32 where the
-##    fixture was computed in doubles: the difference measured 1e-5), and its gradient's size within 1e-4 relative of the fixture's, or within 1e-12 /µm where
-##    the fixture's is below 1e-8 (flat: a central difference of float rounding).
+## Q  At the fixture's 50 medium points (medium_points.txt): Dish.nutrient_at's concentration is the fixture's within 1e-4 relative (the
+##    bound; the probe sums the grid's bilinear read and the clouds in float32 where the fixture was computed in doubles: the difference
+##    measured 1e-5). The gradient comes from the fixture's recorded slopes no longer (they are the stepped reader's, which the pool
+##    replaced): this test mirrors the read at the point in doubles — the grid's part by the reader's rule (a central difference at each of
+##    the quad's four cells divided by the true distance, blended by the bilinear weights, over the masked cells: a cell whose centre is in
+##    the dish holds its own value, a rim cell holds its nearest inside neighbour's, a cell with none holds 0, as DishGrid and the snapshot
+##    do) and the clouds' part as their entries hold it (reach from peak and cut, the Gaussian and its gradient) — and compares per
+##    component within 1e-4 relative. Where the mirror's part is exactly 0 (a flat neighbourhood with no cloud reaching) the answer must
+##    be exactly 0 too.
 ## Paused, each point's answer is waited for with ParityGame.answer_now.
 
 var g: ParityGame
@@ -32,6 +37,12 @@ func _run() -> void:
 	var dish: Dish = made[0]
 	TestUtil.show(made[1] == "", "L the pool holds the fixture word for word%s" % ("" if made[1] == "" else ": " + made[1]))
 	g.look_at(dish, 0.25)
+	var conc: PackedFloat32Array = ParityGame.gz("state_field_conc.bin.gz").to_float32_array()
+	var puffs: PackedFloat32Array = ParityGame.gz("state_field_puffs.bin.gz").to_float32_array()
+	var grid := DishGrid.make(ParityGame.FIXTURE_RADIUS, StartConditions.MIN_NUTRIENT_RESOLUTION, 0.0, 0)
+	var eff: Array = []
+	for i in grid.n * grid.n:
+		eff.append(float(conc[grid.owner[i]]) if grid.owner[i] >= 0 else 0.0)
 	var re := RegEx.create_from_string("point (Vector2\\([^)]*\\)) read (Vector3\\([^)]*\\))")
 	var points := 0
 	var right := 0
@@ -43,21 +54,84 @@ func _run() -> void:
 			continue
 		points += 1
 		var p: Vector2 = str_to_var(m.get_string(1))
-		var want: Vector3 = str_to_var(m.get_string(2))
+		var rec: Vector3 = str_to_var(m.get_string(2))
 		dish.nutrient_at(g.place + p)
 		await g.answer_now()
 		var got := dish.nutrient_at(g.place + p)
 		var c := float(got["concentration"])
-		var size := (got["gradient"] as Vector2).length()
-		var want_size := Vector2(want.y, want.z).length()
-		var off_c := absf(c - want.x) / maxf(absf(want.x), 1e-30)
-		var flat := want_size < 1e-8
-		var off_g := absf(size - want_size) if flat else absf(size - want_size) / want_size
+		var wg := _read_grid(eff, grid.n, p) + _read_clouds(puffs, p)
+		var gv: Vector2 = got["gradient"]
+		var off_c := absf(c - rec.x) / maxf(absf(rec.x), 1e-30)
+		var off_g := maxf(_off(gv.x, wg.x), _off(gv.y, wg.y))
 		worst_c = maxf(worst_c, off_c)
 		worst_g = maxf(worst_g, off_g)
-		if off_c <= 1e-4 and ((flat and off_g <= 1e-12) or (not flat and off_g <= 1e-4)):
+		if off_c <= 1e-4 and off_g <= 1e-4:
 			right += 1
 		elif points - right <= 5:
-			print("     point %s: concentration %s (the fixture %s), gradient %s (the fixture %s)" % [p, c, want.x, got["gradient"], Vector2(want.y, want.z)])
-	TestUtil.show(points == 50 and right == 50, "Q the readout at the fixture's %d points: %d within bounds; concentration off by at most %s relative, the gradient's size by %s" % [points, right, String.num_scientific(worst_c), String.num_scientific(worst_g)])
+			print("     point %s: concentration %s (the fixture %s), gradient %s (the mirror %s)" % [p, c, rec.x, got["gradient"], wg])
+	TestUtil.show(points == 50 and right == 50, "Q the readout at the fixture's %d points: %d within bounds; concentration off by at most %s relative, the gradient by %s" % [points, right, String.num_scientific(worst_c), String.num_scientific(worst_g)])
 	TestUtil.finish(self, "OK parity_queries_test")
+
+
+## Relative difference; exact 0 against exactly 0 (an answer that is not 0 where the field is flat fails).
+static func _off(got: float, want: float) -> float:
+	if want == 0.0:
+		return 0.0 if got == 0.0 else INF
+	return absf(got - want) / absf(want)
+
+
+## The grid's read at p by the reader's rule: bilinear on the masked cells (bilinear so that the concentration is, the gradient is
+## what the reader answers with), the quad's fx clamp keeping x0 <= n - 2 so only the outward neighbour ever needs a clamp.
+static func _read_grid(eff: Array, n: int, p: Vector2) -> Vector2:
+	var R := ParityGame.FIXTURE_RADIUS
+	var sp := 2.0 * R / n
+	var fx := clampf((p.x + R) / sp - 0.5, 0.0, float(n) - 1.001)
+	var fy := clampf((p.y + R) / sp - 0.5, 0.0, float(n) - 1.001)
+	var x0 := int(fx)
+	var y0 := int(fy)
+	var tx := fx - float(x0)
+	var ty := fy - float(y0)
+	var xm := maxi(x0 - 1, 0)
+	var xr := mini(x0 + 2, n - 1)
+	var ym := maxi(y0 - 1, 0)
+	var yp := mini(y0 + 2, n - 1)
+	var c00: float = eff[y0 * n + x0]
+	var c10: float = eff[y0 * n + x0 + 1]
+	var c01: float = eff[(y0 + 1) * n + x0]
+	var c11: float = eff[(y0 + 1) * n + x0 + 1]
+	var gx00: float = (c10 - float(eff[y0 * n + xm])) / (float(x0 + 1 - xm) * sp)
+	var gx10: float = (float(eff[y0 * n + xr]) - c00) / (float(xr - x0) * sp)
+	var gx01: float = (c11 - float(eff[(y0 + 1) * n + xm])) / (float(x0 + 1 - xm) * sp)
+	var gx11: float = (float(eff[(y0 + 1) * n + xr]) - c01) / (float(xr - x0) * sp)
+	var gy00: float = (c01 - float(eff[ym * n + x0])) / (float(y0 + 1 - ym) * sp)
+	var gy10: float = (c11 - float(eff[ym * n + x0 + 1])) / (float(y0 + 1 - ym) * sp)
+	var gy01: float = (float(eff[yp * n + x0]) - c00) / (float(yp - y0) * sp)
+	var gy11: float = (float(eff[yp * n + x0 + 1]) - c10) / (float(yp - y0) * sp)
+	var gtop: float = gx00 + (gx10 - gx00) * tx
+	var gbot: float = gx01 + (gx11 - gx01) * tx
+	var gleft: float = gy00 + (gy01 - gy00) * ty
+	var gright: float = gy10 + (gy11 - gy10) * ty
+	return Vector2(gtop + (gbot - gtop) * ty, gleft + (gright - gleft) * tx)
+
+
+## The clouds' read at p: every cloud of the fixture whose reach covers p (peak and cut as `pool_bin_count` weighs them), in slot order.
+static func _read_clouds(puffs: PackedFloat32Array, p: Vector2) -> Vector2:
+	var out := Vector2.ZERO
+	for k in puffs.size() / 5:
+		var o := k * 5
+		var mass := float(puffs[o + 2])
+		var v := float(puffs[o + 3])
+		var peak := mass / (TAU * v)
+		var cut := maxf(Dish.CLOUD_CUT * float(puffs[o + 4]) * Cell.DETECTION_FLOOR, 1e-30)
+		if peak <= cut:
+			continue
+		var reach2 := 2.0 * v * log(peak / cut)
+		var dx := p.x - float(puffs[o])
+		var dy := p.y - float(puffs[o + 1])
+		var r2 := dx * dx + dy * dy
+		if r2 > reach2:
+			continue
+		var ci := mass / (TAU * v) * exp(-r2 * 0.5 / v)
+		out.x -= ci * dx / v
+		out.y -= ci * dy / v
+	return out

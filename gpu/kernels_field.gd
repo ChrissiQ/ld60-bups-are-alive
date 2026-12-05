@@ -174,20 +174,27 @@ void main() {
 ## WORLD[WD_CELLS]; a dish's own geometry is in DISHP. The motion table, and every constant of the model, stay in P; no pooled kernel reads
 ## P's slots of a dish (cells, spacing, origin, radius, feed, handover, the bins, the capacities).
 const POOL_READF := """
-// the field's concentration (and its gradient) at a point of dish d, bilinear in the snapshot
+// the field's concentration at a point of dish d (bilinear in the snapshot) and its gradient: EFF4 holds each cell's concentration and its
+// central difference in x and y (pool_grad, divided by the true distance and clamped at the grid's edge, where the repeated column or row
+// makes it a one-sided difference), so the read is four vector taps of the quad's four cells blended by the bilinear weights. fx's clamp
+// keeps x0 <= n - 2, so a corner's inward neighbour is always in range; the gradient is continuous wherever the field is and steps on no
+// cell-centre line
 void readf_d(uint d, float x, float y, out float c, out float gx, out float gy) {
-	int n = int(DPU(d, DP_CELLS)); float sp = DPF(d, DP_SPACING), org = DPF(d, DP_RADIUS);
+	int n = int(DPU(d, DP_CELLS));
+	float sp = DPF(d, DP_SPACING), org = DPF(d, DP_RADIUS);
 	float fx = clamp((x + org) / sp - 0.5, 0.0, float(n) - 1.001);
 	float fy = clamp((y + org) / sp - 0.5, 0.0, float(n) - 1.001);
 	int x0 = int(fx), y0 = int(fy);
 	float tx = fx - float(x0), ty = fy - float(y0);
 	int i0 = int(DPU(d, DP_FIELD_BASE)) + y0 * n + x0;
-	float c00 = EFF[i0], c10 = EFF[i0 + 1], c01 = EFF[i0 + n], c11 = EFF[i0 + n + 1];
-	float top = c00 + (c10 - c00) * tx;
-	float bottom = c01 + (c11 - c01) * tx;
+	vec4 v00 = EFF4[i0], v10 = EFF4[i0 + 1], v01 = EFF4[i0 + n], v11 = EFF4[i0 + n + 1];
+	float top = v00.x + (v10.x - v00.x) * tx;
+	float bottom = v01.x + (v11.x - v01.x) * tx;
 	c = top + (bottom - top) * ty;
-	gx = ((c10 - c00) + ((c11 - c01) - (c10 - c00)) * ty) / sp;
-	gy = (bottom - top) / sp;
+	float gtop = v00.y + (v10.y - v00.y) * tx, gbot = v01.y + (v11.y - v01.y) * tx;
+	float gleft = v00.z + (v01.z - v00.z) * ty, gright = v10.z + (v11.z - v10.z) * ty;
+	gx = gtop + (gbot - gtop) * ty;
+	gy = gleft + (gright - gleft) * tx;
 }
 // the pool cell of dish d that holds a point
 uint cell_at(uint d, float x, float y) {
@@ -225,6 +232,23 @@ CELL_LOOP(f, WORLD[WD_CELLS])
 
 const K_POOL_SNAPSHOT := """
 void f(uint c, uint d, uint l) { int o = OWNER[c]; EFF[c] = o >= 0 ? CONC[o] : 0.0; }
+CELL_LOOP(f, WORLD[WD_CELLS])
+"""
+
+## The snapshot with its gradient, packed into EFF4 (a vec4 a cell: concentration, the central difference in x, the one in y) for the
+## swimmers' and the probes' reads. The gradient is the central differences done once per cell instead of once per read: divided by the
+## true distance between the cells it takes, one-sided at the grid's edge (where the repeated column or row makes it that), clamped so a
+## corner's inward neighbour is always in range. A cell outside a dish's grid keeps no packed value; no read reaches there.
+const K_POOL_GRAD := """
+void f(uint c, uint d, uint l) {
+	int n = int(DPU(d, DP_CELLS));
+	int x = int(l) % n, y = int(l) / n;
+	float sp = DPF(d, DP_SPACING);
+	int xm = max(x - 1, 0), xp = min(x + 1, n - 1), ym = max(y - 1, 0), yp = min(y + 1, n - 1);
+	float gx = (EFF[c + (xp - x)] - EFF[c - (x - xm)]) / (float(xp - xm) * sp);
+	float gy = (EFF[c + (yp - y) * n] - EFF[c - (y - ym) * n]) / (float(yp - ym) * sp);
+	EFF4[c] = vec4(EFF[c], gx, gy, 0.0);
+}
 CELL_LOOP(f, WORLD[WD_CELLS])
 """
 
@@ -650,12 +674,13 @@ static func register(out: Dictionary) -> void:
 	GpuKernels.add(out, "pool_feed", K_POOL_FEED, cell_b + ["CONC", "WGT"])
 	GpuKernels.add(out, "pool_clear", K_POOL_CLEAR, cell_b + ["DLO", "DHI", "RLO", "RHI", "ALO", "AHI"])
 	GpuKernels.add(out, "pool_snapshot", K_POOL_SNAPSHOT, cell_b + ["CONC", "OWNER", "EFF"])
-	GpuKernels.add(out, "pool_swim", _pooled_swim(), bup_b + ["BUPS", "EFF", "TABLE", "ENTD", "BINS", "BINC", "BMARK", "PUFF"], POOL_READF + LOOKUP_FUNCS + GpuKernelsClouds.POOL_CLOUD_FUNCS)
-	GpuKernels.add(out, "pool_demand", K_POOL_DEMAND, bup_b + ["BUPS", "EFF", "OWNER", "CONC", "WANT", "WANTC", "CELLOF", "DLO", "DHI", "RLO", "RHI", "ALO", "AHI", "ENTD", "BINS", "BINC", "BMARK", "PUFF", "PDLO", "PDHI"], fixed + POOL_READF + POOL_READC + GpuKernelsClouds.POOL_CLOUD_FUNCS)
-	GpuKernels.add(out, "pool_swim_demand", pool_swim_demand(), bup_b + ["BUPS", "EFF", "TABLE", "OWNER", "CONC", "WANT", "WANTC", "CLOUDC", "CELLOF", "DLO", "DHI", "RLO", "RHI", "ALO", "AHI", "ENTD", "BINS", "BINC", "BMARK", "PUFF", "PDLO", "PDHI"],
+	GpuKernels.add(out, "pool_grad", K_POOL_GRAD, cell_b + ["EFF", "EFF4"])
+	GpuKernels.add(out, "pool_swim", _pooled_swim(), bup_b + ["BUPS", "EFF4", "TABLE", "ENTD", "BINS", "BINC", "BMARK", "PUFF"], POOL_READF + LOOKUP_FUNCS + GpuKernelsClouds.POOL_CLOUD_FUNCS)
+	GpuKernels.add(out, "pool_demand", K_POOL_DEMAND, bup_b + ["BUPS", "EFF", "EFF4", "OWNER", "CONC", "WANT", "WANTC", "CELLOF", "DLO", "DHI", "RLO", "RHI", "ALO", "AHI", "ENTD", "BINS", "BINC", "BMARK", "PUFF", "PDLO", "PDHI"], fixed + POOL_READF + POOL_READC + GpuKernelsClouds.POOL_CLOUD_FUNCS)
+	GpuKernels.add(out, "pool_swim_demand", pool_swim_demand(), bup_b + ["BUPS", "EFF", "EFF4", "TABLE", "OWNER", "CONC", "WANT", "WANTC", "CLOUDC", "CELLOF", "DLO", "DHI", "RLO", "RHI", "ALO", "AHI", "ENTD", "BINS", "BINC", "BMARK", "PUFF", "PDLO", "PDHI"],
 		fixed + POOL_READF + POOL_READC + LOOKUP_FUNCS + GpuKernelsClouds.POOL_CLOUD_FUNCS)
 	GpuKernels.add(out, "pool_cells", K_POOL_CELLS, cell_b + ["CONC", "OWNER", "DLO", "DHI", "RLO", "RHI", "ALO", "AHI", "SCALE"], fixed)
-	GpuKernels.add(out, "pool_apply", K_POOL_APPLY, bup_b + ["BUPS", "EFF", "WANT", "WANTC", "CELLOF", "SCALE", "ENTD", "BINS", "BINC", "BMARK", "PUFF", "PSCALE", "OWNER", "CONC", "CONC2B", "WANT2", "CELL2", "AWLO", "AWHI", "ADLO", "ADHI"], fixed + POOL_READF + GpuKernelsClouds.POOL_CLOUD_FUNCS)
+	GpuKernels.add(out, "pool_apply", K_POOL_APPLY, bup_b + ["BUPS", "EFF4", "WANT", "WANTC", "CELLOF", "SCALE", "ENTD", "BINS", "BINC", "BMARK", "PUFF", "PSCALE", "OWNER", "CONC", "CONC2B", "WANT2", "CELL2", "AWLO", "AWHI", "ADLO", "ADHI"], fixed + POOL_READF + GpuKernelsClouds.POOL_CLOUD_FUNCS)
 	GpuKernels.add(out, "pool_ac_cells", K_POOL_AC_CELLS, cell_b + ["CONC2", "CONC2B", "AWLO", "AWHI", "ADLO", "ADHI", "SCALE2"], fixed)
 	GpuKernels.add(out, "pool_ac_apply", K_POOL_AC_APPLY, bup_b + ["BUPS", "WANT2", "CELL2", "SCALE2"])
 	GpuKernels.add(out, "pool_dep_land", K_POOL_DEP_LAND, cell_b + ["EFF", "CONC", "DPLO", "DPHI"], fixed)

@@ -762,9 +762,9 @@ static func _register_pool(out: Dictionary) -> void:
 	GpuKernels.add(out, "pool_cloud_live", K_POOL_CLOUD_LIVE, ["WORLD", "DSTATE", "PUFF", "CLIVE"], "", 64, types)
 	GpuKernels.add(out, "pool_cloud_cadence", K_POOL_CLOUD_CADENCE, ["DSTATE", "DISHP", "CLIVE"], "", 64, types)
 	GpuKernels.add(out, "pool_probe", K_POOL_PROBE, ["WORLD", "DISHP", "ENTD", "BINS", "BINC", "BMARK", "PUFF", "PDLO", "PDHI", "PSCALE", "PQ", "PR"], AFTER_COMMIT_FUNCS + POOL_CLOUD_FUNCS)
-	GpuKernels.add(out, "pool_probe_full", K_POOL_PROBE_FULL, ["P", "WORLD", "TABLE", "DISHP", "EFF", "ENTD", "BINS", "BINC", "BMARK", "PUFF", "PDLO", "PDHI", "PSCALE", "SPQ", "SPR"],
+	GpuKernels.add(out, "pool_probe_full", K_POOL_PROBE_FULL, ["P", "WORLD", "TABLE", "DISHP", "EFF4", "ENTD", "BINS", "BINC", "BMARK", "PUFF", "PDLO", "PDHI", "PSCALE", "SPQ", "SPR"],
 		AFTER_COMMIT_FUNCS + GpuKernelsField.POOL_READF + GpuKernelsField.LOOKUP_FUNCS + POOL_CLOUD_FUNCS + POOL_STEER_FUNCS, 64, {"SPQ": "float", "SPR": "float"})
-	GpuKernels.add(out, "pool_probe_slots", K_POOL_PROBE_SLOTS, ["P", "WORLD", "TABLE", "DISHP", "EFF", "ENTD", "BINS", "BINC", "BMARK", "PUFF", "PDLO", "PDHI", "PSCALE", "SPQ", "SPR"],
+	GpuKernels.add(out, "pool_probe_slots", K_POOL_PROBE_SLOTS, ["P", "WORLD", "TABLE", "DISHP", "EFF4", "ENTD", "BINS", "BINC", "BMARK", "PUFF", "PDLO", "PDHI", "PSCALE", "SPQ", "SPR"],
 		AFTER_COMMIT_FUNCS + GpuKernelsField.POOL_READF + GpuKernelsField.LOOKUP_FUNCS + POOL_CLOUD_FUNCS + POOL_STEER_FUNCS, 64, {"SPQ": "float", "SPR": "float"})
 	assert(GpuLayout.D_MAX == 1024, "pool_death_bases takes four rows a thread of one group of 256")
 	GpuKernels.add(out, "pool_death_bases", K_POOL_DEATH_BASES, ["P", "DSTATE", "DISHP", "CBASE"], DEATH_FUNCS, 256, types)

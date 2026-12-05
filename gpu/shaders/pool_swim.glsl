@@ -9,7 +9,7 @@ layout(set = 0, binding = 2, std430) buffer B_BLKDISH { uint BLKDISH[]; };
 layout(set = 0, binding = 3, std430) buffer B_DSTATE { uint DSTATE[]; };
 layout(set = 0, binding = 4, std430) buffer B_DISHP { uint DISHP[]; };
 layout(set = 0, binding = 5, std430) buffer B_BUPS { float BUPS[]; };
-layout(set = 0, binding = 6, std430) buffer B_EFF { float EFF[]; };
+layout(set = 0, binding = 6, std430) buffer B_EFF4 { vec4 EFF4[]; };
 layout(set = 0, binding = 7, std430) buffer B_TABLE { float TABLE[]; };
 layout(set = 0, binding = 8, std430) buffer B_ENTD { vec4 ENTD[]; };
 layout(set = 0, binding = 9, std430) buffer B_BINS { uint BINS[]; };
@@ -118,20 +118,27 @@ float gauss(inout uint s) { float a = u01(s); float b = u01(s); return sqrt(-2.0
 #define CELL_LOOP(F, BOUND) void main() { uint n_ = (BOUND); for (uint c_ = gl_GlobalInvocationID.x; c_ < n_; c_ += GRID_STRIDE) { uint d_ = CELLDISH[c_]; if (d_ == NO_DISH) continue; uint l_ = c_ - DPU(d_, DP_FIELD_BASE), m_ = DPU(d_, DP_CELLS); if (l_ < m_ * m_) F(c_, d_, l_); } }
 #define LEDGER(d, t, amount) { if (WORLD[WD_LEDGER] != 0u) { float rest_ = (amount); uint lo_ = (d) * DS_WORDS + DS_LEDGER + 2u * (t), hi_ = lo_ + 1u; while (rest_ > 0.0) { float part_ = min(rest_, 4000.0); rest_ -= part_; uint q_ = uint(part_ * 1048576.0 + 0.5); uint old_ = atomicAdd(DSTATE[lo_], q_); if (old_ + q_ < old_) atomicAdd(DSTATE[hi_], 1u); } } }
 
-// the field's concentration (and its gradient) at a point of dish d, bilinear in the snapshot
+// the field's concentration at a point of dish d (bilinear in the snapshot) and its gradient: EFF4 holds each cell's concentration and its
+// central difference in x and y (pool_grad, divided by the true distance and clamped at the grid's edge, where the repeated column or row
+// makes it a one-sided difference), so the read is four vector taps of the quad's four cells blended by the bilinear weights. fx's clamp
+// keeps x0 <= n - 2, so a corner's inward neighbour is always in range; the gradient is continuous wherever the field is and steps on no
+// cell-centre line
 void readf_d(uint d, float x, float y, out float c, out float gx, out float gy) {
-	int n = int(DPU(d, DP_CELLS)); float sp = DPF(d, DP_SPACING), org = DPF(d, DP_RADIUS);
+	int n = int(DPU(d, DP_CELLS));
+	float sp = DPF(d, DP_SPACING), org = DPF(d, DP_RADIUS);
 	float fx = clamp((x + org) / sp - 0.5, 0.0, float(n) - 1.001);
 	float fy = clamp((y + org) / sp - 0.5, 0.0, float(n) - 1.001);
 	int x0 = int(fx), y0 = int(fy);
 	float tx = fx - float(x0), ty = fy - float(y0);
 	int i0 = int(DPU(d, DP_FIELD_BASE)) + y0 * n + x0;
-	float c00 = EFF[i0], c10 = EFF[i0 + 1], c01 = EFF[i0 + n], c11 = EFF[i0 + n + 1];
-	float top = c00 + (c10 - c00) * tx;
-	float bottom = c01 + (c11 - c01) * tx;
+	vec4 v00 = EFF4[i0], v10 = EFF4[i0 + 1], v01 = EFF4[i0 + n], v11 = EFF4[i0 + n + 1];
+	float top = v00.x + (v10.x - v00.x) * tx;
+	float bottom = v01.x + (v11.x - v01.x) * tx;
 	c = top + (bottom - top) * ty;
-	gx = ((c10 - c00) + ((c11 - c01) - (c10 - c00)) * ty) / sp;
-	gy = (bottom - top) / sp;
+	float gtop = v00.y + (v10.y - v00.y) * tx, gbot = v01.y + (v11.y - v01.y) * tx;
+	float gleft = v00.z + (v01.z - v00.z) * ty, gright = v10.z + (v11.z - v10.z) * ty;
+	gx = gtop + (gbot - gtop) * ty;
+	gy = gleft + (gright - gleft) * tx;
 }
 // the pool cell of dish d that holds a point
 uint cell_at(uint d, float x, float y) {

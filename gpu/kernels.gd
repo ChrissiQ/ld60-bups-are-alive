@@ -20,6 +20,9 @@ const TYPES := {
 	"PQ": "float", "PR": "float", "DPLO": "uint", "DPHI": "uint", "WANTC": "float", "PAL": "uint", "PEXC": "uint",
 	# the second food (acetate): its grid (and the copy diffusion needs), the bups' wants and the places they take from, the per-cell sums of what is wanted and let go (2^30 to the unit, two words each) and the share of the want each cell can give
 	"CONC2": "float", "CONC2B": "float", "WANT2": "float", "CELL2": "int", "AWLO": "uint", "AWHI": "uint", "ADLO": "uint", "ADHI": "uint", "SCALE2": "float",
+	# the snapshot with the gradient: each cell's concentration, its central difference in x and its central difference in y (EFF4, a vec4
+	# a cell), packed by pool_grad so the swimmers and the probes read the field and its gradient in four vector taps and no divisions
+	"EFF4": "vec4",
 	# The bup records read as integers: a record holds its id as two uint words (0 and 21), and an id below 2^23 is a denormal float
 	# pattern that a float-typed move may flush, so ids are read through the uint views and records are moved whole through the
 	# uvec4 views (16 bytes at a time, so that neighbouring threads touch neighbouring memory). Never copy a record as floats.
