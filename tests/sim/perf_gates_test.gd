@@ -4,7 +4,7 @@ extends SceneTree
 ## each file's `environment` says on what.
 ##
 ## Scenario letters (the baseline's keys, the gates' names): A, one 90 mm dish of 1,000,000 bups on the game screen; B, that dish with 940,000
-## bups and six more dishes of 12,000; C100 and C48, 20 dishes of 100 bups with grids of 100 x 100 and 48 x 48 cells; C (the gate), 100 dishes
+## bups and six more dishes of 12,000; C100 and C48, 20 dishes of 100 bups with grids of 100 x 100 and 48 x 48 grid squares; C (the gate), 100 dishes
 ## of 100 bups; D, 100 dishes of 10,000 bups; E, one 45 mm dish of 100,000 bups; F, one 90 mm dish of 2,000,000
 ## bups; G, 50, 200 or 1,000 bups in one 45 mm dish; x1, the share of display frames in which a new picture is shown at playback speed x1.
 ## A, B and the interface are measured by tests/sim/interface_gate.gd, the others here. Gates C, D, F, G and x1 run their dishes with both
@@ -26,7 +26,7 @@ extends SceneTree
 ## - The speed column of gates E, F, G and x1 is measured windowed through the real sim thread (GpuSimBackend, WorldClient; no game
 ##   stack): the main thread only sends set_time each frame, tells the sim which payload texture it bound, and reads snapshots.
 ##   The dishes are filled to their limit at once (the founder's genes, reserves from none to full,
-##   masses 1 to 2 birth masses, spread inside 95% of the rim), nutrient and feed at the setup maxima, 100 cells across; 12 s of settling,
+##   masses 1 to 2 birth masses, spread inside 95% of the rim), nutrient and feed at the setup maxima, 100 grid squares across; 12 s of settling,
 ##   then the window. Achieved speed = the snapshots' world clock over the wall clock. Expected:
 ##   E: 100,000 bups, 45 mm, x10,000, 600 s: every sliding 60 s window (1 s apart) >= x9,500 and the whole run >= baseline E's mean
 ##     minus its spread, 9,994 - 8.3 = x9,985.7 [measured baseline]; expected to pass: a 100k step is about 0.9 ms of GPU plus about 0.5 ms
@@ -52,7 +52,7 @@ extends SceneTree
 ##   bound: many dishes of the default size at half the top speed or better). Measured: x6,050, and x6,097 with `husks=0` (a step of 3.22
 ##   and 3.20 ms), so about 20% of room [measured, one process each]. The cost is the 100 grids' (1M cells),
 ##   not the 10,000 bups'. `dishes=` and `radius=` rerun it at other sizes as a diagnosis (300 um gives the smallest grid, 48 x 48).
-##   D: 100 dishes of 10,000 bups at the limit (45 mm, 100 cells across): the speed reached >= x900 (the bound). Measured: x1,162, and
+##   D: 100 dishes of 10,000 bups at the limit (45 mm, 100 grid squares across): the speed reached >= x900 (the bound). Measured: x1,162, and
 ##   x1,165 with `husks=0` (a step of 16.8 and 16.7 ms: 20 s over the step is x1,190, the rest the iterations' fixed cost) [measured, one
 ##   process each]. The step is above the sum of its parts (half of gate F's 16.7 ms 2M step for the 1M bups, plus gate C's 3.2 ms for
 ##   the 100 grids: 11.6 ms [derived]): the 100 dishes' own passes, not derived here.
@@ -88,7 +88,7 @@ const C_SPEED_FLOOR := 5000.0  ## gate C: the speed 100 default dishes must reac
 const C_DISHES := 100
 const C_BUPS := 100
 const C_RADIUS := 45000.0  ## µm: the default dish (StartConditions.DEFAULT_RADIUS), a 100 x 100 grid
-const C_ACROSS := 100  ## its grid's cells across
+const C_ACROSS := 100  ## its grid's grid squares across
 const C_SECONDS := 30.0
 const D_SPEED_FLOOR := 900.0  ## gate D: the speed 100 dishes of 10,000 bups must reach
 const D_DISHES := 100
@@ -248,7 +248,7 @@ static func gate_speed_kept(speed: float, baseline_mean: float, baseline_spread:
 
 
 ## The dish: `n` bups at once (its limit), the founder's genes, reserves from none to full, masses 1 to 2 birth masses, inside 95% of
-## the rim; nutrient and feed at the setup maxima; 100 cells across; `flags` the DishSpec's (HUSKS_ON for gates C, D, F, G and x1).
+## the rim; nutrient and feed at the setup maxima; 100 grid squares across; `flags` the DishSpec's (HUSKS_ON for gates C, D, F, G and x1).
 static func filled_spec(n: int, radius: float, number := 1, seed_value := 3, flags := 0) -> DishSpec:
 	var spec := DishSpec.new()
 	spec.number = number
@@ -598,7 +598,7 @@ func _gate_c_speed() -> void:
 			dishes = int(a.substr(7))
 		if a.begins_with("radius="):  ## a diagnosis (the grid's size: 45000 gives the default dish's 100 x 100), not the gate
 			radius = float(a.substr(7))
-	var across := DishGrid.cells_across(radius, StartConditions.MIN_NUTRIENT_RESOLUTION)
+	var across := DishGrid.squares_across(radius, StartConditions.MIN_NUTRIENT_RESOLUTION)
 	TestUtil.show(radius != C_RADIUS or across == C_ACROSS, "gate C: the default dish has a %d x %d grid" % [C_ACROSS, C_ACROSS])
 	var specs: Array = []
 	for i in dishes:
@@ -717,7 +717,7 @@ func _row_55() -> void:
 		grid_ms.append((Time.get_ticks_usec() - g0) / 1000.0)
 	grid_ms.sort()
 	var bound := most_iteration + most_rest + own_pass + DISPLAY_FRAME_MS
-	print("PIPETTE1M [measured] 1M dish at x10,000: %d bups moved; the call %d us on the main thread; reply after %.1f ms (%d iterations ended meanwhile; the longest iteration seen %.2f ms, rest %.2f ms; its retarget pass %.2f ms; last sync %.2f ms); the worst frame of the wait %.1f ms; a new dish's grid (DishGrid.make, 100 cells, on this thread: made ahead, so not waited for) %.1f ms median of 3; a second pipette's pass alone (SimCore.pipette with its grid made, %d bups) %.1f ms" % [moved, call_us, reply_ms, iterations, most_iteration, most_rest, own_pass, float(t.get("sync_ms", 0.0)), worst_ms, grid_ms[1], timed.value()[1], pass_ms])
+	print("PIPETTE1M [measured] 1M dish at x10,000: %d bups moved; the call %d us on the main thread; reply after %.1f ms (%d iterations ended meanwhile; the longest iteration seen %.2f ms, rest %.2f ms; its retarget pass %.2f ms; last sync %.2f ms); the worst frame of the wait %.1f ms; a new dish's grid (DishGrid.make, 100 grid squares, on this thread: made ahead, so not waited for) %.1f ms median of 3; a second pipette's pass alone (SimCore.pipette with its grid made, %d bups) %.1f ms" % [moved, call_us, reply_ms, iterations, most_iteration, most_rest, own_pass, float(t.get("sync_ms", 0.0)), worst_ms, grid_ms[1], timed.value()[1], pass_ms])
 	TestUtil.show(moved > 0 and call_us < 1000 and worst_ms <= 3.0 * DISPLAY_FRAME_MS, "1M pipette: the pipette of a 1M dish moved %d bups; the main thread's call %d us (< 1 ms), no frame of the wait over 3 display frames (worst %.1f ms)" % [moved, call_us, worst_ms])
 	print("PIPETTE1M [measured] the screen's side of the reply: Dish.adopt of the receiver (the source's 1M limit) %.2f ms; the worst of the 20 frames after it, the receiver drawn in the main view (its picture made for its count), %.1f ms; Main's own part (_finish_pipette: the strip, the dish set) not measured here" % [adopt[0], adopt[1]])
 	TestUtil.show(adopt[0] < DISPLAY_FRAME_MS and adopt[1] <= 3.0 * DISPLAY_FRAME_MS, "1M pipette: taking the reply stalls no frame (adopt %.2f ms, then the worst frame %.1f ms)" % [adopt[0], adopt[1]])

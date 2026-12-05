@@ -125,11 +125,11 @@ void f(uint l) {
 	if (INSIDE[c] != 0) v += FIX30(FAINTHI[l], FAINTLO[l]) / FAINT_UNIT;
 	VIEW[c] = v;
 }
-GRID_LOOP(f, DPU(uint(pcs.pa), DP_CELLS) * DPU(uint(pcs.pa), DP_CELLS))
+GRID_LOOP(f, DPU(uint(pcs.pa), DP_SQUARES) * DPU(uint(pcs.pa), DP_SQUARES))
 """
 
-## The clouds of dish row `pcs.pa`, every one, for the picture alone (no list is read): each adds its concentration at the centres of the cells
-## its reach covers (a cloud with no reach, which no bup can sense and no list holds, the block of cells round it), into a sum a cell of the
+## The clouds of dish row `pcs.pa`, every one, for the picture alone (no list is read): each adds its concentration at the centres of the grid squares
+## its reach covers (a cloud with no reach, which no bup can sense and no list holds, the block of grid squares round it), into a sum a cell of the
 ## dish (FAINTLO, FAINTHI: fixed point, FAINT_UNIT x 2^30 to the unit of concentration, wide enough for a strong cloud and fine
 ## to well under the detection floor, so the order the threads run in does not matter). A cloud made since the lists were last built
 ## (its sigma word is still 0) is not yet in the picture.
@@ -137,7 +137,7 @@ const FAINT_UNIT := 4096.0
 
 const K_POOL_VIEW_FAINT_CLEAR := """
 void f(uint l) { FAINTLO[l] = 0u; FAINTHI[l] = 0u; }
-GRID_LOOP(f, DPU(uint(pcs.pa), DP_CELLS) * DPU(uint(pcs.pa), DP_CELLS))
+GRID_LOOP(f, DPU(uint(pcs.pa), DP_SQUARES) * DPU(uint(pcs.pa), DP_SQUARES))
 """
 
 const K_POOL_VIEW_FAINT := """
@@ -151,7 +151,7 @@ void f(uint k) {
 	float dm = FIX20(PDHI[k], PDLO[k]);
 	float x = PUFF[o], y = PUFF[o + 1], mass = PUFF[o + 2] + (dm > 0.0 ? dm * PSCALE[k] : 0.0), v = PUFF[o + 3];
 	if (!(mass > 0.0) || !(v > 0.0)) return;
-	int n = int(DPU(d, DP_CELLS)); float sp = DPF(d, DP_SPACING), org = DPF(d, DP_RADIUS); uint base = DPU(d, DP_FIELD_BASE);
+	int n = int(DPU(d, DP_SQUARES)); float sp = DPF(d, DP_SPACING), org = DPF(d, DP_RADIUS); uint base = DPU(d, DP_FIELD_BASE);
 	float reach = PUFF[o + 6] > 0.0 ? sqrt(PUFF[o + 6]) : 0.0;
 	int x0 = max(0, int(floor((x - reach + org) / sp - 0.5))), x1 = min(n - 1, int(ceil((x + reach + org) / sp - 0.5)));
 	int y0 = max(0, int(floor((y - reach + org) / sp - 0.5))), y1 = min(n - 1, int(ceil((y + reach + org) / sp - 0.5)));
@@ -175,31 +175,31 @@ void f(uint l) {
 	if (c > pcs.pb) px = 230u | (191u << 8) | (77u << 16) | (uint(min(sqrt(c) * pcs.pc, pcs.pd)) << 24);
 	HAZEPIX[l] = px;
 }
-GRID_LOOP(f, DPU(uint(pcs.pa), DP_CELLS) * DPU(uint(pcs.pa), DP_CELLS))
+GRID_LOOP(f, DPU(uint(pcs.pa), DP_SQUARES) * DPU(uint(pcs.pa), DP_SQUARES))
 """
 
 ## The steering picture of dish row `pcs.pa`: VQ holds the swimmer's speed, its sense range, max_alpha and the
 ## steering window.
 const K_POOL_STEER_MAP := """
-float view_cell(uint base, uint n, int ix, int iy) {
+float view_square(uint base, uint n, int ix, int iy) {
 	int o = OWNER[base + uint(iy) * n + uint(ix)];
 	return o < 0 ? 0.0 : VIEW[uint(o)];
 }
 void f(uint l) {
-	uint d = uint(pcs.pa), n = DPU(d, DP_CELLS), base = DPU(d, DP_FIELD_BASE);
+	uint d = uint(pcs.pa), n = DPU(d, DP_SQUARES), base = DPU(d, DP_FIELD_BASE);
 	uint px = 0u;
 	if (INSIDE[base + l] != 0) {
 		int ni = int(n), x = int(l % n), y = int(l / n);
 		int xm = max(x - 1, 0), xp = min(x + 1, ni - 1), ym = max(y - 1, 0), yp = min(y + 1, ni - 1);
 		float sp = DPF(d, DP_SPACING);
-		float gx = (view_cell(base, n, xp, y) - view_cell(base, n, xm, y)) / (float(xp - xm) * sp);
-		float gy = (view_cell(base, n, x, yp) - view_cell(base, n, x, ym)) / (float(yp - ym) * sp);
+		float gx = (view_square(base, n, xp, y) - view_square(base, n, xm, y)) / (float(xp - xm) * sp);
+		float gy = (view_square(base, n, x, yp) - view_square(base, n, x, ym)) / (float(yp - ym) * sp);
 		float reliable = 2.0 * steering_chance_d(d, VQ[0], VQ[1], VIEW[base + l], sqrt(gx * gx + gy * gy), VQ[3]) - 1.0;
 		px = 90u | (190u << 8) | (255u << 16) | (uint(clamp(reliable * VQ[2], 0.0, 255.0)) << 24);
 	}
 	STEERPIX[l] = px;
 }
-GRID_LOOP(f, DPU(uint(pcs.pa), DP_CELLS) * DPU(uint(pcs.pa), DP_CELLS))
+GRID_LOOP(f, DPU(uint(pcs.pa), DP_SQUARES) * DPU(uint(pcs.pa), DP_SQUARES))
 """
 
 ## The thumbnails' density tiles: a count of the bups in each texel of each dish's tile, the most in any texel of the tile,

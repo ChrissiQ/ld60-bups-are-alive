@@ -25,7 +25,7 @@ func _initialize() -> void:
 	menu.open(dish, true, start)
 	TestUtil.check(menu.initial_panel.visible, "free mode with a start shows the record")
 	TestUtil.check(menu.initial_limit.value_label.text == "5,000" and menu.initial_limit.name_label.text == Strings.t("pause.record_bup_limit"), "the limit row reads 5,000 ('%s')" % menu.initial_limit.value_label.text)
-	TestUtil.check(menu.initial_detail.visible and menu.initial_detail.value_label.text == "200" + Strings.t("pause.cells_across") and menu.initial_detail.name_label.text == Strings.t("pause.record_nutrient_detail"), "the detail row reads 200 across ('%s')" % menu.initial_detail.value_label.text)
+	TestUtil.check(menu.initial_detail.visible and menu.initial_detail.value_label.text == "200" + Strings.t("pause.squares_across") and menu.initial_detail.name_label.text == Strings.t("pause.record_nutrient_detail"), "the detail row reads 200 across ('%s')" % menu.initial_detail.value_label.text)
 	TestUtil.check(menu.initial_thickness.visible and menu.initial_thickness.value_label.text == "10" + Strings.t("pause.times_water") and menu.initial_thickness.name_label.text == Strings.t("pause.record_medium_thickness"), "the thickness row reads 10 x water ('%s')" % menu.initial_thickness.value_label.text)
 	TestUtil.check(menu.initial_stationary.visible and menu.initial_stationary.value_label.text == Strings.t("pause.stationary_value" if start.stationary_phase else "pause.stationary_off_value") and menu.initial_stationary.name_label.text == Strings.t("pause.record_stationary"), "the starvation row shows its value")
 	TestUtil.check(not menu.initial_husks.visible and not menu.initial_plankton_husks.visible, "the husk rows are hidden at their defaults")

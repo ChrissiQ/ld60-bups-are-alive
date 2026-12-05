@@ -146,7 +146,7 @@ With nothing owed, the sim thread waits for the next command. At one step a fram
 
 ## The pool
 
-A dish takes a row of the `DISHP` and `DSTATE` tables (`GpuLayout.D_MAX`, 1024 rows), a 256-aligned segment of record slots, a 256-aligned block of field cells and its cloud-list squares.
+A dish takes a row of the `DISHP` and `DSTATE` tables (`GpuLayout.D_MAX`, 1024 rows), a 256-aligned segment of record slots, a 256-aligned block of field grid squares and its cloud-list bins.
 
 ### Buffers: growing and shrinking
 
@@ -268,7 +268,7 @@ The pool is bounded by what the machine can give the GPU. The pieces:
 - The timing's `memory_need_fraction` is its share of the budget, and `PoolLimits.warning_state` warns "near" at 0.9 of it. The banner therefore goes with a freeze and not with the shrink.
 - A refused iteration is still "stalled". The held share, `memory_fraction`, is only in the debug log.
 
-**Low-memory mode.** `MemoryMode` says whether the game is in low-memory mode: the machine is low or below the minimum, and nothing the player sets changes it. With no rendering device, or the stub backend, there is no pool to protect and the mode is off. The mode limits a dish to `PoolLimits.LOW_BUPS` (500,000 bups), `LOW_DISHES` (10 running dishes) and `LOW_GRID` (200 cells across); a loaded or thawed dish over a limit runs as it is and cannot be raised.
+**Low-memory mode.** `MemoryMode` says whether the game is in low-memory mode: the machine is low or below the minimum, and nothing the player sets changes it. With no rendering device, or the stub backend, there is no pool to protect and the mode is off. The mode limits a dish to `PoolLimits.LOW_BUPS` (500,000 bups), `LOW_DISHES` (10 running dishes) and `LOW_GRID` (200 grid squares across); a loaded or thawed dish over a limit runs as it is and cannot be raised.
 
 **What the player sees.** A notice after the start (after the tutorial) says when the machine is below the minimum or the mode is on (`MemoryNoticeDialog` in `scenes/main.tscn`, once a run for each text). A refused growth shows `banner.memory_budget`.
 
@@ -419,7 +419,7 @@ The code is the end of `pool_life`.
 
 A bup's record word 14 is its donor flag (0 or 1; the drag cost is worked out from the speed gene). A donor (`Genome.DONOR_*`, `CONJ_*`) copies a run of its genes into a non-donor it touches.
 
-The kernels `pool_conj_clear`, `pool_conj_count`, `pool_conj_scan`, `pool_conj_scatter` and `pool_conj_apply` run before `pool_life`. They keep a hashed table of donors by 20 µm cell for each dish; each recipient looks at the cells as far round it as the largest donor could touch it, and changes only itself. `tests/sim/conjugation_isolation_test.gd` checks that dishes do not touch.
+The kernels `pool_conj_clear`, `pool_conj_count`, `pool_conj_scan`, `pool_conj_scatter` and `pool_conj_apply` run before `pool_life`. They keep a hashed table of donors by 20 µm grid square for each dish; each recipient looks at the grid squares as far round it as the largest donor could touch it, and changes only itself. `tests/sim/conjugation_isolation_test.gd` checks that dishes do not touch.
 
 ### Raised ceilings
 
@@ -429,7 +429,7 @@ A bup's record word 12 is its `reach`: two bits a gene, speed the lowest, counti
 
 A bup that takes in more than its growth can use lets go of acetate besides (`Biology.ACETATE_*`: threshold-linear in the growth rate its intake could sustain, its own gain not reduced). A bup with room in its reserve takes acetate up from the cell it is in, at up to 0.45 of its glucose rate and less while there is glucose.
 
-Acetate is a second field in the pool: the main field's grid and medium, no clouds, diffused with it (`DPF_ACETATE`). The kernels are `pool_ac_cells` and `pool_ac_apply`, `pool_diffuse2_a` and `pool_diffuse2_b`, and the fused `pool_ac_conj_life`.
+Acetate is a second field in the pool: the main field's grid and medium, no clouds, diffused with it (`DPF_ACETATE`). The kernels are `pool_ac_squares` and `pool_ac_apply`, `pool_diffuse2_a` and `pool_diffuse2_b`, and the fused `pool_ac_conj_life`.
 
 Not modelled: inhibition by acetate (not significant at neutral pH), the glucose of clouds in the repression, and a view of acetate in the game.
 
@@ -453,22 +453,22 @@ A dish's bups are held at `DP_LIMIT` with a hard cap `DP_CAP`. The trim expects 
 
 A dish's medium is an advanced option (`StartConditions.medium_thickness`, water or thicker). A thicker medium makes plankton clouds last longer so they can be climbed; that is a stopgap for playability, not a realism choice.
 
-The nutrient grid has cells 2R/100 across (R the dish radius), so a big dish keeps plankton as sub-grid Gaussian "clouds" until they have spread to about a cell.
+The nutrient grid's squares are 2R/100 across (R the dish radius), so a big dish keeps plankton as sub-grid Gaussian "clouds" until they have spread to about a cell.
 
 ## The nutrient field
 
 The field pass is fused. `pool_fdiff` (`gpu/kernels_field.gd`) does the feed and the diffusion of glucose and acetate in 16x16 shared-memory tiles with a halo of 3, in rounds of at most 3 iterations. The count of rounds is odd, so the result always lands in `EFF` and `CONC2B`. The fixed `TILES` buffer, built by `SimCore._sync_tiles`, lists the tiles with the dishes that need the most rounds first.
 
-- `pool_dep_land` copies `EFF` to `CONC` with the deposits added. `pool_clear` is out of the step (`pool_cells` zeroes the owner cells' sums).
-- `pool_snapshot` copies `CONC` into `EFF`, the grid swimming and demand read; `pool_grad` then packs each cell's concentration with its central differences in x and y into `EFF4` (a vec4 a cell; a neighbour with no owner is left out, one-sided, so the dish's wall gives no gradient), so swimming and the probes read the field and its gradient in four vector taps and no divisions.
-- `pool_apply`, `pool_apply_count` and `pool_ac_cells` read the acetate from `CONC2B`; `pool_ac_cells` writes `CONC2`.
+- `pool_dep_land` copies `EFF` to `CONC` with the deposits added. `pool_clear` is out of the step (`pool_squares` zeroes the owner squares' sums).
+- `pool_snapshot` copies `CONC` into `EFF`, the grid swimming and demand read; `pool_grad` then packs each square's concentration with its central differences in x and y into `EFF4` (a vec4 a cell; a neighbour with no owner is left out, one-sided, so the dish's wall gives no gradient), so swimming and the probes read the field and its gradient in four vector taps and no divisions.
+- `pool_apply`, `pool_apply_count` and `pool_ac_squares` read the acetate from `CONC2B`; `pool_ac_squares` writes `CONC2`.
 - The arithmetic and its order are the unfused pass's, so the goldens hold byte for byte. `SimCore.lone_field` runs the unfused path (`pool_feed`, `pool_diffuse_*`, `pool_dep_apply`, `pool_clear`, `pool_land_copy`) for `tools/gpu/fused_check.gd`.
-- Field traffic is about 74 B a cell a step at 2 iterations.
+- Field traffic is about 74 B a grid square a step at 2 iterations.
 - Per-kernel profiles of small dispatches are unreliable here: compare paths by interleaved wall-time batches.
 
-**Splitting the rounds into submits.** The iterations are D x the step / (a cell's width)^2, so a 300 µm dish in water at 20 s steps runs 129 rounds. Many such dishes give a step of a hundred milliseconds or more of rounds (999 such dishes: about 140 ms), and one submit that long leaves the interface's frames late. `SimCore._record_step` therefore splits the rounds into submits of at most `FIELD_SUBMIT_MS` (4 ms, under half a display frame at 120 Hz), judging by the time a round's tile took in the field's own earlier submits, so the frames get the card between them.
+**Splitting the rounds into submits.** The iterations are D x the step / (a grid square's width)^2, so a 300 µm dish in water at 20 s steps runs 129 rounds. Many such dishes give a step of a hundred milliseconds or more of rounds (999 such dishes: about 140 ms), and one submit that long leaves the interface's frames late. `SimCore._record_step` therefore splits the rounds into submits of at most `FIELD_SUBMIT_MS` (4 ms, under half a display frame at 120 Hz), judging by the time a round's tile took in the field's own earlier submits, so the frames get the card between them.
 
-At 999 such dishes this gave a frame p95 of 8.7 ms against 12.7 in one submit, at 2-3% of the speed (measured on Apple Silicon, Metal). A step whose rounds take under 4 ms in all is never split; that includes any dish of about 9 mm or more in water at 100 cells across, which runs one round.
+At 999 such dishes this gave a frame p95 of 8.7 ms against 12.7 in one submit, at 2-3% of the speed (measured on Apple Silicon, Metal). A step whose rounds take under 4 ms in all is never split; that includes any dish of about 9 mm or more in water at 100 grid squares across, which runs one round.
 
 ## Changing the simulation
 
@@ -478,7 +478,7 @@ Every kernel is GLSL text with its buffer list, written by concern together with
 
 | File (`gpu/`) | Kernels |
 |---|---|
-| `kernels_field.gd` | The nutrient field: feed, diffusion of nutrient and acetate, swimming, the bups' demand on cells and clouds, the cells' shares, what each bup takes and lets go. |
+| `kernels_field.gd` | The nutrient field: feed, diffusion of nutrient and acetate, swimming, the bups' demand on grid squares and clouds, the grid squares' shares, what each bup takes and lets go. |
 | `kernels_life.gd` | Bup lives: conjugation, division, death and mutation, the scans that place kept bups and newborns, the trim at the limit. |
 | `kernels_clouds.gd` | Plankton clouds: the clouds and deposits a dish's world sends, spreading, going to the grid, lists by place, slot compaction, clouds of the dead. |
 | `kernels_husks.gd` | Husks: what a death or a plankton leaves, and the slow leak. |

@@ -16,8 +16,8 @@ void f(uint k) {
 GRID_LOOP(f, max(WORLD[WD_CLOUD_SLOTS], WORLD[WD_HUSK_SLOTS]))
 """
 
-## Nutrient dropped on cells (EDC: pool cells, EDA: concentrations, `pcs.pa` of them), one thread, in order (a cell may come twice).
-const K_EDIT_CELLS := """
+## Nutrient dropped on cells (EDC: pool grid squares, EDA: concentrations, `pcs.pa` of them), one thread, in order (a grid square may come twice).
+const K_EDIT_SQUARES := """
 void main() {
 	if (gl_GlobalInvocationID.x != 0u) return;
 	for (uint k = 0u; k < uint(pcs.pa); k++) CONC[uint(EDC[k])] += EDA[k];
@@ -27,16 +27,16 @@ void main() {
 ## The eraser on dish row `pcs.pa` a disc at (pcs.pb, pcs.pc) of radius ERASE's x and strength its y takes
 ## from each cell inside the dish whose centre lies within it, and from each of the dish's clouds whose centre does, the share
 ## strength x (1 - d / radius).
-const K_ERASE_CELLS := """
+const K_ERASE_SQUARES := """
 void f(uint c, uint d, uint l) {
 	if (d != uint(pcs.pa) || INSIDE[c] == 0) return;
-	int n = int(DPU(d, DP_CELLS)); float sp = DPF(d, DP_SPACING), org = DPF(d, DP_RADIUS);
+	int n = int(DPU(d, DP_SQUARES)); float sp = DPF(d, DP_SPACING), org = DPF(d, DP_RADIUS);
 	float cx = (float(int(l) % n) + 0.5) * sp - org, cy = (float(int(l) / n) + 0.5) * sp - org;
 	float r = EDA[0], s = EDA[1];
 	float dist = sqrt((cx - pcs.pb) * (cx - pcs.pb) + (cy - pcs.pc) * (cy - pcs.pc));
 	if (dist < r) CONC[c] -= CONC[c] * s * (1.0 - dist / r);
 }
-CELL_LOOP(f, WORLD[WD_CELLS])
+SQUARE_LOOP(f, WORLD[WD_SQUARES])
 """
 
 const K_ERASE_PUFFS := """
@@ -195,8 +195,8 @@ static func register(out: Dictionary) -> void:
 	var dn := GpuKernelsLife.dn_funcs()
 	var t := {"EDC": "int", "EDA": "float", "HUSK": "float", "PIX": "uint"}
 	GpuKernels.add(out, "pool_row_clear", K_ROW_CLEAR, ["WORLD", "PUFF", "HUSK"], "", 64, t)
-	GpuKernels.add(out, "pool_edit_cells", K_EDIT_CELLS, ["CONC", "EDC", "EDA"], "", 64, t)
-	GpuKernels.add(out, "pool_erase_cells", K_ERASE_CELLS, ["WORLD", "CELLDISH", "DISHP", "INSIDE", "CONC", "EDA"], "", 64, t)
+	GpuKernels.add(out, "pool_edit_squares", K_EDIT_SQUARES, ["CONC", "EDC", "EDA"], "", 64, t)
+	GpuKernels.add(out, "pool_erase_squares", K_ERASE_SQUARES, ["WORLD", "SQUAREDISH", "DISHP", "INSIDE", "CONC", "EDA"], "", 64, t)
 	GpuKernels.add(out, "pool_erase_puffs", K_ERASE_PUFFS, ["WORLD", "PUFF", "EDA"], "", 64, t)
 	GpuKernels.add(out, "pool_fraction", K_FRACTION, ["WORLD", "BLKDISH", "DSTATE", "BUPS", "FRQ"], "", 64, {"FRQ": "uint"})
 	GpuKernels.add(out, "pool_mark", K_MARK, ["WORLD"])

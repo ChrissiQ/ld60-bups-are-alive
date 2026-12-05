@@ -196,8 +196,8 @@ func _line(tag: String, n: int, core: SimCore, expected: float, t1: float, t2: f
 	var fp := _footprint()
 	var v := _vm()
 	var rd_buf := core.rd.get_memory_usage(RenderingDevice.MEMORY_BUFFERS)
-	print("%s %d: slot_cap %d cell_cap %d | arena %.0f MB (expected %.0f) device buffers %.0f MB | footprint +%.0f MB | available %.2f GiB compressor %.2f GiB pressure %s swap %.0f MB | run1 %.0f ms run2 %.0f ms = %.3f ms/step, %.3f per unit | errors %d overflow %d growths %s" % [
-		tag, n, core.arena.slot_cap, core.arena.cell_cap, core.arena.bytes_now() / 1048576.0, expected / 1048576.0, rd_buf / 1048576.0, (fp - _base_footprint) / 1048576.0,
+	print("%s %d: slot_cap %d square_cap %d | arena %.0f MB (expected %.0f) device buffers %.0f MB | footprint +%.0f MB | available %.2f GiB compressor %.2f GiB pressure %s swap %.0f MB | run1 %.0f ms run2 %.0f ms = %.3f ms/step, %.3f per unit | errors %d overflow %d growths %s" % [
+		tag, n, core.arena.slot_cap, core.arena.square_cap, core.arena.bytes_now() / 1048576.0, expected / 1048576.0, rd_buf / 1048576.0, (fp - _base_footprint) / 1048576.0,
 		float(v["available"]) / GIB, float(v["compressor"]) / GIB, _pressure(), _swap_used() / 1048576.0, t1, t2, t2 / 20.0, t2 / 20.0 / maxf(unit_n, 1.0), core.errors.size(), int(core.overflow()), str(core.arena.growths)])
 	return {"footprint": fp, "per_unit": t2 / 20.0 / maxf(unit_n, 1.0)}
 
@@ -211,7 +211,7 @@ func _slots(per_stage: int, stages: int) -> void:
 	for i in stages:
 		var need := total + per_stage + 256
 		var cap := core.arena.slot_cap_for(need)
-		var expected := float(core.arena.estimate_bytes(cap, core.arena.cell_cap + 10240, core.arena.bin_cap, core.arena.cloud_cap, core.arena.husk_cap))
+		var expected := float(core.arena.estimate_bytes(cap, core.arena.square_cap + 10240, core.arena.bin_cap, core.arena.cloud_cap, core.arena.husk_cap))
 		var held := float(core.arena.bytes_now())
 		print("PLAN stage %d: +%d bups -> %d, slots %d -> %d, expected arena %.0f MB (now %.0f MB)" % [i, per_stage, total + per_stage, core.arena.slot_cap, cap, expected / 1048576.0, held / 1048576.0])
 		if not _may_grow(maxf(expected - held, 0.0), held):
@@ -242,8 +242,8 @@ func _dishes(per_stage: int, stages: int) -> void:
 	for i in stages:
 		var held := float(core.arena.bytes_now())
 		var one := Scenario.small(0, 20000.0).with_flags({"resolution": 400})
-		var cells_each := 160000 + 255
-		var expected := float(core.arena.estimate_bytes(core.arena.slot_cap, core.arena.cell_cap + per_stage * cells_each, core.arena.bin_cap + per_stage * 4096, core.arena.cloud_cap, core.arena.husk_cap))
+		var squares_each := 160000 + 255
+		var expected := float(core.arena.estimate_bytes(core.arena.slot_cap, core.arena.square_cap + per_stage * squares_each, core.arena.bin_cap + per_stage * 4096, core.arena.cloud_cap, core.arena.husk_cap))
 		print("PLAN stage %d: +%d dishes -> %d, expected arena at least %.0f MB (now %.0f MB)" % [i, per_stage, total + per_stage, expected / 1048576.0, held / 1048576.0])
 		if not _may_grow(maxf(expected - held, 0.0), held):
 			break
@@ -365,7 +365,7 @@ func _inspect(call: Callable) -> Variant:
 
 func _sample(label: String) -> void:
 	var sim: Variant = await _inspect(func(core: SimCore, _r: Dictionary) -> Dictionary:
-		var d := {"arena": core.arena.bytes_now(), "slots": core.arena.slot_cap, "cells": core.arena.cell_cap}
+		var d := {"arena": core.arena.bytes_now(), "slots": core.arena.slot_cap, "squares": core.arena.square_cap}
 		if core.rd != null:
 			d["buffers"] = core.rd.get_memory_usage(RenderingDevice.MEMORY_BUFFERS)
 			d["textures"] = core.rd.get_memory_usage(RenderingDevice.MEMORY_TEXTURES)
@@ -383,8 +383,8 @@ func _sample(label: String) -> void:
 	var m_buf := rd.get_memory_usage(RenderingDevice.MEMORY_BUFFERS) / 1048576.0 if rd != null else -1.0
 	var m_tex := rd.get_memory_usage(RenderingDevice.MEMORY_TEXTURES) / 1048576.0 if rd != null else -1.0
 	var m_tot := rd.get_memory_usage(RenderingDevice.MEMORY_TOTAL) / 1048576.0 if rd != null else -1.0
-	print("GAME %s: dishes %d bups %d | arena %.0f MB (slots %d, cells %d) | sim device buffers %.0f textures %.0f total %.0f MB | main device buffers %.0f textures %.0f total %.0f MB | footprint %.0f MB | available %.2f GiB swap %.0f MB static %.0f MB" % [
-		label, dishes, pop, float(s.get("arena", 0)) / 1048576.0, int(s.get("slots", 0)), int(s.get("cells", 0)),
+	print("GAME %s: dishes %d bups %d | arena %.0f MB (slots %d, squares %d) | sim device buffers %.0f textures %.0f total %.0f MB | main device buffers %.0f textures %.0f total %.0f MB | footprint %.0f MB | available %.2f GiB swap %.0f MB static %.0f MB" % [
+		label, dishes, pop, float(s.get("arena", 0)) / 1048576.0, int(s.get("slots", 0)), int(s.get("squares", 0)),
 		float(s.get("buffers", 0)) / 1048576.0, float(s.get("textures", 0)) / 1048576.0, float(s.get("total", 0)) / 1048576.0,
 		m_buf, m_tex, m_tot, _footprint() / 1048576.0, float(v["available"]) / GIB, _swap_used() / 1048576.0, OS.get_static_memory_usage() / 1048576.0])
 

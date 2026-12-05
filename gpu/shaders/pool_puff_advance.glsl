@@ -13,12 +13,12 @@ layout(set = 0, binding = 6, std430) buffer B_DPHI { uint DPHI[]; };
 const uint BLK_SHIFT = 8u;
 const uint BLK_SLOTS = 256u;
 const uint CNT_BUPS = 0u;
-const uint DP_CELLS = 1u;
 const uint DP_CLOUD_SPREAD = 22u;
 const uint DP_FIELD_BASE = 0u;
 const uint DP_HANDOVER = 4u;
 const uint DP_RADIUS = 3u;
 const uint DP_SPACING = 2u;
+const uint DP_SQUARES = 1u;
 const uint DP_WORDS = 32u;
 const uint DS_COUNT = 1u;
 const uint DS_LEDGER = 25u;
@@ -28,7 +28,7 @@ const uint DS_STEP = 8u;
 const uint DS_WORDS = 36u;
 const uint NO_DISH = 4294967295u;
 const uint PUFF_ROW_BASE = 1065353216u;
-const int P_CELLS = 1;
+const int P_SQUARES = 1;
 const uint RECORD_WORDS = 32u;
 const uint WD_CLOUD_SLOTS = 1u;
 const uint WD_LEDGER = 10u;
@@ -40,7 +40,7 @@ float gauss(inout uint s) { float a = u01(s); float b = u01(s); return sqrt(-2.0
 
 #define BUP_THREAD uint i = gl_GlobalInvocationID.x; if (i >= CNT[CNT_BUPS]) return;
 #define BUP_RECORD_THREAD BUP_THREAD uint b = i * RECORD_WORDS;
-#define CELL_THREAD uint i = gl_GlobalInvocationID.x; if (i >= uint(P[P_CELLS] * P[P_CELLS])) return;
+#define SQUARE_THREAD uint i = gl_GlobalInvocationID.x; if (i >= uint(P[P_SQUARES] * P[P_SQUARES])) return;
 
 #define DS(d, w) DSTATE[(d) * DS_WORDS + (w)]
 #define DPU(d, w) DISHP[(d) * DP_WORDS + (w)]
@@ -52,7 +52,7 @@ float gauss(inout uint s) { float a = u01(s); float b = u01(s); return sqrt(-2.0
 #define SLOT_LOOP(F) void main() { uint n_ = WORLD[WD_SLOTS]; for (uint i_ = gl_GlobalInvocationID.x; i_ < n_; i_ += GRID_STRIDE) { uint d_ = BLKDISH[i_ >> BLK_SHIFT]; if (d_ == NO_DISH) F(i_, NO_DISH, NO_DISH); else F(i_, d_, i_ - DS(d_, DS_START)); } }
 #define BUP_LOOP(F) void main() { uint n_ = WORLD[WD_SLOTS]; for (uint i_ = gl_GlobalInvocationID.x; i_ < n_; i_ += GRID_STRIDE) { uint d_ = BLKDISH[i_ >> BLK_SHIFT]; if (d_ == NO_DISH) continue; uint l_ = i_ - DS(d_, DS_START); if (l_ < DS(d_, DS_COUNT)) F(i_, d_, l_); } }
 #define BLOCK_LOOP(F) void main() { uint nb_ = (WORLD[WD_SLOTS] + BLK_SLOTS - 1u) >> BLK_SHIFT; for (uint k_ = gl_WorkGroupID.x; k_ < nb_; k_ += gl_NumWorkGroups.x) { F(k_, BLKDISH[k_]); barrier(); } }
-#define CELL_LOOP(F, BOUND) void main() { uint n_ = (BOUND); for (uint c_ = gl_GlobalInvocationID.x; c_ < n_; c_ += GRID_STRIDE) { uint d_ = CELLDISH[c_]; if (d_ == NO_DISH) continue; uint l_ = c_ - DPU(d_, DP_FIELD_BASE), m_ = DPU(d_, DP_CELLS); if (l_ < m_ * m_) F(c_, d_, l_); } }
+#define SQUARE_LOOP(F, BOUND) void main() { uint n_ = (BOUND); for (uint c_ = gl_GlobalInvocationID.x; c_ < n_; c_ += GRID_STRIDE) { uint d_ = SQUAREDISH[c_]; if (d_ == NO_DISH) continue; uint l_ = c_ - DPU(d_, DP_FIELD_BASE), m_ = DPU(d_, DP_SQUARES); if (l_ < m_ * m_) F(c_, d_, l_); } }
 #define LEDGER(d, t, amount) { if (WORLD[WD_LEDGER] != 0u) { float rest_ = (amount); uint lo_ = (d) * DS_WORDS + DS_LEDGER + 2u * (t), hi_ = lo_ + 1u; while (rest_ > 0.0) { float part_ = min(rest_, 4000.0); rest_ -= part_; uint q_ = uint(part_ * 1048576.0 + 0.5); uint old_ = atomicAdd(DSTATE[lo_], q_); if (old_ + q_ < old_) atomicAdd(DSTATE[hi_], 1u); } } }
 
 #define ADD64(LO, HI, cell, q_) { uint old_ = atomicAdd(LO[cell], q_); if (old_ + q_ < old_) atomicAdd(HI[cell], 1u); }
@@ -62,27 +62,27 @@ float gauss(inout uint s) { float a = u01(s); float b = u01(s); return sqrt(-2.0
 #define FIX20(HI, LO) (float(HI) * 4096.0 + float(LO) * 9.5367431640625e-7)
 
 bool accepts_d(uint d, float x, float y) {
-	int n = int(DPU(d, DP_CELLS)); float sp = DPF(d, DP_SPACING), org = DPF(d, DP_RADIUS);
+	int n = int(DPU(d, DP_SQUARES)); float sp = DPF(d, DP_SPACING), org = DPF(d, DP_RADIUS);
 	int cx = clamp(int((x + org) / sp), 0, n - 1), cy = clamp(int((y + org) / sp), 0, n - 1);
 	return INSIDE[DPU(d, DP_FIELD_BASE) + uint(cy * n + cx)] != 0 && x * x + y * y <= org * org;
 }
 
 void add_dep(uint cell, float amount) { ADD_FIXED20(DPLO, DPHI, cell, amount) }
 void deposit_xy_d(uint d, float x, float y, float mass) {
-	int n = int(DPU(d, DP_CELLS)); float sp = DPF(d, DP_SPACING), org = DPF(d, DP_RADIUS); uint base = DPU(d, DP_FIELD_BASE);
+	int n = int(DPU(d, DP_SQUARES)); float sp = DPF(d, DP_SPACING), org = DPF(d, DP_RADIUS); uint base = DPU(d, DP_FIELD_BASE);
 	float fx = (x + org) / sp - 0.5, fy = (y + org) / sp - 0.5;
 	int x0 = int(floor(fx)), y0 = int(floor(fy));
 	float tx = fx - float(x0), ty = fy - float(y0);
-	int cells[4]; float weights[4]; float kept = 0.0; int count = 0;
+	int squares[4]; float weights[4]; float kept = 0.0; int count = 0;
 	for (int k = 0; k < 4; k++) {
 		int cx = x0 + (k & 1), cy = y0 + (k >> 1);
 		if (cx < 0 || cy < 0 || cx >= n || cy >= n || INSIDE[base + uint(cy * n + cx)] == 0) continue;
 		float w = ((k & 1) != 0 ? tx : 1.0 - tx) * ((k >> 1) != 0 ? ty : 1.0 - ty);
-		cells[count] = cy * n + cx; weights[count] = w; kept += w; count++;
+		squares[count] = cy * n + cx; weights[count] = w; kept += w; count++;
 	}
 	if (count == 0) return;
-	if (kept <= 1e-9) { add_dep(base + uint(cells[0]), mass); return; }
-	for (int k = 0; k < count; k++) add_dep(base + uint(cells[k]), mass * weights[k] / kept);
+	if (kept <= 1e-9) { add_dep(base + uint(squares[0]), mass); return; }
+	for (int k = 0; k < count; k++) add_dep(base + uint(squares[k]), mass * weights[k] / kept);
 }
 
 void f(uint k) {
@@ -95,7 +95,7 @@ void f(uint k) {
 	if (mass <= 1e-9) { PUFF[o + 5] = 0.0; return; }
 	if (sqrt(v) >= DPF(d, DP_HANDOVER)) {
 		float x = PUFF[o], y = PUFF[o + 1];
-		int n = int(DPU(d, DP_CELLS)); float sp = DPF(d, DP_SPACING), org = DPF(d, DP_RADIUS); uint base = DPU(d, DP_FIELD_BASE); float reach = 4.0 * sqrt(v);
+		int n = int(DPU(d, DP_SQUARES)); float sp = DPF(d, DP_SPACING), org = DPF(d, DP_RADIUS); uint base = DPU(d, DP_FIELD_BASE); float reach = 4.0 * sqrt(v);
 		int x0 = max(0, int(floor((x - reach + org) / sp - 0.5))), x1 = min(n - 1, int(ceil((x + reach + org) / sp - 0.5)));
 		int y0 = max(0, int(floor((y - reach + org) / sp - 0.5))), y1 = min(n - 1, int(ceil((y + reach + org) / sp - 0.5)));
 		float sum = 0.0;

@@ -20,7 +20,7 @@ extends SceneTree
 ##    publish in use, on a frame more than frame_queue_size + 1 frames before the newest frame it told of]: with no use told,
 ##    SimCore.PAYLOAD_TEXTURES publishes take that many different payload textures and the next publishes nothing; told that the newest is in use on frame 10, nothing is
 ##    published on frame 10 nor on 10 + frame_queue_size + 1, and every kind is on 10 + frame_queue_size + 2, none into the newest's texture.
-## C5 lasting clouds: a dish of 20 mm (400 µm cells: a burst's cloud lives about 25 steps, a death's about 40) with 2,000 founders, a bloom
+## C5 lasting clouds: a dish of 20 mm (400 µm squares: a burst's cloud lives about 25 steps, a death's about 40) with 2,000 founders, a bloom
 ##    of 10 and every flag but plankton husks, alone and among seven random others: equal after every 20 of 300 steps (a plankton floats
 ##    an hour first, so bursts begin after about 170 steps), with clouds there at the end: about 73 [derived: 2.9 bursts a step x 25
 ##    steps], so more than 30.
@@ -101,7 +101,7 @@ func c1_growth() -> void:
 	dishes.append_array(_others(6, 77))
 	var small := PoolLimits.new()
 	small.world_slots = 256
-	small.field_cells = 256
+	small.field_squares = 256
 	small.cloud_slots = 256
 	small.husk_slots = 256
 	small.bins = 256
@@ -110,7 +110,7 @@ func c1_growth() -> void:
 	b.core = SimCore.new(small)
 	for s: Scenario in dishes:
 		b.add(s.copy())
-	var caps := "slots %d, cells %d, clouds %d, husks %d" % [b.core.arena.slot_cap, b.core.arena.cell_cap, b.core.arena.cloud_cap, b.core.arena.husk_cap]
+	var caps := "slots %d, squares %d, clouds %d, husks %d" % [b.core.arena.slot_cap, b.core.arena.square_cap, b.core.arena.cloud_cap, b.core.arena.husk_cap]
 	_same_runs("C1 a pool grown from 256 against one made big", a, b, 100)
 	print("C1 the small pool after its dishes were added: %s; after 100 steps: slots %d, clouds %d, husks %d, events %d" % [caps, b.core.arena.slot_cap, b.core.arena.cloud_cap, b.core.arena.husk_cap, b.core.arena.event_cap])
 	ok(a.core.overflow() == 0 and b.core.overflow() == 0, "C1 WORLD's overflow 0 in both")
@@ -150,7 +150,7 @@ func _grid_total(core: SimCore, row: int) -> float:
 	var d := core.canonical_dump(row)
 	var f: PackedByteArray = d["field"]
 	var g := core.spec_of(row)
-	var n := DishGrid.cells_across(g.radius, g.resolution)
+	var n := DishGrid.squares_across(g.radius, g.resolution)
 	var sp := 2.0 * g.radius / n
 	var t := 0.0
 	for i in n * n:
@@ -170,7 +170,7 @@ func c3_edits() -> void:
 	core.run(0, 20.0)
 	var after := _grid_total(core, row)
 	ok(absf(after - before - 1000.0) <= 1e-5 * after, "C3 a drop of 1,000 raised the grid's total %.3f -> %.3f" % [before, after])
-	var n := DishGrid.cells_across(600.0, 100)
+	var n := DishGrid.squares_across(600.0, 100)
 	var sp := 1200.0 / n
 	var c := (n / 2) * n + n / 2
 	var cx := (n / 2 + 0.5) * sp - 600.0
@@ -211,7 +211,7 @@ func c4_publish() -> void:
 		if not same:
 			break
 	ok(same, "C4 the id texture is the IDTEX and PREVXY buffers' slot")
-	var n := DishGrid.cells_across(900.0, 100)
+	var n := DishGrid.squares_across(900.0, 100)
 	for pair in [["haze", "HAZEPIX"], ["steer", "STEERPIX"]]:
 		var tex: RID = core.textures(pair[0])[got[pair[0]]]
 		ok(core.rd.texture_get_data(tex, 0) == core.rd.buffer_get_data(core.arena.buf(pair[1]), 0, n * n * 4), "C4 the %s texture is the %s buffer" % pair)
@@ -306,7 +306,7 @@ func c7_edits_and_rows() -> void:
 	var before := _grid_total(core, again)
 	core.queue_edit(again, WorldEdit.drop(Vector2.ZERO, 1000.0, 100.0))
 	var blob: Variant = core.freeze(again)
-	var n := DishGrid.cells_across(600.0, 100)
+	var n := DishGrid.squares_across(600.0, 100)
 	var sp := 1200.0 / n
 	var total := 0.0
 	for v: float in blob.conc:
@@ -325,9 +325,9 @@ func c8_budget() -> void:
 	src.limit = 40000
 	h.add(src)
 	var a := core.arena
-	var n := DishGrid.cells_across(3000.0, 100)
+	var n := DishGrid.squares_across(3000.0, 100)
 	var bins_across := maxi(1, ceili(2.0 * 3000.0 / (0.5 * 6000.0 / n)) + 1)
-	limits.memory_budget_bytes = a.estimate_bytes(a.slot_cap, a.cell_cap + ((n * n + 255) / 256) * 256, a.bin_cap + bins_across * bins_across, a.cloud_cap, a.husk_cap) + (1 << 20)  # (1 MB to spare for the new dish; the move needs about 8 MB)
+	limits.memory_budget_bytes = a.estimate_bytes(a.slot_cap, a.square_cap + ((n * n + 255) / 256) * 256, a.bin_cap + bins_across * bins_across, a.cloud_cap, a.husk_cap) + (1 << 20)  # (1 MB to spare for the new dish; the move needs about 8 MB)
 	var rows_before := core.running_rows()
 	var reply := core.pipette(0, Vector2.ZERO, 3000.0)
 	ok(reply.is_empty() and core.running_rows() == rows_before, "C8 a pipette past the budget moves nothing and leaves no new dish (reply %s, rows %s)" % [reply, core.running_rows()])

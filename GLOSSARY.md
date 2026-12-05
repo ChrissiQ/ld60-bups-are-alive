@@ -16,6 +16,10 @@ _Avoid_: Generation
 One petri dish and the bups, nutrients, plankton and husks in it. A dish is a population.
 _Avoid_: Population, colony, world
 
+**Grid square**:
+One square of a dish's nutrient grid, the field the nutrient is followed on. Not a bup.
+_Avoid_: Cell
+
 **Generation**:
 A dish's count of its deepest lineage's divisions since the dish began. A property of a dish, starting at 0 in a new dish, and only rising. A bup's divisions before it entered the dish do not count.
 _Avoid_: Divisions, population doublings

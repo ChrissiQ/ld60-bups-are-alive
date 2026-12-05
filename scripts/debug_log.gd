@@ -46,7 +46,7 @@ static func report(dish: Dish, scene: Node, extra: Dictionary, key_usec := 0) ->
 		"screen": extra,
 	}
 	if dish != null:
-		var cells := DishGrid.cells_across(dish.radius, dish.resolution)
+		var squares := DishGrid.squares_across(dish.radius, dish.resolution)
 		data["dish"] = {
 			"radius_um": dish.radius,
 			"time_s": dish.time,
@@ -74,9 +74,9 @@ static func report(dish: Dish, scene: Node, extra: Dictionary, key_usec := 0) ->
 		}
 		data["backend"] = backend(dish)
 		data["nutrient"] = {
-			"cells_across": cells,
+			"squares_across": squares,
 			"max_across": dish.resolution,
-			"cell_um": 2.0 * dish.radius / cells,
+			"square_um": 2.0 * dish.radius / squares,
 			"diffusion": Biology.WATER_DIFFUSION / dish.medium_thickness,
 			"by_distance_from_centre": nutrient_profile(dish),
 		}

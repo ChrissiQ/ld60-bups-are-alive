@@ -1,7 +1,7 @@
 extends SceneTree
 ## The landscape's value in a cell is the one the lattice formula gives by hashing the four corners of the cell's lattice square in each octave
 ## (the octaves from the dish's width down to the cell spacing, each weighing 0.8 of the one before): the grid reads them from a table of
-## corners made once, so it must equal that formula to the last bit in every cell, for the sizes a dish has (small, 100 cells across, a big
+## corners made once, so it must equal that formula to the last bit in every cell, for the sizes a dish has (small, 100 squares across, a big
 ## dish, a corner on either side of zero).
 
 
@@ -9,15 +9,15 @@ func _initialize() -> void:
 	for c: Array in [[300.0, 48, 0.5, 1000], [1500.0, 100, 0.3, 123456789], [22500.0, 100, 0.8, 99], [20.0, 12, 0.5, 5], [600.0, 64, 2.0, -5]]:
 		var g := DishGrid.make(c[0], c[1], c[2], c[3])
 		var worst := 0.0
-		var cells := 0
+		var squares := 0
 		for y in g.n:
 			for x in g.n:
 				var cx := (x + 0.5) * g.spacing - g.radius
 				var cy := (y + 0.5) * g.spacing - g.radius
 				var want := _reference(g, cx, cy)
 				worst = maxf(worst, absf(g._patch_noise(x, y) - want))
-				cells += 1
-		TestUtil.check(worst == 0.0, "dish %s: the %d cells' landscape equals the corner-hash formula exactly (off by at most %s)" % [c, cells, worst])
+				squares += 1
+		TestUtil.check(worst == 0.0, "dish %s: the %d squares' landscape equals the corner-hash formula exactly (off by at most %s)" % [c, squares, worst])
 	TestUtil.finish(self, "DISH GRID TEST OK")
 
 

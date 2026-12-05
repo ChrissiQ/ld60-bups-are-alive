@@ -45,7 +45,7 @@ func _dump(d: Dictionary, s: Scenario) -> void:
 	var path := OS.get_environment("DUMP_FIELD")
 	if path == "":
 		return
-	var cells := int(pow(DishGrid.cells_across(s.radius, s.resolution), 2.0))
+	var cells := int(pow(DishGrid.squares_across(s.radius, s.resolution), 2.0))
 	var f := FileAccess.open(path, FileAccess.READ_WRITE if FileAccess.file_exists(path) else FileAccess.WRITE)
 	f.seek_end()
 	f.store_buffer((d["field"] as PackedByteArray).slice(0, cells * 4))

@@ -75,7 +75,7 @@ func _initialize() -> void:
 	s.bups = 9999
 	s.nutrient_density = 9999999  # (more than the most the game allows)
 	d.strike(s)
-	TestUtil.check(_spec().founders.size() == Dish.MAX_CELLS * GpuLayout.RECORD_BYTES, "bups clamped to the dish's limit")
+	TestUtil.check(_spec().founders.size() == Dish.MAX_SQUARES * GpuLayout.RECORD_BYTES, "bups clamped to the dish's limit")
 	TestUtil.check(is_equal_approx(_spec().nutrient_density, StartConditions.MAX_NUTRIENT_DENSITY), "starting nutrient clamped to its maximum")
 	s.nutrient_density = 0
 	d.strike(s)
@@ -149,11 +149,11 @@ func _initialize() -> void:
 	TestUtil.check(d.nutrients_placed == 0, "a new dish resets the counter")
 
 	# --- The crowd limit grows with the radius; the nutrient detail and the medium go to the world with the dish.
-	TestUtil.check(Dish.cap_for(150.0) == Dish.MAX_CELLS and Dish.cap_for(300.0) == Dish.MAX_CELLS and Dish.cap_for(1200.0) == 1200 and Dish.cap_for(6000.0) == 6000, "the crowd limit grows with the radius")
+	TestUtil.check(Dish.cap_for(150.0) == Dish.MAX_SQUARES and Dish.cap_for(300.0) == Dish.MAX_SQUARES and Dish.cap_for(1200.0) == 1200 and Dish.cap_for(6000.0) == 6000, "the crowd limit grows with the radius")
 	var fine_start := StartConditions.new()
 	fine_start.nutrient_resolution = 200
 	d.strike(fine_start)
-	TestUtil.check(StartConditions.new().nutrient_resolution == 100 and d.resolution == 200 and _spec().resolution == 200, "the nutrient detail sets the cells across a dish's grid (%d)" % d.resolution)
+	TestUtil.check(StartConditions.new().nutrient_resolution == 100 and d.resolution == 200 and _spec().resolution == 200, "the nutrient detail sets the grid squares across a dish's grid (%d)" % d.resolution)
 	d.resize_to(d.radius * 0.5)
 	TestUtil.check(d.resolution == 200, "a resized dish keeps its nutrient detail")
 	var thin_start := StartConditions.new()

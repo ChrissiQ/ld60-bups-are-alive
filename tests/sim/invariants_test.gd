@@ -89,7 +89,7 @@ func _energy_balance() -> void:
 func _energy(h: SimHarness, row: int, cost: float) -> Dictionary:
 	var d := h.dump(row)
 	var s: Scenario = h.scenarios[row]
-	var n := DishGrid.cells_across(s.radius, s.resolution)
+	var n := DishGrid.squares_across(s.radius, s.resolution)
 	var area := pow(2.0 * s.radius / n, 2.0)
 	var f: PackedByteArray = d["field"]
 	var n2 := n * n

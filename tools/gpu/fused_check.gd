@@ -16,7 +16,7 @@ extends SceneTree
 ## an error, the donors' state run with pool_life before pool_conj_apply must differ.
 ##
 ## The fused field pass (pool_fdiff, SimCore.lone_field) is compared the same way against pool_feed, the ping-pong of pool_diffuse_a/b and
-## pool_diffuse2_a/b and pool_land_copy, in a pool of dishes with 2, 4 and 62 iterations (3000 µm at 100 cells across, 3000 µm at 400, 150 µm
+## pool_diffuse2_a/b and pool_land_copy, in a pool of dishes with 2, 4 and 62 iterations (3000 µm at 100 grid squares across, 3000 µm at 400, 150 µm
 ## at 100) one of them without the second food: 0 differing words at every BATCH-th step of STEPS, as the same arithmetic in the same order
 ## gives the same words ("fields" in the output). GPU_FROM_SOURCE=1 compiles the kernels from source.
 

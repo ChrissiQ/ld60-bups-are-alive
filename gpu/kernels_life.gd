@@ -170,7 +170,7 @@ void main() {
 ## itself, so there are no races. CNT_DONORS counts the donors of the step.
 const CONJ_FUNCS := """
 const uint DMASK = 65535u;
-const float DCELL = 20.0;
+const float DSQUARE = 20.0;
 uint dhash(int cx, int cy) { return hash(uint(cx) * 73856093u ^ uint(cy) * 19349663u) & DMASK; }
 float keyed01(uint a, uint b, uint c) { uint h = hash(hash(hash(a ^ 0x9E3779B9u) + b * 0x85EBCA6Bu) ^ (c * 0xC2B2AE35u)); return (float(h >> 8) + 0.5) / 16777216.0; }
 """
@@ -428,7 +428,7 @@ void conj_count(uint i, uint d, uint l) {
 	if (BUPS[b + R_DONOR] < 0.5) { CBKT[i] = NOT_DONOR; return; }
 	atomicAdd(DS(d, DS_DONORS), 1u);
 	atomicMax(DS(d, DS_DONOR_REACH), floatBitsToUint(0.5 * BUPS[b + R_MASS] * P[P_MASS_UM]));  // (a positive float's bits order as the float does)
-	uint h = dbucket(d, int(floor(BUPS[b + R_X] / DCELL)), int(floor(BUPS[b + R_Y] / DCELL)), conj_mask());
+	uint h = dbucket(d, int(floor(BUPS[b + R_X] / DSQUARE)), int(floor(BUPS[b + R_Y] / DSQUARE)), conj_mask());
 	CBKT[i] = h;
 	atomicAdd(DCNT[h], 1u);
 	atomicOr(DBIT[h >> 5u], 1u << (h & 31u));
@@ -453,7 +453,7 @@ void conj_apply(uint i, uint d, uint l) {
 	float x = BUPS[b + R_X], y = BUPS[b + R_Y];
 	float rr = 0.5 * BUPS[b + R_MASS] * P[P_MASS_UM];
 	float reach = uintBitsToFloat(DS(d, DS_DONOR_REACH)) + rr + P[P_CONTACT_UM];  // (the farthest a donor's centre can be and touch it)
-	int x0 = int(floor((x - reach) / DCELL)), x1 = int(floor((x + reach) / DCELL)), y0 = int(floor((y - reach) / DCELL)), y1 = int(floor((y + reach) / DCELL));
+	int x0 = int(floor((x - reach) / DSQUARE)), x1 = int(floor((x + reach) / DSQUARE)), y0 = int(floor((y - reach) / DSQUARE)), y1 = int(floor((y + reach) / DSQUARE));
 	uint start = DS(d, DS_START), key = DISH_KEY(d), mask = conj_mask(), best = NOT_DONOR;
 	for (int gx = x0; gx <= x1; gx++) for (int gy = y0; gy <= y1; gy++) {
 		uint h = dbucket(d, gx, gy, mask);
@@ -639,9 +639,9 @@ static func _register_pool(out: Dictionary) -> void:
 	GpuKernels.add_grid_scan(out, "pool_conj_scan", "DCNT", "DOFF", "GSUM", "GOFF", CONJ_BUCKETS_EXPR.replace("CONJ_MIN_BUCKETS", "%du" % CONJ_MIN_BUCKETS), ["WORLD"])
 	GpuKernels.add(out, "pool_conj_scatter", K_POOL_CONJ_SCATTER, ["WORLD", "BLKDISH", "DSTATE", "CBKT", "DOFF", "DLIST"], conj, 64, t)
 	GpuKernels.add(out, "pool_conj_apply", K_POOL_CONJ_APPLY, ["P", "BUPS", "WORLD", "BLKDISH", "DSTATE", "DCNT", "DOFF", "DLIST", "DBIT"], conj, 64, t)
-	GpuKernels.add(out, "pool_apply_count", pool_apply_count(), ["P", "WORLD", "BLKDISH", "DSTATE", "DISHP", "BUPS", "EFF4", "WANT", "WANTC", "CELLOF", "SCALE", "ENTD", "BINS", "BINC", "BMARK", "PUFF", "PSCALE", "OWNER", "CONC", "CONC2B", "WANT2", "CELL2", "AWLO", "AWHI", "ADLO", "ADHI", "CLOUDC", "CBKT", "DCNT", "DBIT"],
+	GpuKernels.add(out, "pool_apply_count", pool_apply_count(), ["P", "WORLD", "BLKDISH", "DSTATE", "DISHP", "BUPS", "EFF4", "WANT", "WANTC", "SQUAREOF", "SCALE", "ENTD", "BINS", "BINC", "BMARK", "PUFF", "PSCALE", "OWNER", "CONC", "CONC2B", "WANT2", "SQUARE2", "AWLO", "AWHI", "ADLO", "ADHI", "CLOUDC", "CBKT", "DCNT", "DBIT"],
 		GpuKernels.FIXED_FUNCS + GpuKernelsField.POOL_READF + GpuKernelsClouds.POOL_CLOUD_FUNCS + conj, 64, t)
-	GpuKernels.add(out, "pool_ac_conj_life", pool_ac_conj_life(), ["P", "BUPS", "CHILD", "SURV", "KID", "WORLD", "BLKDISH", "DSTATE", "DISHP", "WANT2", "CELL2", "SCALE2", "CBKT", "DCNT", "DOFF", "DLIST", "DBIT"], conj + FLAG_FUNC, 64, t)
+	GpuKernels.add(out, "pool_ac_conj_life", pool_ac_conj_life(), ["P", "BUPS", "CHILD", "SURV", "KID", "WORLD", "BLKDISH", "DSTATE", "DISHP", "WANT2", "SQUARE2", "SCALE2", "CBKT", "DCNT", "DOFF", "DLIST", "DBIT"], conj + FLAG_FUNC, 64, t)
 	GpuKernels.add(out, "pool_donor_life", pool_donor_life(), ["P", "BUPS", "CHILD", "SURV", "KID", "WORLD", "BLKDISH", "DSTATE", "DISHP", "DOFF", "DLIST"], conj + FLAG_FUNC, 64, t)
 	GpuKernels.add(out, "pool_life", pool_life(), ["P", "BUPS", "CHILD", "SURV", "KID", "WORLD", "BLKDISH", "DSTATE", "DISHP"], FLAG_FUNC)
 	GpuKernels.add_grid_scan(out, "pool_scan_s", "SURV", "EXCS", "GSUM", "GOFF", "WORLD[WD_SLOTS]", ["WORLD"])

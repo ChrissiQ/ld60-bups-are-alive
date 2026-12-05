@@ -25,7 +25,7 @@ extends SceneTree
 ## - Speed reached x9,990-10,000 [measured, baseline]; population 99,800-99,900 at both ends (the dish holds its limit).
 ##
 ## Expected values:
-## - The bound is `gate_interface` of perf_gates_test.gd: the p95 and the mean no worse than the baseline's scenario with 20 dishes of 48 x 48 cells (C48;
+## - The bound is `gate_interface` of perf_gates_test.gd: the p95 and the mean no worse than the baseline's scenario with 20 dishes of 48 x 48 grid squares (C48;
 ##   the same grids; perf_pre_pool.json: mean 9.31 ms, p95 10.33, max 14.48).
 ## - The dishes are the game's defaults (StartConditions.new(): water, both husk kinds and starvation on) at 300 um, with 100 bups at their
 ##   limit and nutrient and feed at the setup maxima. A frame is the main thread's part, but the simulation's work shares the card: in

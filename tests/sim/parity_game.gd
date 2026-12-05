@@ -13,7 +13,7 @@ extends RefCounted
 ## - `settle` waits until the sim thread has drained what was sent and the workers have done what that queued (the LineageStore lags
 ##   the pool by the lineage worker's queue): a check of the store against the pool is made paused and settled.
 ## - `fixture_dish` loads the fixture state (tools/gpu/golden/parity: 20,000 bups, its nutrient grid and 60 clouds, radius 3000,
-##   100 cells across) as a dish of the world, paused, and checks that the pool holds it word for word before any test reads it.
+##   100 grid squares across) as a dish of the world, paused, and checks that the pool holds it word for word before any test reads it.
 ## - `total` is the dish's nutrient as the fixture counted it: the grid and the deposits waiting for it (energy: concentration
 ##   times the cell's area) and the live clouds' mass.
 
@@ -239,7 +239,7 @@ static func clouds_total(blob: DishBlob) -> float:
 	return sum
 
 
-## The cells across the gathered dish's grid and their spacing.
+## The grid squares across the gathered dish's grid and their spacing.
 static func grid_of(blob: DishBlob) -> Vector2:
 	var n := int(sqrt(blob.conc.size()))
 	return Vector2(n, 2.0 * float(blob.spec["radius"]) / n)
@@ -311,8 +311,8 @@ func fixture_dish(number := 1) -> Array:
 		ds.encode_u32(GpuLayout.DS_CLOUD_SLOTS * 4, clouds.size() / 8)
 		core._set_ds_row(cr, ds)
 		core._run_list(func(cl: int) -> void:
-			core._disp(cl, "pool_snapshot", SimCore._groups(core.arena.cell_top))
-			core._disp(cl, "pool_grad", SimCore._groups(core.arena.cell_top))
+			core._disp(cl, "pool_snapshot", SimCore._groups(core.arena.square_top))
+			core._disp(cl, "pool_grad", SimCore._groups(core.arena.square_top))
 			core._record_lists(cl, SimCore._groups(maxi(core._wd(GpuLayout.WD_CLOUD_SLOTS), 64))))
 		return 0)
 	var blob: DishBlob = await gather(d)

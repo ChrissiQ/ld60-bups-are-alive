@@ -1,12 +1,12 @@
 class_name SimArena
 extends RefCounted
-## The pooled world's buffers, by the unit each grows with: record slots, field cells, cloud-list squares, cloud slots,
+## The pooled world's buffers, by the unit each grows with: record slots, field squares, cloud-list bins, cloud slots,
 ## husk slots, cloud-list entries, family events; and the fixed ones (the tables, the scans' scratch, the world's events). A class grows by 1.5 (or to what
 ## is asked, if more) by copying what it holds into new buffers on the device; when 1.5 does not fit it grows once to the most that does, and
 ## a growth never makes a class smaller. A class shrinks, at most once a minute, when it has used less
 ## than a quarter of its slots for that long, and never below the most that was asked of it while it was little used (`asked`), so room made ahead
 ## for the next iterations' worst case is kept and a class shrinks only when the need itself has fallen. `changed` tells the core to make its
-## uniform sets again. The field cells and squares are handed out in blocks from first-fit free lists.
+## uniform sets again. The field squares and bins are handed out in blocks from first-fit free lists.
 ##
 ## A remake (`_remake`) on a local device takes one of two paths. When the device could hold every old buffer, the ones freed earlier and every
 ## new buffer at once within the budget, the buffers are made and the old ones freed as they are replaced, with no wait (the fast path). Otherwise
@@ -32,16 +32,16 @@ const TILES_ACROSS_MOST := (StartConditions.MAX_NUTRIENT_RESOLUTION + GpuKernels
 const TILES_MOST := TILES_ACROSS_MOST * TILES_ACROSS_MOST  ## the field tiles of the biggest grid a dish has (pool_fdiff's TILES: a word a tile)
 
 ## name -> [class, bytes a unit, kept when it grows, fill (0 or 0xFF)]. A class's units: slots, blocks (slots / 256 + 1), buckets
-## (GpuKernelsLife.conj_buckets(slots)), cells, bins, clouds, husks, entries, events, or 1 for a fixed buffer (its bytes).
+## (GpuKernelsLife.conj_buckets(slots)), squares, bins, clouds, husks, entries, events, or 1 for a fixed buffer (its bytes).
 const BUFFERS := {
 	"BUPS": ["slot", GpuLayout.RECORD_BYTES, true, 0], "BUPS2": ["slot", GpuLayout.RECORD_BYTES, true, 0], "CHILD": ["slot", GpuLayout.RECORD_BYTES, false, 0],
 	"SURV": ["slot", 4, false, 0], "KID": ["slot", 4, false, 0], "EXCS": ["slot", 4, false, 0], "EXCK": ["slot", 4, false, 0],
-	"WANT": ["slot", 4, false, 0], "CELLOF": ["slot", 4, false, 0], "WANTC": ["slot", 4, false, 0], "WANT2": ["slot", 4, false, 0],
-	"CELL2": ["slot", 4, false, 0], "CLOUDC": ["slot", 4, false, 0], "CBKT": ["slot", 4, false, 0], "DLIST": ["slot", 4, false, 0], "PIPDST": ["slot", 4, false, 0],
+	"WANT": ["slot", 4, false, 0], "SQUAREOF": ["slot", 4, false, 0], "WANTC": ["slot", 4, false, 0], "WANT2": ["slot", 4, false, 0],
+	"SQUARE2": ["slot", 4, false, 0], "CLOUDC": ["slot", 4, false, 0], "CBKT": ["slot", 4, false, 0], "DLIST": ["slot", 4, false, 0], "PIPDST": ["slot", 4, false, 0],
 	"BLKDISH": ["block", 4, true, 0xFF], "BLKDISH2": ["block", 4, true, 0xFF], "SPART": ["block", GpuLayout.STATS_SUMS * 4, false, 0],
 	"DCNT": ["bucket", 4, false, 0], "DOFF": ["bucket", 4, false, 0], "DBIT": ["bucketbits", 4, false, 0],
 	"CONC": ["cell", 4, true, 0], "EFF": ["cell", 4, false, 0], "EFF4": ["cell", 16, false, 0], "CONC2": ["cell", 4, true, 0], "CONC2B": ["cell", 4, false, 0],
-	"OWNER": ["cell", 4, true, 0xFF], "INSIDE": ["cell", 4, true, 0], "WGT": ["cell", 4, true, 0], "CELLDISH": ["cell", 4, true, 0xFF],
+	"OWNER": ["cell", 4, true, 0xFF], "INSIDE": ["cell", 4, true, 0], "WGT": ["cell", 4, true, 0], "SQUAREDISH": ["cell", 4, true, 0xFF],
 	"DLO": ["cell", 4, false, 0], "DHI": ["cell", 4, false, 0], "RLO": ["cell", 4, false, 0], "RHI": ["cell", 4, false, 0],
 	"ALO": ["cell", 4, false, 0], "AHI": ["cell", 4, false, 0], "SCALE": ["cell", 4, false, 0], "SCALE2": ["cell", 4, false, 0],
 	"AWLO": ["cell", 4, true, 0], "AWHI": ["cell", 4, true, 0], "ADLO": ["cell", 4, true, 0], "ADHI": ["cell", 4, true, 0],
@@ -62,7 +62,7 @@ const BUFFERS := {
 	"BOFF": ["fixed", SCAN_SCRATCH * 4, false, 0], "PSUM": ["fixed", SCAN_SCRATCH * 4, false, 0], "POFF": ["fixed", SCAN_SCRATCH * 4, false, 0],
 	"HSUM": ["fixed", SCAN_SCRATCH * 4, false, 0], "HOFF": ["fixed", SCAN_SCRATCH * 4, false, 0],
 	"EVR": ["fixed", GpuLayout.MAX_STEPS_PER_BATCH * 16, false, 0], "EVP": ["fixed", GpuLayout.EV_PUFFS_CAPACITY * GpuLayout.EV_PUFF_FLOATS * 4, false, 0],
-	"EVCC": ["fixed", GpuLayout.EV_CELLS_CAPACITY * 4, false, 0], "EVCA": ["fixed", GpuLayout.EV_CELLS_CAPACITY * 4, false, 0],
+	"EVSQ": ["fixed", GpuLayout.EV_SQUARES_CAPACITY * 4, false, 0], "EVSA": ["fixed", GpuLayout.EV_SQUARES_CAPACITY * 4, false, 0],
 	"TILES": ["fixed", D_MAX * TILES_MOST * 4, false, 0],
 	"EDC": ["fixed", 16, false, 0], "EDA": ["fixed", 16, false, 0], "FRQ": ["fixed", GpuLayout.ANSWER_SETS * GpuLayout.FRACTIONS * 4, false, 0],
 	"TQ": ["fixed", GpuLayout.TRACK_SETS * GpuLayout.TQ_WORDS * 4, false, 0], "TR": ["fixed", GpuLayout.TRACK_SETS * GpuLayout.TRACKED * GpuLayout.ANSWER_BYTES, false, 0],
@@ -71,7 +71,7 @@ const BUFFERS := {
 }
 
 ## The pictures' buffers, made when something is first published: name -> [class, bytes a unit] (classes "slot texel": the main dish's
-## payload texels, `picture_slots()` times over; "view": the pool's cells; "pixel": the main dish's cells; "fixed").
+## payload texels, `picture_slots()` times over; "view": the pool's squares; "pixel": the main dish's squares; "fixed").
 const DRAW_BUFFERS := {
 	"PAYLOAD": ["slot texel", GpuLayout.PAYLOAD_BYTES], "IDTEX": ["slot texel", GpuLayout.IDT_BYTES], "PICN": ["fixed", GpuLayout.PICTURES_MOST * 4],
 	"PREVXY": ["slot texel", GpuLayout.PV_BYTES], "SLOTHEAD": ["fixed", (GpuLayout.PICTURES_MOST + 1) * GpuLayout.SH_WORDS * 4],
@@ -111,17 +111,17 @@ var thumbs := false  ## the thumbnails' atlas has been asked for, so its texture
 var bufs := {}  ## physical name -> RID (an alias maps a name to another's RID)
 var sizes := {}  ## name -> bytes
 var slot_cap := 0
-var cell_cap := 0
+var square_cap := 0
 var bin_cap := 0
 var cloud_cap := 0
 var husk_cap := 0
 var entry_cap := 0  ## the cloud lists' entries: at least ENTRIES_PER_SLOT a cloud slot, more when the lists have asked for more
 var event_cap := 0
-var cell_top := 0  ## the end of the last field block in use
+var square_top := 0  ## the end of the last field block in use
 var bin_top := 0
 var changed := false  ## buffers were made again since the core last looked
 var shrink_after_msec := SHRINK_EVERY_MSEC  ## how long a class must have been little used before it shrinks (a check sets it lower)
-var _cell_free: Array = []  ## [start, size] blocks below cell_top
+var _square_free: Array = []  ## [start, size] blocks below square_top
 var _bin_free: Array = []
 var _low_since := {}  ## class -> msec since which it has used less than SHRINK_BELOW
 var _event_shrink_to := 0  ## the ring's size `ensure_events` makes it at the next iteration's start (0: none)
@@ -161,7 +161,7 @@ func buf(nm: String) -> RID:
 ## Every buffer at the limits' sizes; `contents`: the fixed buffers' first contents (P, TABLE).
 func make_all(contents: Dictionary) -> void:
 	slot_cap = _align(limits.world_slots)
-	cell_cap = _align(limits.field_cells)
+	square_cap = _align(limits.field_squares)
 	bin_cap = maxi(limits.bins, 256)
 	cloud_cap = maxi(limits.cloud_slots, 256)
 	husk_cap = maxi(limits.husk_slots, 256)
@@ -185,14 +185,14 @@ func _bytes_of(nm: String) -> int:
 		"block": return (slot_cap / GpuLayout.BLK_SLOTS + 1) * unit
 		"bucket": return GpuKernelsLife.conj_buckets(slot_cap) * unit
 		"bucketbits": return (GpuKernelsLife.conj_buckets(slot_cap) / 32 + 1) * unit
-		"cell": return cell_cap * unit
+		"cell": return square_cap * unit
 		"bin": return bin_cap * unit
 		"cloud": return cloud_cap * unit
 		"entry": return entry_cap * unit
 		"husk": return husk_cap * unit
 		"event": return event_cap * unit
 		"slot texel": return _texels * unit * picture_slots()
-		"view": return cell_cap * unit
+		"view": return square_cap * unit
 		"pixel": return _pixels * unit
 	return unit
 
@@ -433,7 +433,7 @@ func pre_grow_slots(slots: int, share: float) -> bool:
 		want = _align(slots)
 		if want <= slot_cap or not fits(want, 0, 0, 0, 0):
 			return false
-	if estimate_bytes(want, cell_cap, bin_cap, cloud_cap, husk_cap) > share * limits.memory_budget_bytes:
+	if estimate_bytes(want, square_cap, bin_cap, cloud_cap, husk_cap) > share * limits.memory_budget_bytes:
 		return false
 	asked["slot"] = maxi(int(asked.get("slot", 0)), slots)
 	_grow_slots(want)
@@ -540,7 +540,7 @@ func ensure_events(events: int, most := 0) -> int:
 	return 1
 
 
-## The pictures' buffers for a payload of `texels` and a field of `pixels` cells; false, and they stay as they are, when making them or
+## The pictures' buffers for a payload of `texels` and a field of `pixels` squares; false, and they stay as they are, when making them or
 ## the textures that go with them (`texture_bytes`) would pass the memory budget (they are counted in it with the rest: `estimate_bytes`). The payload's room grows ahead of the bups,
 ## by GROW and from `PoolLimits.PAYLOAD_ROWS` rows, but not past room for `most_texels` (0: no bound; the most the dish can hold) or what
 ## is asked if that is more, and to what is asked when the room ahead would pass the budget: a growth makes the shared textures anew
@@ -562,9 +562,9 @@ func ensure_draw(texels: int, pixels: int, most_texels := 0, with_thumbs := fals
 		if most_texels > 0:
 			ahead = mini(ahead, most_texels)
 		ahead = ((ahead + width - 1) / width) * width
-		if ahead > want and others + draw_bytes(ahead, new_pixels, cell_cap, new_thumbs) <= limits.memory_budget_bytes:
+		if ahead > want and others + draw_bytes(ahead, new_pixels, square_cap, new_thumbs) <= limits.memory_budget_bytes:
 			want = ahead
-	if others + draw_bytes(want, new_pixels, cell_cap, new_thumbs) > limits.memory_budget_bytes:
+	if others + draw_bytes(want, new_pixels, square_cap, new_thumbs) > limits.memory_budget_bytes:
 		return false
 	_texels = want
 	_pixels = new_pixels
@@ -603,23 +603,23 @@ func picture_slots() -> int:
 	return GpuLayout.PICTURES_MOST + 1 if cpu_handover else 2
 
 
-## The bytes the pictures take for a payload of `texels`, a field of `pixels` cells and a pool of `cells` field cells: their buffers and
+## The bytes the pictures take for a payload of `texels`, a field of `pixels` squares and a pool of `squares` field squares: their buffers and
 ## the textures made for the main device (`texture_bytes`).
-func draw_bytes(texels: int, pixels: int, cells: int, with_thumbs := false) -> int:
+func draw_bytes(texels: int, pixels: int, squares: int, with_thumbs := false) -> int:
 	var total := texture_bytes(texels, pixels, thumbs or with_thumbs)
 	for nm: String in DRAW_BUFFERS:
 		var e: Array = DRAW_BUFFERS[nm]
 		var unit: int = e[1]
 		match e[0]:
 			"slot texel": total += texels * unit * picture_slots()
-			"view": total += cells * unit
+			"view": total += squares * unit
 			"pixel": total += pixels * unit
 			_: total += unit
 	return total
 
 
 ## The bytes of the textures (and the buffers beside them) the pictures take on the path in use, for a payload of `texels` and a field
-## of `pixels` cells (the thumbnails' atlas with `with_thumbs`).
+## of `pixels` squares (the thumbnails' atlas with `with_thumbs`).
 func texture_bytes(texels: int, pixels: int, with_thumbs := false) -> int:
 	var total := 0
 	for e: Array in (TEXTURES_HANDED if cpu_handover else TEXTURES_SHARED):
@@ -655,22 +655,22 @@ func alias(nm: String, target: String) -> void:
 	bufs[nm] = bufs[target]
 
 
-## A block of `cells` field cells (256-aligned); grows the cell buffers when the free list has none.
-func alloc_cells(cells: int) -> int:
-	var at := _take(_cell_free, cells)
+## A block of `squares` field squares (256-aligned); grows the cell buffers when the free list has none.
+func alloc_squares(squares: int) -> int:
+	var at := _take(_square_free, squares)
 	if at < 0:
-		at = cell_top
-		cell_top += cells
-		if cell_top > cell_cap:
+		at = square_top
+		square_top += squares
+		if square_top > square_cap:
 			_grew("cell")
-			cell_cap = _align(maxi(cell_top, int(cell_cap * GROW)))
+			square_cap = _align(maxi(square_top, int(square_cap * GROW)))
 			_remake(["cell", "view"])
 	return at
 
 
-func free_cells(at: int, cells: int) -> void:
-	_give(_cell_free, at, cells)
-	cell_top = _trim(_cell_free, cell_top)
+func free_squares(at: int, squares: int) -> void:
+	_give(_square_free, at, squares)
+	square_top = _trim(_square_free, square_top)
 
 
 func alloc_bins(n: int) -> int:
@@ -726,38 +726,38 @@ static func _trim(free: Array, top: int) -> int:
 	return top
 
 
-## Whether the pool with these capacities (slots, clouds, husks, events and entries: the most of these and the pool's current ones; cells and bins: more than
+## Whether the pool with these capacities (slots, clouds, husks, events and entries: the most of these and the pool's current ones; squares and bins: more than
 ## the pool's current ones) stays within the memory budget and no single buffer passes `BUFFER_MOST`, and the device never holds more than the
 ## budget while the remake is made (`_sequence_peak`). The memory watch is read here, before room is made, and never inside a remake:
 ## `_remaking` is true from a remake's first release to its last flush, so a reading cannot fall in between.
-func fits(slots: int, cells: int, bins: int, clouds: int, husks: int, events := 0, entries := 0) -> bool:
+func fits(slots: int, squares: int, bins: int, clouds: int, husks: int, events := 0, entries := 0) -> bool:
 	if limits.watch != null and not _remaking:
 		limits.watch.before_growth(Time.get_ticks_msec(), bytes_now())  # (the free memory is read again before room is made, at most once a second)
-	return _fits(slots, cells, bins, clouds, husks, events, entries)
+	return _fits(slots, squares, bins, clouds, husks, events, entries)
 
 
 ## `fits` without the watch's reading (the searches for the most that fits call it many times after one reading).
-func _fits(slots: int, cells: int, bins: int, clouds: int, husks: int, events := 0, entries := 0) -> bool:
-	var want := _wanted(slots, cells, bins, clouds, husks, events, entries)
+func _fits(slots: int, squares: int, bins: int, clouds: int, husks: int, events := 0, entries := 0) -> bool:
+	var want := _wanted(slots, squares, bins, clouds, husks, events, entries)
 	return largest_buffer_bytes(want[0], want[1], want[2], want[3], want[4], want[5], want[6]) <= BUFFER_MOST \
 			and estimate_bytes(want[0], want[1], want[2], want[3], want[4], want[5], want[6]) <= limits.memory_budget_bytes \
 			and _sequence_peak(want) <= limits.memory_budget_bytes
 
 
-## The capacities `fits` takes for these arguments: the most of each and the pool's now (cells and bins: more than the pool's), the
+## The capacities `fits` takes for these arguments: the most of each and the pool's now (squares and bins: more than the pool's), the
 ## entries at least ENTRIES_PER_SLOT for each cloud slot.
-func _wanted(slots: int, cells: int, bins: int, clouds: int, husks: int, events := 0, entries := 0) -> Array:
+func _wanted(slots: int, squares: int, bins: int, clouds: int, husks: int, events := 0, entries := 0) -> Array:
 	var cloud_room := maxi(clouds, cloud_cap)
-	return [maxi(slots, slot_cap), cell_cap + cells, bin_cap + bins, cloud_room, maxi(husks, husk_cap), maxi(events, event_cap), maxi(entries, maxi(entry_cap, GpuKernelsClouds.ENTRIES_PER_SLOT * cloud_room))]
+	return [maxi(slots, slot_cap), square_cap + squares, bin_cap + bins, cloud_room, maxi(husks, husk_cap), maxi(events, event_cap), maxi(entries, maxi(entry_cap, GpuKernelsClouds.ENTRIES_PER_SLOT * cloud_room))]
 
 
 ## Whether these capacities (as `fits` takes them) would make a single buffer pass `BUFFER_MOST`: what `fits` refuses besides the budget.
-func passes_buffer_limit(slots: int, cells: int, bins: int, clouds: int, husks: int, events := 0, entries := 0) -> bool:
-	var want := _wanted(slots, cells, bins, clouds, husks, events, entries)
+func passes_buffer_limit(slots: int, squares: int, bins: int, clouds: int, husks: int, events := 0, entries := 0) -> bool:
+	var want := _wanted(slots, squares, bins, clouds, husks, events, entries)
 	return largest_buffer_bytes(want[0], want[1], want[2], want[3], want[4], want[5], want[6]) > BUFFER_MOST
 
 
-## The most the device holds during one `_remake` of the classes whose capacity differs in `want` (slots, cells, bins, clouds, husks,
+## The most the device holds during one `_remake` of the classes whose capacity differs in `want` (slots, squares, bins, clouds, husks,
 ## events, entries), in `_remake`'s order on a local device: the bytes held now less the not-kept buffers (freed first); then, for each kept buffer,
 ## the bytes so far plus its new copy (its old one still held); and last the new total. 0 where nothing is remade or the device is the main
 ## one, whose frame frees a buffer later (the final total, which `_fits` checks, is then the figure that matters).
@@ -765,7 +765,7 @@ func _sequence_peak(want: Array) -> int:
 	var classes: Array = []
 	if want[0] != slot_cap:
 		classes.append_array(SLOT_CLASSES)
-	if want[1] != cell_cap:
+	if want[1] != square_cap:
 		classes.append_array(["cell", "view"])
 	if want[2] != bin_cap:
 		classes.append("bin")
@@ -779,14 +779,14 @@ func _sequence_peak(want: Array) -> int:
 		classes.append("entry")
 	if classes.is_empty() or not local or rd == null:
 		return 0
-	var running := estimate_bytes(slot_cap, cell_cap, bin_cap, cloud_cap, husk_cap, event_cap, entry_cap)
+	var running := estimate_bytes(slot_cap, square_cap, bin_cap, cloud_cap, husk_cap, event_cap, entry_cap)
 	var kept: Array = []  # [bytes now, bytes then] of each kept buffer, in `_remake`'s order
 	var scratch_new := 0
 	for nm: String in BUFFERS:
 		var e: Array = BUFFERS[nm]
 		if not classes.has(e[0]):
 			continue
-		var now_bytes := _buffer_bytes(nm, slot_cap, cell_cap, bin_cap, cloud_cap, husk_cap, event_cap, entry_cap)
+		var now_bytes := _buffer_bytes(nm, slot_cap, square_cap, bin_cap, cloud_cap, husk_cap, event_cap, entry_cap)
 		var then_bytes := _buffer_bytes(nm, want[0], want[1], want[2], want[3], want[4], want[5], want[6])
 		if e[2]:
 			kept.append([now_bytes, then_bytes])
@@ -805,19 +805,19 @@ func _sequence_peak(want: Array) -> int:
 
 
 ## The bytes the buffers and the pictures' textures take at these capacities.
-func estimate_bytes(slots: int, cells: int, bins: int, clouds: int, husks: int, events := -1, entries := -1) -> int:
+func estimate_bytes(slots: int, squares: int, bins: int, clouds: int, husks: int, events := -1, entries := -1) -> int:
 	if events < 0:
 		events = event_cap
 	if entries < 0:
 		entries = maxi(entry_cap, GpuKernelsClouds.ENTRIES_PER_SLOT * clouds)
 	var total := 0
 	for nm: String in BUFFERS:
-		total += _buffer_bytes(nm, slots, cells, bins, clouds, husks, events, entries)
+		total += _buffer_bytes(nm, slots, squares, bins, clouds, husks, events, entries)
 	return total + draw_bytes_now()
 
 
 ## The bytes of buffer `nm` at these capacities.
-func _buffer_bytes(nm: String, slots: int, cells: int, bins: int, clouds: int, husks: int, events: int, entries: int) -> int:
+func _buffer_bytes(nm: String, slots: int, squares: int, bins: int, clouds: int, husks: int, events: int, entries: int) -> int:
 	var e: Array = BUFFERS[nm]
 	var unit: int = e[1]
 	match e[0]:
@@ -825,7 +825,7 @@ func _buffer_bytes(nm: String, slots: int, cells: int, bins: int, clouds: int, h
 		"block": return (slots / GpuLayout.BLK_SLOTS + 1) * unit
 		"bucket": return GpuKernelsLife.conj_buckets(slots) * unit
 		"bucketbits": return (GpuKernelsLife.conj_buckets(slots) / 32 + 1) * unit
-		"cell": return cells * unit
+		"cell": return squares * unit
 		"bin": return bins * unit
 		"cloud": return clouds * unit
 		"husk": return husks * unit
@@ -835,10 +835,10 @@ func _buffer_bytes(nm: String, slots: int, cells: int, bins: int, clouds: int, h
 
 
 ## The bytes of the biggest single buffer at these capacities (`estimate_bytes`' arguments): what `BUFFER_MOST` bounds.
-func largest_buffer_bytes(slots: int, cells: int, bins: int, clouds: int, husks: int, events: int, entries: int) -> int:
+func largest_buffer_bytes(slots: int, squares: int, bins: int, clouds: int, husks: int, events: int, entries: int) -> int:
 	var most := 0
 	for nm: String in BUFFERS:
-		most = maxi(most, _buffer_bytes(nm, slots, cells, bins, clouds, husks, events, entries))
+		most = maxi(most, _buffer_bytes(nm, slots, squares, bins, clouds, husks, events, entries))
 	return most
 
 
@@ -870,7 +870,7 @@ func caps_for(room: Dictionary) -> Dictionary:
 ## the room its next growth asks for, whatever the classes hold now. The share of the budget this is, is what the memory warning measures.
 func need_bytes(room: Dictionary) -> int:
 	var caps := caps_for(room)
-	return estimate_bytes(caps["slot"], cell_cap, bin_cap, caps["cloud"], caps["husk"], caps["event"], caps["entry"])
+	return estimate_bytes(caps["slot"], square_cap, bin_cap, caps["cloud"], caps["husk"], caps["event"], caps["entry"])
 
 
 ## Gives back at once what a dish that left held: each class that holds more than GROW times the room the running dishes need
@@ -915,13 +915,13 @@ func give_back(room: Dictionary, used: Dictionary, slack := GROW) -> bool:
 
 ## The bytes the record slots' next growth would add (by GROW, as `ensure_slots` grows them first).
 func next_growth_bytes() -> int:
-	return estimate_bytes(_align(int(slot_cap * GROW)), cell_cap, bin_cap, cloud_cap, husk_cap) - estimate_bytes(slot_cap, cell_cap, bin_cap, cloud_cap, husk_cap)
+	return estimate_bytes(_align(int(slot_cap * GROW)), square_cap, bin_cap, cloud_cap, husk_cap) - estimate_bytes(slot_cap, square_cap, bin_cap, cloud_cap, husk_cap)
 
 
 ## The capacities, the bytes held, the budget, the share of it held, the next growth's bytes, the growths and shrinks so far and the remakes made
 ## without and with waits (for the debug log).
 func report() -> Dictionary:
-	return {"fraction": memory_fraction(), "next_growth_bytes": next_growth_bytes(), "slots": slot_cap, "cells": cell_cap, "bins": bin_cap, "clouds": cloud_cap, "husks": husk_cap, "entries": entry_cap, "events": event_cap,
+	return {"fraction": memory_fraction(), "next_growth_bytes": next_growth_bytes(), "slots": slot_cap, "squares": square_cap, "bins": bin_cap, "clouds": cloud_cap, "husks": husk_cap, "entries": entry_cap, "events": event_cap,
 		"bytes": bytes_now(), "budget_bytes": limits.memory_budget_bytes, "growths": growths.duplicate(), "shrinks": shrinks.duplicate(),
 		"fast_remakes": fast_remakes, "ordered_remakes": ordered_remakes}
 

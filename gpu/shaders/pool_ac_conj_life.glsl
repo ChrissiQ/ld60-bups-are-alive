@@ -13,7 +13,7 @@ layout(set = 0, binding = 6, std430) buffer B_BLKDISH { uint BLKDISH[]; };
 layout(set = 0, binding = 7, std430) buffer B_DSTATE { uint DSTATE[]; };
 layout(set = 0, binding = 8, std430) buffer B_DISHP { uint DISHP[]; };
 layout(set = 0, binding = 9, std430) buffer B_WANT2 { float WANT2[]; };
-layout(set = 0, binding = 10, std430) buffer B_CELL2 { int CELL2[]; };
+layout(set = 0, binding = 10, std430) buffer B_SQUARE2 { int SQUARE2[]; };
 layout(set = 0, binding = 11, std430) buffer B_SCALE2 { float SCALE2[]; };
 layout(set = 0, binding = 12, std430) buffer B_CBKT { uint CBKT[]; };
 layout(set = 0, binding = 13, std430) buffer B_DCNT { uint DCNT[]; };
@@ -24,10 +24,10 @@ const uint BLK_SHIFT = 8u;
 const uint BLK_SLOTS = 256u;
 const uint CNT_BUPS = 0u;
 const uint DPF_STATIONARY = 0u;
-const uint DP_CELLS = 1u;
 const uint DP_FIELD_BASE = 0u;
 const uint DP_FLAGS = 12u;
 const uint DP_LIMIT = 10u;
+const uint DP_SQUARES = 1u;
 const uint DP_WORDS = 32u;
 const uint DS_COUNT = 1u;
 const uint DS_DONORS = 11u;
@@ -45,7 +45,6 @@ const uint LG_MADE = 2u;
 const uint LG_UPTAKE = 1u;
 const uint NO_DISH = 4294967295u;
 const int P_ADD_MASS_FACTOR = 56;
-const int P_CELLS = 1;
 const int P_COMPENSATORY_MUTATIONS = 34;
 const int P_CONJ_CHANCE = 94;
 const int P_CONJ_CONTINUE = 95;
@@ -82,6 +81,7 @@ const int P_REACH_FACTOR_3 = 100;
 const int P_REACH_RATE = 96;
 const int P_RESERVE_PER_MASS = 22;
 const int P_SAT_STEP = 41;
+const int P_SQUARES = 1;
 const int P_STARVE_DEATH_EXPONENT = 88;
 const int P_STARVE_DEATH_RATE = 87;
 const int P_STARVE_MIN_MASS_SHARE = 89;
@@ -127,7 +127,7 @@ float gauss(inout uint s) { float a = u01(s); float b = u01(s); return sqrt(-2.0
 
 #define BUP_THREAD uint i = gl_GlobalInvocationID.x; if (i >= CNT[CNT_BUPS]) return;
 #define BUP_RECORD_THREAD BUP_THREAD uint b = i * RECORD_WORDS;
-#define CELL_THREAD uint i = gl_GlobalInvocationID.x; if (i >= uint(P[P_CELLS] * P[P_CELLS])) return;
+#define SQUARE_THREAD uint i = gl_GlobalInvocationID.x; if (i >= uint(P[P_SQUARES] * P[P_SQUARES])) return;
 
 #define DS(d, w) DSTATE[(d) * DS_WORDS + (w)]
 #define DPU(d, w) DISHP[(d) * DP_WORDS + (w)]
@@ -139,11 +139,11 @@ float gauss(inout uint s) { float a = u01(s); float b = u01(s); return sqrt(-2.0
 #define SLOT_LOOP(F) void main() { uint n_ = WORLD[WD_SLOTS]; for (uint i_ = gl_GlobalInvocationID.x; i_ < n_; i_ += GRID_STRIDE) { uint d_ = BLKDISH[i_ >> BLK_SHIFT]; if (d_ == NO_DISH) F(i_, NO_DISH, NO_DISH); else F(i_, d_, i_ - DS(d_, DS_START)); } }
 #define BUP_LOOP(F) void main() { uint n_ = WORLD[WD_SLOTS]; for (uint i_ = gl_GlobalInvocationID.x; i_ < n_; i_ += GRID_STRIDE) { uint d_ = BLKDISH[i_ >> BLK_SHIFT]; if (d_ == NO_DISH) continue; uint l_ = i_ - DS(d_, DS_START); if (l_ < DS(d_, DS_COUNT)) F(i_, d_, l_); } }
 #define BLOCK_LOOP(F) void main() { uint nb_ = (WORLD[WD_SLOTS] + BLK_SLOTS - 1u) >> BLK_SHIFT; for (uint k_ = gl_WorkGroupID.x; k_ < nb_; k_ += gl_NumWorkGroups.x) { F(k_, BLKDISH[k_]); barrier(); } }
-#define CELL_LOOP(F, BOUND) void main() { uint n_ = (BOUND); for (uint c_ = gl_GlobalInvocationID.x; c_ < n_; c_ += GRID_STRIDE) { uint d_ = CELLDISH[c_]; if (d_ == NO_DISH) continue; uint l_ = c_ - DPU(d_, DP_FIELD_BASE), m_ = DPU(d_, DP_CELLS); if (l_ < m_ * m_) F(c_, d_, l_); } }
+#define SQUARE_LOOP(F, BOUND) void main() { uint n_ = (BOUND); for (uint c_ = gl_GlobalInvocationID.x; c_ < n_; c_ += GRID_STRIDE) { uint d_ = SQUAREDISH[c_]; if (d_ == NO_DISH) continue; uint l_ = c_ - DPU(d_, DP_FIELD_BASE), m_ = DPU(d_, DP_SQUARES); if (l_ < m_ * m_) F(c_, d_, l_); } }
 #define LEDGER(d, t, amount) { if (WORLD[WD_LEDGER] != 0u) { float rest_ = (amount); uint lo_ = (d) * DS_WORDS + DS_LEDGER + 2u * (t), hi_ = lo_ + 1u; while (rest_ > 0.0) { float part_ = min(rest_, 4000.0); rest_ -= part_; uint q_ = uint(part_ * 1048576.0 + 0.5); uint old_ = atomicAdd(DSTATE[lo_], q_); if (old_ + q_ < old_) atomicAdd(DSTATE[hi_], 1u); } } }
 
 const uint DMASK = 65535u;
-const float DCELL = 20.0;
+const float DSQUARE = 20.0;
 uint dhash(int cx, int cy) { return hash(uint(cx) * 73856093u ^ uint(cy) * 19349663u) & DMASK; }
 float keyed01(uint a, uint b, uint c) { uint h = hash(hash(hash(a ^ 0x9E3779B9u) + b * 0x85EBCA6Bu) ^ (c * 0xC2B2AE35u)); return (float(h >> 8) + 0.5) / 16777216.0; }
 const uint DN_WORDS = 8u;
@@ -169,8 +169,8 @@ void ac_apply(uint i, uint d, uint l) {
 	if (w <= 0.0) return;
 	uint b = i * RECORD_WORDS;
 	float before = BUPS[b + R_ENERGY];
-	BUPS[b + R_ENERGY] = min(BUPS[b + R_ENERGY] + w * SCALE2[CELL2[i]] * exp(-BUPS[b + R_HARM]) / sqrt(BUPS[b + R_METABOLISM]), P[P_RESERVE_PER_MASS] * BUPS[b + R_MASS]);
-	float lost = w * SCALE2[CELL2[i]] - (BUPS[b + R_ENERGY] - before);
+	BUPS[b + R_ENERGY] = min(BUPS[b + R_ENERGY] + w * SCALE2[SQUARE2[i]] * exp(-BUPS[b + R_HARM]) / sqrt(BUPS[b + R_METABOLISM]), P[P_RESERVE_PER_MASS] * BUPS[b + R_MASS]);
+	float lost = w * SCALE2[SQUARE2[i]] - (BUPS[b + R_ENERGY] - before);
 	LEDGER(d, LG_UPTAKE, lost)
 	LEDGER(d, LG_MADE, -lost)
 }
@@ -182,7 +182,7 @@ void conj_apply(uint i, uint d, uint l) {
 	float x = BUPS[b + R_X], y = BUPS[b + R_Y];
 	float rr = 0.5 * BUPS[b + R_MASS] * P[P_MASS_UM];
 	float reach = uintBitsToFloat(DS(d, DS_DONOR_REACH)) + rr + P[P_CONTACT_UM];  // (the farthest a donor's centre can be and touch it)
-	int x0 = int(floor((x - reach) / DCELL)), x1 = int(floor((x + reach) / DCELL)), y0 = int(floor((y - reach) / DCELL)), y1 = int(floor((y + reach) / DCELL));
+	int x0 = int(floor((x - reach) / DSQUARE)), x1 = int(floor((x + reach) / DSQUARE)), y0 = int(floor((y - reach) / DSQUARE)), y1 = int(floor((y + reach) / DSQUARE));
 	uint start = DS(d, DS_START), key = DISH_KEY(d), mask = conj_mask(), best = NOT_DONOR;
 	for (int gx = x0; gx <= x1; gx++) for (int gy = y0; gy <= y1; gy++) {
 		uint h = dbucket(d, gx, gy, mask);

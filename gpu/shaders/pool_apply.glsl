@@ -12,7 +12,7 @@ layout(set = 0, binding = 5, std430) buffer B_BUPS { float BUPS[]; };
 layout(set = 0, binding = 6, std430) buffer B_EFF4 { vec4 EFF4[]; };
 layout(set = 0, binding = 7, std430) buffer B_WANT { float WANT[]; };
 layout(set = 0, binding = 8, std430) buffer B_WANTC { float WANTC[]; };
-layout(set = 0, binding = 9, std430) buffer B_CELLOF { int CELLOF[]; };
+layout(set = 0, binding = 9, std430) buffer B_SQUAREOF { int SQUAREOF[]; };
 layout(set = 0, binding = 10, std430) buffer B_SCALE { float SCALE[]; };
 layout(set = 0, binding = 11, std430) buffer B_ENTD { vec4 ENTD[]; };
 layout(set = 0, binding = 12, std430) buffer B_BINS { uint BINS[]; };
@@ -24,7 +24,7 @@ layout(set = 0, binding = 17, std430) buffer B_OWNER { int OWNER[]; };
 layout(set = 0, binding = 18, std430) buffer B_CONC { float CONC[]; };
 layout(set = 0, binding = 19, std430) buffer B_CONC2B { float CONC2B[]; };
 layout(set = 0, binding = 20, std430) buffer B_WANT2 { float WANT2[]; };
-layout(set = 0, binding = 21, std430) buffer B_CELL2 { int CELL2[]; };
+layout(set = 0, binding = 21, std430) buffer B_SQUARE2 { int SQUARE2[]; };
 layout(set = 0, binding = 22, std430) buffer B_AWLO { uint AWLO[]; };
 layout(set = 0, binding = 23, std430) buffer B_AWHI { uint AWHI[]; };
 layout(set = 0, binding = 24, std430) buffer B_ADLO { uint ADLO[]; };
@@ -35,10 +35,10 @@ const uint CNT_BUPS = 0u;
 const uint DP_BINS_ACROSS = 6u;
 const uint DP_BIN_BASE = 5u;
 const uint DP_BIN_SIZE = 7u;
-const uint DP_CELLS = 1u;
 const uint DP_FIELD_BASE = 0u;
 const uint DP_RADIUS = 3u;
 const uint DP_SPACING = 2u;
+const uint DP_SQUARES = 1u;
 const uint DP_WORDS = 32u;
 const uint DS_COUNT = 1u;
 const uint DS_LEDGER = 25u;
@@ -53,12 +53,12 @@ const uint PUFF_ROW_BASE = 1065353216u;
 const int P_ACETATE_SLOPE = 101;
 const int P_ACETATE_THRESHOLD = 102;
 const int P_ACETATE_UPTAKE = 103;
-const int P_CELLS = 1;
 const int P_COST_PER_MASS = 21;
 const int P_DELTA = 5;
 const int P_HALF_SATURATION = 24;
 const int P_KEY_FACTOR = 106;
 const int P_RESERVE_PER_MASS = 22;
+const int P_SQUARES = 1;
 const int P_UPTAKE_PER_MASS = 23;
 const uint RECORD_WORDS = 32u;
 const uint R_ENERGY = 5u;
@@ -78,7 +78,7 @@ float gauss(inout uint s) { float a = u01(s); float b = u01(s); return sqrt(-2.0
 
 #define BUP_THREAD uint i = gl_GlobalInvocationID.x; if (i >= CNT[CNT_BUPS]) return;
 #define BUP_RECORD_THREAD BUP_THREAD uint b = i * RECORD_WORDS;
-#define CELL_THREAD uint i = gl_GlobalInvocationID.x; if (i >= uint(P[P_CELLS] * P[P_CELLS])) return;
+#define SQUARE_THREAD uint i = gl_GlobalInvocationID.x; if (i >= uint(P[P_SQUARES] * P[P_SQUARES])) return;
 
 #define DS(d, w) DSTATE[(d) * DS_WORDS + (w)]
 #define DPU(d, w) DISHP[(d) * DP_WORDS + (w)]
@@ -90,7 +90,7 @@ float gauss(inout uint s) { float a = u01(s); float b = u01(s); return sqrt(-2.0
 #define SLOT_LOOP(F) void main() { uint n_ = WORLD[WD_SLOTS]; for (uint i_ = gl_GlobalInvocationID.x; i_ < n_; i_ += GRID_STRIDE) { uint d_ = BLKDISH[i_ >> BLK_SHIFT]; if (d_ == NO_DISH) F(i_, NO_DISH, NO_DISH); else F(i_, d_, i_ - DS(d_, DS_START)); } }
 #define BUP_LOOP(F) void main() { uint n_ = WORLD[WD_SLOTS]; for (uint i_ = gl_GlobalInvocationID.x; i_ < n_; i_ += GRID_STRIDE) { uint d_ = BLKDISH[i_ >> BLK_SHIFT]; if (d_ == NO_DISH) continue; uint l_ = i_ - DS(d_, DS_START); if (l_ < DS(d_, DS_COUNT)) F(i_, d_, l_); } }
 #define BLOCK_LOOP(F) void main() { uint nb_ = (WORLD[WD_SLOTS] + BLK_SLOTS - 1u) >> BLK_SHIFT; for (uint k_ = gl_WorkGroupID.x; k_ < nb_; k_ += gl_NumWorkGroups.x) { F(k_, BLKDISH[k_]); barrier(); } }
-#define CELL_LOOP(F, BOUND) void main() { uint n_ = (BOUND); for (uint c_ = gl_GlobalInvocationID.x; c_ < n_; c_ += GRID_STRIDE) { uint d_ = CELLDISH[c_]; if (d_ == NO_DISH) continue; uint l_ = c_ - DPU(d_, DP_FIELD_BASE), m_ = DPU(d_, DP_CELLS); if (l_ < m_ * m_) F(c_, d_, l_); } }
+#define SQUARE_LOOP(F, BOUND) void main() { uint n_ = (BOUND); for (uint c_ = gl_GlobalInvocationID.x; c_ < n_; c_ += GRID_STRIDE) { uint d_ = SQUAREDISH[c_]; if (d_ == NO_DISH) continue; uint l_ = c_ - DPU(d_, DP_FIELD_BASE), m_ = DPU(d_, DP_SQUARES); if (l_ < m_ * m_) F(c_, d_, l_); } }
 #define LEDGER(d, t, amount) { if (WORLD[WD_LEDGER] != 0u) { float rest_ = (amount); uint lo_ = (d) * DS_WORDS + DS_LEDGER + 2u * (t), hi_ = lo_ + 1u; while (rest_ > 0.0) { float part_ = min(rest_, 4000.0); rest_ -= part_; uint q_ = uint(part_ * 1048576.0 + 0.5); uint old_ = atomicAdd(DSTATE[lo_], q_); if (old_ + q_ < old_) atomicAdd(DSTATE[hi_], 1u); } } }
 
 #define ADD64(LO, HI, cell, q_) { uint old_ = atomicAdd(LO[cell], q_); if (old_ + q_ < old_) atomicAdd(HI[cell], 1u); }
@@ -99,12 +99,12 @@ float gauss(inout uint s) { float a = u01(s); float b = u01(s); return sqrt(-2.0
 #define FIX30(HI, LO) (float(HI) * 4.0 + float(LO) * 9.313225746154785e-10)
 #define FIX20(HI, LO) (float(HI) * 4096.0 + float(LO) * 9.5367431640625e-7)
 
-// the field's concentration at a point of dish d (bilinear in the snapshot) and its gradient: EFF4 holds each cell's concentration and its
+// the field's concentration at a point of dish d (bilinear in the snapshot) and its gradient: EFF4 holds each square's concentration and its
 // central difference in x and y (pool_grad: divided by the true distance, one-sided at the grid's edge and where a neighbour has no owner,
-// so the wall gives no gradient), so the read is four vector taps of the quad's four cells blended by the bilinear weights; the gradient
-// is continuous wherever the field is and steps on no cell-centre line
+// so the wall gives no gradient), so the read is four vector taps of the quad's four squares blended by the bilinear weights; the gradient
+// is continuous wherever the field is and steps on no square-centre line
 void readf_d(uint d, float x, float y, out float c, out float gx, out float gy) {
-	int n = int(DPU(d, DP_CELLS));
+	int n = int(DPU(d, DP_SQUARES));
 	float sp = DPF(d, DP_SPACING), org = DPF(d, DP_RADIUS);
 	float fx = clamp((x + org) / sp - 0.5, 0.0, float(n) - 1.001);
 	float fy = clamp((y + org) / sp - 0.5, 0.0, float(n) - 1.001);
@@ -120,9 +120,9 @@ void readf_d(uint d, float x, float y, out float c, out float gx, out float gy) 
 	gx = gtop + (gbot - gtop) * ty;
 	gy = gleft + (gright - gleft) * tx;
 }
-// the pool cell of dish d that holds a point
-uint cell_at(uint d, float x, float y) {
-	int n = int(DPU(d, DP_CELLS)); float sp = DPF(d, DP_SPACING), org = DPF(d, DP_RADIUS);
+// the pool square of dish d that holds a point
+uint square_at(uint d, float x, float y) {
+	int n = int(DPU(d, DP_SQUARES)); float sp = DPF(d, DP_SPACING), org = DPF(d, DP_RADIUS);
 	int ix = clamp(int((x + org) / sp), 0, n - 1), iy = clamp(int((y + org) / sp), 0, n - 1);
 	return DPU(d, DP_FIELD_BASE) + uint(iy * n + ix);
 }
@@ -177,9 +177,9 @@ void puffs_at_d(uint d, float x, float y, out float c, out float gx, out float g
 }
 #undef CLOUD_BODY
 
-void add_fixed2(uint cell, float w, int which) { // the acetate wanted (0) and let go (1), summed per cell
-	if (which == 0) ADD_FIXED30(AWLO, AWHI, cell, w)
-	else ADD_FIXED30(ADLO, ADHI, cell, w)
+void add_fixed2(uint square, float w, int which) { // the acetate wanted (0) and let go (1), summed per square
+	if (which == 0) ADD_FIXED30(AWLO, AWHI, square, w)
+	else ADD_FIXED30(ADLO, ADHI, square, w)
 }
 // what each cloud that reaches a point (r0, r1: x, y, mass, variance | reach^2, sigma, cloud index, 0) gives the bup, added to `got`
 #define CLOUD_BODY 	float ddx = x - r0.x, ddy = y - r0.y, r2 = fma(ddy, ddy, ddx * ddx); 	if (r2 <= r1.x) { 		uint k = uint(r1.z); 		float ci = r0.z / (6.2831853 * r0.w) * exp(-r2 * 0.5 / r0.w); 		got += wc * ci / cc * PSCALE[k]; 	}
@@ -198,10 +198,10 @@ void f(uint i, uint d, uint l) {
 	float max_e = P[P_RESERVE_PER_MASS] * mass;
 	float energy = BUPS[b + R_ENERGY];
 	float x = BUPS[b + R_X], y = BUPS[b + R_Y];
-	int o = OWNER[cell_at(d, x, y)];
+	int o = OWNER[square_at(d, x, y)];
 	WANT2[i] = 0.0;
 	if (wg > 0.0 || wc > 0.0) {
-		float got = wg > 0.0 ? wg * SCALE[CELLOF[i]] : 0.0;
+		float got = wg > 0.0 ? wg * SCALE[SQUAREOF[i]] : 0.0;
 		if (wc > 0.0) {
 			float cc, pgx, pgy, psig; puffs_at_d(d, x, y, cc, pgx, pgy, psig);
 			uint e0, e1; bool listed = bin_list(d, x, y, e0, e1);
@@ -230,7 +230,7 @@ void f(uint i, uint d, uint l) {
 		float rate = P[P_ACETATE_UPTAKE] * (((int(BUPS[b + R_REACH] + 0.5) >> 8) & 3) == 2 ? P[P_KEY_FACTOR] : 1.0) * P[P_UPTAKE_PER_MASS] * mass * BUPS[b + R_METABOLISM];
 		float w2 = min(rate * ca / (P[P_HALF_SATURATION] + ca) * (P[P_HALF_SATURATION] / (P[P_HALF_SATURATION] + cg)) * P[P_DELTA], room / yld);
 		if (w2 > 0.0) {
-			WANT2[i] = w2; CELL2[i] = o;
+			WANT2[i] = w2; SQUARE2[i] = o;
 			add_fixed2(uint(o), w2, 0);
 		}
 	}

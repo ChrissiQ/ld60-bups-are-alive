@@ -62,7 +62,7 @@ func _blob() -> Dictionary:
 	blob.records = _random_bytes(rng, 5 * GpuLayout.RECORD_BYTES)
 	blob.dstate = _random_bytes(rng, GpuLayout.DS_WORDS * 4)
 	blob.dstate.encode_u32(GpuLayout.DS_COUNT * 4, 5)
-	var n := DishGrid.cells_across(spec.radius, spec.resolution)
+	var n := DishGrid.squares_across(spec.radius, spec.resolution)
 	blob.conc = _random_floats(rng, n * n)
 	blob.conc2 = _random_floats(rng, n * n)
 	blob.dplo = _random_bytes(rng, n * n * 4)

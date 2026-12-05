@@ -212,10 +212,10 @@ func _entries_remake(rd: RenderingDevice, arena: ProbeArena) -> void:
 
 ## The peak of the sequence, for each class grown by 1.5 from the arena's sizes, against its final total.
 func _peaks(arena: ProbeArena) -> void:
-	var now := arena.estimate_bytes(arena.slot_cap, arena.cell_cap, arena.bin_cap, arena.cloud_cap, arena.husk_cap, arena.event_cap, arena.entry_cap)
+	var now := arena.estimate_bytes(arena.slot_cap, arena.square_cap, arena.bin_cap, arena.cloud_cap, arena.husk_cap, arena.event_cap, arena.entry_cap)
 	var cases := {
 		"slot": [int(arena.slot_cap * 1.5), 0, 0, 0, 0, 0, 0],
-		"cell": [0, arena.cell_cap / 2, 0, 0, 0, 0, 0],
+		"cell": [0, arena.square_cap / 2, 0, 0, 0, 0, 0],
 		"bin": [0, 0, arena.bin_cap / 2, 0, 0, 0, 0],
 		"cloud": [0, 0, 0, int(arena.cloud_cap * 1.5), 0, 0, 0],
 		"husk": [0, 0, 0, 0, int(arena.husk_cap * 1.5), 0, 0],
@@ -224,7 +224,7 @@ func _peaks(arena: ProbeArena) -> void:
 	}
 	for cls: String in cases:
 		var c: Array = cases[cls]
-		var want := [maxi(c[0], arena.slot_cap), arena.cell_cap + c[1], arena.bin_cap + c[2], maxi(c[3], arena.cloud_cap), maxi(c[4], arena.husk_cap), maxi(c[5], arena.event_cap), maxi(c[6], arena.entry_cap)]
+		var want := [maxi(c[0], arena.slot_cap), arena.square_cap + c[1], arena.bin_cap + c[2], maxi(c[3], arena.cloud_cap), maxi(c[4], arena.husk_cap), maxi(c[5], arena.event_cap), maxi(c[6], arena.entry_cap)]
 		var final_total := arena.estimate_bytes(want[0], want[1], want[2], want[3], want[4], want[5], want[6])
 		var peak := arena._sequence_peak(want)
 		print("INFO peak %s: held %.2f MB, final %.2f MB, sequence peak %.2f MB" % [cls, now / float(MIB), final_total / float(MIB), peak / float(MIB)])
@@ -234,7 +234,7 @@ func _peaks(arena: ProbeArena) -> void:
 ## The bytes at the arena's capacities with these classes raised (the way `_fits` counts them).
 func _est(arena: ProbeArena, slots: int, husks := 0, clouds := 0, entries := 0) -> int:
 	var cloud_room := maxi(clouds, arena.cloud_cap)
-	return arena.estimate_bytes(slots, arena.cell_cap, arena.bin_cap, cloud_room, maxi(husks, arena.husk_cap), arena.event_cap, maxi(maxi(entries, arena.entry_cap), GpuKernelsClouds.ENTRIES_PER_SLOT * cloud_room))
+	return arena.estimate_bytes(slots, arena.square_cap, arena.bin_cap, cloud_room, maxi(husks, arena.husk_cap), arena.event_cap, maxi(maxi(entries, arena.entry_cap), GpuKernelsClouds.ENTRIES_PER_SLOT * cloud_room))
 
 
 func _budgeted(arena: ProbeArena, limits: PoolLimits) -> void:
@@ -329,7 +329,7 @@ func _fast_remake(rd: RenderingDevice) -> void:
 	var probe := ProbeArena.new(rd, probe_limits)
 	probe.make_all({})
 	probe.slot_cap = SLOTS_TO
-	var tight := probe.estimate_bytes(SLOTS_TO, probe.cell_cap, probe.bin_cap, probe.cloud_cap, probe.husk_cap, probe.event_cap, probe.entry_cap) + TOL
+	var tight := probe.estimate_bytes(SLOTS_TO, probe.square_cap, probe.bin_cap, probe.cloud_cap, probe.husk_cap, probe.event_cap, probe.entry_cap) + TOL
 	probe.free_all()
 	rd.submit()
 	rd.sync()

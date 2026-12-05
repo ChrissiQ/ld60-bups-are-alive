@@ -760,7 +760,7 @@ func _published(v: ViewRequest, out: Dictionary, husks: Variant, t0: float, d: f
 		_field_version += 1
 		var f := FieldViewInfo.new()  # (a new one: the snapshots hand the last one out to the main thread)
 		var s := _core.spec_of(v.row)
-		f.n = DishGrid.cells_across(s.radius, s.resolution)
+		f.n = DishGrid.squares_across(s.radius, s.resolution)
 		var same := _field_view != null and _field_view.n == f.n  # (a kind not written this time keeps its last picture, of the same grid)
 		f.texture_index = out.get("haze", _field_view.texture_index if same else -1)
 		f.seq = _core.publish_seq if out.has("haze") else (_field_view.seq if same else 0)
@@ -1004,11 +1004,11 @@ func _unmap(client: int) -> void:
 		d.erase(client)
 
 
-## A dish's world at the world's time: its medium (the grid's cell), its bloom, and what its spec starts it with ({sources: [{pos, rate}],
+## A dish's world at the world's time: its medium (the grid's square), its bloom, and what its spec starts it with ({sources: [{pos, rate}],
 ## plankton: [Vector2]}).
 func _new_world(s: DishSpec, start: Dictionary) -> DishWorld:
 	var w := DishWorld.new(s.radius, s.seed)
-	w.set_medium(s.diffusion(), 2.0 * s.radius / DishGrid.cells_across(s.radius, s.resolution), Dish.CLOUD_HANDOVER, Dish.NUTRIENT_ENERGY)
+	w.set_medium(s.diffusion(), 2.0 * s.radius / DishGrid.squares_across(s.radius, s.resolution), Dish.CLOUD_HANDOVER, Dish.NUTRIENT_ENERGY)
 	w.plankton_husks = ((s.flags >> GpuLayout.DPF_PLANKTON_HUSKS) & 1) == 1
 	w.time = governor.clock
 	w.set_bloom(s.bloom_density)
@@ -1089,7 +1089,7 @@ func _thaw(client: int, blob: DishBlob) -> void:
 
 
 ## The pipette's retarget into a new dish like the source, at client row `dest`. The new dish's grid (its landscape takes a while
-## in script: 135 ms for 100 cells across) is the one made ahead for the main view's dish when it is that one (`_make_grid_ahead`), or else
+## in script: 135 ms for 100 grid squares across) is the one made ahead for the main view's dish when it is that one (`_make_grid_ahead`), or else
 ## made on the worker pool now while the dishes run on; the retarget is the first thing done once it is ready, between iterations. The reply
 ## ({new_row, number, moved, ids, pass_ms, lineage}) comes from the result worker, before the snapshot of the next iteration; the store gives
 ## the moved bups their new home when the lineage worker gets to it, which `lineage` (its ticket: WorldClient.lineage_has, `moved`) tells. A command
@@ -1200,7 +1200,7 @@ func _set_params(client: int, params: Dictionary) -> void:
 		_error("set_params %s: no such setting" % [rest])
 
 
-## A running dish's new size (and, with `resolution` > 0, its grid's most cells across): SimCore.resize, its world's size and medium, and
+## A running dish's new size (and, with `resolution` > 0, its grid's most grid squares across): SimCore.resize, its world's size and medium, and
 ## when smaller its sources and plankton past the new edge gone; the bups the edge passed died, so their deaths go to the family tree in
 ## event order. The reply: {row, removed}, or an error when the budget refused it (the dish is then as it was); it comes from the result
 ## worker, in order with the snapshots, without waiting for the family tree.
@@ -1227,7 +1227,7 @@ func _resize(client: int, radius: float, resolution: int, reply: SimReply) -> vo
 			if (p["pos"] as Vector2).length() > radius:
 				w.apply({"op": "remove_plankton", "pos": p["pos"], "radius": 0.0})
 	w.radius = radius
-	w.set_medium(s.diffusion(), 2.0 * radius / DishGrid.cells_across(radius, s.resolution), Dish.CLOUD_HANDOVER, Dish.NUTRIENT_ENERGY)
+	w.set_medium(s.diffusion(), 2.0 * radius / DishGrid.squares_across(radius, s.resolution), Dish.CLOUD_HANDOVER, Dish.NUTRIENT_ENERGY)
 	_world_dirty[client] = true
 	var deaths: PackedByteArray = res["deaths"]
 	var now := governor.clock - _game_began

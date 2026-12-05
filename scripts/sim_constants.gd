@@ -1,7 +1,7 @@
 class_name SimConstants
 extends RefCounted
 ## The simulation defines no numbers of its own. Every constant the pooled world's kernels use is
-## gathered here from the scripts that document it (biology.gd, cell.gd, genome.gd, dish.gd) and
+## gathered here from the scripts that document it (biology.gd, bup.gd, genome.gd, dish.gd) and
 ## handed over once (SimCore loads it into the P slots and tables named in gpu/gpu_layout.gd). Add a
 ## constant by adding it to this dictionary and to the layout's P table, never by writing the value in a kernel.
 
@@ -19,7 +19,7 @@ const MOTION_INPUTS := [
 ## but a way of reading the table; and nothing else touches swimming.
 const OTHER_CONSTANTS := [
 	"detection_floor", "noise_reference", "gradient_noise", "reference_sense", "reference_size", "motion_step", "motion_structure", "cloud_handover", "cloud_cut", "steering_window", "fine_step",
-	"diffusion", "field_target_spacing", "field_min_across", "field_max_across", "nutrient_energy", "max_cells",
+	"diffusion", "field_target_spacing", "field_min_across", "field_max_across", "nutrient_energy", "max_squares",
 	"diffuse_interval", "diffuse_accuracy", "division_spread", "death_rate", "death_release", "growth_rate", "cost_per_mass", "reserve_per_mass",
 	"maintenance_floor", "base_upkeep", "maintenance_per_mass", "drag_upkeep", "sense_upkeep", "uptake_per_mass",
 	"half_saturation", "mass_um", "width", "trait_mutations", "harmful_mutations", "compensatory_mutations", "starve_maintenance", "starve_death_rate", "starve_death_exponent", "starve_min_mass_share", "acetate_slope", "acetate_threshold", "acetate_uptake", "key_potentiation_rate", "key_rate", "key_factor", "key_cost", "reach_rate", "reach_cost", "reach_factor_1", "reach_factor_2", "reach_factor_3", "donor_gain", "donor_loss", "donor_cost", "contact_um", "conj_rate", "conj_continue", "mutator_rate", "mutator_down_share", "mutator_fold_weak", "mutator_fold_strong", "mutator_fold_top",
@@ -55,7 +55,7 @@ static func build() -> Dictionary:
 		"field_min_across": Dish.FIELD_MIN_ACROSS,
 		"field_max_across": Dish.FIELD_MAX_ACROSS,
 		"nutrient_energy": Dish.NUTRIENT_ENERGY,
-		"max_cells": Dish.MAX_CELLS,
+		"max_squares": Dish.MAX_SQUARES,
 		"motion_step": Dish.MOTION_STEP,
 		"motion_structure": Dish.MOTION_STRUCTURE,
 		"cloud_handover": Dish.CLOUD_HANDOVER,

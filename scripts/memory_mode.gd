@@ -41,7 +41,7 @@ static func max_bup_limit(held := 0) -> int:
 	return maxi(PoolLimits.LOW_BUPS, mini(held, StartConditions.MAX_BUP_LIMIT))
 
 
-## The most cells across a dish's nutrient grid it may be given.
+## The most grid squares across a dish's nutrient grid it may be given.
 static func max_resolution() -> int:
 	return StartConditions.MAX_NUTRIENT_RESOLUTION if not is_low() else PoolLimits.LOW_GRID
 

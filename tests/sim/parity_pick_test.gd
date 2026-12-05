@@ -6,14 +6,14 @@ extends SceneTree
 ## Expected values [derived unless marked]:
 ## L  The pool holds the fixture word for word: its 20,000 records (ids given the dish's number), its grid and its 60 clouds.
 ## F  The fixture's 300 picks (queries_pick_near.txt: point, slack, pixel -> id), asked of the dish's picture (ViewRenderer.pick, the
-##    question Dish.cell_at sends, with the fixture's pixel): every answer is the fixture's id (or none where it found none). The payload's
+##    question Dish.square_at sends, with the fixture's pixel): every answer is the fixture's id (or none where it found none). The payload's
 ##    x and y are the records' floats, its length a half float of the record's (within one half-float ulp), and the kernel's
 ##    rule is the pick's (within half the drawn length at that pixel plus the slack, the nearest, a tie to the lowest index, which
 ##    in this state is the lowest id): an answer may differ only where the fixture's bup lies within 1e-3 µm of the reach. Such cases are
 ##    counted and named; none is expected.
 ## N  The fixture's 1,200 nearest-and-count questions (the same answers' `nearest` and `near`): the nearest distance within 1e-5 relative
 ##    (the kernel's float d² against the fixture's), the count exact except a bup within 1e-3 µm of the radius (none expected).
-## R  The check: 200 points (100 on bups, 100 anywhere in the dish) clicked through Dish.cell_at with the camera at 0.25 px a
+## R  The check: 200 points (100 on bups, 100 anywhere in the dish) clicked through Dish.square_at with the camera at 0.25 px a
 ##    µm and the select tool's slack (4 px), each answered by the brute force over the gathered records (nearest within half the drawn
 ##    length at that pixel plus the slack, ties to the lowest index): 200 of 200, boundary cases as in F.
 ## S  The select tool (it needs the real picture): the pointer resting on a bup outlines it within 3 frames; a click there
@@ -53,7 +53,7 @@ func _run() -> void:
 
 
 ## The answer to a pick asked of the dish's view now (the build of the frames after it answers it). The kernel takes the pixel the view is
-## drawn at (the camera's, as Dish.cell_at's own is), so the camera is set to `pixel` µm a screen pixel first.
+## drawn at (the camera's, as Dish.square_at's own is), so the camera is set to `pixel` µm a screen pixel first.
 func _ask(local: Vector2, slack: float, pixel: float, near := 0.0) -> Dictionary:
 	var view := dish.drawing.view
 	if not is_equal_approx(dish.pixel(), pixel):
@@ -193,7 +193,7 @@ func _random_picks(records: PackedByteArray) -> void:
 			edge += 1
 		else:
 			print("     click %d at %s: the brute force %d, the pool %d" % [k, local, want, got])
-	TestUtil.show(right + edge == 200, "R 200 clicks through Dish.cell_at (pixel %.2f µm, slack %.1f µm, %d on a bup): %d the brute force's, %d at the reach, %d wrong" % [pixel, slack, hits, right, edge, 200 - right - edge])
+	TestUtil.show(right + edge == 200, "R 200 clicks through Dish.square_at (pixel %.2f µm, slack %.1f µm, %d on a bup): %d the brute force's, %d at the reach, %d wrong" % [pixel, slack, hits, right, edge, 200 - right - edge])
 
 
 func _select_tool(records: PackedByteArray) -> void:
@@ -231,7 +231,7 @@ func _select_tool(records: PackedByteArray) -> void:
 			break
 	# a click that found a bup somewhere else first: the click's answer the view keeps is that bup's
 	var view := dish.drawing.view
-	dish.cell_at(at, slack)
+	dish.square_at(at, slack)
 	var seq: int = view._pick_seq
 	await g.wait_until(func() -> bool: return int(view.answer(false).get("seq", -1)) == seq, 30)
 	var stale := int(view.answer(false).get("id", -1))

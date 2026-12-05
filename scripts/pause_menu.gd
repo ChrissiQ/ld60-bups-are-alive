@@ -92,7 +92,7 @@ func open(dish: Dish, free_mode: bool, started_as: StartConditions = null) -> vo
 		var defaults := StartConditions.new()  # (the advanced options are on the record only when they were not left at their defaults)
 		initial_detail.visible = started_as.nutrient_resolution != defaults.nutrient_resolution
 		initial_thickness.visible = not is_equal_approx(started_as.medium_thickness, defaults.medium_thickness)
-		initial_detail.value_text = UiText.thousands(started_as.nutrient_resolution) + Strings.t("pause.cells_across")
+		initial_detail.value_text = UiText.thousands(started_as.nutrient_resolution) + Strings.t("pause.squares_across")
 		initial_thickness.value_text = UiText.thousands(started_as.medium_thickness) + Strings.t("pause.times_water")
 		initial_stationary.visible = started_as.stationary_phase != defaults.stationary_phase
 		initial_stationary.value_text = Strings.t("pause.stationary_value" if started_as.stationary_phase else "pause.stationary_off_value")

@@ -5,13 +5,13 @@ extends SceneTree
 ##   tools/run_windowed.sh <out> -- --path . --rendering-driver metal --position 6000,6000 -s tests/sim/parity_start_test.gd
 ##
 ## Expected values [derived unless marked]:
-## N  A 3 mm dish struck with 32 units/mm² (100 cells of 60 µm), paused: the grid holds 32 x Dish.CONCENTRATION_PER_DENSITY x (the cells
+## N  A 3 mm dish struck with 32 units/mm² (100 grid squares of 60 µm), paused: the grid holds 32 x Dish.CONCENTRATION_PER_DENSITY x (the grid squares
 ##    inside the rim) x the cell's area in energy, within 1e-4 relative (DishGrid.filled: the landscape's weights average 1 over the
 ##    inside cells, each cell rounded to float32). "Area" is the inside cells', not pi R² (they differ by 0.3% here). The game's dish is
 ##    always patchy (Dish.NUTRIENT_PATCHINESS; there is no even setting), so the patchy total is this same check.
 ## P  Two dishes struck with the same seed hold the same grid cell for cell; one with another seed holds another landscape (cells differ)
 ##    with the same total within 1e-4.
-## G  45 mm dishes struck with nutrient detail 100, 200 and 400 have grids of 100², 200² and 400² cells (cells_across: 3,600 wanted,
+## G  45 mm dishes struck with nutrient detail 100, 200 and 400 have grids of 100², 200² and 400² cells (squares_across: 3,600 wanted,
 ##    capped by the detail).
 ## F  A bare 3 mm dish (no bups, no nutrient, feed 3 units/mm² an hour) run about an hour at x3,600: the grid gains
 ##    Dish.feed_per_second(3) x (the world time that passed) x (the sum of the feed's weights: the inside cells' count) x the cell's area,

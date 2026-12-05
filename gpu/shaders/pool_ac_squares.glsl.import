@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://hip1tbff837"
+path="res://.godot/imported/pool_ac_squares.glsl-550da584b05f7e1f7fc92749fa083b54.res"
+
+[deps]
+
+source_file="res://gpu/shaders/pool_ac_squares.glsl"
+dest_files=["res://.godot/imported/pool_ac_squares.glsl-550da584b05f7e1f7fc92749fa083b54.res"]
+
+[params]
+

@@ -4,10 +4,10 @@ extends RefCounted
 ## 1.5 when a batch would pass 90% of one; it never grows past `memory_budget_bytes` (a dish, a thaw or a limit that would is refused).
 
 var world_slots := 16384  ## bup record slots (the sum of the dishes' 256-aligned segments)
-var field_cells := 65536  ## field cells (the dishes' 256-aligned blocks of n² cells)
+var field_squares := 65536  ## field grid squares (the dishes' 256-aligned blocks of n² cells)
 var cloud_slots := 16384  ## physical cloud slots (each with ENTRIES_PER_SLOT list entries to start with)
 var husk_slots := 4096
-var bins := 65536  ## cloud-list squares
+var bins := 65536  ## cloud-list bins
 const WARN_FRACTION := 0.90  ## the share of the memory budget at which the game warns that graphics memory is nearly full
 const BUDGET_SHARE := 0.4  ## of the memory the buffers may share with the system (the whole of it when the graphics memory is the system's): the host side's copies of a dish's grid and the rest of the process add up to a quarter on top, which keeps the process near half of the memory
 const BUDGET_FLOOR := 1024 * 1024 * 1024  ## the least: the pool has to hold a few big dishes
@@ -17,7 +17,7 @@ const GROW_SHARE := 0.5  ## of the system memory free now (a card with a live bu
 const SHORT_FREE_SHARE := 0.1  ## of the physical memory: below this much free the machine is short and the pool gives back what it uses little
 const LOW_BUPS := 500000  ## low-memory mode: the most bups a dish may be given as its limit (about 0.6 GB of buffers and picture textures a dish at its limit)
 const LOW_DISHES := 10  ## low-memory mode: the most dishes running at once
-const LOW_GRID := 200  ## low-memory mode: the most cells across a dish's nutrient grid (about 21 MB a dish)
+const LOW_GRID := 200  ## low-memory mode: the most grid squares across a dish's nutrient grid (about 21 MB a dish)
 const GIB := 1024 * 1024 * 1024
 const WARN_NEAR := "near"
 const WARN_STALLED := "stalled"

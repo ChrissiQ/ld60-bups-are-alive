@@ -27,7 +27,7 @@ static func sample(h: SimHarness, row: int) -> Dictionary:
 
 ## The glucose (cells, deposits waiting, clouds) and the acetate of a dish in energy, from its dump and its scenario.
 static func nutrient(d: Dictionary, s: Scenario) -> Dictionary:
-	var n := DishGrid.cells_across(s.radius, s.resolution)
+	var n := DishGrid.squares_across(s.radius, s.resolution)
 	var area := pow(2.0 * s.radius / n, 2.0)
 	var f: PackedByteArray = d["field"]
 	var n2 := n * n

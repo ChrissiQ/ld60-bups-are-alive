@@ -86,7 +86,7 @@ const EVENT_SETS := 4  ## the family events of this many batches can be held at 
 ## written again only once its batch's events are in the lineage records: about 4 frames after it ran)
 const MAX_STEPS_PER_BATCH := 1024  ## the steps of one batch (EVR: four ints a step)
 const EV_PUFFS_CAPACITY := 65536  ## the clouds the dish's own world can send in one batch (EVP)
-const EV_CELLS_CAPACITY := 1048576  ## the deposits on cells it can send in one batch (EVCC, EVCA)
+const EV_SQUARES_CAPACITY := 1048576  ## the deposits on squares it can send in one batch (EVSQ, EVSA)
 
 # ---- the counters (CNT, PCNT) ---------------------------------------------------------------------------------------------------------
 const CNT_BUPS := 0  ## the bups now
@@ -166,12 +166,12 @@ const PUFF_ROW_BASE := 0x3F800000  ## a cloud's word 5 (and its event's) is the 
 
 ## DISHP[d]: host to device, uploaded when changed. Floats and uints by their bits; words 23-31 are spare.
 const DP_WORDS := 32
-const DP_FIELD_BASE := 0  ## uint: the 256-aligned base of the dish's cells in each field buffer
-const DP_CELLS := 1  ## uint: cells across
-const DP_SPACING := 2  ## float: a cell's width (µm)
+const DP_FIELD_BASE := 0  ## uint: the 256-aligned base of the dish's squares in each field buffer
+const DP_SQUARES := 1  ## uint: squares across
+const DP_SPACING := 2  ## float: a grid square's width (µm)
 const DP_RADIUS := 3  ## float: the dish's radius (µm), also the origin: a grid coordinate is (x + radius) / spacing
 const DP_HANDOVER := 4  ## float: a cloud this wide goes to the grid
-const DP_BIN_BASE := 5  ## uint: the first of the dish's cloud-list squares in the pool
+const DP_BIN_BASE := 5  ## uint: the first of the dish's cloud-list bins in the pool
 const DP_BINS_ACROSS := 6  ## uint
 const DP_BIN_SIZE := 7  ## float
 const DP_FEED := 8  ## float: the feed of one step (the feed per second times the step, worked out on the host)
@@ -237,8 +237,8 @@ const WD_CLOUD_SLOTS := 1
 const WD_HUSK_SLOTS := 2
 const WD_ITERATION_STEP := 3  ## the iteration's step index
 const WD_OVERFLOW := 4
-const WD_CELLS := 5  ## the field cells in use (the bound of the cell kernels)
-const WD_BINS := 6  ## the cloud-list squares in use
+const WD_SQUARES := 5  ## the field squares in use (the bound of the square kernels)
+const WD_BINS := 6  ## the cloud-list bins in use
 const WD_PUFF_CAPACITY := 7  ## the physical cloud slots (PUFF holds 8 floats a slot)
 const WD_HUSK_CAPACITY := 8  ## the physical husk slots (HUSK holds 8 floats a slot; a kernel does not read a buffer's length, which Metal's translation of the SPIR-V cannot bind)
 const WD_SLOT_CAPACITY := 9  ## the physical record slots (BUPS, BUPS2 and CHILD hold this many records)
@@ -297,8 +297,8 @@ const P_WORDS := 128
 ## at the load from the dish and the buffers; "batch" set for every batch (they depend on the step's length or on the batch's plan).
 const P_SLOTS := {
 	"count": [0, "dish"],  # the bups at the load
-	"cells": [1, "dish"],  # cells across the grid
-	"spacing": [2, "dish"],  # a cell's width (µm)
+	"squares": [1, "dish"],  # squares across the grid
+	"spacing": [2, "dish"],  # a grid square's width (µm)
 	"origin": [3, "dish"],  # the dish's radius: a point's grid coordinate is (x + origin) / spacing
 	"radius": [4, "dish"],
 	"delta": [5, "batch"],  # the step (s)
@@ -352,7 +352,7 @@ const P_SLOTS := {
 	"death_puff": [63, "batch"],  # what a death gives back at once, as a cloud, per unit of mass: P_DEATH_GIVE, or 0 with husks on
 	"handover": [64, "dish"],  # a cloud this wide goes to the grid (cloud_handover x spacing)
 	"cloud_cut": [65, "const"],
-	"bin_size": [66, "dish"],  # the squares of the cloud lists (half a cell)
+	"bin_size": [66, "dish"],  # the squares of the cloud lists (half a grid square)
 	"bins_across": [67, "dish"],
 	"motion_step": [68, "const"],
 	"motion_structure": [69, "const"],

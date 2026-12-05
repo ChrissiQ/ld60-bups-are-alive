@@ -6,7 +6,7 @@ extends RefCounted
 
 var number := 1  ## the dish's number (its name, and what a birth event carries); never reused in a game
 var radius := 3000.0  ## µm
-var resolution := StartConditions.MIN_NUTRIENT_RESOLUTION  ## the most cells across the nutrient grid (as StartConditions.nutrient_resolution)
+var resolution := StartConditions.MIN_NUTRIENT_RESOLUTION  ## the most grid squares across the nutrient grid (as StartConditions.nutrient_resolution)
 var limit := StartConditions.DEFAULT_BUP_LIMIT
 var seed := 0  ## the dish's random seed; 0: derived from the world's seed and the number
 var step := 0  ## the dish's own step at the start (0 for a new dish)

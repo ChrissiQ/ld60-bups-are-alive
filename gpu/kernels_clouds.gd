@@ -9,7 +9,7 @@ void main() {
 	if (gl_GlobalInvocationID.x != 0u) return;  // (one thread: a dispatch of 1 runs a whole group of 64)
 	int st = int(pcs.pa);
 	int start = EVR[st * 4 + 2], cnt = EVR[st * 4 + 3];
-	for (int e = 0; e < cnt; e++) CONC[EVCC[start + e]] += EVCA[start + e];
+	for (int e = 0; e < cnt; e++) CONC[EVSQ[start + e]] += EVSA[start + e];
 }
 """
 
@@ -20,13 +20,13 @@ void main() {
 ## by the kernels that already read the record. (A separate PDISH array would cost 4 B a slot, a binding in every kernel that finds a cloud
 ## and a copy in the compaction, for the same information.) Slots are taken in the order (step, dish, rank), the dish's lone order, and a
 ## dish's own slot counter DS_CLOUD_SLOTS is virtual: raised by every append, and set to the dish's live clouds at its cadence, so
-## whether a cloud finds room never depends on another dish. A dish's cells, bins and entries are in the pool's arrays at its own bases.
+## whether a cloud finds room never depends on another dish. A dish's squares, bins and entries are in the pool's arrays at its own bases.
 ## The pool's physical cloud slots are WORLD[WD_PUFF_CAPACITY] (its list entries WORLD[WD_ENTRY_CAPACITY]), its bins WORLD[WD_BINS]
-## (uints: a float holds a count exactly only up to 2^24). WORLD[WD_CLOUD_SLOTS] is the physical top of PUFF. The events a step brings (EVR, EVP, EVCC, EVCA) are ordered by dish row; a cloud's
+## (uints: a float holds a count exactly only up to 2^24). WORLD[WD_CLOUD_SLOTS] is the physical top of PUFF. The events a step brings (EVR, EVP, EVSQ, EVSA) are ordered by dish row; a cloud's
 ## EVP word 5 is its row word, and a cloud event whose word 4 (cut) is negative is a plankton husk (mass: its energy).
 const ENTRIES_PER_SLOT := 12  ## the list entries a physical cloud slot starts with: the entry buffers are never smaller than this times the slots, and grow past it with what the lists ask for (`SimArena.ensure_entries`)
 ## The most entries one cloud can have (the bins its reach covers; its reach is at most about 6.5 of its sigma, as its sigma is at most a bin
-## `DP_BIN_SIZE`, the bin being half a cell and the handover half a cell: (2 x 6.5 + 2)^2 = 225, for a bin of 1 µm and a cloud of a million
+## `DP_BIN_SIZE`, the bin being half a grid square and the handover half a grid square: (2 x 6.5 + 2)^2 = 225, for a bin of 1 µm and a cloud of a million
 ## energy; the game's dishes have bins of 30 µm and up and clouds of thousands, which reach 3 to 5 bins each way). A dish's list quota is this times
 ## its cloud quota, so the quota's cut never fires before the cloud quota does.
 const ENTRIES_PER_CLOUD_MOST := 256
@@ -97,7 +97,7 @@ void puffs_at_d(uint d, float x, float y, out float c, out float gx, out float g
 ## Whether a point of dish d may hold a cloud: inside the dish, in a cell whose centre is inside.
 const POOL_ACCEPT_FUNCS := """
 bool accepts_d(uint d, float x, float y) {
-	int n = int(DPU(d, DP_CELLS)); float sp = DPF(d, DP_SPACING), org = DPF(d, DP_RADIUS);
+	int n = int(DPU(d, DP_SQUARES)); float sp = DPF(d, DP_SPACING), org = DPF(d, DP_RADIUS);
 	int cx = clamp(int((x + org) / sp), 0, n - 1), cy = clamp(int((y + org) / sp), 0, n - 1);
 	return INSIDE[DPU(d, DP_FIELD_BASE) + uint(cy * n + cx)] != 0 && x * x + y * y <= org * org;
 }
@@ -107,20 +107,20 @@ bool accepts_d(uint d, float x, float y) {
 const POOL_DEP_FUNCS := POOL_ACCEPT_FUNCS + """
 void add_dep(uint cell, float amount) { ADD_FIXED20(DPLO, DPHI, cell, amount) }
 void deposit_xy_d(uint d, float x, float y, float mass) {
-	int n = int(DPU(d, DP_CELLS)); float sp = DPF(d, DP_SPACING), org = DPF(d, DP_RADIUS); uint base = DPU(d, DP_FIELD_BASE);
+	int n = int(DPU(d, DP_SQUARES)); float sp = DPF(d, DP_SPACING), org = DPF(d, DP_RADIUS); uint base = DPU(d, DP_FIELD_BASE);
 	float fx = (x + org) / sp - 0.5, fy = (y + org) / sp - 0.5;
 	int x0 = int(floor(fx)), y0 = int(floor(fy));
 	float tx = fx - float(x0), ty = fy - float(y0);
-	int cells[4]; float weights[4]; float kept = 0.0; int count = 0;
+	int squares[4]; float weights[4]; float kept = 0.0; int count = 0;
 	for (int k = 0; k < 4; k++) {
 		int cx = x0 + (k & 1), cy = y0 + (k >> 1);
 		if (cx < 0 || cy < 0 || cx >= n || cy >= n || INSIDE[base + uint(cy * n + cx)] == 0) continue;
 		float w = ((k & 1) != 0 ? tx : 1.0 - tx) * ((k >> 1) != 0 ? ty : 1.0 - ty);
-		cells[count] = cy * n + cx; weights[count] = w; kept += w; count++;
+		squares[count] = cy * n + cx; weights[count] = w; kept += w; count++;
 	}
 	if (count == 0) return;
-	if (kept <= 1e-9) { add_dep(base + uint(cells[0]), mass); return; }
-	for (int k = 0; k < count; k++) add_dep(base + uint(cells[k]), mass * weights[k] / kept);
+	if (kept <= 1e-9) { add_dep(base + uint(squares[0]), mass); return; }
+	for (int k = 0; k < count; k++) add_dep(base + uint(squares[k]), mass * weights[k] / kept);
 }
 """
 
@@ -132,25 +132,25 @@ void deposit_xy_d(uint d, float x, float y, float mass) {
 ## cloud of variance 100, or onto the grid where the dish does not accept one).
 const K_POOL_EV_PUFFS := """
 uint slots_g, cap_g;
-// a point's nutrient onto the four cells about it at once: one thread adds, in the events' order
+// a point's nutrient onto the four squares about it at once: one thread adds, in the events' order
 void deposit_now_d(uint d, float x, float y, float mass) {
-	int n = int(DPU(d, DP_CELLS)); float sp = DPF(d, DP_SPACING), org = DPF(d, DP_RADIUS); uint base = DPU(d, DP_FIELD_BASE); float area = sp * sp;
+	int n = int(DPU(d, DP_SQUARES)); float sp = DPF(d, DP_SPACING), org = DPF(d, DP_RADIUS); uint base = DPU(d, DP_FIELD_BASE); float area = sp * sp;
 	float fx = (x + org) / sp - 0.5, fy = (y + org) / sp - 0.5;
 	int bx = int(floor(fx)), by = int(floor(fy));
 	float tx = fx - float(bx), ty = fy - float(by);
-	uint cells[4]; float weights[4]; float kept = 0.0; int count = 0;
+	uint squares[4]; float weights[4]; float kept = 0.0; int count = 0;
 	for (int k = 0; k < 4; k++) {
 		int cx = bx + (k & 1), cy = by + (k >> 1);
 		if (cx < 0 || cy < 0 || cx >= n || cy >= n || INSIDE[base + uint(cy * n + cx)] == 0) continue;
 		float w = ((k & 1) != 0 ? tx : 1.0 - tx) * ((k >> 1) != 0 ? ty : 1.0 - ty);
-		cells[count] = base + uint(cy * n + cx); weights[count] = w; kept += w; count++;
+		squares[count] = base + uint(cy * n + cx); weights[count] = w; kept += w; count++;
 	}
 	if (count == 0) return;
-	if (kept <= 1e-9) { CONC[cells[0]] += mass / area; return; }
-	for (int k = 0; k < count; k++) CONC[cells[k]] += mass * weights[k] / kept / area;
+	if (kept <= 1e-9) { CONC[squares[0]] += mass / area; return; }
+	for (int k = 0; k < count; k++) CONC[squares[k]] += mass * weights[k] / kept / area;
 }
 void to_grid_d(uint d, float x, float y, float mass, float v) {
-	int n = int(DPU(d, DP_CELLS)); float sp = DPF(d, DP_SPACING), org = DPF(d, DP_RADIUS); uint base = DPU(d, DP_FIELD_BASE); float area = sp * sp; float reach = 4.0 * sqrt(v);
+	int n = int(DPU(d, DP_SQUARES)); float sp = DPF(d, DP_SPACING), org = DPF(d, DP_RADIUS); uint base = DPU(d, DP_FIELD_BASE); float area = sp * sp; float reach = 4.0 * sqrt(v);
 	int x0 = max(0, int(floor((x - reach + org) / sp - 0.5))), x1 = min(n - 1, int(ceil((x + reach + org) / sp - 0.5)));
 	int y0 = max(0, int(floor((y - reach + org) / sp - 0.5))), y1 = min(n - 1, int(ceil((y + reach + org) / sp - 0.5)));
 	float sum = 0.0;
@@ -219,7 +219,7 @@ void f(uint k) {
 	if (mass <= 1e-9) { PUFF[o + 5] = 0.0; return; }
 	if (sqrt(v) >= DPF(d, DP_HANDOVER)) {
 		float x = PUFF[o], y = PUFF[o + 1];
-		int n = int(DPU(d, DP_CELLS)); float sp = DPF(d, DP_SPACING), org = DPF(d, DP_RADIUS); uint base = DPU(d, DP_FIELD_BASE); float reach = 4.0 * sqrt(v);
+		int n = int(DPU(d, DP_SQUARES)); float sp = DPF(d, DP_SPACING), org = DPF(d, DP_RADIUS); uint base = DPU(d, DP_FIELD_BASE); float reach = 4.0 * sqrt(v);
 		int x0 = max(0, int(floor((x - reach + org) / sp - 0.5))), x1 = min(n - 1, int(ceil((x + reach + org) / sp - 0.5)));
 		int y0 = max(0, int(floor((y - reach + org) / sp - 0.5))), y1 = min(n - 1, int(ceil((y + reach + org) / sp - 0.5)));
 		float sum = 0.0;
@@ -249,7 +249,7 @@ void f(uint c, uint d, uint l) {
 	if (m > 0.0) CONC[c] += m / (sp * sp);
 	DPLO[c] = 0u; DPHI[c] = 0u;
 }
-CELL_LOOP(f, WORLD[WD_CELLS])
+SQUARE_LOOP(f, WORLD[WD_SQUARES])
 """
 
 const K_POOL_PUFF_CLEAR := """
@@ -733,10 +733,10 @@ static func _register_pool(out: Dictionary) -> void:
 	var types := {"CBASE": "uint", "CLIVE": "uint", "HUSK": "float"}
 	var fixed := GpuKernels.FIXED_FUNCS
 	var world := ["WORLD", "DSTATE", "DISHP"]
-	var cells := ["WORLD", "CELLDISH", "DISHP"]
+	var squares := ["WORLD", "SQUAREDISH", "DISHP"]
 	GpuKernels.add(out, "pool_ev_puffs", K_POOL_EV_PUFFS, world + ["PUFF", "EVR", "EVP", "CONC", "INSIDE", "HUSK"], POOL_ACCEPT_FUNCS, 64, types)
 	GpuKernels.add(out, "pool_puff_advance", K_POOL_PUFF_ADVANCE, ["P", "WORLD", "DISHP", "PUFF", "INSIDE", "DPLO", "DPHI"], fixed + POOL_DEP_FUNCS)
-	GpuKernels.add(out, "pool_dep_apply", K_POOL_DEP_APPLY, cells + ["CONC", "DPLO", "DPHI"], fixed)
+	GpuKernels.add(out, "pool_dep_apply", K_POOL_DEP_APPLY, squares + ["CONC", "DPLO", "DPHI"], fixed)
 	GpuKernels.add(out, "pool_puff_clear", K_POOL_PUFF_CLEAR, ["WORLD", "PDLO", "PDHI", "PSCALE"])
 	GpuKernels.add(out, "pool_puff_scale", K_POOL_PUFF_SCALE, ["WORLD", "PUFF", "PDLO", "PDHI", "PSCALE"], fixed)
 	GpuKernels.add(out, "pool_puff_commit", K_POOL_PUFF_COMMIT, ["WORLD", "PUFF", "PDLO", "PDHI", "PSCALE"], fixed)
@@ -774,5 +774,5 @@ static func _register_pool(out: Dictionary) -> void:
 
 ## Adds these kernels to `out` (see GpuKernels.all()).
 static func register(out: Dictionary) -> void:
-	GpuKernels.add(out, "ev_deposits", K_EV_DEPOSITS, ["P", "CONC", "EVR", "EVCC", "EVCA"])
+	GpuKernels.add(out, "ev_deposits", K_EV_DEPOSITS, ["P", "CONC", "EVR", "EVSQ", "EVSA"])
 	_register_pool(out)

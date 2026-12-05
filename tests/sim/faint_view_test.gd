@@ -4,24 +4,24 @@ extends SceneTree
 ## Expected:
 ## - a cloud with no reach (its peak under its cut) is in no list, so the bups' reads skip it, but its nutrient is in the dish: the
 ##   picture (`pool_view`) takes those clouds from `pool_view_faint`. In a dish with no bups nothing is eaten, so after a step a cloud's
-##   place, mass and variance are what the lists copied, and a cell inside the dish must show its own concentration plus, for every live
-##   cloud the lists have looked at (its sigma word is set), the cloud's concentration at the cell's centre when the cell is in the
-##   block of cells the cloud's reach covers [derived: the sum `pool_view` documents]. The two differ only by single-precision
+##   place, mass and variance are what the lists copied, and a grid square inside the dish must show its own concentration plus, for every live
+##   cloud the lists have looked at (its sigma word is set), the cloud's concentration at the grid square's centre when the grid square is in the
+##   block of squares the cloud's reach covers [derived: the sum `pool_view` documents]. The two differ only by single-precision
 ##   rounding: within 1e-4 of the value.
-## - the dish is 10 mm (cells of 100 µm, so a cloud stays one up to a sigma of 50 µm) with no nutrient of its own. 300 clouds of mass
+## - the dish is 10 mm (squares of 100 µm, so a cloud stays one up to a sigma of 50 µm) with no nutrient of its own. 300 clouds of mass
 ##   0.05 and variance 900 are dropped on one another: each has a peak of 0.05 / (2 pi x 900) = 8.8e-6, under its cut of 1e-5 (0.1 of
 ##   the detection floor), and a step's spreading only lowers it, so each has no reach, while together they would be 26 detection
-##   floors in one place [derived: 300 x 8.8e-6] and, spread over 60 µm and by a step, are about 10 at the nearest cell's centre
+##   floors in one place [derived: 300 x 8.8e-6] and, spread over 60 µm and by a step, are about 10 at the nearest grid square's centre
 ##   [measured]. 20 clouds of mass 40 (a peak of 7e-3) have a reach. So the test asks for 300 clouds with no
 ##   reach, for the lists to hold as many entries as the squares the 20 others' reach covers (an entry each for the 300 would be 300
-##   more), and for a cell where the 300 are over half of what is shown: without them in the picture it fails.
-## - another dish, of another size and with 300 such clouds of its own, takes the pool's first cells, so the dish shown has cells that
-##   do not begin at 0 and clouds that are not its own lie in the pool: a pass that mixed up a dish's cells with the pool's, or took
+##   more), and for a grid square where the 300 are over half of what is shown: without them in the picture it fails.
+## - another dish, of another size and with 300 such clouds of its own, takes the pool's first squares, so the dish shown has squares that
+##   do not begin at 0 and clouds that are not its own lie in the pool: a pass that mixed up a dish's squares with the pool's, or took
 ##   another dish's clouds, shows in the comparison.
 ## Windowed only.
 
 const DELTA := 20.0
-const CELLS := 100
+const SQUARES := 100
 const RADIUS := 5000.0
 const OTHER_RADIUS := 3000.0
 const FAINT := 300
@@ -51,7 +51,7 @@ func _init() -> void:
 	view.row = row
 	view.want_field_view = true
 	core.publish(view)
-	var n := CELLS
+	var n := SQUARES
 	var sp := 2.0 * RADIUS / n
 	var d := h.dump(row)
 	var conc: PackedFloat32Array = (d["field"] as PackedByteArray).slice(0, n * n * 4).to_float32_array()
@@ -109,10 +109,10 @@ func _init() -> void:
 				faint_share = maxf(faint_share, faint[i] / want)
 			faint_most = maxf(faint_most, faint[i])
 	TestUtil.show(int(core.overflow()) == 0 and h.count(row) == 0, "no overflow and no bups (%d clouds)" % (clouds.size() / 8))
-	TestUtil.show(int(core._dishes[row].base) > 0, "the dish shown is not the pool's first (its cells begin at %d)" % int(core._dishes[row].base))
+	TestUtil.show(int(core._dishes[row].base) > 0, "the dish shown is not the pool's first (its squares begin at %d)" % int(core._dishes[row].base))
 	TestUtil.show(faint_clouds == FAINT and listed_clouds == STRONG, "%d clouds have no reach and %d have one (%d, %d)" % [FAINT, STRONG, faint_clouds, listed_clouds])
 	TestUtil.show(absi(entries - entries_want) <= 4 * STRONG, "the lists hold the clouds with a reach alone: %d entries, %d squares their reach covers (a square more or less a cloud for rounding)" % [entries, entries_want])
-	TestUtil.show(faint_share > 0.5, "in some shown cell the clouds with no reach are over half of it (the most: %.3f of the cell, %.1f detection floors)" % [faint_share, faint_most / Bup.DETECTION_FLOOR])
-	TestUtil.show(worst < 1e-4, "each of %d cells well inside shows its concentration and every cloud's (worst relative difference %.7f)" % [inside, worst])
+	TestUtil.show(faint_share > 0.5, "in some shown grid square the clouds with no reach are over half of it (the most: %.3f of the grid square, %.1f detection floors)" % [faint_share, faint_most / Bup.DETECTION_FLOOR])
+	TestUtil.show(worst < 1e-4, "each of %d squares well inside shows its concentration and every cloud's (worst relative difference %.7f)" % [inside, worst])
 	core.release()
 	TestUtil.finish(self, "OK faint_view_test")

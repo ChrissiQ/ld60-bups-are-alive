@@ -375,7 +375,7 @@ func _pipette_room() -> void:
 	var budget := limits.memory_budget_bytes
 	limits.memory_budget_bytes = core.arena.bytes_now()
 	TestUtil.show(not core.prepare_pipette_room() and core.arena.slot_cap == cap and core.errors.is_empty(), "P with no room under the budget nothing is done and nothing is said (cap %d)" % core.arena.slot_cap)
-	limits.memory_budget_bytes = int(core.arena.estimate_bytes(core.arena.slot_cap_for(need), core.arena.cell_cap, core.arena.bin_cap, core.arena.cloud_cap, core.arena.husk_cap) / 0.95)
+	limits.memory_budget_bytes = int(core.arena.estimate_bytes(core.arena.slot_cap_for(need), core.arena.square_cap, core.arena.bin_cap, core.arena.cloud_cap, core.arena.husk_cap) / 0.95)
 	TestUtil.show(not core.prepare_pipette_room() and core.arena.slot_cap == cap, "P when the growth would leave over 0.9 of the budget held nothing is done")
 	limits.memory_budget_bytes = budget
 	TestUtil.show(core.prepare_pipette_room() and core.arena.slot_cap >= int(need / SimArena.FILL), "P with room it grows to what the pipette asks for (%d -> %d)" % [cap, core.arena.slot_cap])

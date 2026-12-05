@@ -6,7 +6,7 @@ extends SceneTree
 ## Expected values [derived from the code: SimThread._pipette keeps the source's client row, WorldClient hands
 ## a freed client row out again at once, and the retarget looks the row up when the grid is ready]:
 ## - dish 1 (client row 0, 30 bups) is asked for a pipette that takes every bup (radius 600 over a 244 um colony), then trashed, and a
-##   different dish (number 5, 25 bups, another size) is added at client row 0, all before the grid is ready (a grid of 100 cells takes
+##   different dish (number 5, 25 bups, another size) is added at client row 0, all before the grid is ready (a grid of 100 grid squares takes
 ##   some 100 ms in script, the three commands microseconds): the pipette's answer is a refusal (no bups moved: the dish it was asked
 ##   about is gone), and dish 5 still has its 25 bups, alone in the world.
 

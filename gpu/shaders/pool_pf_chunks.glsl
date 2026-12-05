@@ -8,7 +8,7 @@ layout(set = 0, binding = 1, std430) buffer B_PAL { uint PAL[]; };
 layout(set = 0, binding = 2, std430) buffer B_PEXC { uint PEXC[]; };
 layout(set = 0, binding = 3, std430) buffer B_PSUM { uint PSUM[]; };
 const uint CNT_BUPS = 0u;
-const int P_CELLS = 1;
+const int P_SQUARES = 1;
 const uint RECORD_WORDS = 32u;
 const uint WD_CLOUD_SLOTS = 1u;
 
@@ -18,7 +18,7 @@ float gauss(inout uint s) { float a = u01(s); float b = u01(s); return sqrt(-2.0
 
 #define BUP_THREAD uint i = gl_GlobalInvocationID.x; if (i >= CNT[CNT_BUPS]) return;
 #define BUP_RECORD_THREAD BUP_THREAD uint b = i * RECORD_WORDS;
-#define CELL_THREAD uint i = gl_GlobalInvocationID.x; if (i >= uint(P[P_CELLS] * P[P_CELLS])) return;
+#define SQUARE_THREAD uint i = gl_GlobalInvocationID.x; if (i >= uint(P[P_SQUARES] * P[P_SQUARES])) return;
 
 shared uint tmp[256];
 void main() {

@@ -11,8 +11,8 @@ const DEFAULT_BUP_LIMIT := 100000  ## what goal mode uses, and free mode starts 
 const MAX_BUP_LIMIT := 2000000  ## how far the limit slider goes: how many the machine can run is for the player to find out (crowds near the top are for a machine with a strong GPU)
 const MAX_NUTRIENT_DENSITY := 1000.0  ## units of nutrient in each mm² of the dish at the start (the info panel reads the nutrient in the same units/mm²)
 const MAX_FEED_DENSITY := 20.0  ## units of nutrient added to each mm² of the dish every hour
-const MIN_NUTRIENT_RESOLUTION := 100  ## the fewest cells across the dish's nutrient grid (the default: what a dish up to 2.5 mm across gets anyway)
-const MAX_NUTRIENT_RESOLUTION := 400  ## the most: 450 µm cells on the biggest dish, which keeps the plankton clouds there (see Dish.FIELD_MAX_ACROSS)
+const MIN_NUTRIENT_RESOLUTION := 100  ## the fewest grid squares across the dish's nutrient grid (the default: what a dish up to 2.5 mm across gets anyway)
+const MAX_NUTRIENT_RESOLUTION := 400  ## the most: 450 µm grid squares on the biggest dish, which keeps the plankton clouds there (see Dish.FIELD_MAX_ACROSS)
 const NUTRIENT_RESOLUTION_STEP := 50
 const MIN_MEDIUM_THICKNESS := 1.0  ## water
 const DEFAULT_MEDIUM_THICKNESS := 1.0  ## what `medium_thickness` starts as (water); the other settings start as their `var` says
@@ -20,7 +20,7 @@ const MAX_MEDIUM_THICKNESS := 100.0
 const MAX_BLOOM_DENSITY := 100.0  ## plankton blooming in each mm² of the dish every sim-day (about 2,500,000 a day, 100,000 floating at once, on the biggest dish)
 const MIN_DISH_RADIUS := 1000.0  ## µm: 1 mm, the smallest dish a player can choose (smaller ones are not much use)
 const MIN_SIM_RADIUS := 150.0  ## µm: the smallest dish the simulation itself will run (the tests use small ones)
-const MAX_DISH_RADIUS := 90000.0  ## µm: 90 mm in radius, 180 mm across; the nutrient grid has the same number of cells at any size, so a big dish has coarse ones (1.8 mm each here)
+const MAX_DISH_RADIUS := 90000.0  ## µm: 90 mm in radius, 180 mm across; the nutrient grid has the same number of grid squares at any size, so a big dish has coarse ones (1.8 mm each here)
 
 ## The numeric settings and the range each is held to when read back (integers stay integers); a new one is a var and a row here.
 const NUMBERS := {
@@ -41,7 +41,7 @@ var feed_density := 0.0  ## units of nutrient fed in to each mm² of the dish ev
 var bloom_density := 0.0  ## plankton appearing in each mm² of the dish every sim-day, at random places, each bursting into nutrient some time later (a density, like the nutrient and the feed, so the dish can be any size without choosing it again)
 var dish_radius := DEFAULT_RADIUS  ## physical size of the dish
 var medium_thickness := DEFAULT_MEDIUM_THICKNESS  ## how many times thicker than water the medium is: the nutrient spreads that many times slower in it (swimming is not slowed). An advanced option
-var nutrient_resolution := MIN_NUTRIENT_RESOLUTION  ## cells across the dish's nutrient grid: more shows small nutrient clouds true in a big dish (a cell is the dish's width over this) and slows the simulation
+var nutrient_resolution := MIN_NUTRIENT_RESOLUTION  ## grid squares across the dish's nutrient grid: more shows small nutrient clouds true in a big dish (a cell is the dish's width over this) and slows the simulation
 ## What the player chose for the founders, in order: {"name": "", "color": "#rrggbb"}. Founders beyond the list, and
 ## any with nothing chosen, start unnamed and in the default colour.
 var founders: Array = []

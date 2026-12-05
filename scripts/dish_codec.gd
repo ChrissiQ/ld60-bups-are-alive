@@ -65,8 +65,8 @@ static func read_blob(d: Dictionary) -> DishBlob:
 	if count_bytes % GpuLayout.RECORD_BYTES != 0 or count_bytes / GpuLayout.RECORD_BYTES > StartConditions.MAX_BUP_LIMIT:
 		return null
 	spec["limit"] = clampi(maxi(int(spec["limit"]), count_bytes / GpuLayout.RECORD_BYTES), 1, StartConditions.MAX_BUP_LIMIT)
-	var cells := DishGrid.cells_across(float(spec["radius"]), int(spec["resolution"]))
-	var grid_bytes := cells * cells * 4
+	var squares := DishGrid.squares_across(float(spec["radius"]), int(spec["resolution"]))
+	var grid_bytes := squares * squares * 4
 	if parts["dstate"].size() != GpuLayout.DS_WORDS * 4 or parts["conc"].size() != grid_bytes or parts["conc2"].size() != grid_bytes \
 			or parts["dplo"].size() != grid_bytes or parts["dphi"].size() != grid_bytes:
 		return null

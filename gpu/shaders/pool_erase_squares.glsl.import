@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://nhvugysqyla7"
+path="res://.godot/imported/pool_erase_squares.glsl-72e01e731467e680c7310b8714154007.res"
+
+[deps]
+
+source_file="res://gpu/shaders/pool_erase_squares.glsl"
+dest_files=["res://.godot/imported/pool_erase_squares.glsl-72e01e731467e680c7310b8714154007.res"]
+
+[params]
+

@@ -227,7 +227,7 @@ func _buffer_most() -> void:
 	limits.memory_budget_bytes = 256 * GIB
 	var arena := SimArena.new(null, limits)
 	arena.slot_cap = 4096
-	arena.cell_cap = 65536
+	arena.square_cap = 65536
 	arena.bin_cap = 65536
 	arena.cloud_cap = 1024
 	arena.husk_cap = 1024

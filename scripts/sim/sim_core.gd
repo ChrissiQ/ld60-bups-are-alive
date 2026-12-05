@@ -7,7 +7,7 @@ extends RefCounted
 ##
 ## The arena (SimArena) holds the buffers and grows them by 1.5 when an iteration's bound would pass 90% of one; a dish takes a row of
 ## the dish tables (DISHP, DSTATE), a segment of record slots (256-aligned, appended at the end and put in row order by the next step's
-## compaction), a 256-aligned block of field cells and a run of cloud-list squares. An iteration (`run`) uploads the dishes' world events,
+## compaction), a 256-aligned block of field squares and a run of cloud-list bins. An iteration (`run`) uploads the dishes' world events,
 ## records its steps in one compute list in the order of `_record_step` (life's `pool_*` kernels in kernels_life.gd's order), with the
 ## main dish's bups' picture after some of them when the plan asks for more than one picture (`_record_shot`), and after them the stats,
 ## the answers to the dishes' questions (`answer`) and the main dish's pictures (`publish`: into the next free shared texture), requests one read back of WORLD, DSTATE, STATS, the family events, the answers and the pictures' bytes (`_request`), then
@@ -125,7 +125,7 @@ var _tile_rounds := PackedInt32Array()  ## the tiles of pool_fdiff that run in e
 var _split_usec := 0  ## the time `run`'s list spent in the field's own submits and waits (counted as the card's, not the recording's)
 var _submit_usec_most := 0  ## the longest single submit and wait of `run`'s list (the screen's frames share the card with it)
 var _round_tile_ms := 0.0  ## the GPU time of a diffusion round, a tile, as the field's own submits measured it (0: not known yet; `_record_step`)
-var _tile_key := PackedInt32Array()  ## what TILES was built from: each dish's row, cells across and iterations
+var _tile_key := PackedInt32Array()  ## what TILES was built from: each dish's row, squares across and iterations
 var _lists_marked := false  ## whether the step being recorded lists only the squares near a bup (`_marks_pay`)
 const MARKS_BUPS_PER_CLOUD := 2  ## the marks pay while the record slots in use number under this many a cloud slot ...
 const MARKS_SQUARES_PER_CLOUD := 100  ## ... and the squares number under this many a cloud slot
@@ -138,8 +138,8 @@ var lone_order: Array = ["pool_ac_apply", "pool_conj_apply", "pool_life"]  ## wh
 class CoreDish:
 	var spec: DishSpec
 	var grid: DishGrid
-	var base := 0  ## its field block's first cell
-	var cells := 0  ## the block's cells (n², 256-aligned)
+	var base := 0  ## its field block's first square
+	var squares := 0  ## the block's squares (n², 256-aligned)
 	var bin_base := 0
 	var bins := 0
 	var bins_across := 0
@@ -326,15 +326,15 @@ func remove_dish(row: int) -> PackedInt64Array:
 		none.fill(0xFF)
 		rd.buffer_update(arena.buf(_cur("BLKDISH")), (start / BLK) * 4, none.size(), none)
 	_run_list(func(cl: int) -> void: _disp(cl, "pool_row_clear", _groups(maxi(_wd(GpuLayout.WD_CLOUD_SLOTS), _wd(GpuLayout.WD_HUSK_SLOTS))), float(row)))
-	var cells := PackedByteArray()
-	cells.resize(cd.cells * 4)
-	cells.fill(0xFF)
-	rd.buffer_update(arena.buf("CELLDISH"), cd.base * 4, cells.size(), cells)
-	arena.free_cells(cd.base, cd.cells)
 	var squares := PackedByteArray()
-	squares.resize(cd.bins * 4)
+	squares.resize(cd.squares * 4)
 	squares.fill(0xFF)
-	rd.buffer_update(arena.buf("BINDISH"), cd.bin_base * 4, squares.size(), squares)
+	rd.buffer_update(arena.buf("SQUAREDISH"), cd.base * 4, squares.size(), squares)
+	arena.free_squares(cd.base, cd.squares)
+	var bin_bytes := PackedByteArray()
+	bin_bytes.resize(cd.bins * 4)
+	bin_bytes.fill(0xFF)
+	rd.buffer_update(arena.buf("BINDISH"), cd.bin_base * 4, bin_bytes.size(), bin_bytes)
 	arena.free_bins(cd.bin_base, cd.bins)
 	_dishes.erase(row)
 	_event_rows.erase(row)
@@ -342,7 +342,7 @@ func remove_dish(row: int) -> PackedInt64Array:
 	rd.buffer_update(arena.buf("DISHP"), row * GpuLayout.DP_WORDS * 4, zero.size(), zero)
 	var dz := arena.zeros(GpuLayout.DS_WORDS * 4)
 	_set_ds_row(row, dz)
-	_set_wd(GpuLayout.WD_CELLS, arena.cell_top)
+	_set_wd(GpuLayout.WD_SQUARES, arena.square_top)
 	_set_wd(GpuLayout.WD_BINS, arena.bin_top)
 	_stats_fresh = false
 	version += 1
@@ -558,7 +558,7 @@ static func cap_for(limit: int) -> int:
 
 
 ## Changes dish `row`'s size about its centre (Dish.resize_to), and with `resolution` > 0
-## its grid's most cells across: the dish is read whole, changed and loaded again under the same row (its segment, clouds and husks go to
+## its grid's most squares across: the dish is read whole, changed and loaded again under the same row (its segment, clouds and husks go to
 ## the pool's end, which changes no dish's run). The field is resampled onto the new grid (bilinear, in
 ## doubles, the deposits waiting folded in first; larger: scaled so no nutrient is lost; smaller: what is past the edge goes). Smaller:
 ## bups whose centre is past the new edge are gone, as deaths (their death events are returned for the family tree; they give nothing
@@ -584,7 +584,7 @@ func resize(row: int, new_radius: float, resolution := -1) -> Dictionary:
 	return {"row": row, "removed": made["removed"], "deaths": made["deaths"]}
 
 
-## `blob` with its dish `new_radius` µm across its middle and `res` cells across at most (see `resize`): {blob, removed, deaths}.
+## `blob` with its dish `new_radius` µm across its middle and `res` squares across at most (see `resize`): {blob, removed, deaths}.
 func _resized(blob: DishBlob, old: DishGrid, new_radius: float, res: int) -> Dictionary:
 	var spec := DishSpec.from_dict(blob.spec)
 	spec.radius = new_radius
@@ -595,12 +595,12 @@ func _resized(blob: DishBlob, old: DishGrid, new_radius: float, res: int) -> Dic
 	out.world = blob.world
 	out.host = blob.host
 	var settled := blob.conc.duplicate()
-	var cell_area := old.spacing * old.spacing
+	var square_area := old.spacing * old.spacing
 	for c in settled.size():
 		var lo := blob.dplo.decode_u32(c * 4)
 		var hi := blob.dphi.decode_u32(c * 4)
 		if lo != 0 or hi != 0:
-			settled[c] = settled[c] + (float(hi) * 4096.0 + float(lo) * 9.5367431640625e-7) / cell_area
+			settled[c] = settled[c] + (float(hi) * 4096.0 + float(lo) * 9.5367431640625e-7) / square_area
 	var shrinking := new_radius < old.radius
 	out.conc = _resample(settled, old, grid, shrinking)
 	out.conc2 = _resample(blob.conc2, old, grid, shrinking)
@@ -637,7 +637,7 @@ func _resized(blob: DishBlob, old: DishGrid, new_radius: float, res: int) -> Dic
 	return {"blob": out, "removed": removed, "deaths": deaths}
 
 
-## A field of the old grid on the new one: each inside cell of the new grid whose centre lies over the old grid
+## A field of the old grid on the new one: each inside square of the new grid whose centre lies over the old grid
 ## takes the old values there, bilinear, in doubles; the rest are 0. Larger: scaled so the total is what it was.
 static func _resample(values: PackedFloat32Array, old: DishGrid, grid: DishGrid, shrinking: bool) -> PackedFloat32Array:
 	var out := PackedFloat32Array()
@@ -775,7 +775,7 @@ func edits_pending() -> bool:
 	return not _edits.is_empty()
 
 
-## Sets dish `row`'s glucose grid (n² values, the dish's own cells).
+## Sets dish `row`'s glucose grid (n² values, the dish's own squares).
 func set_field(row: int, values: PackedFloat32Array) -> void:
 	var cd: CoreDish = _dishes[row]
 	version += 1
@@ -1052,7 +1052,7 @@ func _sync_tiles() -> void:
 func _record_step(cl: int, s: int) -> int:
 	_lists_marked = _marks_pay()
 	var bg := _bup_groups()
-	var cg := _groups(arena.cell_top)
+	var cg := _groups(arena.square_top)
 	var hg := _groups(maxi(_wd(GpuLayout.WD_CLOUD_SLOTS), 64))
 	var kg := _groups(maxi(_wd(GpuLayout.WD_HUSK_SLOTS), 64))
 	var slots := maxi(_wd(GpuLayout.WD_SLOTS), BLK)
@@ -1068,7 +1068,7 @@ func _record_step(cl: int, s: int) -> int:
 			for row: int in _dishes:
 				var cd: CoreDish = _dishes[row]
 				if cd.iterations > pass_i:
-					bound = maxi(bound, cd.base + cd.cells)
+					bound = maxi(bound, cd.base + cd.squares)
 			var ab := "a" if pass_i % 2 == 0 else "b"
 			_disp(cl, "pool_diffuse_" + ab, _groups(bound), float(pass_i), float(bound))
 			_disp(cl, "pool_diffuse2_" + ab, _groups(bound), float(pass_i), float(bound))
@@ -1106,14 +1106,14 @@ func _record_step(cl: int, s: int) -> int:
 		_disp(cl, kname + reads, bg)
 	if _lists_marked:
 		_disp(cl, "pool_bin_misses", bg)
-	_disp(cl, "pool_cells", cg)
+	_disp(cl, "pool_squares", cg)
 	_disp(cl, "pool_puff_scale", hg)
 	var buckets := GpuKernelsLife.conj_buckets(slots)
 	_disp(cl, "pool_conj_clear", maxi(bg, _groups(buckets)))
 	for kname: String in (["pool_apply", "pool_conj_count"] if lone_passes else ["pool_apply_count"]):
 		_disp(cl, kname if kname == "pool_conj_count" else kname + reads, bg)
 	_disp(cl, "pool_puff_commit", hg)
-	_disp(cl, "pool_ac_cells", cg)
+	_disp(cl, "pool_ac_squares", cg)
 	_scan(cl, "pool_conj_scan", buckets)
 	_disp(cl, "pool_conj_scatter", bg)
 	if lone_passes:
@@ -1250,8 +1250,8 @@ func _mark_stats_fresh(stats := PackedByteArray()) -> void:
 # ---- the world's events ------------------------------------------------------------------------------------------------------------
 
 ## Each running dish's DishWorld rows (plan.events[row]: discs, puffs, deposits and husks, step n of the window 1-based, a pending row 0)
-## as the batch's EVR, EVP, EVCC and EVCA: per step, the dishes in row order, each dish's plankton (discs or husks) then its sources'
-## clouds; a disc, a cloud and a deposit become clouds or cells as the field's rules decide.
+## as the batch's EVR, EVP, EVSQ and EVSA: per step, the dishes in row order, each dish's plankton (discs or husks) then its sources'
+## clouds; a disc, a cloud and a deposit become clouds or squares as the field's rules decide.
 func _world_events(steps: int, events: Dictionary) -> Dictionary:
 	var per_step: Array = []
 	per_step.resize(steps)
@@ -1271,7 +1271,7 @@ func _world_events(steps: int, events: Dictionary) -> Dictionary:
 			for k in a.size() / stride:
 				var st := clampi(int(a[k * stride]) - 1, 0, steps - 1)
 				if not buckets.has(st):
-					buckets[st] = {"puffs": PackedFloat32Array(), "cells": PackedInt32Array(), "amounts": PackedFloat32Array()}
+					buckets[st] = {"puffs": PackedFloat32Array(), "squares": PackedInt32Array(), "amounts": PackedFloat32Array()}
 				var b: Dictionary = buckets[st]
 				var x := a[k * stride + 1]
 				var y := a[k * stride + 2]
@@ -1280,7 +1280,7 @@ func _world_events(steps: int, events: Dictionary) -> Dictionary:
 						var r := a[k * stride + 4]
 						var v := maxf(0.25 * r * r, DishGrid.MIN_CLOUD_VARIANCE)
 						if not g.accepts(x, y) or sqrt(v) >= handover:
-							g.deposit_disc(x, y, r, a[k * stride + 3], cd.base, b["cells"], b["amounts"])
+							g.deposit_disc(x, y, r, a[k * stride + 3], cd.base, b["squares"], b["amounts"])
 						else:
 							b["puffs"].append_array(PackedFloat32Array([x, y, a[k * stride + 3], v, 1.0, word]))
 					"husks":
@@ -1289,9 +1289,9 @@ func _world_events(steps: int, events: Dictionary) -> Dictionary:
 						if g.accepts(x, y):
 							b["puffs"].append_array(PackedFloat32Array([x, y, a[k * stride + 3], a[k * stride + 4], 0.001, word]))
 						else:
-							g.deposit_xy(x, y, a[k * stride + 3], cd.base, b["cells"], b["amounts"])
+							g.deposit_xy(x, y, a[k * stride + 3], cd.base, b["squares"], b["amounts"])
 					"deposits":
-						g.deposit_xy(x, y, a[k * stride + 3], cd.base, b["cells"], b["amounts"])
+						g.deposit_xy(x, y, a[k * stride + 3], cd.base, b["squares"], b["amounts"])
 		take.call("discs", DishWorld.STRIDE_DISC)
 		take.call("husks", DishWorld.STRIDE_HUSK)
 		take.call("puffs", DishWorld.STRIDE_PUFF)
@@ -1302,23 +1302,23 @@ func _world_events(steps: int, events: Dictionary) -> Dictionary:
 			per_step[st].append(buckets[st])
 	var ranges := PackedInt32Array()
 	var puffs := PackedFloat32Array()
-	var cells := PackedInt32Array()
+	var squares := PackedInt32Array()
 	var amounts := PackedFloat32Array()
 	for st in steps:
 		var first := puffs.size() / GpuLayout.EV_PUFF_FLOATS
-		var first_cell := cells.size()
+		var first_square := squares.size()
 		if per_step[st] != null:
 			for b: Dictionary in per_step[st]:
 				puffs.append_array(b["puffs"])
-				cells.append_array(b["cells"])
+				squares.append_array(b["squares"])
 				amounts.append_array(b["amounts"])
-		ranges.append_array(PackedInt32Array([first, puffs.size() / GpuLayout.EV_PUFF_FLOATS - first, first_cell, cells.size() - first_cell]))
-	assert(puffs.size() / GpuLayout.EV_PUFF_FLOATS <= GpuLayout.EV_PUFFS_CAPACITY and cells.size() <= GpuLayout.EV_CELLS_CAPACITY, "SimCore: an iteration's world events pass the event buffers")
-	return {"ranges": ranges, "puffs": puffs, "cells": cells, "amounts": amounts}
+		ranges.append_array(PackedInt32Array([first, puffs.size() / GpuLayout.EV_PUFF_FLOATS - first, first_square, squares.size() - first_square]))
+	assert(puffs.size() / GpuLayout.EV_PUFF_FLOATS <= GpuLayout.EV_PUFFS_CAPACITY and squares.size() <= GpuLayout.EV_SQUARES_CAPACITY, "SimCore: an iteration's world events pass the event buffers")
+	return {"ranges": ranges, "puffs": puffs, "squares": squares, "amounts": amounts}
 
 
 func _upload_events(ev: Dictionary) -> void:
-	for pair in [["EVR", ev["ranges"]], ["EVP", ev["puffs"]], ["EVCC", ev["cells"]], ["EVCA", ev["amounts"]]]:
+	for pair in [["EVR", ev["ranges"]], ["EVP", ev["puffs"]], ["EVSQ", ev["squares"]], ["EVSA", ev["amounts"]]]:
 		var bytes: PackedByteArray = pair[1].to_byte_array()
 		if bytes.size() > 0:
 			rd.buffer_update(arena.buf(pair[0]), 0, bytes.size(), bytes)
@@ -1562,19 +1562,19 @@ func _put_world_capacities() -> void:
 ## A row's field block, squares and table rows; false when the arena cannot hold them within the budget. A dish that left owes its gaps
 ## (`_gap_steps`), which count against the room until closed: a refusal closes them (`_close_gaps`) and asks again.
 func _make_room(row: int, s: DishSpec, grid: DishGrid, count: int, clouds := 0, husks := 0) -> bool:
-	var cells := _align(grid.n * grid.n)
+	var squares := _align(grid.n * grid.n)
 	var bins_across := maxi(1, ceili(2.0 * s.radius / (0.5 * grid.spacing)) + 1)
 	var bins := bins_across * bins_across
-	var held := _grow_for_dish(s, count, cells, bins, clouds, husks)
+	var held := _grow_for_dish(s, count, squares, bins, clouds, husks)
 	if not held and _close_gaps():
-		held = _grow_for_dish(s, count, cells, bins, clouds, husks)
+		held = _grow_for_dish(s, count, squares, bins, clouds, husks)
 	if not held:
 		return false
 	var cd := CoreDish.new()
 	cd.spec = s
 	cd.grid = grid
-	cd.cells = cells
-	cd.base = arena.alloc_cells(cells)
+	cd.squares = squares
+	cd.base = arena.alloc_squares(squares)
 	cd.bins_across = bins_across
 	cd.bins = bins
 	cd.bin_base = arena.alloc_bins(bins)
@@ -1584,26 +1584,26 @@ func _make_room(row: int, s: DishSpec, grid: DishGrid, count: int, clouds := 0, 
 	_after_growth()
 	_dishes[row] = cd
 	_put_dishp(row)
-	var celldish := PackedInt32Array()
-	celldish.resize(cells)
-	celldish.fill(-1)
+	var squaredish := PackedInt32Array()
+	squaredish.resize(squares)
+	squaredish.fill(-1)
 	for c in grid.n * grid.n:
-		celldish[c] = row
-	var b := celldish.to_byte_array()
-	rd.buffer_update(arena.buf("CELLDISH"), cd.base * 4, b.size(), b)
-	var squares := PackedInt32Array()
-	squares.resize(bins)
-	squares.fill(row)
-	var sq := squares.to_byte_array()
+		squaredish[c] = row
+	var b := squaredish.to_byte_array()
+	rd.buffer_update(arena.buf("SQUAREDISH"), cd.base * 4, b.size(), b)
+	var bin_row := PackedInt32Array()
+	bin_row.resize(bins)
+	bin_row.fill(row)
+	var sq := bin_row.to_byte_array()
 	rd.buffer_update(arena.buf("BINDISH"), cd.bin_base * 4, sq.size(), sq)
-	_set_wd(GpuLayout.WD_CELLS, arena.cell_top)
+	_set_wd(GpuLayout.WD_SQUARES, arena.square_top)
 	_set_wd(GpuLayout.WD_BINS, arena.bin_top)
 	return true
 
 
-## Whether the arena holds a dish of `count` bups, `cells` and `bins` and its clouds and husks beside what the world counts, grown for it.
-func _grow_for_dish(s: DishSpec, count: int, cells: int, bins: int, clouds: int, husks: int) -> bool:
-	if not arena.fits(_wd(GpuLayout.WD_SLOTS) + _align(count) + (_align(s.limit) if count > 0 else 0), cells, bins, _wd(GpuLayout.WD_CLOUD_SLOTS) + clouds, _wd(GpuLayout.WD_HUSK_SLOTS) + husks):
+## Whether the arena holds a dish of `count` bups, `squares` and `bins` and its clouds and husks beside what the world counts, grown for it.
+func _grow_for_dish(s: DishSpec, count: int, squares: int, bins: int, clouds: int, husks: int) -> bool:
+	if not arena.fits(_wd(GpuLayout.WD_SLOTS) + _align(count) + (_align(s.limit) if count > 0 else 0), squares, bins, _wd(GpuLayout.WD_CLOUD_SLOTS) + clouds, _wd(GpuLayout.WD_HUSK_SLOTS) + husks):
 		return false
 	if not arena.ensure_slots(_wd(GpuLayout.WD_SLOTS) + _align(count)) or not arena.ensure_clouds(_wd(GpuLayout.WD_CLOUD_SLOTS) + clouds + 1024) \
 			or not arena.ensure_husks(_wd(GpuLayout.WD_HUSK_SLOTS) + husks + 1024):
@@ -1612,7 +1612,7 @@ func _grow_for_dish(s: DishSpec, count: int, cells: int, bins: int, clouds: int,
 	return true
 
 
-## The dish's grid: its cells, the acetate's, the deposits waiting, the owners (pool cells), the inside marks and the feed's weights.
+## The dish's grid: its squares, the acetate's, the deposits waiting, the owners (pool squares), the inside marks and the feed's weights.
 func _put_field(cd: CoreDish, conc: PackedFloat32Array, conc2: PackedFloat32Array, dplo: PackedByteArray, dphi: PackedByteArray) -> void:
 	var g := cd.grid
 	var owner := PackedInt32Array()
@@ -1695,20 +1695,20 @@ func _apply_edits() -> void:
 			var v := maxf(0.25 * e.radius * e.radius, DishGrid.MIN_CLOUD_VARIANCE)
 			if cd.grid.accepts(x, y) and sqrt(v) < float(_consts["cloud_handover"]) * cd.grid.spacing and _drop_cloud(row, x, y, e.amount, v):
 				continue
-			var cells := PackedInt32Array()
+			var squares := PackedInt32Array()
 			var amounts := PackedFloat32Array()
-			cd.grid.deposit_disc(x, y, e.radius, e.amount, cd.base, cells, amounts)
-			if cells.is_empty():
+			cd.grid.deposit_disc(x, y, e.radius, e.amount, cd.base, squares, amounts)
+			if squares.is_empty():
 				continue
-			arena.put_small("EDC", cells.to_byte_array())
+			arena.put_small("EDC", squares.to_byte_array())
 			arena.put_small("EDA", amounts.to_byte_array())
 			_free_sets_using(["EDC", "EDA"])
-			_run_list(func(cl: int) -> void: _disp(cl, "pool_edit_cells", 1, float(cells.size())))
+			_run_list(func(cl: int) -> void: _disp(cl, "pool_edit_squares", 1, float(squares.size())))
 		else:
 			arena.put_small("EDA", PackedFloat32Array([e.radius, e.amount]).to_byte_array())
 			_free_sets_using(["EDA"])
 			_run_list(func(cl: int) -> void:
-				_disp(cl, "pool_erase_cells", _groups(arena.cell_top), float(row), e.position.x, e.position.y)
+				_disp(cl, "pool_erase_squares", _groups(arena.square_top), float(row), e.position.x, e.position.y)
 				_disp(cl, "pool_erase_puffs", _groups(maxi(_wd(GpuLayout.WD_CLOUD_SLOTS), 64)), float(row), e.position.x, e.position.y))
 	_edits.clear()
 	_stats_fresh = false
@@ -2477,7 +2477,7 @@ func _publish_stage(view: ViewRequest, expect: int, steps := 0, pictures := 1) -
 		drawn = arena.ensure_draw(texels, cd.grid.n * cd.grid.n, ((cd.cap + width - 1) / width) * width, view.want_thumbnails)
 	_after_growth()
 	if not drawn:
-		var why := "SimCore: the pictures' buffers for %d bups and a field of %d cells would pass the memory budget of %d bytes: not published" % [expect, cd.grid.n * cd.grid.n, limits.memory_budget_bytes]
+		var why := "SimCore: the pictures' buffers for %d bups and a field of %d squares would pass the memory budget of %d bytes: not published" % [expect, cd.grid.n * cd.grid.n, limits.memory_budget_bytes]
 		if draw_refusal == "":
 			errors.append(why)  # (once while it lasts: the thread reports it as the refused iteration, so the game shows the memory banner)
 		draw_refusal = why
@@ -3009,7 +3009,7 @@ func _put_dishp(row: int) -> void:
 	var u := func(w: int, v: int) -> void: dp.encode_u32(w * 4, v)
 	var fl := func(w: int, v: float) -> void: dp.encode_float(w * 4, v)
 	u.call(GpuLayout.DP_FIELD_BASE, cd.base)
-	u.call(GpuLayout.DP_CELLS, g.n)
+	u.call(GpuLayout.DP_SQUARES, g.n)
 	fl.call(GpuLayout.DP_SPACING, g.spacing)
 	fl.call(GpuLayout.DP_RADIUS, s.radius)
 	fl.call(GpuLayout.DP_HANDOVER, float(_consts["cloud_handover"]) * g.spacing)
@@ -3160,11 +3160,11 @@ func _invariants(world: PackedByteArray, dstate: PackedByteArray, steps: int) ->
 
 
 ## What the kernels' loops run over now, beside the capacities of `SimArena.report` (for the debug log): the record slots, cloud slots
-## and husk slots in use (the dead among them are counted until the next compaction), the cloud lists' entries, the field cells and
+## and husk slots in use (the dead among them are counted until the next compaction), the cloud lists' entries, the field squares and
 ## list squares given out, and the field's tiles in each of a step's rounds.
 func in_use() -> Dictionary:
 	return {"slots": _wd(GpuLayout.WD_SLOTS), "clouds": _wd(GpuLayout.WD_CLOUD_SLOTS), "husks": _wd(GpuLayout.WD_HUSK_SLOTS), "entries": _entries_last,
-		"entries_a_cloud": _entry_density, "cells": arena.cell_top, "bins": arena.bin_top, "field_rounds": Array(_tile_rounds)}
+		"entries_a_cloud": _entry_density, "squares": arena.square_top, "bins": arena.bin_top, "field_rounds": Array(_tile_rounds)}
 
 
 func _free_sets() -> void:

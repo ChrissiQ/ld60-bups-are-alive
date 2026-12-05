@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://cply0sft83kw7"
+path="res://.godot/imported/pool_squares.glsl-b964c7c4fcaf7020982b67ac5c0edbed.res"
+
+[deps]
+
+source_file="res://gpu/shaders/pool_squares.glsl"
+dest_files=["res://.godot/imported/pool_squares.glsl-b964c7c4fcaf7020982b67ac5c0edbed.res"]
+
+[params]
+

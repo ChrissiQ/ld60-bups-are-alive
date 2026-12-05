@@ -1,7 +1,7 @@
 class_name DishGrid
 extends RefCounted
 ## A dish's nutrient grid as the host builds it for the pooled world: the host's part of the field's setup (build, the patchy landscape,
-## fill, export_fill_weights) and of what turns the dish's world events into cells and clouds (accepts, deposit_xy, deposit_disc,
+## fill, export_fill_weights) and of what turns the dish's world events into squares and clouds (accepts, deposit_xy, deposit_disc,
 ## add_cloud's choice). Arithmetic in doubles and stored as float32.
 
 const MIN_CLOUD_VARIANCE := 100.0  ## µm²: no cloud is thinner than 10 µm across
@@ -15,7 +15,7 @@ var n := 0
 var radius := 0.0
 var spacing := 0.0
 var inside := PackedInt32Array()  ## 1 for a cell whose centre is inside the dish
-var owner := PackedInt32Array()  ## a cell's own index inside, the nearest inside cell's for a rim cell, -1 for none
+var owner := PackedInt32Array()  ## a grid square's own index inside, the nearest inside cell's for a rim cell, -1 for none
 var inside_count := 0
 var weights := PackedFloat32Array()  ## what fill(1.0) adds to each cell (the feed's weights)
 var _fill := PackedFloat64Array()  ## the landscape's weights before scaling (doubles)
@@ -25,15 +25,15 @@ var _patch_size := 1.0
 var _patch_seed := 0
 
 
-## The cells across a dish of `dish_radius` with `resolution` the most.
-static func cells_across(dish_radius: float, resolution: int) -> int:
+## The squares across a dish of `dish_radius` with `resolution` the most.
+static func squares_across(dish_radius: float, resolution: int) -> int:
 	var wanted := ceili(2.0 * dish_radius / Dish.FIELD_TARGET_SPACING)
 	return clampi(wanted, Dish.FIELD_MIN_ACROSS, maxi(resolution, Dish.FIELD_MIN_ACROSS))
 
 
 static func make(dish_radius: float, resolution: int, patchiness: float, patch_seed: int) -> DishGrid:
 	var g := DishGrid.new()
-	g._build(dish_radius, cells_across(dish_radius, resolution))
+	g._build(dish_radius, squares_across(dish_radius, resolution))
 	g._amplitude = maxf(patchiness, 0.0)
 	g._patch_size = maxf(dish_radius, 1.0)
 	g._patch_seed = patch_seed
@@ -108,7 +108,7 @@ func _make_weights() -> void:
 		weights[i] = _fill[i] * inside_count / _fill_total if inside[i] == 1 else 0.0
 
 
-## The cells' concentration after fill(`concentration`) of an empty grid.
+## The squares' concentration after fill(`concentration`) of an empty grid.
 func filled(concentration: float) -> PackedFloat32Array:
 	var conc := PackedFloat32Array()
 	conc.resize(n * n)
@@ -138,7 +138,7 @@ static func _corner(ix: int, iy: int, seed_v: int) -> float:
 	return float(_logical_shift(h, 11)) * (2.0 / 9007199254740992.0) - 1.0
 
 
-## One octave of the landscape: the lattice's corner values over the cells' span, made once (a cell's four corners are shared by its
+## One octave of the landscape: the lattice's corner values over the squares' span, made once (a grid square's four corners are shared by its
 ## neighbours; hashing them again for each cell would be most of a grid's cost).
 class Octave:
 	var lattice := 1.0
@@ -153,11 +153,11 @@ class Octave:
 var _octaves: Array[Octave] = []
 
 
-## The octaves the landscape adds up (each half the lattice of the one before, the first as wide as the dish, down to the cells'
-## spacing) with the corner values of every lattice point a cell's value reads.
+## The octaves the landscape adds up (each half the lattice of the one before, the first as wide as the dish, down to the squares'
+## spacing) with the corner values of every lattice point a grid square's value reads.
 func _make_octaves() -> void:
 	_octaves.clear()
-	var low := 0.5 * spacing - radius  # (the first and last cells' centres)
+	var low := 0.5 * spacing - radius  # (the first and last squares' centres)
 	var high := (n - 0.5) * spacing - radius
 	var lattice := _patch_size
 	var octave := 0
@@ -216,9 +216,9 @@ func accepts(x: float, y: float) -> bool:
 	return sqrt(x * x + y * y) <= radius and inside[index_at(x, y)] == 1
 
 
-## A point's energy shared out over the four cell centres about it: appends cells (dish-local, plus `base`)
+## A point's energy shared out over the four cell centres about it: appends squares (dish-local, plus `base`)
 ## and amounts (concentrations) to the lists.
-func deposit_xy(x: float, y: float, energy: float, base: int, cells: PackedInt32Array, amounts: PackedFloat32Array) -> void:
+func deposit_xy(x: float, y: float, energy: float, base: int, squares: PackedInt32Array, amounts: PackedFloat32Array) -> void:
 	var fx := (x + radius) / spacing - 0.5
 	var fy := (y + radius) / spacing - 0.5
 	var x0 := floori(fx)
@@ -240,16 +240,16 @@ func deposit_xy(x: float, y: float, energy: float, base: int, cells: PackedInt32
 	if got.is_empty():
 		return
 	if kept <= 1e-9:
-		cells.append(base + got[0])
+		squares.append(base + got[0])
 		amounts.append(energy / (spacing * spacing))
 		return
 	for k in got.size():
-		cells.append(base + got[k])
+		squares.append(base + got[k])
 		amounts.append(energy * ws[k] / kept / (spacing * spacing))
 
 
-## A disc's energy over the cells inside it.
-func deposit_disc(x: float, y: float, disc_radius: float, energy: float, base: int, cells: PackedInt32Array, amounts: PackedFloat32Array) -> void:
+## A disc's energy over the squares inside it.
+func deposit_disc(x: float, y: float, disc_radius: float, energy: float, base: int, squares: PackedInt32Array, amounts: PackedFloat32Array) -> void:
 	var x0 := maxi(0, floori((x - disc_radius + radius) / spacing - 0.5))
 	var x1 := mini(n - 1, ceili((x + disc_radius + radius) / spacing - 0.5))
 	var y0 := maxi(0, floori((y - disc_radius + radius) / spacing - 0.5))
@@ -265,9 +265,9 @@ func deposit_disc(x: float, y: float, disc_radius: float, energy: float, base: i
 			if sqrt(dx * dx + dy * dy) <= disc_radius:
 				targets.append(i)
 	if targets.is_empty():
-		deposit_xy(x, y, energy, base, cells, amounts)
+		deposit_xy(x, y, energy, base, squares, amounts)
 		return
-	var per_cell := energy / (targets.size() * spacing * spacing)
+	var per_square := energy / (targets.size() * spacing * spacing)
 	for i in targets:
-		cells.append(base + i)
-		amounts.append(per_cell)
+		squares.append(base + i)
+		amounts.append(per_square)

@@ -5,23 +5,21 @@ layout(local_size_x = 64) in;
 layout(push_constant) uniform PC { float pa; float pb; float pc; float pd; } pcs;
 layout(set = 0, binding = 0, std430) buffer B_P { float P[]; };
 layout(set = 0, binding = 1, std430) buffer B_WORLD { uint WORLD[]; };
-layout(set = 0, binding = 2, std430) buffer B_CELLDISH { uint CELLDISH[]; };
+layout(set = 0, binding = 2, std430) buffer B_SQUAREDISH { uint SQUAREDISH[]; };
 layout(set = 0, binding = 3, std430) buffer B_DISHP { uint DISHP[]; };
-layout(set = 0, binding = 4, std430) buffer B_CONC { float CONC[]; };
-layout(set = 0, binding = 5, std430) buffer B_OWNER { int OWNER[]; };
-layout(set = 0, binding = 6, std430) buffer B_DLO { uint DLO[]; };
-layout(set = 0, binding = 7, std430) buffer B_DHI { uint DHI[]; };
-layout(set = 0, binding = 8, std430) buffer B_RLO { uint RLO[]; };
-layout(set = 0, binding = 9, std430) buffer B_RHI { uint RHI[]; };
-layout(set = 0, binding = 10, std430) buffer B_ALO { uint ALO[]; };
-layout(set = 0, binding = 11, std430) buffer B_AHI { uint AHI[]; };
-layout(set = 0, binding = 12, std430) buffer B_SCALE { float SCALE[]; };
+layout(set = 0, binding = 4, std430) buffer B_CONC2 { float CONC2[]; };
+layout(set = 0, binding = 5, std430) buffer B_CONC2B { float CONC2B[]; };
+layout(set = 0, binding = 6, std430) buffer B_AWLO { uint AWLO[]; };
+layout(set = 0, binding = 7, std430) buffer B_AWHI { uint AWHI[]; };
+layout(set = 0, binding = 8, std430) buffer B_ADLO { uint ADLO[]; };
+layout(set = 0, binding = 9, std430) buffer B_ADHI { uint ADHI[]; };
+layout(set = 0, binding = 10, std430) buffer B_SCALE2 { float SCALE2[]; };
 const uint BLK_SHIFT = 8u;
 const uint BLK_SLOTS = 256u;
 const uint CNT_BUPS = 0u;
-const uint DP_CELLS = 1u;
 const uint DP_FIELD_BASE = 0u;
 const uint DP_SPACING = 2u;
+const uint DP_SQUARES = 1u;
 const uint DP_WORDS = 32u;
 const uint DS_COUNT = 1u;
 const uint DS_LEDGER = 25u;
@@ -30,12 +28,11 @@ const uint DS_START = 0u;
 const uint DS_STEP = 8u;
 const uint DS_WORDS = 36u;
 const uint NO_DISH = 4294967295u;
-const int P_CELLS = 1;
-const int P_HALF_SATURATION = 24;
+const int P_SQUARES = 1;
 const uint RECORD_WORDS = 32u;
-const uint WD_CELLS = 5u;
 const uint WD_LEDGER = 10u;
 const uint WD_SLOTS = 0u;
+const uint WD_SQUARES = 5u;
 
 uint hash(uint x) { x ^= x >> 16; x *= 0x7feb352dU; x ^= x >> 15; x *= 0x846ca68bU; x ^= x >> 16; return x; }
 float u01(inout uint s) { s = hash(s + 0x9e3779b9U); return (float(s >> 8) + 0.5) / 16777216.0; }
@@ -43,7 +40,7 @@ float gauss(inout uint s) { float a = u01(s); float b = u01(s); return sqrt(-2.0
 
 #define BUP_THREAD uint i = gl_GlobalInvocationID.x; if (i >= CNT[CNT_BUPS]) return;
 #define BUP_RECORD_THREAD BUP_THREAD uint b = i * RECORD_WORDS;
-#define CELL_THREAD uint i = gl_GlobalInvocationID.x; if (i >= uint(P[P_CELLS] * P[P_CELLS])) return;
+#define SQUARE_THREAD uint i = gl_GlobalInvocationID.x; if (i >= uint(P[P_SQUARES] * P[P_SQUARES])) return;
 
 #define DS(d, w) DSTATE[(d) * DS_WORDS + (w)]
 #define DPU(d, w) DISHP[(d) * DP_WORDS + (w)]
@@ -55,7 +52,7 @@ float gauss(inout uint s) { float a = u01(s); float b = u01(s); return sqrt(-2.0
 #define SLOT_LOOP(F) void main() { uint n_ = WORLD[WD_SLOTS]; for (uint i_ = gl_GlobalInvocationID.x; i_ < n_; i_ += GRID_STRIDE) { uint d_ = BLKDISH[i_ >> BLK_SHIFT]; if (d_ == NO_DISH) F(i_, NO_DISH, NO_DISH); else F(i_, d_, i_ - DS(d_, DS_START)); } }
 #define BUP_LOOP(F) void main() { uint n_ = WORLD[WD_SLOTS]; for (uint i_ = gl_GlobalInvocationID.x; i_ < n_; i_ += GRID_STRIDE) { uint d_ = BLKDISH[i_ >> BLK_SHIFT]; if (d_ == NO_DISH) continue; uint l_ = i_ - DS(d_, DS_START); if (l_ < DS(d_, DS_COUNT)) F(i_, d_, l_); } }
 #define BLOCK_LOOP(F) void main() { uint nb_ = (WORLD[WD_SLOTS] + BLK_SLOTS - 1u) >> BLK_SHIFT; for (uint k_ = gl_WorkGroupID.x; k_ < nb_; k_ += gl_NumWorkGroups.x) { F(k_, BLKDISH[k_]); barrier(); } }
-#define CELL_LOOP(F, BOUND) void main() { uint n_ = (BOUND); for (uint c_ = gl_GlobalInvocationID.x; c_ < n_; c_ += GRID_STRIDE) { uint d_ = CELLDISH[c_]; if (d_ == NO_DISH) continue; uint l_ = c_ - DPU(d_, DP_FIELD_BASE), m_ = DPU(d_, DP_CELLS); if (l_ < m_ * m_) F(c_, d_, l_); } }
+#define SQUARE_LOOP(F, BOUND) void main() { uint n_ = (BOUND); for (uint c_ = gl_GlobalInvocationID.x; c_ < n_; c_ += GRID_STRIDE) { uint d_ = SQUAREDISH[c_]; if (d_ == NO_DISH) continue; uint l_ = c_ - DPU(d_, DP_FIELD_BASE), m_ = DPU(d_, DP_SQUARES); if (l_ < m_ * m_) F(c_, d_, l_); } }
 #define LEDGER(d, t, amount) { if (WORLD[WD_LEDGER] != 0u) { float rest_ = (amount); uint lo_ = (d) * DS_WORDS + DS_LEDGER + 2u * (t), hi_ = lo_ + 1u; while (rest_ > 0.0) { float part_ = min(rest_, 4000.0); rest_ -= part_; uint q_ = uint(part_ * 1048576.0 + 0.5); uint old_ = atomicAdd(DSTATE[lo_], q_); if (old_ + q_ < old_) atomicAdd(DSTATE[hi_], 1u); } } }
 
 #define ADD64(LO, HI, cell, q_) { uint old_ = atomicAdd(LO[cell], q_); if (old_ + q_ < old_) atomicAdd(HI[cell], 1u); }
@@ -64,45 +61,19 @@ float gauss(inout uint s) { float a = u01(s); float b = u01(s); return sqrt(-2.0
 #define FIX30(HI, LO) (float(HI) * 4.0 + float(LO) * 9.313225746154785e-10)
 #define FIX20(HI, LO) (float(HI) * 4096.0 + float(LO) * 9.5367431640625e-7)
 
-float neglog1m(float x) { // -ln(1 - x)
-	if (x < 0.01) return x * (1.0 + x * (0.5 + x * (0.33333333 + x * 0.25)));
-	return -log(1.0 - x);
-}
-void share(uint i, uint d) {
-	float dm = FIX30(DHI[i], DLO[i]); // what the bups there wanted
-	SCALE[i] = 0.0;
-	float c0 = CONC[i];
-	if (dm <= 0.0 || c0 <= 0.0) return;
-	float rho = FIX30(RHI[i], RLO[i]) / dm; // the concentration they read, as a share of this cell's
-	float al = max(FIX30(AHI[i], ALO[i]) / dm, 0.02); // and how much of what they read is this cell's
-	float ct = max(rho * c0, 1e-12);
+void f(uint i, uint d, uint l) {
+	float dm = FIX30(AWHI[i], AWLO[i]);
+	float dep = FIX30(ADHI[i], ADLO[i]);
 	float sp = DPF(d, DP_SPACING);
 	float area = sp * sp;
-	float k = P[P_HALF_SATURATION];
-	float y = dm * (k + ct) / (area * ct);
-	float lo = 0.0, hi = min(min(dm / area, c0 * 0.999999), ct * 0.999999 / al);
-	if (hi + (k / al) * neglog1m(al * hi / ct) <= y) {
-		lo = hi;
-	} else {
-		for (int it = 0; it < 32; it++) {
-			float mid = 0.5 * (lo + hi);
-			if (mid + (k / al) * neglog1m(al * mid / ct) < y) lo = mid; else hi = mid;
-		}
-		lo = 0.5 * (lo + hi);
+	float c = CONC2B[i];
+	float s = 0.0;
+	if (dm > 0.0 && c > 0.0) {
+		s = min(1.0, c * area / dm);
+		c = max(c - dm * s / area, 0.0);
 	}
-	SCALE[i] = lo * area / dm;
-	CONC[i] = c0 - lo;
+	SCALE2[i] = s;
+	CONC2[i] = c + dep / area;
+	AWLO[i] = 0u; AWHI[i] = 0u; ADLO[i] = 0u; ADHI[i] = 0u;
 }
-// only an owner cell holds sums (a bup's cell is always its owner), so this is where they are left at zero for the next step's demand
-// (a step has no separate clearing pass); a word already zero is not written
-void f(uint i, uint d, uint l) {
-	if (OWNER[i] != int(i)) return;
-	share(i, d);
-	if (DLO[i] != 0u) DLO[i] = 0u;
-	if (DHI[i] != 0u) DHI[i] = 0u;
-	if (RLO[i] != 0u) RLO[i] = 0u;
-	if (RHI[i] != 0u) RHI[i] = 0u;
-	if (ALO[i] != 0u) ALO[i] = 0u;
-	if (AHI[i] != 0u) AHI[i] = 0u;
-}
-CELL_LOOP(f, WORLD[WD_CELLS])
+SQUARE_LOOP(f, WORLD[WD_SQUARES])

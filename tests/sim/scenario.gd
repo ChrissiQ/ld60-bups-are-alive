@@ -3,7 +3,7 @@ extends RefCounted
 ## One dish of the pooled world as pure data: what the harness turns into a `DishSpec`. Builders: `goal()`, `big(n)`, `small(n, radius)`;
 ## `with_flags({...})` and `seed(s)` change it and return it, so calls chain.
 ##
-## Flags (`FLAG_NAMES`, and "resolution" 100, 200 or 400 cells across): stationary phase, death husks, plankton husks, the acetate
+## Flags (`FLAG_NAMES`, and "resolution" 100, 200 or 400 grid squares across): stationary phase, death husks, plankton husks, the acetate
 ## key, conjugation, acetate. A flag that is a gene (key, conjugation) is given to the founders: every fifth founder is a donor
 ## (conjugation) and every fifth, from the third, has the key (level 2). Positions come from `layout_seed` (the seed when 0), so two
 ## dishes can be laid over the same coordinates.
@@ -16,7 +16,7 @@ const KEY_LEVEL_2_REACH := 2 << 8  ## the acetate key in the reach word (bits 8-
 var label := ""
 var number := 0  ## the dish's number (the id's high part); 0: the harness numbers the rows 1, 2, ...
 var radius := 3000.0  ## µm
-var resolution := 100  ## cells across
+var resolution := 100  ## grid squares across
 var limit := 1000
 var bups := 20
 var nutrient_density := 32.0

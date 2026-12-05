@@ -1,6 +1,6 @@
 class_name FieldViewInfo
 extends RefCounted
-## Which shared textures hold the main dish's nutrient picture and its steering picture (`n` cells across each), and their versions. The
+## Which shared textures hold the main dish's nutrient picture and its steering picture (`n` grid squares across each), and their versions. The
 ## two are published together, but a publish that finds no free texture of one kind leaves that kind's last picture in place: each kind
 ## keeps its own index and publish number.
 

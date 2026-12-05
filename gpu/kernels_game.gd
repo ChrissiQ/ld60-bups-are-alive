@@ -97,11 +97,11 @@ void main() {
 }
 """
 
-## The eraser: each disc of ERASE (x, y, radius, strength; `pcs.pa` of them, in order) takes from the cells
+## The eraser: each disc of ERASE (x, y, radius, strength; `pcs.pa` of them, in order) takes from the grid squares
 ## inside the dish whose centres lie within it, and from the clouds whose centres do, the share strength * (1 - d / radius).
-const K_ERASE_CELLS := """
+const K_ERASE_SQUARES := """
 void main() {
-	uint i = gl_GlobalInvocationID.x; int n = int(P[P_CELLS]);
+	uint i = gl_GlobalInvocationID.x; int n = int(P[P_SQUARES]);
 	if (i >= uint(n * n) || INSIDE[i] == 0) return;
 	float cx = (float(int(i) % n) + 0.5) * P[P_SPACING] - P[P_ORIGIN], cy = (float(int(i) / n) + 0.5) * P[P_SPACING] - P[P_ORIGIN];
 	float c = CONC[i];

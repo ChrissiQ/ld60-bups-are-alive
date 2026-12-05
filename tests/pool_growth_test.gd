@@ -2,7 +2,7 @@ extends SceneTree
 ## Run: godot --headless --path . -s tests/pool_growth_test.gd
 ## What the arena's growth calls decide when the grown size does not fit the memory budget, headless (no device: only the answers that make
 ## no buffers, so no remake runs). Every budget below is the bytes `estimate_bytes` gives for a chosen set of capacities, so what fits is known
-## by construction. Caps: 4096 slots, 65536 cells and bins, 1024 clouds and husks, 12288 entries, 1024 events.
+## by construction. Caps: 4096 slots, 65536 grid squares and bins, 1024 clouds and husks, 12288 entries, 1024 events.
 ## Expected values [derived from SimArena.GROW 1.5, FILL 0.9 and the 256-slot alignment]:
 ##  - a growth never makes a class smaller: with the budget at exactly what the buffers hold, so that no growth fits, an ask that is over FILL
 ##    of the class but within it (4000 slots, 1000 clouds, 12000 entries, 1000 husks) is answered true and the capacity stays (4096, 1024,
@@ -45,7 +45,7 @@ func _arena() -> SimArena:
 	limits.memory_budget_bytes = 256 * GIB
 	var arena := SimArena.new(null, limits)
 	arena.slot_cap = 4096
-	arena.cell_cap = 65536
+	arena.square_cap = 65536
 	arena.bin_cap = 65536
 	arena.cloud_cap = 1024
 	arena.husk_cap = 1024
@@ -56,7 +56,7 @@ func _arena() -> SimArena:
 
 func _held(arena: SimArena, slots: int, clouds := 0) -> int:
 	var cloud_room := maxi(clouds, arena.cloud_cap)
-	return arena.estimate_bytes(slots, arena.cell_cap, arena.bin_cap, cloud_room, arena.husk_cap, arena.event_cap, maxi(arena.entry_cap, GpuKernelsClouds.ENTRIES_PER_SLOT * cloud_room))
+	return arena.estimate_bytes(slots, arena.square_cap, arena.bin_cap, cloud_room, arena.husk_cap, arena.event_cap, maxi(arena.entry_cap, GpuKernelsClouds.ENTRIES_PER_SLOT * cloud_room))
 
 
 func _never_smaller() -> void:
@@ -99,7 +99,7 @@ func _buffer_bound() -> void:
 	TestUtil.check(not arena.passes_buffer_limit(0, 0, 0, clouds, 0) and arena.passes_buffer_limit(0, 0, 0, clouds + 1, 0), "a cloud slot more than that passes the buffer limit")
 	TestUtil.check(arena.fits(0, 0, 0, clouds, 0) and not arena.fits(0, 0, 0, clouds + 1, 0), "and is not fitted, with a budget far above it")
 	var tight := _arena()
-	tight.limits.memory_budget_bytes = tight.estimate_bytes(4096, tight.cell_cap, tight.bin_cap, 2000, tight.husk_cap)
+	tight.limits.memory_budget_bytes = tight.estimate_bytes(4096, tight.square_cap, tight.bin_cap, 2000, tight.husk_cap)
 	TestUtil.check(not tight.fits(0, 0, 0, 100000, 0) and not tight.passes_buffer_limit(0, 0, 0, 100000, 0), "past the budget alone is not a buffer's limit")
 
 
@@ -112,8 +112,8 @@ func _remake_path() -> void:
 	for nm: String in SimArena.BUFFERS:
 		if SimArena.SLOT_CLASSES.has(SimArena.BUFFERS[nm][0]):
 			old_class += int(arena.sizes[nm])
-	var before := arena.estimate_bytes(4096, arena.cell_cap, arena.bin_cap, arena.cloud_cap, arena.husk_cap, arena.event_cap, arena.entry_cap)
-	var after := arena.estimate_bytes(6144, arena.cell_cap, arena.bin_cap, arena.cloud_cap, arena.husk_cap, arena.event_cap, arena.entry_cap)
+	var before := arena.estimate_bytes(4096, arena.square_cap, arena.bin_cap, arena.cloud_cap, arena.husk_cap, arena.event_cap, arena.entry_cap)
+	var after := arena.estimate_bytes(6144, arena.square_cap, arena.bin_cap, arena.cloud_cap, arena.husk_cap, arena.event_cap, arena.entry_cap)
 	var new_class := after - before + old_class
 	arena.slot_cap = 6144  # (`_remake` is called with the new capacity already set)
 	var classes: Array = SimArena.SLOT_CLASSES

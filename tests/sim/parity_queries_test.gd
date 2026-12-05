@@ -10,9 +10,9 @@ extends SceneTree
 ##    bound; the probe sums the grid's bilinear read and the clouds in float32 where the fixture was computed in doubles: the difference
 ##    measured 1e-5). The gradient comes from the fixture's recorded slopes no longer (they are the stepped reader's, which the pool
 ##    replaced): this test mirrors the read at the point in doubles — the grid's part by the reader's rule (a central difference at each of
-##    the quad's four cells divided by the true distance, one-sided where a neighbour is off the grid or has no owner, blended by the
-##    bilinear weights, over the masked cells: a cell whose centre is in the dish holds its own value, a rim cell holds its nearest inside
-##    neighbour's, a cell with none holds 0, as DishGrid and the snapshot do) and the clouds' part as their entries hold it (reach from
+##    the quad's four squares divided by the true distance, one-sided where a neighbour is off the grid or has no owner, blended by the
+##    bilinear weights, over the masked squares: a grid square whose centre is in the dish holds its own value, a rim grid square holds its nearest inside
+##    neighbour's, a grid square with none holds 0, as DishGrid and the snapshot do) and the clouds' part as their entries hold it (reach from
 ##    peak and cut, the Gaussian and its gradient) — and compares per component within 1e-4 relative. Where the mirror's part is exactly
 ##    0 (a flat neighbourhood with no cloud reaching) the answer must be exactly 0 too.
 ## Paused, each point's answer is waited for with ParityGame.answer_now.
@@ -80,8 +80,8 @@ static func _off(got: float, want: float) -> float:
 	return absf(got - want) / absf(want)
 
 
-## The grid's read at p by the reader's rule: bilinear on the masked cells, the concentration of the cells and the gradient of each cell
-## (_cell_gradient) blended alike.
+## The grid's read at p by the reader's rule: bilinear on the masked squares, the concentration of the squares and the gradient of each grid square
+## (_square_gradient) blended alike.
 static func _read_grid(eff: Array, owner: PackedInt32Array, n: int, p: Vector2) -> Vector2:
 	var R := ParityGame.FIXTURE_RADIUS
 	var sp := 2.0 * R / n
@@ -91,10 +91,10 @@ static func _read_grid(eff: Array, owner: PackedInt32Array, n: int, p: Vector2) 
 	var y0 := int(fy)
 	var tx := fx - float(x0)
 	var ty := fy - float(y0)
-	var g00 := _cell_gradient(eff, owner, n, sp, x0, y0)
-	var g10 := _cell_gradient(eff, owner, n, sp, x0 + 1, y0)
-	var g01 := _cell_gradient(eff, owner, n, sp, x0, y0 + 1)
-	var g11 := _cell_gradient(eff, owner, n, sp, x0 + 1, y0 + 1)
+	var g00 := _square_gradient(eff, owner, n, sp, x0, y0)
+	var g10 := _square_gradient(eff, owner, n, sp, x0 + 1, y0)
+	var g01 := _square_gradient(eff, owner, n, sp, x0, y0 + 1)
+	var g11 := _square_gradient(eff, owner, n, sp, x0 + 1, y0 + 1)
 	var gtop := g00[0] + (g10[0] - g00[0]) * tx
 	var gbot := g01[0] + (g11[0] - g01[0]) * tx
 	var gleft := g00[1] + (g01[1] - g00[1]) * ty
@@ -102,9 +102,9 @@ static func _read_grid(eff: Array, owner: PackedInt32Array, n: int, p: Vector2) 
 	return Vector2(gtop + (gbot - gtop) * ty, gleft + (gright - gleft) * tx)
 
 
-## A cell's central differences by the reader's rule: a neighbour counts only if it is in the grid and has an owner, else the cell itself
-## stands in (one-sided); a cell with no owner, or with neither neighbour on an axis, has none on it. In doubles: [gx, gy].
-static func _cell_gradient(eff: Array, owner: PackedInt32Array, n: int, sp: float, x: int, y: int) -> PackedFloat64Array:
+## A grid square's central differences by the reader's rule: a neighbour counts only if it is in the grid and has an owner, else the grid square itself
+## stands in (one-sided); a grid square with no owner, or with neither neighbour on an axis, has none on it. In doubles: [gx, gy].
+static func _square_gradient(eff: Array, owner: PackedInt32Array, n: int, sp: float, x: int, y: int) -> PackedFloat64Array:
 	var i := y * n + x
 	if owner[i] < 0:
 		return PackedFloat64Array([0.0, 0.0])

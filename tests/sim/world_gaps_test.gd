@@ -14,7 +14,7 @@ extends SceneTree
 ##    finds none of A's within 0.01 (a place is not shared by chance).
 ## C  At 200,000 husks in a 45 mm dish: the list has 200,000 transforms; the read's cost and one husk_near's; through SimThread at
 ##    x10,000 (2,000 bups beside them), the publish's time and the achieved speed with the husks wanted and not [measured].
-## D  A dish of 3 mm, 100 cells (60 µm, a cloud goes to the grid at 30 µm) with 32 units/mm²: a dose of 144 energy over 15 µm (variance
+## D  A dish of 3 mm, 100 grid squares (60 µm, a cloud goes to the grid at 30 µm) with 32 units/mm²: a dose of 144 energy over 15 µm (variance
 ##    max(15² / 4, 100) = 100, sigma 10 < 30) becomes one more cloud of the dish at its point with mass 144 and variance 100, the grid's
 ##    total unchanged (1e-6 relative); a dose of 6,400 over 100 µm (sigma 50 >= 30) raises the grid's total by 6,400 (1e-5 relative) and
 ##    makes no cloud. With no step run (a paused world), the probe at the dose reads more than before it: the lists are made again with
@@ -33,7 +33,7 @@ extends SceneTree
 ##    where the quad's cells change.
 ## W  The same kind of dish whose glucose is even (5.12e-4 everywhere), no bups, no feed, after one 20 s step: at 72 points round the wall,
 ##    0.2 and 0.5 of a spacing inside it, the gradient's size is below 1e-3 of the concentration over a spacing: the wall lets no food
-##    through, so it gives no gradient. (A reader whose differences take in the cells beyond the rim, which hold 0, answers up to 0.2 of
+##    through, so it gives no gradient. (A reader whose differences take in the grid squares beyond the rim, which hold 0, answers up to 0.2 of
 ##    it there: a pull away from the wall.)
 ## S  Through SimThread, with the main side's part played by the test (every texture it is shown told back as used, each frame): a 3 mm
 ##    dish with 300 husks shown with the haze and the husks wanted gives FieldViewInfo a steering texture and its publish (steer_index
@@ -216,7 +216,7 @@ func _many_husks() -> void:
 
 static func _grid_total(core: SimCore, row: int) -> float:
 	var blob := core.gather(row)
-	var n := DishGrid.cells_across(core.spec_of(row).radius, core.spec_of(row).resolution)
+	var n := DishGrid.squares_across(core.spec_of(row).radius, core.spec_of(row).resolution)
 	var sp := 2.0 * core.spec_of(row).radius / n
 	var total := 0.0
 	for v: float in blob.conc:
@@ -252,7 +252,7 @@ func _drop() -> void:
 	core.run(0, 20.0)
 	after = _grid_total(core, row)
 	var clouds_now: int = (core._slots_of(row)[0] as PackedFloat32Array).size() / 8
-	TestUtil.show(absf(after - before - 6400.0) <= 1e-5 * after and clouds_now == clouds_before, "D a dose over 100 µm goes onto the cells (total %.3f -> %.3f, clouds %d -> %d)" % [before, after, clouds_before, clouds_now])
+	TestUtil.show(absf(after - before - 6400.0) <= 1e-5 * after and clouds_now == clouds_before, "D a dose over 100 µm goes onto the grid squares (total %.3f -> %.3f, clouds %d -> %d)" % [before, after, clouds_before, clouds_now])
 	core.release()
 
 
@@ -282,7 +282,7 @@ func _gradient() -> void:
 	var core := SimCore.new()
 	var spec := _spec(1, 3000.0)
 	var row := core.add_dish(spec)
-	var n := DishGrid.cells_across(spec.radius, spec.resolution)
+	var n := DishGrid.squares_across(spec.radius, spec.resolution)
 	var sp := 2.0 * spec.radius / n
 	var values := PackedFloat32Array()
 	values.resize(n * n)
@@ -301,7 +301,7 @@ func _lines() -> void:
 	var core := SimCore.new()
 	var spec := _spec(1, 3000.0)
 	var row := core.add_dish(spec)
-	var n := DishGrid.cells_across(spec.radius, spec.resolution)
+	var n := DishGrid.squares_across(spec.radius, spec.resolution)
 	var sp := 2.0 * spec.radius / n
 	var b := 5e-11
 	var values := PackedFloat32Array()
@@ -330,7 +330,7 @@ func _wall() -> void:
 	var core := SimCore.new()
 	var spec := _spec(1, 3000.0)
 	var row := core.add_dish(spec)
-	var n := DishGrid.cells_across(spec.radius, spec.resolution)
+	var n := DishGrid.squares_across(spec.radius, spec.resolution)
 	var sp := 2.0 * spec.radius / n
 	var c := 5.12e-4
 	var values := PackedFloat32Array()

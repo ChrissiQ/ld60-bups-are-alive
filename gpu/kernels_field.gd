@@ -1,8 +1,8 @@
 class_name GpuKernelsField
 extends RefCounted
 ## The field's kernels and the bups' uptake from it (see gpu/kernels.gd for how a kernel is made and registered): the feed, the
-## diffusion of the nutrient and of the acetate, the snapshot the bups read, swimming, the bups' demand on the cells and the clouds,
-## the cells' shares, and what each bup takes and lets go.
+## diffusion of the nutrient and of the acetate, the snapshot the bups read, swimming, the bups' demand on the squares and the clouds,
+## the squares' shares, and what each bup takes and lets go.
 
 const LOOKUP_FUNCS := """
 void lookup(float s, float eps, out float f, out float along, out float across) {
@@ -169,17 +169,17 @@ void main() {
 
 
 ## ---- The pooled world's field kernels: per dish row `d`. ----
-## A dish's cells are one run of the pool's field buffers: its cell `l` (row-major in its grid) is the cell `DP_FIELD_BASE + l`, and OWNER,
-## CELLOF, CELL2 and the cloud lists hold pool cells, never a dish's own index. The pool's cells in use (the bound of the cell kernels) are
-## WORLD[WD_CELLS]; a dish's own geometry is in DISHP. The motion table, and every constant of the model, stay in P; no pooled kernel reads
-## P's slots of a dish (cells, spacing, origin, radius, feed, handover, the bins, the capacities).
+## A dish's squares are one run of the pool's field buffers: its square `l` (row-major in its grid) is the square `DP_FIELD_BASE + l`, and OWNER,
+## SQUAREOF, SQUARE2 and the cloud lists hold pool squares, never a dish's own index. The pool's squares in use (the bound of the square kernels) are
+## WORLD[WD_SQUARES]; a dish's own geometry is in DISHP. The motion table, and every constant of the model, stay in P; no pooled kernel reads
+## P's slots of a dish (squares, spacing, origin, radius, feed, handover, the bins, the capacities).
 const POOL_READF := """
-// the field's concentration at a point of dish d (bilinear in the snapshot) and its gradient: EFF4 holds each cell's concentration and its
+// the field's concentration at a point of dish d (bilinear in the snapshot) and its gradient: EFF4 holds each square's concentration and its
 // central difference in x and y (pool_grad: divided by the true distance, one-sided at the grid's edge and where a neighbour has no owner,
-// so the wall gives no gradient), so the read is four vector taps of the quad's four cells blended by the bilinear weights; the gradient
-// is continuous wherever the field is and steps on no cell-centre line
+// so the wall gives no gradient), so the read is four vector taps of the quad's four squares blended by the bilinear weights; the gradient
+// is continuous wherever the field is and steps on no square-centre line
 void readf_d(uint d, float x, float y, out float c, out float gx, out float gy) {
-	int n = int(DPU(d, DP_CELLS));
+	int n = int(DPU(d, DP_SQUARES));
 	float sp = DPF(d, DP_SPACING), org = DPF(d, DP_RADIUS);
 	float fx = clamp((x + org) / sp - 0.5, 0.0, float(n) - 1.001);
 	float fy = clamp((y + org) / sp - 0.5, 0.0, float(n) - 1.001);
@@ -195,18 +195,18 @@ void readf_d(uint d, float x, float y, out float c, out float gx, out float gy) 
 	gx = gtop + (gbot - gtop) * ty;
 	gy = gleft + (gright - gleft) * tx;
 }
-// the pool cell of dish d that holds a point
-uint cell_at(uint d, float x, float y) {
-	int n = int(DPU(d, DP_CELLS)); float sp = DPF(d, DP_SPACING), org = DPF(d, DP_RADIUS);
+// the pool square of dish d that holds a point
+uint square_at(uint d, float x, float y) {
+	int n = int(DPU(d, DP_SQUARES)); float sp = DPF(d, DP_SPACING), org = DPF(d, DP_RADIUS);
 	int ix = clamp(int((x + org) / sp), 0, n - 1), iy = clamp(int((y + org) / sp), 0, n - 1);
 	return DPU(d, DP_FIELD_BASE) + uint(iy * n + ix);
 }
 """
 
 const POOL_READC := """
-// the grid's concentration a bup at the point reads (bilinear in the snapshot), and how much of it is its own cell's (`own`, a pool cell)
+// the grid's concentration a bup at the point reads (bilinear in the snapshot), and how much of it is its own square's (`own`, a pool square)
 void readc_d(uint d, float x, float y, int own, out float c, out float own_share) {
-	int n = int(DPU(d, DP_CELLS)); float sp = DPF(d, DP_SPACING), org = DPF(d, DP_RADIUS);
+	int n = int(DPU(d, DP_SQUARES)); float sp = DPF(d, DP_SPACING), org = DPF(d, DP_RADIUS);
 	float fx = clamp((x + org) / sp - 0.5, 0.0, float(n) - 1.001);
 	float fy = clamp((y + org) / sp - 0.5, 0.0, float(n) - 1.001);
 	int x0 = int(fx), y0 = int(fy);
@@ -226,24 +226,24 @@ void readc_d(uint d, float x, float y, int own, out float c, out float own_share
 
 const K_POOL_CLEAR := """
 void f(uint c, uint d, uint l) { DLO[c] = 0u; DHI[c] = 0u; RLO[c] = 0u; RHI[c] = 0u; ALO[c] = 0u; AHI[c] = 0u; }
-CELL_LOOP(f, WORLD[WD_CELLS])
+SQUARE_LOOP(f, WORLD[WD_SQUARES])
 """
 
 const K_POOL_SNAPSHOT := """
 void f(uint c, uint d, uint l) { int o = OWNER[c]; EFF[c] = o >= 0 ? CONC[o] : 0.0; }
-CELL_LOOP(f, WORLD[WD_CELLS])
+SQUARE_LOOP(f, WORLD[WD_SQUARES])
 """
 
-## The snapshot with its gradient, packed into EFF4 (a vec4 a cell: concentration, the central difference in x, the one in y) for the
-## swimmers' and the probes' reads. The gradient is the central differences done once per cell instead of once per read, divided by the
-## true distance between the cells it takes. A neighbour counts only if it is in the grid and has an owner (OWNER >= 0); otherwise the
-## cell itself stands in, making the difference one-sided. So at the grid's edge, and at a rim cell (which holds its nearest inside
-## cell's value) whose outer neighbour has no owner (the snapshot's 0), the wall gives no gradient: no food crosses it. A cell with no
-## owner has none either. A cell outside a dish's grid keeps no packed value; no read reaches there.
+## The snapshot with its gradient, packed into EFF4 (a vec4 a square: concentration, the central difference in x, the one in y) for the
+## swimmers' and the probes' reads. The gradient is the central differences done once per square instead of once per read, divided by the
+## true distance between the squares it takes. A neighbour counts only if it is in the grid and has an owner (OWNER >= 0); otherwise the
+## square itself stands in, making the difference one-sided. So at the grid's edge, and at a rim square (which holds its nearest inside
+## square's value) whose outer neighbour has no owner (the snapshot's 0), the wall gives no gradient: no food crosses it. A square with no
+## owner has none either. A square outside a dish's grid keeps no packed value; no read reaches there.
 const K_POOL_GRAD := """
 void f(uint c, uint d, uint l) {
 	if (OWNER[c] < 0) { EFF4[c] = vec4(0.0); return; }
-	int n = int(DPU(d, DP_CELLS));
+	int n = int(DPU(d, DP_SQUARES));
 	int x = int(l) % n, y = int(l) / n;
 	float sp = DPF(d, DP_SPACING);
 	int xm = x > 0 && OWNER[c - 1u] >= 0 ? x - 1 : x;
@@ -254,17 +254,17 @@ void f(uint c, uint d, uint l) {
 	float gy = yp > ym ? (EFF[c + uint((yp - y) * n)] - EFF[c - uint((y - ym) * n)]) / (float(yp - ym) * sp) : 0.0;
 	EFF4[c] = vec4(EFF[c], gx, gy, 0.0);
 }
-CELL_LOOP(f, WORLD[WD_CELLS])
+SQUARE_LOOP(f, WORLD[WD_SQUARES])
 """
 
 const K_POOL_FEED := """
 void f(uint c, uint d, uint l) { CONC[c] += DPF(d, DP_FEED) * WGT[c]; }
-CELL_LOOP(f, WORLD[WD_CELLS])
+SQUARE_LOOP(f, WORLD[WD_SQUARES])
 """
 
-## Diffusion: one kernel per direction of the ping-pong, dispatched for pass p = pcs.pa over the first pcs.pb cells of the
-## pool, which the host orders by iteration count (most first) so that the cells that still need pass p are a prefix (the end of a block of
-## 256-aligned cells, which a float holds exactly up to 2^32). A dish whose own
+## Diffusion: one kernel per direction of the ping-pong, dispatched for pass p = pcs.pa over the first pcs.pb squares of the
+## pool, which the host orders by iteration count (most first) so that the squares that still need pass p are a prefix (the end of a block of
+## 256-aligned squares, which a float holds exactly up to 2^32). A dish whose own
 ## (even) count is done returns at once: its field is already in CONC where its lone run would leave it. The acetate's passes are
 ## skipped for a dish without the second food (its field is all zeros, which diffuse to zeros exactly).
 const K_POOL_DIFFUSE := """
@@ -272,7 +272,7 @@ void f(uint c, uint d, uint l) {
 	if (uint(pcs.pa) >= DPU(d, DP_ITERATIONS)) return;
 	ACETATE_SKIP
 	if (INSIDE[c] == 0) { DST[c] = SRC[c]; return; }
-	int n = int(DPU(d, DP_CELLS));
+	int n = int(DPU(d, DP_SQUARES));
 	int x = int(l) % n, y = int(l) / n;
 	float v = SRC[c], acc = 0.0, k = DPF(d, DP_K);
 	if (x > 0 && INSIDE[c - 1u] != 0) acc += SRC[c - 1u] - v;
@@ -281,18 +281,18 @@ void f(uint c, uint d, uint l) {
 	if (y < n - 1 && INSIDE[c + uint(n)] != 0) acc += SRC[c + uint(n)] - v;
 	DST[c] = v + k * acc;
 }
-CELL_LOOP(f, uint(pcs.pb))
+SQUARE_LOOP(f, uint(pcs.pb))
 """
 
 ## The fused field pass: the feed and the diffusion's sub-iterations of both fields in shared-memory tiles with a halo, in place of
 ## pool_feed and the ping-pong of pool_diffuse_a/b and pool_diffuse2_a/b (which stay, for the checks that run them alone and for
-## `SimCore.lone_field`). Per cell the arithmetic is the same, in the same order (the feed added to the cell as the first thing the first
-## sub-iteration reads, then left, right, up, down, `v + k * acc`, a cell outside the dish copied); a halo cell is computed again by the
-## tiles that share it from the same words, so its value is the same in each. A tile is FIELD_TILE cells square and a round of m sub-iterations
-## (at most FIELD_HALO) reads a halo of m cells round it and writes only the tile, so a dish takes `field_rounds(iterations)` rounds, the
+## `SimCore.lone_field`). Per square the arithmetic is the same, in the same order (the feed added to the square as the first thing the first
+## sub-iteration reads, then left, right, up, down, `v + k * acc`, a square outside the dish copied); a halo square is computed again by the
+## tiles that share it from the same words, so its value is the same in each. A tile is FIELD_TILE squares square and a round of m sub-iterations
+## (at most FIELD_HALO) reads a halo of m squares round it and writes only the tile, so a dish takes `field_rounds(iterations)` rounds, the
 ## rounds' m adding up to its iterations (`round_steps`). A round reads the A buffers (CONC, CONC2) when it is even and the B buffers (EFF,
 ## CONC2B) when it is odd, and writes the other: a dish's rounds are always an odd number, so the diffusion always ends in B, and the
-## kernels that follow read the acetate there (pool_apply, pool_ac_cells, which writes CONC2 again) and pool_dep_land puts the glucose from
+## kernels that follow read the acetate there (pool_apply, pool_ac_squares, which writes CONC2 again) and pool_dep_land puts the glucose from
 ## EFF into CONC with the deposits. A dish without the second food has its acetate copied A to B in its first round (the second food's
 ## kernels read B). `TILES` holds a word a tile of the dishes running, those with the most rounds first: the dish's row in the upper 16
 ## bits and the tile's number in the dish in the lower; pcs.pa is the round, pcs.pb the tiles that still have a round to run.
@@ -312,7 +312,7 @@ static func round_steps(iterations: int, r: int) -> int:
 	return (iterations * (r + 1)) / rounds - (iterations * r) / rounds
 
 
-## The tiles across a dish of `n` cells across.
+## The tiles across a dish of `n` squares across.
 static func tiles_across(n: int) -> int:
 	return (n + FIELD_TILE - 1) / FIELD_TILE
 
@@ -335,7 +335,7 @@ void main() {
 	uint r = uint(pcs.pa);
 	if (r >= rounds) return;
 	uint m = (iters * (r + 1u)) / rounds - (iters * r) / rounds;
-	int n = int(DPU(d, DP_CELLS));
+	int n = int(DPU(d, DP_SQUARES));
 	uint base = DPU(d, DP_FIELD_BASE);
 	int tpa = (n + TW - 1) / TW;
 	int x0 = (int(ti) % tpa) * TW, y0 = (int(ti) / tpa) * TW;
@@ -416,21 +416,21 @@ void f(uint c, uint d, uint l) {
 	}
 	CONC[c] = v;
 }
-CELL_LOOP(f, WORLD[WD_CELLS])
+SQUARE_LOOP(f, WORLD[WD_SQUARES])
 """
 
 ## What the lone diffusion passes (SimCore.lone_field, for checks) do to leave the pool where the fused pass does: both fields' B buffers hold
 ## the diffused values.
 const K_POOL_LAND_COPY := """
 void f(uint c, uint d, uint l) { EFF[c] = CONC[c]; CONC2B[c] = CONC2[c]; }
-CELL_LOOP(f, WORLD[WD_CELLS])
+SQUARE_LOOP(f, WORLD[WD_SQUARES])
 """
 
 const K_POOL_DEMAND := """
-void add_fixed(uint cell, float w, int which) { // what is wanted (0), what is read (1) and the own cell's share of it (2), summed per cell
-	if (which == 0) ADD_FIXED30(DLO, DHI, cell, w)
-	else if (which == 1) ADD_FIXED30(RLO, RHI, cell, w)
-	else ADD_FIXED30(ALO, AHI, cell, w)
+void add_fixed(uint square, float w, int which) { // what is wanted (0), what is read (1) and the own square's share of it (2), summed per square
+	if (which == 0) ADD_FIXED30(DLO, DHI, square, w)
+	else if (which == 1) ADD_FIXED30(RLO, RHI, square, w)
+	else ADD_FIXED30(ALO, AHI, square, w)
 }
 void add_puff_demand(uint k, float mass) { ADD_FIXED20(PDLO, PDHI, k, mass) }
 // each cloud that reaches a point (r0, r1: x, y, mass, variance | reach^2, sigma, cloud index, 0) is asked for its share of what the bup wants
@@ -453,9 +453,9 @@ void f(uint i, uint d, uint l) {
 	uint b = i * RECORD_WORDS;
 	float x = BUPS[b + R_X], y = BUPS[b + R_Y], energy = BUPS[b + R_ENERGY], mass = BUPS[b + R_MASS], metab = BUPS[b + R_METABOLISM], yld = exp(-BUPS[b + R_HARM]) / sqrt(BUPS[b + R_METABOLISM]);
 	float max_e = P[P_RESERVE_PER_MASS] * mass;
-	WANT[i] = -1.0; WANTC[i] = 0.0; CELLOF[i] = -1;
+	WANT[i] = -1.0; WANTC[i] = 0.0; SQUAREOF[i] = -1;
 	if (energy < max_e) {
-		int o = OWNER[cell_at(d, x, y)];
+		int o = OWNER[square_at(d, x, y)];
 		float cg = 0.0, own_share = 0.0;
 		if (o >= 0) readc_d(d, x, y, o, cg, own_share);
 		float cc, pgx, pgy, psig; puffs_at_d(d, x, y, cc, pgx, pgy, psig);
@@ -468,7 +468,7 @@ void f(uint i, uint d, uint l) {
 				float wg = cc > 0.0 ? w * cg / ct : w;
 				float wc = w - wg;
 				if (o >= 0 && CONC[o] > 0.0 && wg > 0.0) {
-					WANT[i] = wg; CELLOF[i] = o;
+					WANT[i] = wg; SQUAREOF[i] = o;
 					add_fixed(uint(o), wg, 0);
 					add_fixed(uint(o), wg * min(cg / CONC[o], 8.0), 1);
 					add_fixed(uint(o), wg * own_share, 2);
@@ -489,7 +489,7 @@ void f(uint i, uint d, uint l) {
 BUP_LOOP(f)
 """
 
-const K_POOL_CELLS := """
+const K_POOL_SQUARES := """
 float neglog1m(float x) { // -ln(1 - x)
 	if (x < 0.01) return x * (1.0 + x * (0.5 + x * (0.33333333 + x * 0.25)));
 	return -log(1.0 - x);
@@ -499,8 +499,8 @@ void share(uint i, uint d) {
 	SCALE[i] = 0.0;
 	float c0 = CONC[i];
 	if (dm <= 0.0 || c0 <= 0.0) return;
-	float rho = FIX30(RHI[i], RLO[i]) / dm; // the concentration they read, as a share of this cell's
-	float al = max(FIX30(AHI[i], ALO[i]) / dm, 0.02); // and how much of what they read is this cell's
+	float rho = FIX30(RHI[i], RLO[i]) / dm; // the concentration they read, as a share of this square's
+	float al = max(FIX30(AHI[i], ALO[i]) / dm, 0.02); // and how much of what they read is this square's
 	float ct = max(rho * c0, 1e-12);
 	float sp = DPF(d, DP_SPACING);
 	float area = sp * sp;
@@ -519,7 +519,7 @@ void share(uint i, uint d) {
 	SCALE[i] = lo * area / dm;
 	CONC[i] = c0 - lo;
 }
-// only an owner cell holds sums (a bup's cell is always its owner), so this is where they are left at zero for the next step's demand
+// only an owner square holds sums (a bup's square is always its owner), so this is where they are left at zero for the next step's demand
 // (a step has no separate clearing pass); a word already zero is not written
 void f(uint i, uint d, uint l) {
 	if (OWNER[i] != int(i)) return;
@@ -531,13 +531,13 @@ void f(uint i, uint d, uint l) {
 	if (ALO[i] != 0u) ALO[i] = 0u;
 	if (AHI[i] != 0u) AHI[i] = 0u;
 }
-CELL_LOOP(f, WORLD[WD_CELLS])
+SQUARE_LOOP(f, WORLD[WD_SQUARES])
 """
 
 const K_POOL_APPLY := """
-void add_fixed2(uint cell, float w, int which) { // the acetate wanted (0) and let go (1), summed per cell
-	if (which == 0) ADD_FIXED30(AWLO, AWHI, cell, w)
-	else ADD_FIXED30(ADLO, ADHI, cell, w)
+void add_fixed2(uint square, float w, int which) { // the acetate wanted (0) and let go (1), summed per square
+	if (which == 0) ADD_FIXED30(AWLO, AWHI, square, w)
+	else ADD_FIXED30(ADLO, ADHI, square, w)
 }
 // what each cloud that reaches a point (r0, r1: x, y, mass, variance | reach^2, sigma, cloud index, 0) gives the bup, added to `got`
 #define CLOUD_BODY \
@@ -562,10 +562,10 @@ void f(uint i, uint d, uint l) {
 	float max_e = P[P_RESERVE_PER_MASS] * mass;
 	float energy = BUPS[b + R_ENERGY];
 	float x = BUPS[b + R_X], y = BUPS[b + R_Y];
-	int o = OWNER[cell_at(d, x, y)];
+	int o = OWNER[square_at(d, x, y)];
 	WANT2[i] = 0.0;
 	if (wg > 0.0 || wc > 0.0) {
-		float got = wg > 0.0 ? wg * SCALE[CELLOF[i]] : 0.0;
+		float got = wg > 0.0 ? wg * SCALE[SQUAREOF[i]] : 0.0;
 		if (wc > 0.0) {
 			float cc, pgx, pgy, psig; puffs_at_d(d, x, y, cc, pgx, pgy, psig);
 			uint e0, e1; bool listed = bin_list(d, x, y, e0, e1);
@@ -594,7 +594,7 @@ void f(uint i, uint d, uint l) {
 		float rate = P[P_ACETATE_UPTAKE] * (((int(BUPS[b + R_REACH] + 0.5) >> 8) & 3) == 2 ? P[P_KEY_FACTOR] : 1.0) * P[P_UPTAKE_PER_MASS] * mass * BUPS[b + R_METABOLISM];
 		float w2 = min(rate * ca / (P[P_HALF_SATURATION] + ca) * (P[P_HALF_SATURATION] / (P[P_HALF_SATURATION] + cg)) * P[P_DELTA], room / yld);
 		if (w2 > 0.0) {
-			WANT2[i] = w2; CELL2[i] = o;
+			WANT2[i] = w2; SQUARE2[i] = o;
 			add_fixed2(uint(o), w2, 0);
 		}
 	}
@@ -603,7 +603,7 @@ void f(uint i, uint d, uint l) {
 BUP_LOOP(f)
 """
 
-const K_POOL_AC_CELLS := """
+const K_POOL_AC_SQUARES := """
 void f(uint i, uint d, uint l) {
 	float dm = FIX30(AWHI[i], AWLO[i]);
 	float dep = FIX30(ADHI[i], ADLO[i]);
@@ -619,7 +619,7 @@ void f(uint i, uint d, uint l) {
 	CONC2[i] = c + dep / area;
 	AWLO[i] = 0u; AWHI[i] = 0u; ADLO[i] = 0u; ADHI[i] = 0u;
 }
-CELL_LOOP(f, WORLD[WD_CELLS])
+SQUARE_LOOP(f, WORLD[WD_SQUARES])
 """
 
 const K_POOL_AC_APPLY := """
@@ -628,8 +628,8 @@ void f(uint i, uint d, uint l) {
 	if (w <= 0.0) return;
 	uint b = i * RECORD_WORDS;
 	float before = BUPS[b + R_ENERGY];
-	BUPS[b + R_ENERGY] = min(BUPS[b + R_ENERGY] + w * SCALE2[CELL2[i]] * exp(-BUPS[b + R_HARM]) / sqrt(BUPS[b + R_METABOLISM]), P[P_RESERVE_PER_MASS] * BUPS[b + R_MASS]);
-	float lost = w * SCALE2[CELL2[i]] - (BUPS[b + R_ENERGY] - before);
+	BUPS[b + R_ENERGY] = min(BUPS[b + R_ENERGY] + w * SCALE2[SQUARE2[i]] * exp(-BUPS[b + R_HARM]) / sqrt(BUPS[b + R_METABOLISM]), P[P_RESERVE_PER_MASS] * BUPS[b + R_MASS]);
+	float lost = w * SCALE2[SQUARE2[i]] - (BUPS[b + R_ENERGY] - before);
 	LEDGER(d, LG_UPTAKE, lost)
 	LEDGER(d, LG_MADE, -lost)
 }
@@ -673,27 +673,27 @@ BUP_LOOP(swim_demand)
 
 ## Adds these kernels to `out` (see GpuKernels.all()).
 static func register(out: Dictionary) -> void:
-	var cell_b := ["P", "WORLD", "CELLDISH", "DISHP"]
+	var square_b := ["P", "WORLD", "SQUAREDISH", "DISHP"]
 	var bup_b := ["P", "WORLD", "BLKDISH", "DSTATE", "DISHP"]
 	var fixed := GpuKernels.FIXED_FUNCS
-	GpuKernels.add(out, "pool_feed", K_POOL_FEED, cell_b + ["CONC", "WGT"])
-	GpuKernels.add(out, "pool_clear", K_POOL_CLEAR, cell_b + ["DLO", "DHI", "RLO", "RHI", "ALO", "AHI"])
-	GpuKernels.add(out, "pool_snapshot", K_POOL_SNAPSHOT, cell_b + ["CONC", "OWNER", "EFF"])
-	GpuKernels.add(out, "pool_grad", K_POOL_GRAD, cell_b + ["EFF", "OWNER", "EFF4"])
+	GpuKernels.add(out, "pool_feed", K_POOL_FEED, square_b + ["CONC", "WGT"])
+	GpuKernels.add(out, "pool_clear", K_POOL_CLEAR, square_b + ["DLO", "DHI", "RLO", "RHI", "ALO", "AHI"])
+	GpuKernels.add(out, "pool_snapshot", K_POOL_SNAPSHOT, square_b + ["CONC", "OWNER", "EFF"])
+	GpuKernels.add(out, "pool_grad", K_POOL_GRAD, square_b + ["EFF", "OWNER", "EFF4"])
 	GpuKernels.add(out, "pool_swim", _pooled_swim(), bup_b + ["BUPS", "EFF4", "TABLE", "ENTD", "BINS", "BINC", "BMARK", "PUFF"], POOL_READF + LOOKUP_FUNCS + GpuKernelsClouds.POOL_CLOUD_FUNCS)
-	GpuKernels.add(out, "pool_demand", K_POOL_DEMAND, bup_b + ["BUPS", "EFF", "EFF4", "OWNER", "CONC", "WANT", "WANTC", "CELLOF", "DLO", "DHI", "RLO", "RHI", "ALO", "AHI", "ENTD", "BINS", "BINC", "BMARK", "PUFF", "PDLO", "PDHI"], fixed + POOL_READF + POOL_READC + GpuKernelsClouds.POOL_CLOUD_FUNCS)
-	GpuKernels.add(out, "pool_swim_demand", pool_swim_demand(), bup_b + ["BUPS", "EFF", "EFF4", "TABLE", "OWNER", "CONC", "WANT", "WANTC", "CLOUDC", "CELLOF", "DLO", "DHI", "RLO", "RHI", "ALO", "AHI", "ENTD", "BINS", "BINC", "BMARK", "PUFF", "PDLO", "PDHI"],
+	GpuKernels.add(out, "pool_demand", K_POOL_DEMAND, bup_b + ["BUPS", "EFF", "EFF4", "OWNER", "CONC", "WANT", "WANTC", "SQUAREOF", "DLO", "DHI", "RLO", "RHI", "ALO", "AHI", "ENTD", "BINS", "BINC", "BMARK", "PUFF", "PDLO", "PDHI"], fixed + POOL_READF + POOL_READC + GpuKernelsClouds.POOL_CLOUD_FUNCS)
+	GpuKernels.add(out, "pool_swim_demand", pool_swim_demand(), bup_b + ["BUPS", "EFF", "EFF4", "TABLE", "OWNER", "CONC", "WANT", "WANTC", "CLOUDC", "SQUAREOF", "DLO", "DHI", "RLO", "RHI", "ALO", "AHI", "ENTD", "BINS", "BINC", "BMARK", "PUFF", "PDLO", "PDHI"],
 		fixed + POOL_READF + POOL_READC + LOOKUP_FUNCS + GpuKernelsClouds.POOL_CLOUD_FUNCS)
-	GpuKernels.add(out, "pool_cells", K_POOL_CELLS, cell_b + ["CONC", "OWNER", "DLO", "DHI", "RLO", "RHI", "ALO", "AHI", "SCALE"], fixed)
-	GpuKernels.add(out, "pool_apply", K_POOL_APPLY, bup_b + ["BUPS", "EFF4", "WANT", "WANTC", "CELLOF", "SCALE", "ENTD", "BINS", "BINC", "BMARK", "PUFF", "PSCALE", "OWNER", "CONC", "CONC2B", "WANT2", "CELL2", "AWLO", "AWHI", "ADLO", "ADHI"], fixed + POOL_READF + GpuKernelsClouds.POOL_CLOUD_FUNCS)
-	GpuKernels.add(out, "pool_ac_cells", K_POOL_AC_CELLS, cell_b + ["CONC2", "CONC2B", "AWLO", "AWHI", "ADLO", "ADHI", "SCALE2"], fixed)
-	GpuKernels.add(out, "pool_ac_apply", K_POOL_AC_APPLY, bup_b + ["BUPS", "WANT2", "CELL2", "SCALE2"])
-	GpuKernels.add(out, "pool_dep_land", K_POOL_DEP_LAND, cell_b + ["EFF", "CONC", "DPLO", "DPHI"], fixed)
-	GpuKernels.add(out, "pool_land_copy", K_POOL_LAND_COPY, cell_b + ["CONC", "EFF", "CONC2", "CONC2B"])
+	GpuKernels.add(out, "pool_squares", K_POOL_SQUARES, square_b + ["CONC", "OWNER", "DLO", "DHI", "RLO", "RHI", "ALO", "AHI", "SCALE"], fixed)
+	GpuKernels.add(out, "pool_apply", K_POOL_APPLY, bup_b + ["BUPS", "EFF4", "WANT", "WANTC", "SQUAREOF", "SCALE", "ENTD", "BINS", "BINC", "BMARK", "PUFF", "PSCALE", "OWNER", "CONC", "CONC2B", "WANT2", "SQUARE2", "AWLO", "AWHI", "ADLO", "ADHI"], fixed + POOL_READF + GpuKernelsClouds.POOL_CLOUD_FUNCS)
+	GpuKernels.add(out, "pool_ac_squares", K_POOL_AC_SQUARES, square_b + ["CONC2", "CONC2B", "AWLO", "AWHI", "ADLO", "ADHI", "SCALE2"], fixed)
+	GpuKernels.add(out, "pool_ac_apply", K_POOL_AC_APPLY, bup_b + ["BUPS", "WANT2", "SQUARE2", "SCALE2"])
+	GpuKernels.add(out, "pool_dep_land", K_POOL_DEP_LAND, square_b + ["EFF", "CONC", "DPLO", "DPHI"], fixed)
+	GpuKernels.add(out, "pool_land_copy", K_POOL_LAND_COPY, square_b + ["CONC", "EFF", "CONC2", "CONC2B"])
 	var fdiff := K_POOL_FDIFF.replace("FIELD_TILE_N", str(FIELD_TILE)).replace("FIELD_HALO_N", str(FIELD_HALO)).replace("FIELD_GROUP_N", str(FIELD_GROUP) + "u")
 	GpuKernels.add(out, "pool_fdiff", fdiff, ["DISHP", "TILES", "INSIDE", "CONC", "EFF", "WGT", "CONC2", "CONC2B"], "", FIELD_GROUP)
 	var no_skip := ""
 	var ac_skip := "if (((DPU(d, DP_FLAGS) >> DPF_ACETATE) & 1u) == 0u) return;"
 	for pass_kind in [["pool_diffuse_a", "CONC", "EFF", no_skip], ["pool_diffuse_b", "EFF", "CONC", no_skip], ["pool_diffuse2_a", "CONC2", "CONC2B", ac_skip], ["pool_diffuse2_b", "CONC2B", "CONC2", ac_skip]]:
 		var text := K_POOL_DIFFUSE.replace("SRC", pass_kind[1]).replace("DST", pass_kind[2]).replace("ACETATE_SKIP", pass_kind[3])
-		GpuKernels.add(out, pass_kind[0], text, ["CELLDISH", "DISHP", "INSIDE", pass_kind[1], pass_kind[2]])
+		GpuKernels.add(out, pass_kind[0], text, ["SQUAREDISH", "DISHP", "INSIDE", pass_kind[1], pass_kind[2]])

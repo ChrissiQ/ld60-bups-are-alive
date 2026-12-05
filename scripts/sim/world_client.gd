@@ -206,7 +206,7 @@ func pipette(row: int, centre: Vector2, radius: float) -> SimReply:
 	return _send(SimCommand.KIND_PIPETTE, {"row": row, "centre": centre, "radius": radius, "new_row": dest, "epoch": _epochs[dest]}, true)
 
 
-## The dish's new size about its centre (µm), and with `resolution` > 0 its grid's most cells across (SimCore.resize). The reply's value:
+## The dish's new size about its centre (µm), and with `resolution` > 0 its grid's most grid squares across (SimCore.resize). The reply's value:
 ## {row, removed (the bups past a smaller dish's edge, which died)}; null with an error when the memory budget refused it.
 func resize(row: int, radius: float, resolution := -1) -> SimReply:
 	return _send(SimCommand.KIND_RESIZE, {"row": row, "radius": radius, "resolution": resolution}, true)

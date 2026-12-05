@@ -19,7 +19,7 @@ enum Layer { MEDIUM, SOURCES, PLANKTON, BUPS, STEERING, HUSKS }  ## the nutrient
 
 const DEFAULT_RADIUS := 10000.0  ## µm: 10 mm, the dish before any start (the tests' dish too); goal mode and free mode start from StartConditions.DEFAULT_RADIUS
 const NUTRIENT_SCATTER := 5.0  ## radius a dose spreads over, per sqrt(nutrient) in it
-const MAX_CELLS := 300  ## the smallest carrying limit; see `cap_for`. Past the limit each birth displaces a random bup (a Moran process)
+const MAX_SQUARES := 300  ## the smallest carrying limit; see `cap_for`. Past the limit each birth displaces a random bup (a Moran process)
 const MAX_SOURCES := 1000
 const PLANKTON_UNITS := 300.0  ## nutrient a plankton releases when it bursts [choice: a patch a few minutes of chemotaxis can use; see SUGGESTED_BLOOM_DENSITY]
 const PLANKTON_PATCH_RADIUS := 250.0  ## µm the released nutrient starts out spread over (a lysed cell's cloud: Stocker et al. 2008 used ~300 µm)
@@ -49,7 +49,7 @@ const SOURCE_PICK_PIXELS := 9.0  ## and can be picked from at least this many pi
 const SOURCE_PICK_RADIUS := 18.0  ## how close (in µm) a click must be to pick a source: generous, since it is small and often under bups
 const ERASE_STRENGTH := 0.9  ## the share of nutrient the eraser takes from the middle of its brush
 const DIFFUSE_INTERVAL := 5.0  ## seconds between solves of the nutrient field's diffusion (implicit, so long steps are fine)
-const DIFFUSE_ACCURACY := 0.004  ## the most D dt / cell^2 one solve of the diffusion is allowed (how far the nutrient spreads in it, in cells): a longer stretch is solved in pieces, down to DIFFUSE_INTERVAL.
+const DIFFUSE_ACCURACY := 0.004  ## the most D dt / square^2 one solve of the diffusion is allowed (how far the nutrient spreads in it, in cells): a longer stretch is solved in pieces, down to DIFFUSE_INTERVAL.
 const MAX_STEP := 20.0  ## the longest single step, in seconds: growth, uptake and division are slow (doubling takes 40 minutes), so they run once per step
 const HUSK_PIXELS := 3.0  ## a husk's dot on screen
 const HUSK_REFRESH_MSEC := 100  ## how often the husks' picture is rebuilt while time moves
@@ -76,8 +76,8 @@ const CONCENTRATION_PER_DENSITY := NUTRIENT_ENERGY / 1.0e6  ## the concentration
 const FOUNDER_ENERGY := 100.0  ## enough reserve to find a first meal in a sparse dish
 const DIVISION_SPREAD := 0.03  ## how unevenly a division splits the mother: the daughters' sizes vary a few percent
 const FIELD_TARGET_SPACING := 25.0  ## µm: plumes at the real diffusion are 50-100 µm wide, so a 25 µm grid resolves them
-const FIELD_MIN_ACROSS := 48  ## small dishes keep a fine grid (a 300 µm dish gets 12.5 µm cells)
-const FIELD_MAX_ACROSS := 100  ## a cost limit: the solve takes time in proportion to the cells (about 0.1 ms for this grid, once per step), and top playback speed depends on it
+const FIELD_MIN_ACROSS := 48  ## small dishes keep a fine grid (a 300 µm dish gets 12.5 µm grid squares)
+const FIELD_MAX_ACROSS := 100  ## a cost limit: the solve takes time in proportion to the grid squares (about 0.1 ms for this grid, once per step), and top playback speed depends on it
 const RENDER_MIN_CAPACITY := 256  ## the fewest bups the picture has room for
 
 const BUP_SHADER := """
@@ -113,7 +113,7 @@ var world: WorldClient = null  ## the simulation's world (SimService's, taken wh
 var row := -1  ## the dish's row in the world (-1: not in it: not struck yet, frozen, refused or gone)
 var number := 0  ## the dish's world number, as its bups' ids and its pins carry it (never reused in a game; the screen shows the dish by a number of its own); the screen sets it before `strike` (0 is taken as 1)
 var radius := DEFAULT_RADIUS  ## physical size of the dish; it changes only with a new dish (`strike`, a load) or `resize_to`
-var resolution := StartConditions.MIN_NUTRIENT_RESOLUTION  ## the most cells across its nutrient grid (StartConditions.nutrient_resolution)
+var resolution := StartConditions.MIN_NUTRIENT_RESOLUTION  ## the most grid squares across its nutrient grid (StartConditions.nutrient_resolution)
 var bup_limit := StartConditions.DEFAULT_BUP_LIMIT:  ## the most bups the dish holds (chosen in free mode)
 	set(value):
 		bup_limit = clampi(value, 1, StartConditions.MAX_BUP_LIMIT)
@@ -813,7 +813,7 @@ func recenter(new_position: Vector2) -> void:
 ## The default limit for a dish of this radius. It grows with the radius, so a bigger dish keeps a
 ## comparable crowd per length of rim; a limit is also a cap on how much work the simulation does.
 static func cap_for(dish_radius: float) -> int:
-	return maxi(MAX_CELLS, int(dish_radius))
+	return maxi(MAX_SQUARES, int(dish_radius))
 
 
 ## The nutrient the feed adds every second, as a concentration, for a feed of `density` units to each mm² every hour.
@@ -1085,7 +1085,7 @@ func fraction_with_gene_at_least(gene: String, threshold: float) -> float:
 
 ## The id of the bup under a world position, or -1 (the picture's pick, DishDrawing.pick: the answer to the same question asked a few
 ## frames before; -1 too until that answer comes). `slack` widens the target (e.g. for small bups).
-func cell_at(world_pos: Vector2, slack: float = 0.0, hover := false) -> int:
+func square_at(world_pos: Vector2, slack: float = 0.0, hover := false) -> int:
 	return maxi(drawing.pick(world_pos - global_position, slack, hover), -1)
 
 
@@ -1307,7 +1307,7 @@ func can_place_at(world_pos: Vector2) -> bool:
 	var local := world_pos - global_position
 	if local.length() > radius:
 		return false
-	var n := DishGrid.cells_across(radius, resolution)
+	var n := DishGrid.squares_across(radius, resolution)
 	var spacing := 2.0 * radius / n
 	var cell := Vector2(clampi(int((local.x + radius) / spacing), 0, n - 1), clampi(int((local.y + radius) / spacing), 0, n - 1))
 	return ((cell + Vector2(0.5, 0.5)) * spacing - Vector2(radius, radius)).length() <= radius

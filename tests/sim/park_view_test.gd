@@ -13,8 +13,8 @@ extends SceneTree
 ## O  The pointer then on one of dish 1's own bups finds it within 40 frames (the pick works after the return).
 ## T  (Shared textures only: with the byte handover (ViewRenderer.cpu_handover) the simulation makes none and T holds trivially.)
 ##    Textures made afresh are kept until the main side is done with them, then freed, never left behind (SimCore.textures_remade counts
-##    them, retired_textures() the ones waiting). Dish 2 has 3,000 bups (two payload rows of 2,048) and a grid of 200 cells across, dish 1
-##    40 bups and 100 cells, both with the medium shown: (1) once dish 1 is drawn (dish 2 was published while it was added) the payload has
+##    them, retired_textures() the ones waiting). Dish 2 has 3,000 bups (two payload rows of 2,048) and a grid of 200 grid squares across, dish 1
+##    40 bups and 100 grid squares, both with the medium shown: (1) once dish 1 is drawn (dish 2 was published while it was added) the payload has
 ##    been made afresh at least once (dish 2's two rows after dish 1's one); (2) the switch to dish 2 makes the haze and the steering map
 ##    afresh at least once more each (another grid size: how many times depends on how the views' requests fall between the publishes; the
 ##    payload's two rows hold dish 2 already), and after its 60 running frames none is waiting [derived: freed 2 x (frame_queue_size + 1)
