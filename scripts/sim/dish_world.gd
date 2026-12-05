@@ -307,12 +307,13 @@ func save() -> Dictionary:
 	return {
 		"time": time, "radius": radius, "bloom_density": bloom_density, "plankton_husks": plankton_husks,
 		"diffusion": diffusion, "handover_len": handover_len, "nutrient_energy": nutrient_energy,
-		"plankton": ps, "sources": ss, "next_source": _next_source, "bloom_due": _bloom_due, "burst_clock": _burst_clock,
+		"plankton": ps, "next_plankton": _next_plankton, "sources": ss, "next_source": _next_source, "bloom_due": _bloom_due, "burst_clock": _burst_clock,
 		"rng_seed": rng.seed, "rng_state": rng.state,
 	}
 
 
-## Restores a `save` at `world_time`: the plankton's and the bloom's times move on by the time away (the frozen time is not simulated).
+## Restores a `save` at `world_time`: the plankton keep their ids, and the plankton's and the bloom's times move on by the time away (the frozen
+## time is not simulated).
 func load_blob(blob: Dictionary, world_time: float) -> void:
 	var shift := world_time - float(blob["time"])
 	time = world_time
@@ -323,10 +324,11 @@ func load_blob(blob: Dictionary, world_time: float) -> void:
 	handover_len = blob["handover_len"]
 	nutrient_energy = blob["nutrient_energy"]
 	_plankton = []
+	_next_plankton = int(blob["next_plankton"])
 	for p in blob["plankton"]:
 		var q: Dictionary = p.duplicate()
-		q["id"] = _next_plankton
-		_next_plankton += 1
+		q["id"] = int(q["id"])
+		_next_plankton = maxi(_next_plankton, q["id"] + 1)  # (a new plankton never takes a saved one's id)
 		q["born_at"] += shift
 		q["burst_at"] += shift
 		_plankton.append(q)

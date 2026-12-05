@@ -8,8 +8,8 @@ const MAX_SAVED_BYTES := 600000000  ## the most a save's block of bups or of fam
 const FORMAT := 3  ## the blob format; a save of any other format is refused, never read
 const SPEC_NUMBERS := ["number", "seed", "radius", "resolution", "limit", "step", "flags", "nutrient_density", "feed_density", "bloom_density", "upkeep",
 		"medium_thickness", "patch_seed", "patchiness", "cloud_quota", "husk_quota"]
-const WORLD_NUMBERS := ["time", "radius", "bloom_density", "diffusion", "handover_len", "nutrient_energy", "next_source", "bloom_due", "burst_clock", "rng_seed", "rng_state"]
-const PLANKTON_NUMBERS := ["born_at", "burst_at", "units", "shape"]
+const WORLD_NUMBERS := ["time", "radius", "bloom_density", "diffusion", "handover_len", "nutrient_energy", "next_plankton", "next_source", "bloom_due", "burst_clock", "rng_seed", "rng_state"]
+const PLANKTON_NUMBERS := ["id", "born_at", "burst_at", "units", "shape"]
 const SOURCE_NUMBERS := ["rate", "emitted", "em_mass", "em_age", "em_lived"]
 const SLOT_BYTES := 32  ## a cloud's or a husk's slot: eight words
 const LINEAGE_RECORD_BYTES := 88  ## LineageStore::RECORD_BYTES
