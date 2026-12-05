@@ -72,3 +72,4 @@ A window that is not managed is kept as it was started for the run's first 10 s 
 - **The build.** The workflow builds the Linux debug `LineageStore` itself (at `GODOT_CPP_COMMIT`) and first dispatches one trivial kernel in an empty project (`tools/ci/compute_probe.gd`, `tools/ci/probe_project/`). A failure there is the runner's, not the game's.
 - **Passing.** A test counts as passed only when its OK line is in the log.
 - **Adding a test.** A test added to `tests/sim/` runs there only when the workflow's list names it.
+- **Not run there: `shutdown_order_test`.** It checks that the main device's views hold no import of the simulation's textures once it stops. Only a driver that shares textures (Direct3D 12, Metal) has imports; on the byte path of the software driver the checks hold trivially, so it is meant to run windowed on one of those.
