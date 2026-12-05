@@ -708,6 +708,7 @@ func _row_55() -> void:
 		await process_frame
 		tell.call()
 	var pass_ms: float = timed.value()[0]
+	await _clear_holder()
 	backend.shutdown()
 	var grid_ms: Array = []
 	for k in 3:
@@ -721,6 +722,16 @@ func _row_55() -> void:
 	print("PIPETTE1M [measured] the screen's side of the reply: Dish.adopt of the receiver (the source's 1M limit) %.2f ms; the worst of the 20 frames after it, the receiver drawn in the main view (its picture made for its count), %.1f ms; Main's own part (_finish_pipette: the strip, the dish set) not measured here" % [adopt[0], adopt[1]])
 	TestUtil.show(adopt[0] < DISPLAY_FRAME_MS and adopt[1] <= 3.0 * DISPLAY_FRAME_MS, "1M pipette: taking the reply stalls no frame (adopt %.2f ms, then the worst frame %.1f ms)" % [adopt[0], adopt[1]])
 	TestUtil.show(reply_ms <= bound, "1M pipette: the reply within one iteration of the command (<= the longest iteration %.1f + its rest %.1f + its pass %.1f + a display frame = %.1f ms [derived]): %.1f ms (T_ITER %.0f ms + sync %.1f = %.1f ms, the placeholder)" % [most_iteration, most_rest, own_pass, bound, reply_ms, Governor.T_ITER_MS, float(t.get("sync_ms", 0.0)), Governor.T_ITER_MS + float(t.get("sync_ms", 0.0))])
+
+
+## Frees the dish nodes (and with them their views' imports of the simulation's textures) and lets the main device's frames in flight finish,
+## so the simulation that made the textures can free them (ViewRenderer's header): a dish node left alive keeps drawing from textures the next
+## gate's simulation does not own.
+func _clear_holder() -> void:
+	for child in _holder.get_children():
+		child.free()
+	for i in PoolLimits.from_settings().frame_queue_size + 2:
+		await process_frame
 
 
 ## The screen's side of a pipette's reply: Dish nodes for the source (out of the main view) and the receiver (adopted from the reply, in the
