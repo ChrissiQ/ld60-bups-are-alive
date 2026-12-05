@@ -86,6 +86,7 @@ var _questions := {}  ## client row -> the questions asked (see WorldClient.ask)
 var _answers := {}  ## client row -> {fractions: {name: share}, tracked: {id: record bytes}, steer: {id: Vector3}, probes: PackedFloat32Array}
 var _answered_msec := {}  ## client row -> when its questions were last answered
 var _refused := {}  ## client row -> why, for the next snapshot
+var _refused_epochs := {}  ## client row -> the epoch the refused command brought (`_epochs_asked`), so that a refusal that comes after the row went to another dish is known for the old one's
 var _view: ViewRequest = null
 var _view_dirty := false  ## the view's wants, scales or row changed since the last publish (a camera that only moved does not count: the pictures do not depend on it)
 var _current := {}  ## picture kind ("payload", "field", "husks", "thumbs") -> `_view_key` of what the newest one was made of: a pass of no steps makes only the kinds whose key has changed
@@ -524,12 +525,14 @@ func _results(steps: int, d: float, t0: float, samples: Array, res: Dictionary, 
 			_plankton_seen[client] = w.plankton_count()
 	_world_dirty.clear()
 	var refused := _refused
+	var refused_epochs := _refused_epochs
 	_refused = {}
+	_refused_epochs = {}
 	var t_pub := Time.get_ticks_usec()
 	var payloads := _published(plan.view, res.get("published", {}), res.get("husk_list"), t0, d)
 	return {
 		"steps": steps, "delta": d, "t0": t0, "sim_time": governor.clock, "achieved": _achieved(), "paused": governor.paused,
-		"births": eb, "deaths": ed, "rows": rows, "stats": stats, "samples": samples, "worlds": worlds, "refused": refused,
+		"births": eb, "deaths": ed, "rows": rows, "stats": stats, "samples": samples, "worlds": worlds, "refused": refused, "refused_epochs": refused_epochs,
 		"payload": _payload, "payloads": payloads, "field_view": _field_view, "thumbs": _thumbs, "husk_view": _husk_view, "readback_ms": readback_ms,
 		"publish_ms": (Time.get_ticks_usec() - t_pub + int(res.get("publish_usec", 0))) / 1000.0, "answer_ms": answer_ms, "game_began": _game_began,
 	}
@@ -954,7 +957,7 @@ func _unsupported(cmd: SimCommand, what: String) -> void:
 func _add_dish(client: int, spec: DishSpec) -> void:
 	var cr := _core.add_dish(spec)
 	if cr < 0:
-		_refused[client] = _core.errors[-1] if not _core.errors.is_empty() else "no free row"
+		_refuse_row(client, _core.errors[-1] if not _core.errors.is_empty() else "no free row")
 		return
 	_map(client, cr)
 	_worlds[client] = _new_world(_core.spec_of(cr), spec.world)
@@ -970,6 +973,12 @@ func _add_dish(client: int, spec: DishSpec) -> void:
 				for i in mini(names.size(), founders.size() / GpuLayout.RECORD_BYTES):
 					if names[i] != "":
 						st.set_custom_name(GpuLayout.id_of(founders, i), BupNames.clean(names[i])))
+
+
+## A dish asked for at client row `client` is refused: the next snapshot says so, with the epoch of the asking.
+func _refuse_row(client: int, why: String) -> void:
+	_refused[client] = why
+	_refused_epochs[client] = _epochs_asked.get(client, 0)
 
 
 func _map(client: int, cr: int) -> void:
@@ -1048,7 +1057,7 @@ func _freeze(client: int, reply: SimReply) -> void:
 func _thaw(client: int, blob: DishBlob) -> void:
 	var cr := _core.load_dish(blob)
 	if cr < 0:
-		_refused[client] = _core.errors[-1] if not _core.errors.is_empty() else "no free row"
+		_refuse_row(client, _core.errors[-1] if not _core.errors.is_empty() else "no free row")
 		return
 	_map(client, cr)
 	var w: DishWorld
@@ -1076,7 +1085,7 @@ func _thaw(client: int, blob: DishBlob) -> void:
 ## about the source drained before then (a freeze, a trash) is done first.
 func _pipette(client: int, centre: Vector2, radius: float, dest: int, reply: SimReply) -> void:
 	if not _rows.has(client):
-		_refused[dest] = "no such dish"
+		_refuse_row(dest, "no such dish")
 		if reply != null:
 			reply.complete(null, "no such dish")
 		return
@@ -1135,7 +1144,7 @@ func _finish_pipettes() -> void:
 func _retarget(client: int, asked_number: int, centre: Vector2, radius: float, dest: int, reply: SimReply, spec: DishSpec, grid: DishGrid) -> void:
 	# The client row can have been freed and given to another dish while the grid was made: the pipette is of the dish it was asked of.
 	if not _rows.has(client) or _numbers.get(client, -1) != asked_number:
-		_refused[dest] = "no such dish"
+		_refuse_row(dest, "no such dish")
 		if reply != null:
 			reply.complete(null, "no such dish")
 		return
@@ -1143,7 +1152,7 @@ func _retarget(client: int, asked_number: int, centre: Vector2, radius: float, d
 	var res := _core.pipette(_rows[client], centre, radius, spec, grid)
 	var pass_ms := (Time.get_ticks_usec() - t0) / 1000.0
 	if res.is_empty():
-		_refused[dest] = _core.errors[-1] if not _core.errors.is_empty() else "the pipette was refused"
+		_refuse_row(dest, _core.errors[-1] if not _core.errors.is_empty() else "the pipette was refused")
 		if reply != null:
 			reply.complete(null, _refused[dest])
 		return

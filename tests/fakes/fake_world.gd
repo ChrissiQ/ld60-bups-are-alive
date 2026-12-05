@@ -44,6 +44,7 @@ var _snapshot := Snapshot.new()
 var _pending: Array[Dictionary] = []  ## {reply, value, error, due}
 var _refuse := {}  ## kind -> true: the next command of that kind is refused
 var _refused := {}  ## row -> why, for the next snapshot
+var _refused_epochs := {}  ## row -> the epoch the refused command carried (the simulation says which dish of the row it refused)
 var _frame := 0
 var _worker_ops: Array[Callable] = []  ## the family tree's work held back, in the order it was asked
 var _lineage_pushed := 0  ## the family tree's work asked for, in all (each one's ticket)
@@ -318,9 +319,15 @@ func _answer(reply: SimReply, value: Variant, error := "") -> void:
 		_pending.append({"reply": reply, "value": value, "error": error, "due": _frame + reply_frames})
 
 
+## Refuses what a command put under `row`, for the next snapshot: it says the epoch the row was handed out under, as the simulation does.
+func _refuse_row(row: int, why: String) -> void:
+	_refused[row] = why
+	_refused_epochs[row] = int(_epochs.get(row, 0))
+
+
 func _add(row: int, spec: DishSpec) -> void:
 	if _refuse.erase(SimCommand.KIND_ADD_DISH):
-		_refused[row] = "past the memory budget"
+		_refuse_row(row, "past the memory budget")
 		return
 	var bups := {}
 	for i in spec.founders.size() / GpuLayout.RECORD_BYTES:
@@ -410,7 +417,7 @@ func _freeze(row: int, reply: SimReply) -> void:
 
 func _thaw(row: int, blob: DishBlob) -> void:
 	if _refuse.erase(SimCommand.KIND_THAW):
-		_refused[row] = "past the memory budget"
+		_refuse_row(row, "past the memory budget")
 		return
 	var spec := DishSpec.from_dict(blob.spec)
 	var bups := {}
@@ -431,11 +438,11 @@ func _thaw(row: int, blob: DishBlob) -> void:
 
 func _pipette(row: int, centre: Vector2, radius: float, dest: int, reply: SimReply) -> void:
 	if not _dishes.has(row):
-		_refused[dest] = "no such dish"
+		_refuse_row(dest, "no such dish")
 		_answer(reply, null, "no such dish")
 		return
 	if _refuse.erase(SimCommand.KIND_PIPETTE):
-		_refused[dest] = "past the memory budget"
+		_refuse_row(dest, "past the memory budget")
 		_answer(reply, null, "past the memory budget")
 		return
 	var source: Dictionary = _dishes[row]
@@ -508,8 +515,9 @@ func _publish(t0: float) -> void:
 			d["world_sent"] = d["world_version"]
 			snap.worlds[row] = _copy_of(d["world"], d["world_version"])
 	snap.totals = DishState.aggregate(snap.dishes)
-	snap.timing = {"refused": _refused, "refused_iteration": refusing_iteration, "memory_fraction": memory_fraction, "memory_need_fraction": need_fraction, "next_growth_bytes": 123}
+	snap.timing = {"refused": _refused, "refused_epoch": _refused_epochs, "refused_iteration": refusing_iteration, "memory_fraction": memory_fraction, "memory_need_fraction": need_fraction, "next_growth_bytes": 123}
 	_refused = {}
+	_refused_epochs = {}
 	_snapshot = snap
 
 

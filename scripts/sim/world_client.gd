@@ -8,7 +8,8 @@ extends RefCounted
 ## row is free again as soon as the dish is removed, frozen or refused, so a snapshot taken before that may still show the old dish under
 ## it: a DishState's `number` says which dish it is. A dish the simulation refuses (no room in the memory budget, no free row) is listed in
 ## a snapshot's timing["refused"], and in every later one until a snapshot that carried it is acknowledged: `poll` frees its row and emits
-## `refused` once for it, by the snapshot that first carried it (timing["refused_seq"]; a backend without that key carries each refusal once).
+## `refused` once for it, by the snapshot that first carried it (timing["refused_seq"]; a backend without that key carries each refusal once). A refusal
+## says which dish of the row it refused (timing["refused_epoch"], `epoch_of`): one that comes after the row went to another dish is dropped.
 ##
 ## The main view's picture is played out on a clock of simulated time of its own (`Playout`), a little behind the newest publish that has
 ## arrived (`shown_payload`, `shown_share`): the picture shown is the first whose simulated time is at or past the clock, and the view draws
@@ -367,11 +368,14 @@ func poll() -> void:
 	_time_answers(snap)
 	var gone: Dictionary = snap.timing.get("refused", {})
 	var first_carried: Dictionary = snap.timing.get("refused_seq", {})
+	var of_epoch: Dictionary = snap.timing.get("refused_epoch", {})
 	for row: int in gone:
 		var at := int(first_carried.get(row, snap.seq))
 		if at <= int(_refusals_taken.get(row, -1)):
 			continue  # (taken from an earlier snapshot: the row may be another dish's by now)
 		_refusals_taken[row] = at
+		if int(of_epoch.get(row, epoch_of(row))) != epoch_of(row):
+			continue  # (a refusal of the dish the row had before: the dish it has now is not that one, and its row is not free)
 		_used.erase(row)
 		refused.emit(row, String(gone[row]))
 	snapshot_changed.emit(snap)

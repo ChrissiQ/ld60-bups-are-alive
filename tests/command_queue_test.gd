@@ -19,6 +19,7 @@ extends SceneTree
 ##    2 ticks; a served snapshot with seq 1 is emitted once by `poll`, and a refused row in it is freed and emitted. A refusal carried
 ##    again by a later snapshot (timing["refused_seq"] the same: the worker carries one until a snapshot with it is acknowledged) is not
 ##    emitted again, and the row given to a new dish meanwhile stays that dish's; a later refusal of that row (a newer refused_seq) is.
+##    A refusal that says (timing["refused_epoch"]) it is of a dish the row had before the one it has now is dropped, one of the dish it has is taken.
 ##  - SimService (the autoload): headless, its world runs on the stub (cannot simulate); `use_backend` swaps in the fake.
 
 
@@ -205,8 +206,23 @@ func _client_on_fake() -> void:
 	fake.serve(snap)
 	w.poll()
 	TestUtil.check(gone.size() == 3 and not w.rows().has(taken), "a later refusal of the same row is taken")
+	var old_epoch := w.epoch_of(taken)
+	w.remove_dish(taken)
+	var reused := w.add_dish(DishSpec.new())  # (the row goes to another dish before the simulation's refusal of the one it had is taken)
 	snap = Snapshot.new()
 	snap.seq = 5
+	snap.timing = {"refused": {reused: "no room"}, "refused_seq": {reused: 5}, "refused_epoch": {reused: old_epoch}}
+	fake.serve(snap)
+	w.poll()
+	TestUtil.check(reused == taken and w.epoch_of(reused) != old_epoch and gone.size() == 3 and w.rows().has(reused), "a refusal of the dish a row had before is dropped: the row stays its new dish's (refusals %s)" % [gone])
+	snap = Snapshot.new()
+	snap.seq = 6
+	snap.timing = {"refused": {reused: "no room"}, "refused_seq": {reused: 6}, "refused_epoch": {reused: w.epoch_of(reused)}}
+	fake.serve(snap)
+	w.poll()
+	TestUtil.check(gone.size() == 4 and not w.rows().has(reused), "...and one of the dish it has is taken")
+	snap = Snapshot.new()
+	snap.seq = 7
 	for s in [1, 2]:
 		var p := PayloadInfo.new()
 		p.seq = s

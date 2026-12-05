@@ -32,7 +32,7 @@ var _seq := 0
 var _history := {}  ## row -> Array of {time, stats, seq}
 var _worlds := {}  ## row -> [DishWorldCopy, seq]
 var _row_numbers := {}  ## row -> Vector2i(world number, epoch) of the dish whose samples and copy `_history` and `_worlds` hold for it (a row reused by another dish starts clean)
-var _refused := {}  ## row -> [why, seq]
+var _refused := {}  ## row -> [why, seq, the epoch of the dish refused (-1: not said)]
 var _payloads: Array = []  ## [PayloadInfo, seq] of each publish not yet acknowledged, oldest first
 var _payload_seq := -1  ## the publish last listed
 
@@ -175,8 +175,9 @@ func _iteration(item: Dictionary) -> void:
 	for row: int in worlds:
 		_worlds[row] = [worlds[row], _seq]
 	var refused: Dictionary = item["refused"]
+	var refused_epochs: Dictionary = item.get("refused_epochs", {})
 	for row: int in refused:
-		_refused[row] = [refused[row], _seq]
+		_refused[row] = [refused[row], _seq, refused_epochs.get(row, -1)]
 	for row: int in _history:
 		snap.history[row] = (_history[row] as Array).map(func(h: Dictionary) -> Dictionary: return {"time": h["time"], "stats": h["stats"]})
 	for row: int in _worlds:
@@ -202,10 +203,14 @@ func _iteration(item: Dictionary) -> void:
 		timing["lineage_behind_s"] = maxf(float(item["sim_time"]) - float(item.get("game_began", 0.0)) - float(f["time"]), 0.0) if f["queue"] > 0 else 0.0
 	var refusals := {}
 	var refusal_seqs := {}
+	var refusal_epochs := {}
 	for row: int in _refused:
 		refusals[row] = _refused[row][0]
 		refusal_seqs[row] = _refused[row][1]
+		if int(_refused[row][2]) >= 0:
+			refusal_epochs[row] = _refused[row][2]
 	timing["refused"] = refusals
+	timing["refused_epoch"] = refusal_epochs  # (the epoch the row was handed out under to the dish refused: a dish the row went to since is not that one)
 	timing["refused_seq"] = refusal_seqs  # (the snapshot that first carried each: one refusal comes in every snapshot until acknowledged)
 	snap.timing = timing
 	_snap_mutex.lock()
