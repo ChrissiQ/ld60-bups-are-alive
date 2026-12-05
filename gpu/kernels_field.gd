@@ -175,10 +175,9 @@ void main() {
 ## P's slots of a dish (cells, spacing, origin, radius, feed, handover, the bins, the capacities).
 const POOL_READF := """
 // the field's concentration at a point of dish d (bilinear in the snapshot) and its gradient: EFF4 holds each cell's concentration and its
-// central difference in x and y (pool_grad, divided by the true distance and clamped at the grid's edge, where the repeated column or row
-// makes it a one-sided difference), so the read is four vector taps of the quad's four cells blended by the bilinear weights. fx's clamp
-// keeps x0 <= n - 2, so a corner's inward neighbour is always in range; the gradient is continuous wherever the field is and steps on no
-// cell-centre line
+// central difference in x and y (pool_grad: divided by the true distance, one-sided at the grid's edge and where a neighbour has no owner,
+// so the wall gives no gradient), so the read is four vector taps of the quad's four cells blended by the bilinear weights; the gradient
+// is continuous wherever the field is and steps on no cell-centre line
 void readf_d(uint d, float x, float y, out float c, out float gx, out float gy) {
 	int n = int(DPU(d, DP_CELLS));
 	float sp = DPF(d, DP_SPACING), org = DPF(d, DP_RADIUS);
@@ -236,17 +235,23 @@ CELL_LOOP(f, WORLD[WD_CELLS])
 """
 
 ## The snapshot with its gradient, packed into EFF4 (a vec4 a cell: concentration, the central difference in x, the one in y) for the
-## swimmers' and the probes' reads. The gradient is the central differences done once per cell instead of once per read: divided by the
-## true distance between the cells it takes, one-sided at the grid's edge (where the repeated column or row makes it that), clamped so a
-## corner's inward neighbour is always in range. A cell outside a dish's grid keeps no packed value; no read reaches there.
+## swimmers' and the probes' reads. The gradient is the central differences done once per cell instead of once per read, divided by the
+## true distance between the cells it takes. A neighbour counts only if it is in the grid and has an owner (OWNER >= 0); otherwise the
+## cell itself stands in, making the difference one-sided. So at the grid's edge, and at a rim cell (which holds its nearest inside
+## cell's value) whose outer neighbour has no owner (the snapshot's 0), the wall gives no gradient: no food crosses it. A cell with no
+## owner has none either. A cell outside a dish's grid keeps no packed value; no read reaches there.
 const K_POOL_GRAD := """
 void f(uint c, uint d, uint l) {
+	if (OWNER[c] < 0) { EFF4[c] = vec4(0.0); return; }
 	int n = int(DPU(d, DP_CELLS));
 	int x = int(l) % n, y = int(l) / n;
 	float sp = DPF(d, DP_SPACING);
-	int xm = max(x - 1, 0), xp = min(x + 1, n - 1), ym = max(y - 1, 0), yp = min(y + 1, n - 1);
-	float gx = (EFF[c + (xp - x)] - EFF[c - (x - xm)]) / (float(xp - xm) * sp);
-	float gy = (EFF[c + (yp - y) * n] - EFF[c - (y - ym) * n]) / (float(yp - ym) * sp);
+	int xm = x > 0 && OWNER[c - 1u] >= 0 ? x - 1 : x;
+	int xp = x < n - 1 && OWNER[c + 1u] >= 0 ? x + 1 : x;
+	int ym = y > 0 && OWNER[c - uint(n)] >= 0 ? y - 1 : y;
+	int yp = y < n - 1 && OWNER[c + uint(n)] >= 0 ? y + 1 : y;
+	float gx = xp > xm ? (EFF[c + uint(xp - x)] - EFF[c - uint(x - xm)]) / (float(xp - xm) * sp) : 0.0;
+	float gy = yp > ym ? (EFF[c + uint((yp - y) * n)] - EFF[c - uint((y - ym) * n)]) / (float(yp - ym) * sp) : 0.0;
 	EFF4[c] = vec4(EFF[c], gx, gy, 0.0);
 }
 CELL_LOOP(f, WORLD[WD_CELLS])
@@ -674,7 +679,7 @@ static func register(out: Dictionary) -> void:
 	GpuKernels.add(out, "pool_feed", K_POOL_FEED, cell_b + ["CONC", "WGT"])
 	GpuKernels.add(out, "pool_clear", K_POOL_CLEAR, cell_b + ["DLO", "DHI", "RLO", "RHI", "ALO", "AHI"])
 	GpuKernels.add(out, "pool_snapshot", K_POOL_SNAPSHOT, cell_b + ["CONC", "OWNER", "EFF"])
-	GpuKernels.add(out, "pool_grad", K_POOL_GRAD, cell_b + ["EFF", "EFF4"])
+	GpuKernels.add(out, "pool_grad", K_POOL_GRAD, cell_b + ["EFF", "OWNER", "EFF4"])
 	GpuKernels.add(out, "pool_swim", _pooled_swim(), bup_b + ["BUPS", "EFF4", "TABLE", "ENTD", "BINS", "BINC", "BMARK", "PUFF"], POOL_READF + LOOKUP_FUNCS + GpuKernelsClouds.POOL_CLOUD_FUNCS)
 	GpuKernels.add(out, "pool_demand", K_POOL_DEMAND, bup_b + ["BUPS", "EFF", "EFF4", "OWNER", "CONC", "WANT", "WANTC", "CELLOF", "DLO", "DHI", "RLO", "RHI", "ALO", "AHI", "ENTD", "BINS", "BINC", "BMARK", "PUFF", "PDLO", "PDHI"], fixed + POOL_READF + POOL_READC + GpuKernelsClouds.POOL_CLOUD_FUNCS)
 	GpuKernels.add(out, "pool_swim_demand", pool_swim_demand(), bup_b + ["BUPS", "EFF", "EFF4", "TABLE", "OWNER", "CONC", "WANT", "WANTC", "CLOUDC", "CELLOF", "DLO", "DHI", "RLO", "RHI", "ALO", "AHI", "ENTD", "BINS", "BINC", "BMARK", "PUFF", "PDLO", "PDHI"],

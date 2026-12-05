@@ -8,7 +8,8 @@ layout(set = 0, binding = 1, std430) buffer B_WORLD { uint WORLD[]; };
 layout(set = 0, binding = 2, std430) buffer B_CELLDISH { uint CELLDISH[]; };
 layout(set = 0, binding = 3, std430) buffer B_DISHP { uint DISHP[]; };
 layout(set = 0, binding = 4, std430) buffer B_EFF { float EFF[]; };
-layout(set = 0, binding = 5, std430) buffer B_EFF4 { vec4 EFF4[]; };
+layout(set = 0, binding = 5, std430) buffer B_OWNER { int OWNER[]; };
+layout(set = 0, binding = 6, std430) buffer B_EFF4 { vec4 EFF4[]; };
 const uint BLK_SHIFT = 8u;
 const uint BLK_SLOTS = 256u;
 const uint CNT_BUPS = 0u;
@@ -51,12 +52,16 @@ float gauss(inout uint s) { float a = u01(s); float b = u01(s); return sqrt(-2.0
 #define LEDGER(d, t, amount) { if (WORLD[WD_LEDGER] != 0u) { float rest_ = (amount); uint lo_ = (d) * DS_WORDS + DS_LEDGER + 2u * (t), hi_ = lo_ + 1u; while (rest_ > 0.0) { float part_ = min(rest_, 4000.0); rest_ -= part_; uint q_ = uint(part_ * 1048576.0 + 0.5); uint old_ = atomicAdd(DSTATE[lo_], q_); if (old_ + q_ < old_) atomicAdd(DSTATE[hi_], 1u); } } }
 
 void f(uint c, uint d, uint l) {
+	if (OWNER[c] < 0) { EFF4[c] = vec4(0.0); return; }
 	int n = int(DPU(d, DP_CELLS));
 	int x = int(l) % n, y = int(l) / n;
 	float sp = DPF(d, DP_SPACING);
-	int xm = max(x - 1, 0), xp = min(x + 1, n - 1), ym = max(y - 1, 0), yp = min(y + 1, n - 1);
-	float gx = (EFF[c + (xp - x)] - EFF[c - (x - xm)]) / (float(xp - xm) * sp);
-	float gy = (EFF[c + (yp - y) * n] - EFF[c - (y - ym) * n]) / (float(yp - ym) * sp);
+	int xm = x > 0 && OWNER[c - 1u] >= 0 ? x - 1 : x;
+	int xp = x < n - 1 && OWNER[c + 1u] >= 0 ? x + 1 : x;
+	int ym = y > 0 && OWNER[c - uint(n)] >= 0 ? y - 1 : y;
+	int yp = y < n - 1 && OWNER[c + uint(n)] >= 0 ? y + 1 : y;
+	float gx = xp > xm ? (EFF[c + uint(xp - x)] - EFF[c - uint(x - xm)]) / (float(xp - xm) * sp) : 0.0;
+	float gy = yp > ym ? (EFF[c + uint((yp - y) * n)] - EFF[c - uint((y - ym) * n)]) / (float(yp - ym) * sp) : 0.0;
 	EFF4[c] = vec4(EFF[c], gx, gy, 0.0);
 }
 CELL_LOOP(f, WORLD[WD_CELLS])

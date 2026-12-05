@@ -444,7 +444,7 @@ The nutrient grid has cells 2R/100 across (R the dish radius), so a big dish kee
 The field pass is fused. `pool_fdiff` (`gpu/kernels_field.gd`) does the feed and the diffusion of glucose and acetate in 16x16 shared-memory tiles with a halo of 3, in rounds of at most 3 iterations. The count of rounds is odd, so the result always lands in `EFF` and `CONC2B`. The fixed `TILES` buffer, built by `SimCore._sync_tiles`, lists the tiles with the dishes that need the most rounds first.
 
 - `pool_dep_land` copies `EFF` to `CONC` with the deposits added. `pool_clear` is out of the step (`pool_cells` zeroes the owner cells' sums).
-- `pool_snapshot` copies `CONC` into `EFF`, the grid swimming and demand read; `pool_grad` then packs each cell's concentration with its central differences in x and y into `EFF4` (a vec4 a cell), so swimming and the probes read the field and its gradient in four vector taps and no divisions.
+- `pool_snapshot` copies `CONC` into `EFF`, the grid swimming and demand read; `pool_grad` then packs each cell's concentration with its central differences in x and y into `EFF4` (a vec4 a cell; a neighbour with no owner is left out, one-sided, so the dish's wall gives no gradient), so swimming and the probes read the field and its gradient in four vector taps and no divisions.
 - `pool_apply`, `pool_apply_count` and `pool_ac_cells` read the acetate from `CONC2B`; `pool_ac_cells` writes `CONC2`.
 - The arithmetic and its order are the unfused pass's, so the goldens hold byte for byte. `SimCore.lone_field` runs the unfused path (`pool_feed`, `pool_diffuse_*`, `pool_dep_apply`, `pool_clear`, `pool_land_copy`) for `tools/gpu/fused_check.gd`.
 - Field traffic is about 74 B a cell a step at 2 iterations.

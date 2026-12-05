@@ -31,6 +31,10 @@ extends SceneTree
 ##    between two lines (all at y = 0), gives the way (±1, 0) (to 1e-4) and a gradient's size of 2 b |x| at the probe's own place
 ##    (1e-3 relative): the gradient the reader answers with follows the field's own slope, and does not step from cell to cell or jump
 ##    where the quad's cells change.
+## W  The same kind of dish whose glucose is even (5.12e-4 everywhere), no bups, no feed, after one 20 s step: at 72 points round the wall,
+##    0.2 and 0.5 of a spacing inside it, the gradient's size is below 1e-3 of the concentration over a spacing: the wall lets no food
+##    through, so it gives no gradient. (A reader whose differences take in the cells beyond the rim, which hold 0, answers up to 0.2 of
+##    it there: a pull away from the wall.)
 ## S  Through SimThread, with the main side's part played by the test (every texture it is shown told back as used, each frame): a 3 mm
 ##    dish with 300 husks shown with the haze and the husks wanted gives FieldViewInfo a steering texture and its publish (steer_index
 ##    >= 0), and over 2.4 s of frames at x60 (a field picture at most every 100 ms: about 24) more than 8 steering publishes come, so the
@@ -58,6 +62,7 @@ func _init() -> void:
 	_drop_as_event()
 	_gradient()
 	_lines()
+	_wall()
 	_through_thread()
 	_husks_at_speed()
 	_numbers_and_clock()
@@ -317,6 +322,38 @@ func _lines() -> void:
 			print("L probe at x=%.1f: way (%.5f, %.5f), size %s (want %s)" % [x, p[0] if p.size() > 0 else -1.0, p[1] if p.size() > 1 else -1.0, String.num_scientific(p[4] if p.size() > 4 else -1.0), String.num_scientific(want)])
 		good += 1 if ok else 0
 	TestUtil.show(good == xs.size(), "L the gradient is 2bx at the probe's own place, either side of a cell-centre line and midway between two (%d of %d)" % [good, xs.size()])
+	core.release()
+
+
+## W: an even field's gradient at the wall.
+func _wall() -> void:
+	var core := SimCore.new()
+	var spec := _spec(1, 3000.0)
+	var row := core.add_dish(spec)
+	var n := DishGrid.cells_across(spec.radius, spec.resolution)
+	var sp := 2.0 * spec.radius / n
+	var c := 5.12e-4
+	var values := PackedFloat32Array()
+	values.resize(n * n)
+	values.fill(c)
+	core.set_field(row, values)
+	core.run(1, 20.0)
+	var points := PackedFloat32Array()
+	for inset: float in [0.2, 0.5]:
+		for k in 72:
+			var a := (k + 0.5) * TAU / 72.0
+			var r := spec.radius - inset * sp
+			points.append_array([r * cos(a), r * sin(a), 20.0, 50.0])
+	var worst := 0.0
+	for first in range(0, points.size() / 4, GpuLayout.PROBES_MOST):
+		var part := points.slice(first * 4, mini(first + GpuLayout.PROBES_MOST, points.size() / 4) * 4)
+		var p := core.probe(row, part)
+		if p.size() != part.size() / 4 * GpuLayout.PROBE_FLOATS:
+			worst = INF
+			break
+		for i in part.size() / 4:
+			worst = maxf(worst, p[i * GpuLayout.PROBE_FLOATS + 4] * sp / c)
+	TestUtil.show(worst <= 1e-3, "W an even field gives no gradient at the wall (the most, times a spacing over the concentration, %s)" % String.num_scientific(worst))
 	core.release()
 
 

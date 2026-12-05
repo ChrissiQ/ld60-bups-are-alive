@@ -85,10 +85,9 @@ float gauss(inout uint s) { float a = u01(s); float b = u01(s); return sqrt(-2.0
 #define FIX20(HI, LO) (float(HI) * 4096.0 + float(LO) * 9.5367431640625e-7)
 
 // the field's concentration at a point of dish d (bilinear in the snapshot) and its gradient: EFF4 holds each cell's concentration and its
-// central difference in x and y (pool_grad, divided by the true distance and clamped at the grid's edge, where the repeated column or row
-// makes it a one-sided difference), so the read is four vector taps of the quad's four cells blended by the bilinear weights. fx's clamp
-// keeps x0 <= n - 2, so a corner's inward neighbour is always in range; the gradient is continuous wherever the field is and steps on no
-// cell-centre line
+// central difference in x and y (pool_grad: divided by the true distance, one-sided at the grid's edge and where a neighbour has no owner,
+// so the wall gives no gradient), so the read is four vector taps of the quad's four cells blended by the bilinear weights; the gradient
+// is continuous wherever the field is and steps on no cell-centre line
 void readf_d(uint d, float x, float y, out float c, out float gx, out float gy) {
 	int n = int(DPU(d, DP_CELLS));
 	float sp = DPF(d, DP_SPACING), org = DPF(d, DP_RADIUS);

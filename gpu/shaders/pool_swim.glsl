@@ -119,10 +119,9 @@ float gauss(inout uint s) { float a = u01(s); float b = u01(s); return sqrt(-2.0
 #define LEDGER(d, t, amount) { if (WORLD[WD_LEDGER] != 0u) { float rest_ = (amount); uint lo_ = (d) * DS_WORDS + DS_LEDGER + 2u * (t), hi_ = lo_ + 1u; while (rest_ > 0.0) { float part_ = min(rest_, 4000.0); rest_ -= part_; uint q_ = uint(part_ * 1048576.0 + 0.5); uint old_ = atomicAdd(DSTATE[lo_], q_); if (old_ + q_ < old_) atomicAdd(DSTATE[hi_], 1u); } } }
 
 // the field's concentration at a point of dish d (bilinear in the snapshot) and its gradient: EFF4 holds each cell's concentration and its
-// central difference in x and y (pool_grad, divided by the true distance and clamped at the grid's edge, where the repeated column or row
-// makes it a one-sided difference), so the read is four vector taps of the quad's four cells blended by the bilinear weights. fx's clamp
-// keeps x0 <= n - 2, so a corner's inward neighbour is always in range; the gradient is continuous wherever the field is and steps on no
-// cell-centre line
+// central difference in x and y (pool_grad: divided by the true distance, one-sided at the grid's edge and where a neighbour has no owner,
+// so the wall gives no gradient), so the read is four vector taps of the quad's four cells blended by the bilinear weights; the gradient
+// is continuous wherever the field is and steps on no cell-centre line
 void readf_d(uint d, float x, float y, out float c, out float gx, out float gy) {
 	int n = int(DPU(d, DP_CELLS));
 	float sp = DPF(d, DP_SPACING), org = DPF(d, DP_RADIUS);
