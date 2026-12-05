@@ -193,6 +193,15 @@ The bound holds because a bup divides at most once a step and only with a mass o
 
 `tests/births_bound_test.gd` computes the bound from the constants and checks the kernel text it rests on. A change to the growth or division rule must re-derive it.
 
+### Room for clouds and husks
+
+An iteration appends cloud slots (a death's cloud with death husks off, a plankton's, a world event's, and the pieces the husks let go) and husk slots, and a kernel that finds one of these buffers full raises the overflow flag and keeps inside it, so `SimCore.room_needed` gives the room before the steps:
+
+- **Small pools: a bound.** While the births bound is under `EVENT_EXACT_MOST` and the cloud slots it gives under `HARD_BOUND_MOST`, the room is a hard bound: each death and each plankton husk makes at most a slot, and a husk lets go at most `SimCore.husk_pieces_in` pieces in the iteration (its thresholds are a quarter of `Biology.HUSK_SECONDS` apart, so one in any span under 2,700 s).
+- **Large pools: an estimate.** The slots in use, the deaths the steps until the next compaction make (twice the last iterations' most, and at least a fiftieth of the bups a step), the world's events, and the husks' pieces. The husks' pieces are counted, not estimated: `pool_husk_due` runs once after an iteration's last step and puts into `WORLD[WD_HUSK_DUE]` onward how many pieces fall due within `Governor.MAX_STEP` x 2^b seconds (bucket b, `GpuLayout.HUSK_DUE_BUCKETS` of them), which the host reads with the iteration's other words (`SimCore._husk_due`) and adds the husks it puts in itself (`load_dish`, by `GpuKernelsHusks.due_buckets`). An iteration of `steps` steps of `delta` seconds asks for the buckets that reach `steps` x `delta` seconds. A husk made in the iteration lets no piece go before it is `Biology.HUSK_SECONDS` / 8 old, so the count is exact for an iteration shorter than that and the buckets' reach (640 s); for a longer one every husk the iteration can hold is taken to let go the most a husk can.
+
+`tests/husk_bound_test.gd` checks the bound against a model of the husk kernels on random husks and the kernels' text; `tests/sim/husk_room_test.gd` checks the count against the device and the room an iteration is asked for.
+
 ### Cloud lists
 
 A cloud that reaches several squares takes 25-56 entries of its dish's cloud lists. The entries (`ENT`, `ENTD`, 36 B each) are a class of their own:

@@ -7,7 +7,7 @@ extends SceneTree
 ##  - DISHP: 32 words = 128 B; DP_* name 23 distinct words 0-22 (9 spare, 23-31 unused); six DPF_* flags in 0-6 (bit 4 spare);
 ##    it names seed, step, k_total, iterations, cloud_spread, noise_reference and radius;
 ##  - DSTATE: 32 words; DS_* name 25 distinct words 0-24 (24-31 the energy ledger's four sums), including moved_in and moved_out;
-##  - WORLD: 16 words, 13 named (the totals the kernels bound their loops by are uints there, not floats in P); payload: 4 words = 16 B, id texture 2 words = 8 B, colour bytes inside the fourth word above its spare low byte;
+##  - WORLD: 25 words, 20 named (the totals the kernels bound their loops by are uints there, not floats in P; the husk-due buckets are the six words from WD_HUSK_DUE); payload: 4 words = 16 B, id texture 2 words = 8 B, colour bytes inside the fourth word above its spare low byte;
 ##  - STATS per dish: 16 words x (1 + 16) = 272 words;
 ##  - D_MAX 1,024 rows: DISHP + DSTATE = 1,024 x 256 B = 256 KB;
 ##  - no kernel reads a dish table by a number, and no layout name is also a kernel's buffer name.
@@ -22,7 +22,7 @@ func _init() -> void:
 	_event_step()
 	_table(constants, "DP_", 23, L.DP_WORDS, "DISHP")
 	_table(constants, "DS_", 25, L.DS_WORDS, "DSTATE")
-	_table(constants, "WD_", 19, L.WD_WORDS, "WORLD")
+	_table(constants, "WD_", 20, L.WD_WORDS, "WORLD")
 	_dishp(constants)
 	_dstate()
 	_payload()

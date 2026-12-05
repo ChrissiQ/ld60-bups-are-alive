@@ -81,6 +81,7 @@ var _entry_density := 0  ## the most entries a cloud slot in use had in the last
 var _entries_last := 0  ## the most list entries a step of the last iteration that made lists asked for
 var _deaths_per_step := 0.0  ## the most deaths a step of the last iterations had (all dishes), for the clouds' headroom
 var _births_per_step := 0.0
+var _husk_due := PackedInt64Array()  ## bucket b: the pieces the husks have that fall due within Governor.MAX_STEP x 2^b s (and not the bucket before): taken from the device after each iteration that stepped (`pool_husk_due`), and the husks `load_dish` puts in added to it
 var _need_bytes := -1  ## the bytes the running dishes need (`need_bytes`), -1 when a dish came or went since it was worked out
 var _leave_owed := false  ## a dish left and the arena has not yet given back what it held (`_give_back`)
 var _last_steps := 0  ## the steps of the last iteration that stepped (a dish's DS_BIRTHS are that iteration's)
@@ -171,6 +172,7 @@ func _init(p_limits: PoolLimits = null, from_source := false, device: RenderingD
 	arena.confirm = _confirm
 	_world = arena.zeros(GpuLayout.WD_WORDS * 4)
 	_dstate = arena.zeros(D_MAX * GpuLayout.DS_WORDS * 4)
+	_husk_due.resize(GpuLayout.HUSK_DUE_BUCKETS)
 	_fill_p()
 	arena.make_all(_table_bytes())
 	_put_world_capacities()
@@ -298,6 +300,7 @@ func load_dish(blob: DishBlob, at_row := -1) -> int:
 	_put_segment(row, blob.records, blob.dstate)
 	_append_slots("PUFF", GpuLayout.WD_CLOUD_SLOTS, blob.clouds, row)
 	_append_slots("HUSK", GpuLayout.WD_HUSK_SLOTS, blob.husks, row)
+	_add_husk_due(GpuKernelsHusks.due_buckets(blob.husks))
 	_stats_fresh = false
 	version += 1
 	_need_bytes = -1
@@ -815,6 +818,8 @@ func run(steps: int, delta: float, plan: Variant = null) -> Dictionary:
 				if shot < shots.size() and int(shots[shot]["step"]) == s + 1:
 					_record_shot(cl, pub, shots[shot])
 					shot += 1
+		if steps > 0:
+			_disp(cl, "pool_husk_due", _groups(maxi(_wd(GpuLayout.WD_HUSK_SLOTS), 64)))
 		if stats:
 			_record_stats(cl, 0, maxi(steps - 1, 0))
 		_answers_record(cl, staged)
@@ -940,6 +945,7 @@ func profile_steps(steps: int, delta: float, plan: Variant = null) -> Dictionary
 	_disp(-1, "pool_ev_begin", D_MAX / 64)
 	for s in steps:
 		var _cl := _record_step(-1, s)
+	_disp(-1, "pool_husk_due", _groups(maxi(_wd(GpuLayout.WD_HUSK_SLOTS), 64)))
 	_record_stats(-1, 0, steps - 1)
 	var out: Dictionary = _profile
 	_profile = null
@@ -1342,6 +1348,39 @@ func _give_back(stepped: bool) -> void:
 		_after_growth()
 
 
+## The most pieces one husk lets go in `span` seconds: a husk ages by exactly the time that passes and lets a piece go each time its age
+## reaches a threshold, the thresholds a quarter of HUSK_SECONDS apart (and there are HUSK_PIECES of them), so a span holds at most one
+## more than the quarters in it.
+static func husk_pieces_in(span: float) -> int:
+	return mini(GpuKernelsHusks.HUSK_PIECES, int(maxf(span, 0.0) / (Biology.HUSK_SECONDS / 4.0)) + 1)
+
+
+## The most pieces the husks let go in an iteration of `steps` steps of `delta` seconds (what the clouds can only grow by: a compaction
+## frees dead slots, it makes no room for the iteration's own), each of which makes a cloud slot. The husks the pool holds are counted by
+## when their next piece falls due (`due`, `_husk_due`: bucket b the pieces due within Governor.MAX_STEP x 2^b seconds and not the bucket
+## before). A husk made during the iteration lets none go before it is HUSK_SECONDS / 8 old (its first threshold), so the count holds while
+## the iteration is shorter than that and the buckets reach it; otherwise every husk the iteration can hold (`husks_asked`) is taken to let
+## go the most a husk can.
+static func husk_pieces_due(due: PackedInt64Array, steps: int, delta: float, husks_asked: int) -> int:
+	var span := steps * delta
+	var per_husk := husk_pieces_in(span)
+	if span >= Biology.HUSK_SECONDS / 8.0:
+		return husks_asked * per_husk
+	var pieces := 0
+	var edge := Governor.MAX_STEP
+	for b in GpuLayout.HUSK_DUE_BUCKETS:
+		pieces += due[b]
+		if span <= edge:
+			return pieces
+		edge *= 2.0
+	return husks_asked * per_husk
+
+
+func _add_husk_due(more: PackedInt64Array) -> void:
+	for b in GpuLayout.HUSK_DUE_BUCKETS:
+		_husk_due[b] += more[b]
+
+
 ## What the running dishes need of each class for an iteration of `steps` steps with `world_clouds` clouds brought by the world's events
 ## (`_ensure_room` grows to it): "slots" (their segments after the steps), "most" (the slots they can never pass), "events" (the ring, with
 ## "events_most" its growth bound and "events_asked" what a refusal names), "clouds", "husks", "entry_clouds" (the cloud slots the
@@ -1366,18 +1405,21 @@ func room_needed(steps: int, world_clouds: int, stale_mass: bool) -> Dictionary:
 	var exact := bound < EVENT_EXACT_MOST
 	var events := bound if exact else mini(bound, maxi(EVENT_EXACT_MOST, int(4.0 * maxf(_births_per_step, _deaths_per_step) * steps)))
 	var husks_most := _wd(GpuLayout.WD_HUSK_SLOTS) + bound + world_clouds
-	var pieces_a_step := mini(GpuKernelsHusks.HUSK_PIECES, int(maxf(_delta, 0.0) / (Biology.HUSK_SECONDS / 4.0)) + 1)
-	var clouds_most := _wd(GpuLayout.WD_CLOUD_SLOTS) + bound + world_clouds + husks_most * mini(GpuKernelsHusks.HUSK_PIECES, steps * pieces_a_step)
+	var clouds_most := _wd(GpuLayout.WD_CLOUD_SLOTS) + bound + world_clouds + husks_most * husk_pieces_in(steps * delta)
+	# The estimate of what the steps until the next compaction append: the deaths of the last iterations (at least a fiftieth of the bups) a
+	# step, the husks' pieces that fall due, and the world's events.
+	var per_step := maxf(_deaths_per_step * 2.0, float(counted) / 50.0)
+	var window := mini(steps, CLOUD_COMPACT_EVERY) + 1
+	var husks_estimate := _wd(GpuLayout.WD_HUSK_SLOTS) + int((per_step + 1024.0) * (mini(steps, HUSK_CULL_EVERY) + 1)) + world_clouds
+	var clouds_estimate := _wd(GpuLayout.WD_CLOUD_SLOTS) + int(per_step * window) + world_clouds + husk_pieces_due(_husk_due, steps, delta, husks_estimate)
 	var clouds := clouds_most
 	var husks := husks_most
 	if not exact or clouds_most > HARD_BOUND_MOST:
-		var per_step := maxf(_deaths_per_step * 2.0, float(counted) / 50.0) + 1024.0
-		var window := mini(steps, CLOUD_COMPACT_EVERY) + 1
-		clouds = _wd(GpuLayout.WD_CLOUD_SLOTS) + int(per_step * window) + world_clouds + _wd(GpuLayout.WD_HUSK_SLOTS) * window
-		husks = _wd(GpuLayout.WD_HUSK_SLOTS) + int(per_step * (mini(steps, HUSK_CULL_EVERY) + 1)) + world_clouds
+		clouds = clouds_estimate + 1024 * window
+		husks = husks_estimate
 	var entry_clouds := 0
 	if _entry_density > 0:
-		entry_clouds = mini(clouds, _wd(GpuLayout.WD_CLOUD_SLOTS) + int(maxf(_deaths_per_step * 2.0, float(counted) / 50.0) * (mini(steps, CLOUD_COMPACT_EVERY) + 1)) + world_clouds + _wd(GpuLayout.WD_HUSK_SLOTS) * (mini(steps, CLOUD_COMPACT_EVERY) + 1))
+		entry_clouds = mini(clouds, clouds_estimate)
 	return {"slots": need, "most": most, "events": maxi(events, EVENT_FLOOR), "events_most": maxi(bound, EVENT_FLOOR), "events_asked": events,
 		"clouds": clouds, "husks": husks, "entry_clouds": entry_clouds, "entries_density": ceili(_entry_density * ENTRY_MARGIN)}
 
@@ -3002,6 +3044,13 @@ func _apply_read_back(world: PackedByteArray, dstate: PackedByteArray, steps := 
 		_entry_density = maxi(_wd(GpuLayout.WD_ENTRY_DENSITY), int(_entry_density * 0.9))  # (falls by a tenth an iteration, as the deaths do)
 		_set_wd(GpuLayout.WD_ENTRIES_PEAK, 0)
 		_set_wd(GpuLayout.WD_ENTRY_DENSITY, 0)
+	if steps > 0:  # (`pool_husk_due` ran after the iteration's last step: it counted every husk the pool holds, those `load_dish` added too)
+		for b in GpuLayout.HUSK_DUE_BUCKETS:
+			_husk_due[b] = _wd(GpuLayout.WD_HUSK_DUE + b)
+		var zeros := arena.zeros(GpuLayout.HUSK_DUE_BUCKETS * 4)
+		rd.buffer_update(arena.buf("WORLD"), GpuLayout.WD_HUSK_DUE * 4, zeros.size(), zeros)
+		for b in GpuLayout.HUSK_DUE_BUCKETS:
+			_world.encode_u32((GpuLayout.WD_HUSK_DUE + b) * 4, 0)
 	return true
 
 

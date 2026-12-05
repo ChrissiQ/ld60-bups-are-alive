@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://vn7xbbnc4bsd"
+path="res://.godot/imported/pool_husk_due.glsl-25a3e6bdb1ef2ace7146169146bca378.res"
+
+[deps]
+
+source_file="res://gpu/shaders/pool_husk_due.glsl"
+dest_files=["res://.godot/imported/pool_husk_due.glsl-25a3e6bdb1ef2ace7146169146bca378.res"]
+
+[params]
+

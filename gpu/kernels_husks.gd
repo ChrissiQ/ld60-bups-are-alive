@@ -43,6 +43,48 @@ void f(uint k) {
 GRID_LOOP(f, WORLD[WD_HUSK_SLOTS])
 """
 
+## The pieces the husks have still to let go that fall due soon, counted once an iteration, after its last step (the host sizes the next
+## iteration's cloud slots by it, `SimCore.room_needed`): a husk's next piece falls due when its age reaches (pieces let go + 1/2) quarters
+## of HUSK_SECONDS, which is `t` seconds ahead. It is counted in the first bucket b with t <= MAX_STEP x 2^b (a second of slack for the
+## float's rounding), WORLD[WD_HUSK_DUE + b]; a husk that is behind (t <= 0: all its pieces fall due in the next step) puts all the pieces
+## it has left in the first. The words are 0 before the kernel runs (the host sets them to 0 when it has read them).
+const K_DUE := """
+void f(uint k) {
+	uint o = k * 8u;
+	int n = int(HUSK[o + 4u]);
+	if (HUSK[o + 6u] < 0.5 || n >= HUSK_PIECES) return;
+	float t = (float(n) + 0.5) * (HUSK_SECONDS / 4.0) - HUSK[o + 3u];
+	if (t <= 0.0) { atomicAdd(WORLD[WD_HUSK_DUE], uint(HUSK_PIECES - n)); return; }
+	float edge = %s;
+	for (uint b = 0u; b < HUSK_DUE_BUCKETS; b++) {
+		if (t <= edge + 1.0) { atomicAdd(WORLD[WD_HUSK_DUE + b], 1u); return; }
+		edge *= 2.0;
+	}
+}
+GRID_LOOP(f, WORLD[WD_HUSK_SLOTS])
+"""
+
+## The count `K_DUE` makes, on the host, for husks as HUSK holds them (8 floats each: the host's twin, for the husks it puts in itself).
+static func due_buckets(husks: PackedFloat32Array) -> PackedInt64Array:
+	var out := PackedInt64Array()
+	out.resize(GpuLayout.HUSK_DUE_BUCKETS)
+	for k in husks.size() / 8:
+		var n := int(husks[k * 8 + 4])
+		if husks[k * 8 + 6] < 0.5 or n >= HUSK_PIECES:
+			continue
+		var t := (n + 0.5) * Biology.HUSK_SECONDS / 4.0 - husks[k * 8 + 3]
+		if t <= 0.0:
+			out[0] += HUSK_PIECES - n
+			continue
+		var edge := Governor.MAX_STEP
+		for b in GpuLayout.HUSK_DUE_BUCKETS:
+			if t <= edge + 1.0:
+				out[b] += 1
+				break
+			edge *= 2.0
+	return out
+
+
 const K_LEAK := """
 void f(uint k) {
 	uint due = HDUE[k];
@@ -218,6 +260,7 @@ static func register(out: Dictionary) -> void:
 	var dep := GpuKernelsClouds.POOL_DEP_FUNCS
 	var world := ["P", "WORLD", "DSTATE", "DISHP"]
 	GpuKernels.add(out, "pool_husk_age", K_AGE, ["P", "WORLD", "HUSK", "HDUE"], funcs, 64, types)
+	GpuKernels.add(out, "pool_husk_due", K_DUE % str(Governor.MAX_STEP), ["WORLD", "HUSK"], funcs, 64, types)
 	GpuKernels.add_grid_scan(out, "pool_hl", "HDUE", "HEXC", "HSUM", "HOFF", "WORLD[WD_HUSK_SLOTS]", ["WORLD"])
 	GpuKernels.add(out, "pool_husk_leak", K_LEAK, world + ["HUSK", "HDUE", "HEXC", "PUFF", "INSIDE", "DPLO", "DPHI"], funcs + fixed + dep, 64, types)
 	GpuKernels.add(out, "pool_husk_leak_count", K_LEAK_COUNT, ["WORLD", "HDUE", "HEXC"], "", 64, types)
