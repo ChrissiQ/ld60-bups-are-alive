@@ -2337,9 +2337,8 @@ func publish(view: ViewRequest, _targets: Variant = null) -> Dictionary:
 ## `pictures` > 1, up to `pictures` - 1 bup pictures more are made within the steps ("shots", `_record_shot`): `pictures` pictures in
 ## all at evenly spaced steps, the last after the last step, fewer when fewer textures are free (the last picture's is chosen first).
 func _publish_stage(view: ViewRequest, expect: int, steps := 0, pictures := 1) -> Dictionary:
-	if view == null or not _dishes.has(view.row):
-		return {}
-	if not (view.want_payload or view.want_field_view or view.want_thumbnails):
+	if view == null or not _dishes.has(view.row) or not (view.want_payload or view.want_field_view or view.want_thumbnails):
+		draw_refusal = ""  # (nothing asked, nothing refused: a refusal of a view that left would otherwise stay in the snapshot)
 		return {}
 	var row := view.row
 	var cd: CoreDish = _dishes[row]
