@@ -1419,8 +1419,9 @@ func _ensure_room(steps: int, ev: Dictionary) -> bool:
 	return false
 
 
-## The budget refused the room something needs: OVERFLOW_BUDGET is set for good and the reason kept in `errors` (and pushed as an error),
-## once while the same room is refused again and again.
+## The budget refused the room something needs: OVERFLOW_BUDGET is set and the reason kept in `errors` (and pushed as an error), once while the
+## same room is refused again and again. The flag only records that it happened (it stays, like the device's); nothing waits on it, and the next
+## iteration asks the budget again.
 func _refuse(why: String) -> void:
 	_overflow |= OVERFLOW_BUDGET
 	if not errors.is_empty() and errors[-1] == "SimCore: " + why:

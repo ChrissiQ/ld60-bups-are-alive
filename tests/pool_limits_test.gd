@@ -15,6 +15,7 @@ extends SceneTree
 ##  - working budget = held + 0.5 x free, between the floor and the ceiling: 6.4 ceiling, 1 held, 10 free: 6.0; 2 free: 2.0; 0.2 free: the floor;
 ##    free not reported: the ceiling; short when free is under a tenth of physical;
 ##  - the watch lowers the working budget at once and raises it only when the figure has come back by a tenth of the ceiling or reaches the ceiling;
+##    while the simulation waits for room (`MemoryWatch.waiting`) it raises it by any amount (2 free, 1 held: 2 GiB; 2.5 free: 2.25, taken only while waiting);
 ##    it reads on its timer (5 s) and before a growth (at most once a second), and never per call;
 ##  - a single buffer never passes `SimArena.BUFFER_MOST` (2 GiB): record slots are 112 bytes, so 19,000,000 slots (2.13 GB) fit and 20,000,000 (2.24 GB) do not;
 ##    list entries are 32 bytes, so 60,000,000 fit (1.92 GB) and 70,000,000 do not (2.24 GB); each with a budget far above the total, so only the buffer's size refuses.
@@ -37,6 +38,7 @@ func _init() -> void:
 	_cards()
 	_working()
 	_watch()
+	_watch_waiting()
 	_classes()
 	_buffer_most()
 	TestUtil.check(PoolLimits.new().memory_budget_bytes == 6 * GIB, "the tests' default budget is unchanged")
@@ -185,6 +187,26 @@ func _watch() -> void:
 	var r := w.report()
 	TestUtil.check(r["ceiling"] == ceiling and r["lowered"] == 3 and r["raised"] == 2, "the report counts the changes")
 
+
+## A world whose iterations are refused takes any rise of the working budget; the same rise is held back while it runs.
+func _watch_waiting() -> void:
+	var limits := PoolLimits.new()
+	limits.memory_budget_bytes = int(6.4 * GIB)
+	var w := MemoryWatch.new(limits, _read)
+	_machine = _machine_of(16 * GIB, 2 * GIB, -1, MAC, INTEGRATED)
+	w.tick(0, GIB)
+	TestUtil.check(_near(limits.memory_budget_bytes, 2.0 * GIB), "2 free, 1 held: 2 GiB")
+	_machine = _machine_of(16 * GIB, int(2.5 * GIB), -1, MAC, INTEGRATED)
+	w.tick(5000, GIB)
+	TestUtil.check(_near(limits.memory_budget_bytes, 2.0 * GIB), "a rise to 2.25 GiB (under a tenth of the ceiling) is held back while the world runs")
+	w.waiting = true
+	w.tick(10000, GIB)
+	TestUtil.check(_near(limits.memory_budget_bytes, 2.25 * GIB) and w.raised == 1, "...and taken while it waits for room")
+	w.tick(15000, GIB)
+	TestUtil.check(_near(limits.memory_budget_bytes, 2.25 * GIB) and w.raised == 1, "...a reading that has not risen changes nothing")
+	_machine = _machine_of(16 * GIB, int(2.2 * GIB), -1, MAC, INTEGRATED)
+	w.tick(20000, GIB)
+	TestUtil.check(_near(limits.memory_budget_bytes, 2.1 * GIB), "...and a fall is taken at once, waiting or not")
 
 func _classes() -> void:
 	var E := PoolLimits.MACHINE_ENOUGH

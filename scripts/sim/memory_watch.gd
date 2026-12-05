@@ -7,6 +7,8 @@ extends RefCounted
 ##  - it falls at once when what is free no longer covers what the pool may still take (`PoolLimits.working_budget_for`);
 ##  - it rises again only when the figure has come back by at least RAISE_STEP of the ceiling (so a reading that flickers does not make
 ##    the pool grow, hit the budget and shrink again);
+##  - it rises by any amount while the simulation waits for room (`waiting`: the iterations are refused): nothing is growing then, so a rise
+##    is no flicker, and a world refused for want of less than RAISE_STEP of the ceiling would otherwise never run again;
 ##  - it is never above the ceiling and never below `PoolLimits.BUDGET_FLOOR`.
 ## `short` says that free memory is under `PoolLimits.SHORT_FREE_SHARE` of the physical memory: the arena then gives back classes it uses
 ## little (`SimArena.shrink_after_msec` short) until the memory recovers. Nothing here runs per step: the sim thread calls `tick` once a loop.
@@ -22,6 +24,7 @@ var reader: Callable
 var first: MachineMemory  ## what the machine reported when the game started
 var last: MachineMemory  ## the newest reading
 var short := false
+var waiting := false  ## the simulation refuses its iterations for want of room (the sim thread sets it every loop)
 var reads := 0
 var lowered := 0  ## times the working budget was lowered
 var raised := 0
@@ -64,7 +67,7 @@ func _read(now_msec: int, held: int) -> void:
 	if target < now:
 		limits.memory_budget_bytes = target
 		lowered += 1
-	elif target >= now + int(RAISE_STEP * ceiling) or (target == ceiling and now < ceiling):
+	elif target >= now + int(RAISE_STEP * ceiling) or (target == ceiling and now < ceiling) or (waiting and target > now):
 		limits.memory_budget_bytes = target
 		raised += 1
 

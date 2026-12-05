@@ -286,6 +286,7 @@ func _run() -> void:
 func _watch_memory() -> void:
 	if limits.watch == null:
 		return
+	limits.watch.waiting = _refusal != ""
 	limits.watch.tick(Time.get_ticks_msec(), _core.arena.bytes_now())
 	_core.arena.shrink_after_msec = SimArena.SHORT_SHRINK_MSEC if limits.watch.short else SimArena.SHRINK_EVERY_MSEC
 
@@ -308,11 +309,21 @@ func _fail_world() -> void:
 	_refuse_all(_core.failure)
 
 
+## The refusal is over (or no longer means anything): the next iteration asks for its whole room, and the next snapshot says nothing is refused.
+func _forget_refusal() -> void:
+	_refusal = ""
+	_refused_k = 0
+	_retry_msec = -1
+	_changed = true
+
+
 ## The steps of the next iteration (0: nothing owed). After a refused iteration (the memory budget: SimCore.run ran nothing) the next asks
 ## for half its steps; after a refused iteration of one step none is tried until REFUSED_RETRY_MSEC has passed or a command that may
 ## make room was drained (`_handle`), and that try is of one step: a world that stays over the budget is tried a few times a second, not
-## once a loop.
+## once a loop. A paused world, or one with no dish, waits for nothing: the refusal is forgotten (`_forget_refusal`).
 func _plan_steps() -> int:
+	if _refusal != "" and (governor.paused or _rows.is_empty()):
+		_forget_refusal()  # (a world that does not want to run waits for nothing: the banner goes, and the first iteration after the pause tries the whole window again)
 	var want := governor.owed_steps()
 	if want <= 0 or _rows.is_empty():
 		if _rows.is_empty() and want > 0:
