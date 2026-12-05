@@ -92,6 +92,15 @@ func _buffer_bound() -> void:
 	var most := arena.slot_cap_for(18000000)
 	TestUtil.check(most == 19173888, "18,000,000 slots asked, room over FILL is past a buffer's most: grows to 19,173,888 (got %d)" % most)
 	TestUtil.check(arena.fits(most, 0, 0, 0, 0) and not arena.fits(most + 256, 0, 0, 0, 0), "it is the most that fits: one step more does not")
+	# the cloud slots' own buffer: the entries' (a cloud slot holds ENTRIES_PER_SLOT of them, 32 bytes each) is the biggest, 384 bytes a slot,
+	# so 2 GiB / 384 = 5,592,405 cloud slots is the most, and what passes it is the limit's refusal, not the budget's
+	var clouds := SimArena.BUFFER_MOST / (GpuKernelsClouds.ENTRIES_PER_SLOT * 32)
+	TestUtil.check(clouds == 5592405, "2 GiB over the entries' 384 bytes a cloud slot is 5,592,405 slots (%d)" % clouds)
+	TestUtil.check(not arena.passes_buffer_limit(0, 0, 0, clouds, 0) and arena.passes_buffer_limit(0, 0, 0, clouds + 1, 0), "a cloud slot more than that passes the buffer limit")
+	TestUtil.check(arena.fits(0, 0, 0, clouds, 0) and not arena.fits(0, 0, 0, clouds + 1, 0), "and is not fitted, with a budget far above it")
+	var tight := _arena()
+	tight.limits.memory_budget_bytes = tight.estimate_bytes(4096, tight.cell_cap, tight.bin_cap, 2000, tight.husk_cap)
+	TestUtil.check(not tight.fits(0, 0, 0, 100000, 0) and not tight.passes_buffer_limit(0, 0, 0, 100000, 0), "past the budget alone is not a buffer's limit")
 
 
 func _remake_path() -> void:

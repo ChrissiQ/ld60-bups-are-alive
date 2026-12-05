@@ -738,11 +738,23 @@ func fits(slots: int, cells: int, bins: int, clouds: int, husks: int, events := 
 
 ## `fits` without the watch's reading (the searches for the most that fits call it many times after one reading).
 func _fits(slots: int, cells: int, bins: int, clouds: int, husks: int, events := 0, entries := 0) -> bool:
-	var cloud_room := maxi(clouds, cloud_cap)
-	var want := [maxi(slots, slot_cap), cell_cap + cells, bin_cap + bins, cloud_room, maxi(husks, husk_cap), maxi(events, event_cap), maxi(entries, maxi(entry_cap, GpuKernelsClouds.ENTRIES_PER_SLOT * cloud_room))]
+	var want := _wanted(slots, cells, bins, clouds, husks, events, entries)
 	return largest_buffer_bytes(want[0], want[1], want[2], want[3], want[4], want[5], want[6]) <= BUFFER_MOST \
 			and estimate_bytes(want[0], want[1], want[2], want[3], want[4], want[5], want[6]) <= limits.memory_budget_bytes \
 			and _sequence_peak(want) <= limits.memory_budget_bytes
+
+
+## The capacities `fits` takes for these arguments: the most of each and the pool's now (cells and bins: more than the pool's), the
+## entries at least ENTRIES_PER_SLOT for each cloud slot.
+func _wanted(slots: int, cells: int, bins: int, clouds: int, husks: int, events := 0, entries := 0) -> Array:
+	var cloud_room := maxi(clouds, cloud_cap)
+	return [maxi(slots, slot_cap), cell_cap + cells, bin_cap + bins, cloud_room, maxi(husks, husk_cap), maxi(events, event_cap), maxi(entries, maxi(entry_cap, GpuKernelsClouds.ENTRIES_PER_SLOT * cloud_room))]
+
+
+## Whether these capacities (as `fits` takes them) would make a single buffer pass `BUFFER_MOST`: what `fits` refuses besides the budget.
+func passes_buffer_limit(slots: int, cells: int, bins: int, clouds: int, husks: int, events := 0, entries := 0) -> bool:
+	var want := _wanted(slots, cells, bins, clouds, husks, events, entries)
+	return largest_buffer_bytes(want[0], want[1], want[2], want[3], want[4], want[5], want[6]) > BUFFER_MOST
 
 
 ## The most the device holds during one `_remake` of the classes whose capacity differs in `want` (slots, cells, bins, clouds, husks,

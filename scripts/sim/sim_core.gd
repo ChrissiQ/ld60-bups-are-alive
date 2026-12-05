@@ -1458,7 +1458,10 @@ func _ensure_room(steps: int, ev: Dictionary) -> bool:
 	_after_growth()
 	if refused.is_empty():
 		return true
-	_refuse("an iteration of %d steps needs %s, past the memory budget of %d bytes" % [steps, ", ".join(refused), limits.memory_budget_bytes])
+	var limit := "the memory budget of %d bytes" % limits.memory_budget_bytes
+	if arena.passes_buffer_limit(room["slots"], 0, 0, room["clouds"], room["husks"], room["events"]):
+		limit = "the limit of %d bytes a buffer" % SimArena.BUFFER_MOST
+	_refuse("an iteration of %d steps needs %s, past %s" % [steps, ", ".join(refused), limit])
 	return false
 
 
