@@ -439,9 +439,11 @@ Not modelled: inhibition by acetate (not significant at neutral pH), the glucose
 
 ### Divisions and generation
 
-A bup has `divisions` (record word 20), the divisions in its line. A division adds one to the parent, lethal daughter or not, and the daughter starts at the parent's new count, because both products of a fission are one step further on. A bup has no generation of its own.
+A bup has `divisions` (record word 20), the divisions in its line since its founder. A division adds one to the parent, lethal daughter or not, and the daughter starts at the parent's new count, because both products of a fission are one step further on.
 
-The population's `generation` is the mean `divisions` of the bups alive in the dish (the stats pass's tenth sum), as the LTEE counts generations per population. A pipette keeps the bups' counts, so the new dish carries on the count of its source.
+A bup also has `R_GENERATION` (record word 28): the divisions of its line since it entered its dish. It starts at 0 when the bup is founded or pipetted in, is added to on each division like `divisions`, and is copied to the daughter. A pipette zeroes it for the bups it moves (`pool_pip_scatter`), so divisions before the move do not count.
+
+A dish's generation is `DS_GENERATION`, the most `R_GENERATION` any of its bups has had since the dish began, kept as an `atomicMax` by the division (`pool_life`) and only ever raised. Deaths do not lower it. A new dish starts at 0, and the source dish keeps its own. The stats pass writes it to the sample's `ST_GENERATION` word. A bup has no generation of its own.
 
 ### Limits
 

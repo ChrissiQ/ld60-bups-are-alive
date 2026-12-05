@@ -17,14 +17,14 @@ const uint DP_ITERATIONS = 15u;
 const uint DP_K = 14u;
 const uint DP_WORDS = 32u;
 const uint DS_COUNT = 1u;
-const uint DS_LEDGER = 24u;
+const uint DS_LEDGER = 25u;
 const uint DS_SEED = 7u;
 const uint DS_START = 0u;
 const uint DS_STEP = 8u;
-const uint DS_WORDS = 32u;
+const uint DS_WORDS = 36u;
 const uint NO_DISH = 4294967295u;
 const int P_CELLS = 1;
-const uint RECORD_WORDS = 28u;
+const uint RECORD_WORDS = 32u;
 const uint WD_LEDGER = 10u;
 const uint WD_SLOTS = 0u;
 

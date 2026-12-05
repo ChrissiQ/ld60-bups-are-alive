@@ -18,17 +18,18 @@ const uint DP_CELLS = 1u;
 const uint DP_FIELD_BASE = 0u;
 const uint DP_WORDS = 32u;
 const uint DS_COUNT = 1u;
-const uint DS_LEDGER = 24u;
+const uint DS_LEDGER = 25u;
 const uint DS_NEXT_COUNT = 4u;
 const uint DS_SEED = 7u;
 const uint DS_START = 0u;
 const uint DS_STEP = 8u;
-const uint DS_WORDS = 32u;
+const uint DS_WORDS = 36u;
 const uint D_MAX = 1024u;
 const uint NO_DISH = 4294967295u;
 const int P_CELLS = 1;
-const uint RECORD_VEC4 = 7u;
-const uint RECORD_WORDS = 28u;
+const uint RECORD_VEC4 = 8u;
+const uint RECORD_WORDS = 32u;
+const uint R_GENERATION = 28u;
 const uint R_X = 1u;
 const uint R_Y = 2u;
 const uint WD_LEDGER = 10u;
@@ -82,6 +83,7 @@ void pip_piece(uint t) {
 		if (SURV[i] == 1u) {
 			t_ = pip_dst();
 			at = DS(t_, DS_COUNT) + before;
+			if (part == R_GENERATION / 4u) v[R_GENERATION % 4u] = 0u;  // (its line starts again in this dish)
 			if (part == R_X / 4u) { v[R_X % 4u] = floatBitsToUint(uintBitsToFloat(v[R_X % 4u]) - pcs.pa); v[R_Y % 4u] = floatBitsToUint(uintBitsToFloat(v[R_Y % 4u]) - pcs.pb); }
 		} else {
 			at = l - before;

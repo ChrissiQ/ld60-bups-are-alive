@@ -62,6 +62,7 @@ void main() {
 		mass *= keep; energy *= keep;
 		BUPS[b + R_MASS] = mass; BUPS[b + R_ENERGY] = energy; BUPS[b + R_BIRTH_MASS] = mass;
 		BUPS[b + R_DIVISIONS] += 1.0;  // (the cell left in the parent's place is a product of this division, whether or not the daughter lives)
+		BUPS[b + R_GENERATION] += 1.0; atomicMax(DS(d, DS_GENERATION), uint(BUPS[b + R_GENERATION]));  // (the line's divisions since it entered this dish, and the dish's most)
 		// the daughter's genome: the parent's, mutated
 		float g[4] = float[4](BUPS[b + R_SPEED], BUPS[b + R_SENSE], BUPS[b + R_METABOLISM], BUPS[b + R_SIZE]);
 		float hue = BUPS[b + R_HUE], sat = BUPS[b + R_SAT], val = BUPS[b + R_VAL], harm = BUPS[b + R_HARM], muts = BUPS[b + R_MUTATIONS];
@@ -123,7 +124,7 @@ void main() {
 			CHILD[c + R_MUTATOR] = mutator;
 			CHILD[c + R_DONOR] = child_donor;
 			CHILD[c + R_HARM] = harm;
-			CHILD[c + R_HUE] = hue; CHILD[c + R_SAT] = sat; CHILD[c + R_VAL] = val; CHILD[c + R_MUTATIONS] = muts; CHILD[c + R_DIVISIONS] = BUPS[b + R_DIVISIONS];
+			CHILD[c + R_HUE] = hue; CHILD[c + R_SAT] = sat; CHILD[c + R_VAL] = val; CHILD[c + R_MUTATIONS] = muts; CHILD[c + R_DIVISIONS] = BUPS[b + R_DIVISIONS]; CHILD[c + R_GENERATION] = BUPS[b + R_GENERATION]; CHILD[c + 29u] = 0.0; CHILD[c + 30u] = 0.0; CHILD[c + 31u] = 0.0;  // (the spare words, zeroed so a newborn never carries another bup's)
 			CHILD[c + R_ID_HI] = 0.0; CHILD[c + R_PX] = 3e38; CHILD[c + R_PY] = 3e38;  // (no picture yet: no trail)
 			CHILD[c + R_FAST] = -1.0; CHILD[c + R_SLOW] = 0.0; CHILD[c + R_NOISE] = 0.0; CHILD[c + R_TUMBLING] = 0.0;  // (no chemotaxis memory yet: a fast signal below 0 is none read)
 		}
@@ -610,6 +611,7 @@ void pip_piece(uint t) {
 		if (SURV[i] == 1u) {
 			t_ = pip_dst();
 			at = DS(t_, DS_COUNT) + before;
+			if (part == R_GENERATION / 4u) v[R_GENERATION % 4u] = 0u;  // (its line starts again in this dish)
 			if (part == R_X / 4u) { v[R_X % 4u] = floatBitsToUint(uintBitsToFloat(v[R_X % 4u]) - pcs.pa); v[R_Y % 4u] = floatBitsToUint(uintBitsToFloat(v[R_Y % 4u]) - pcs.pb); }
 		} else {
 			at = l - before;

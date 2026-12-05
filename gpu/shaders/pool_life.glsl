@@ -22,13 +22,14 @@ const uint DP_FLAGS = 12u;
 const uint DP_LIMIT = 10u;
 const uint DP_WORDS = 32u;
 const uint DS_COUNT = 1u;
+const uint DS_GENERATION = 24u;
 const uint DS_GROWTH = 9u;
-const uint DS_LEDGER = 24u;
+const uint DS_LEDGER = 25u;
 const uint DS_SEED = 7u;
 const uint DS_START = 0u;
 const uint DS_STEP = 8u;
 const uint DS_TRIMMED = 10u;
-const uint DS_WORDS = 32u;
+const uint DS_WORDS = 36u;
 const uint LG_LIFE = 3u;
 const uint NO_DISH = 4294967295u;
 const int P_ADD_MASS_FACTOR = 56;
@@ -72,7 +73,7 @@ const int P_STARVE_MIN_MASS_SHARE = 89;
 const int P_TRAIT_MUTATIONS = 32;
 const int P_VAL_MIN = 43;
 const int P_VAL_STEP = 42;
-const uint RECORD_WORDS = 28u;
+const uint RECORD_WORDS = 32u;
 const uint R_BIRTH_MASS = 7u;
 const uint R_DIVISIONS = 20u;
 const uint R_DONOR = 14u;
@@ -80,6 +81,7 @@ const uint R_DX = 3u;
 const uint R_DY = 4u;
 const uint R_ENERGY = 5u;
 const uint R_FAST = 24u;
+const uint R_GENERATION = 28u;
 const uint R_HARM = 15u;
 const uint R_HUE = 16u;
 const uint R_ID_HI = 21u;
@@ -181,6 +183,7 @@ void life_slot(uint i, uint d, uint l) {
 		mass *= keep; energy *= keep;
 		BUPS[b + R_MASS] = mass; BUPS[b + R_ENERGY] = energy; BUPS[b + R_BIRTH_MASS] = mass;
 		BUPS[b + R_DIVISIONS] += 1.0;  // (the cell left in the parent's place is a product of this division, whether or not the daughter lives)
+		BUPS[b + R_GENERATION] += 1.0; atomicMax(DS(d, DS_GENERATION), uint(BUPS[b + R_GENERATION]));  // (the line's divisions since it entered this dish, and the dish's most)
 		// the daughter's genome: the parent's, mutated
 		float g[4] = float[4](BUPS[b + R_SPEED], BUPS[b + R_SENSE], BUPS[b + R_METABOLISM], BUPS[b + R_SIZE]);
 		float hue = BUPS[b + R_HUE], sat = BUPS[b + R_SAT], val = BUPS[b + R_VAL], harm = BUPS[b + R_HARM], muts = BUPS[b + R_MUTATIONS];
@@ -243,7 +246,7 @@ void life_slot(uint i, uint d, uint l) {
 			CHILD[c + R_MUTATOR] = mutator;
 			CHILD[c + R_DONOR] = child_donor;
 			CHILD[c + R_HARM] = harm;
-			CHILD[c + R_HUE] = hue; CHILD[c + R_SAT] = sat; CHILD[c + R_VAL] = val; CHILD[c + R_MUTATIONS] = muts; CHILD[c + R_DIVISIONS] = BUPS[b + R_DIVISIONS];
+			CHILD[c + R_HUE] = hue; CHILD[c + R_SAT] = sat; CHILD[c + R_VAL] = val; CHILD[c + R_MUTATIONS] = muts; CHILD[c + R_DIVISIONS] = BUPS[b + R_DIVISIONS]; CHILD[c + R_GENERATION] = BUPS[b + R_GENERATION]; CHILD[c + 29u] = 0.0; CHILD[c + 30u] = 0.0; CHILD[c + 31u] = 0.0;  // (the spare words, zeroed so a newborn never carries another bup's)
 			CHILD[c + R_ID_HI] = 0.0; CHILD[c + R_PX] = 3e38; CHILD[c + R_PY] = 3e38;  // (no picture yet: no trail)
 			CHILD[c + R_FAST] = -1.0; CHILD[c + R_SLOW] = 0.0; CHILD[c + R_NOISE] = 0.0; CHILD[c + R_TUMBLING] = 0.0;  // (no chemotaxis memory yet: a fast signal below 0 is none read)
 		}

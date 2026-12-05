@@ -1,7 +1,7 @@
 extends SceneTree
 ## Run: godot --headless --path . -s tests/sim_layout_test.gd
 ## The pooled world's word layouts (gpu/gpu_layout.gd), headless. Expected values:
-##  - the record: 28 words, each of R_* named once (0-27), no word or constant naming a dish (a bup's dish is its segment);
+##  - the record: 32 words, 29 of them named once (R_* 0-28; 29-31 spare), no word or constant naming a dish (a bup's dish is its segment);
 ##  - ids: one world-wide positive 63-bit number (ID_MAX 2^63 - 1), no dish in it; R_ID_HI is its high word; WORLD holds the next id (WD_NEXT_ID_LO/HI);
 ##  - an event's step word (ED_STEP, and a birth's EB_STEP): 13 low bits step, 19 high bits dish number, 13 + 19 = 32; MAX_STEPS_PER_BATCH (1024) fits in 13 bits;
 ##  - DISHP: 32 words = 128 B; DP_* name 23 distinct words 0-22 (9 spare, 23-31 unused); six DPF_* flags in 0-6 (bit 4 spare);
@@ -21,7 +21,7 @@ func _init() -> void:
 	_ids()
 	_event_step()
 	_table(constants, "DP_", 23, L.DP_WORDS, "DISHP")
-	_table(constants, "DS_", 25, L.DS_WORDS, "DSTATE")
+	_table(constants, "DS_", 26, L.DS_WORDS, "DSTATE")
 	_table(constants, "WD_", 20, L.WD_WORDS, "WORLD")
 	_dishp(constants)
 	_dstate()
@@ -46,15 +46,15 @@ func _table(constants: Dictionary, prefix: String, named: int, size: int, what: 
 
 
 func _record_has_no_dish(constants: Dictionary) -> void:
-	TestUtil.check(L.RECORD_WORDS == 28 and L.RECORD_VEC4 == 7 and L.RECORD_BYTES == 112, "the record stays 28 words, 112 bytes")
+	TestUtil.check(L.RECORD_WORDS == 32 and L.RECORD_VEC4 == 8 and L.RECORD_BYTES == 128, "the record is 32 words, 128 bytes")
 	var words := {}
 	for name: String in constants:
 		if name.begins_with("R_") and constants[name] is int:
 			TestUtil.check(not words.has(constants[name]), "the record: %s and %s are one word" % [name, words.get(constants[name], "")])
 			words[constants[name]] = name
 			TestUtil.check(not name.contains("DISH"), "the record has a word for a dish (%s): a bup's dish is its segment" % name)
-	TestUtil.check(words.size() == L.RECORD_WORDS, "the record: %d words named, not %d" % [words.size(), L.RECORD_WORDS])
-	TestUtil.check(L.R_ID_LO == 0 and L.R_ID_HI == 21 and L.R_TUMBLING == 27, "the record's words are where they were")
+	TestUtil.check(words.size() == 29 and L.R_GENERATION == 28, "the record: %d words named (0-28), the rest spare" % words.size())
+	TestUtil.check(L.R_ID_LO == 0 and L.R_ID_HI == 21 and L.R_TUMBLING == 27 and L.R_GENERATION == 28, "the record's words are where they were")
 
 
 func _ids() -> void:
@@ -89,8 +89,8 @@ func _dishp(constants: Dictionary) -> void:
 
 
 func _dstate() -> void:
-	TestUtil.check(L.DS_WORDS * 4 == 128, "a DSTATE row is 128 bytes")
-	TestUtil.check(L.D_MAX * (L.DP_WORDS + L.DS_WORDS) * 4 == 256 * 1024, "DISHP and DSTATE together are 256 KB")
+	TestUtil.check(L.DS_WORDS * 4 == 144, "a DSTATE row is 144 bytes")
+	TestUtil.check(L.D_MAX * (L.DP_WORDS + L.DS_WORDS) * 4 == 272 * 1024, "DISHP and DSTATE together are 272 KB")
 	TestUtil.check(L.DS_MOVED_IN != L.DS_MOVED_OUT, "DSTATE has moved_in and moved_out apart")
 
 

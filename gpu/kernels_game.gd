@@ -90,7 +90,7 @@ void main() {
 		OUT[o + ST_MUTATOR] = floatBitsToUint(sm[7 * 256]);  // (the mutator's sum)
 		OUT[o + ST_DONORS] = uint(sm[10 * 256] + 0.5);  // (the donors' count: of the bups now, not of the last step)
 		OUT[o + ST_KEY] = floatBitsToUint(sm[8 * 256]);  // (the key's count)
-		OUT[o + ST_DIVISIONS] = floatBitsToUint(sm[9 * 256]);  // (the divisions' sum)
+		OUT[o + ST_GENERATION] = floatBitsToUint(float(DS(d, DS_GENERATION)));  // (the dish's generation)
 		OUT[o + ST_MASS] = floatBitsToUint(sm[11 * 256]);  // (the mass's sum, with which the host bounds the births of an iteration)
 		for (uint k = ST_MASS + 1u; k < STATS_WORDS; k++) OUT[o + k] = 0u;
 	}

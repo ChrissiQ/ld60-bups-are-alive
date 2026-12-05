@@ -15,8 +15,8 @@ extends SceneTree
 ##    itself is answered, 5120, so a reserve cannot refuse what the budget alone would grow;
 ##  - when not even the ask fits (8000 slots) the answer is 0 and the capacity stays;
 ##  - the largest buffer still bounds a growth to the most that fits: with a budget far above the total, 18,000,000 slots asked (room for them
-##    over FILL is 20,000,000, 2.24 GB in one buffer) answer the most that fits under BUFFER_MOST: 2 GiB at 112 bytes a slot is 19,173,961
-##    slots, 19,173,888 as a multiple of 256;
+##    over FILL is 17,777,777, past the most) answer the most that fits under BUFFER_MOST: 2 GiB at 128 bytes a slot is 16,777,216
+##    slots, a multiple of 256 already;
 ##  - which path a remake of the slot classes (4096 slots held, 6144 made) takes is decided by `SimArena._fits_unflushed`, the budget against
 ##    `_unflushed_peak`: the bytes held now (every buffer's size, set here as `make_all` would) plus the bytes freed and not yet released
 ##    (`_pending_free`) plus every new buffer of the classes. Held H, the classes' old bytes O and new bytes N (N less O is the class's
@@ -89,8 +89,8 @@ func _reserve() -> void:
 
 func _buffer_bound() -> void:
 	var arena := _arena()
-	var most := arena.slot_cap_for(18000000)
-	TestUtil.check(most == 19173888, "18,000,000 slots asked, room over FILL is past a buffer's most: grows to 19,173,888 (got %d)" % most)
+	var most := arena.slot_cap_for(16000000)
+	TestUtil.check(most == 16777216, "16,000,000 slots asked, room over FILL is past a buffer's most: grows to 16,777,216 (got %d)" % most)
 	TestUtil.check(arena.fits(most, 0, 0, 0, 0) and not arena.fits(most + 256, 0, 0, 0, 0), "it is the most that fits: one step more does not")
 	# the cloud slots' own buffer: the entries' (a cloud slot holds ENTRIES_PER_SLOT of them, 32 bytes each) is the biggest, 384 bytes a slot,
 	# so 2 GiB / 384 = 5,592,405 cloud slots is the most, and what passes it is the limit's refusal, not the budget's

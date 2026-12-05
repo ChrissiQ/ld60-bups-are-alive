@@ -13,7 +13,7 @@ const uint PL_SHAPE = 2u;
 const uint PL_X = 0u;
 const uint PL_Y = 1u;
 const int P_CELLS = 1;
-const uint RECORD_WORDS = 28u;
+const uint RECORD_WORDS = 32u;
 
 uint hash(uint x) { x ^= x >> 16; x *= 0x7feb352dU; x ^= x >> 15; x *= 0x846ca68bU; x ^= x >> 16; return x; }
 float u01(inout uint s) { s = hash(s + 0x9e3779b9U); return (float(s >> 8) + 0.5) / 16777216.0; }

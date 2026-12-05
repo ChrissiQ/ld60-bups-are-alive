@@ -1061,8 +1061,7 @@ func unwatch_bup(id: int) -> void:
 		watch_epoch += 1
 
 
-## The count and averages the readouts show (DishState.STATS_KEYS: each gene, "harm", "mutations", and "generation", the population's: the
-## mean of its bups' divisions), as the newest snapshot has them.
+## The count and averages the readouts show (DishState.STATS_KEYS: each gene, "harm", "mutations", and "generation", the dish's: the most divisions a bup's line has made in it), as the newest snapshot has them.
 func population_stats() -> Dictionary:
 	var ds := _now()
 	if ds != null and not ds.stats.is_empty():

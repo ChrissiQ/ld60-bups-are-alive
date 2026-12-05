@@ -8,7 +8,7 @@ layout(set = 0, binding = 1, std430) buffer B_HDUE { uint HDUE[]; };
 layout(set = 0, binding = 2, std430) buffer B_HEXC { uint HEXC[]; };
 const uint CNT_BUPS = 0u;
 const int P_CELLS = 1;
-const uint RECORD_WORDS = 28u;
+const uint RECORD_WORDS = 32u;
 const uint WD_CLOUD_SLOTS = 1u;
 const uint WD_HUSK_SLOTS = 2u;
 const uint WD_PUFF_CAPACITY = 7u;

@@ -16,21 +16,22 @@ const uint DP_FIELD_BASE = 0u;
 const uint DP_FLAGS = 12u;
 const uint DP_WORDS = 32u;
 const uint DS_COUNT = 1u;
-const uint DS_LEDGER = 24u;
+const uint DS_GENERATION = 24u;
+const uint DS_LEDGER = 25u;
 const uint DS_SEED = 7u;
 const uint DS_START = 0u;
 const uint DS_STEP = 8u;
-const uint DS_WORDS = 32u;
+const uint DS_WORDS = 36u;
 const uint D_MAX = 1024u;
 const uint NO_DISH = 4294967295u;
 const int P_CELLS = 1;
-const uint RECORD_WORDS = 28u;
+const uint RECORD_WORDS = 32u;
 const uint STATS_DISH_WORDS = 272u;
 const uint STATS_SUMS = 12u;
 const uint STATS_WORDS = 16u;
 const uint ST_COUNT = 0u;
-const uint ST_DIVISIONS = 11u;
 const uint ST_DONORS = 9u;
+const uint ST_GENERATION = 11u;
 const uint ST_KEY = 10u;
 const uint ST_MASS = 12u;
 const uint ST_MUTATIONS = 6u;
@@ -83,7 +84,7 @@ void stats_dish(uint d) {
 		STATS[o + ST_MUTATOR] = floatBitsToUint(sm[7 * 256]);  // (the mutator's sum)
 		STATS[o + ST_DONORS] = uint(sm[10 * 256] + 0.5);  // (the donors' count: of the bups now, not of the last step)
 		STATS[o + ST_KEY] = floatBitsToUint(sm[8 * 256]);  // (the key's count)
-		STATS[o + ST_DIVISIONS] = floatBitsToUint(sm[9 * 256]);  // (the divisions' sum)
+		STATS[o + ST_GENERATION] = floatBitsToUint(float(DS(d, DS_GENERATION)));  // (the dish's generation)
 		STATS[o + ST_MASS] = floatBitsToUint(sm[11 * 256]);  // (the mass's sum, with which the host bounds the births of an iteration)
 		for (uint k = ST_MASS + 1u; k < STATS_WORDS; k++) STATS[o + k] = 0u;
 	}

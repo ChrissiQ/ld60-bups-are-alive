@@ -8,7 +8,7 @@ layout(set = 0, binding = 1, std430) buffer B_BINS { uint BINS[]; };
 layout(set = 0, binding = 2, std430) buffer B_BOFF { uint BOFF[]; };
 const uint CNT_BUPS = 0u;
 const int P_CELLS = 1;
-const uint RECORD_WORDS = 28u;
+const uint RECORD_WORDS = 32u;
 const uint WD_BINS = 6u;
 
 uint hash(uint x) { x ^= x >> 16; x *= 0x7feb352dU; x ^= x >> 15; x *= 0x846ca68bU; x ^= x >> 16; return x; }

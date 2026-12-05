@@ -7,7 +7,7 @@ extends SceneTree
 ##    PayloadInfo/FieldViewInfo/ThumbsInfo; `Snapshot` has exactly 16 members;
 ##  - a DishState's stats keys equal the keys of the population statistics the game reads, in order (measured once: count, speed, sense, metabolism, size,
 ##    harm, mutations, mutator, donor, key, generation = 11);
-##  - a tracked answer is GpuLayout.ANSWER_BYTES (96) bytes; a record GpuLayout.RECORD_BYTES (112); records(3) is 336 bytes with ids 1..3;
+##  - a tracked answer is GpuLayout.ANSWER_BYTES (96) bytes; a record GpuLayout.RECORD_BYTES (128); records(3) is 384 bytes with ids 1..3;
 ##  - serve: latest() is the served snapshot (same object); before serve it is an empty Snapshot;
 ##  - replies at latency 0 are done at submit; at latency 2 they are not done after 0 and 1 ticks and done after 2; a scripted value, then
 ##    the default, then (queue empty) the default again; a scripted error comes back as the error;
@@ -69,8 +69,8 @@ func _stats_keys() -> void:
 
 func _records() -> void:
 	var recs := FakeScenes.records(3)
-	TestUtil.check(GpuLayout.RECORD_BYTES == 112 and GpuLayout.ANSWER_BYTES == 96, "record 112 bytes, answer 96")
-	TestUtil.check(recs.size() == 336, "records(3) is 336 bytes (got %d)" % recs.size())
+	TestUtil.check(GpuLayout.RECORD_BYTES == 128 and GpuLayout.ANSWER_BYTES == 96, "record 128 bytes, answer 96")
+	TestUtil.check(recs.size() == 384, "records(3) is 384 bytes (got %d)" % recs.size())
 	TestUtil.check([GpuLayout.id_of(recs, 0), GpuLayout.id_of(recs, 1), GpuLayout.id_of(recs, 2)] == [1, 2, 3], "ids 1..3")
 	TestUtil.check(recs.decode_float(GpuLayout.R_SPEED * 4) == 10.0, "a gene word is where GpuLayout says")
 	var snap := FakeScenes.snapshot(1, 5, 2)

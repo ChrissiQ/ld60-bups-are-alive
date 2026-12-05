@@ -25,7 +25,7 @@ extends SceneTree
 ## - pipette (radius 3 mm at the middle, once the dish has 2,000 bups) as Main does it: source + receiver = the count before; every moved bup alive, its home the
 ##   receiver's number, its family chain unchanged; the receiver's DS_MOVED_IN and the source's DS_MOVED_OUT equal the bups moved; the
 ##   bups alive in the tree are the same ids; a founder's living descendants in the source plus the receiver are what they were;
-##   the receiver's generation (its stats) is the mean of the moved bups' divisions within 1e-4 relative; a watched bup that moved
+##   the receiver's generation (its stats) is at least the most its bups' lines have made in it (R_GENERATION); a watched bup that moved
 ##   is on the receiver's watch list (Main moves it); LineageStore.export_dish of the receiver lists every ancestor of its bups (those the
 ##   source holds too); the question about the old dish is up. Left to the harness tests: the positions shifted, the other bups and dishes
 ##   untouched word for word and no death counted (round_trip_test, invariants_test).
@@ -396,12 +396,11 @@ func _pipettes(source: Dish) -> void:
 	var after: int = store.living_descendants_of(PackedInt64Array([founder]), source.number)[0] + store.living_descendants_of(PackedInt64Array([founder]), receiver.number)[0]
 	TestUtil.show(after == descendants_before, "founder %d's living descendants, the source's and the receiver's, are %d (were %d)" % [founder, after, descendants_before])
 	var rb: DishBlob = await gather(receiver)
-	var div := 0.0
+	var most := 0.0
 	for i in rb.count():
-		div += rb.records.decode_float((i * GpuLayout.RECORD_WORDS + GpuLayout.R_DIVISIONS) * 4)
-	div /= maxi(rb.count(), 1)
+		most = maxf(most, rb.records.decode_float((i * GpuLayout.RECORD_WORDS + GpuLayout.R_GENERATION) * 4))
 	var gen: float = receiver.population_stats()["generation"]
-	TestUtil.show(absf(gen - div) <= 1e-4 * maxf(div, 1.0), "the receiver's generation %.5f is its bups' mean divisions %.5f" % [gen, div])
+	TestUtil.show(gen >= most, "the receiver's generation %.0f is at least the most its bups' lines have made here (%.0f)" % [gen, most])
 	var exported: Dictionary = store.export_dish(receiver.number, PackedInt64Array(moved))
 	var listed := {}
 	for id: int in exported.get("ids", PackedInt64Array()):

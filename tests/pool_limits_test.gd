@@ -17,7 +17,7 @@ extends SceneTree
 ##  - the watch lowers the working budget at once and raises it only when the figure has come back by a tenth of the ceiling or reaches the ceiling;
 ##    while the simulation waits for room (`MemoryWatch.waiting`) it raises it by any amount (2 free, 1 held: 2 GiB; 2.5 free: 2.25, taken only while waiting);
 ##    it reads on its timer (5 s) and before a growth (at most once a second), and never per call;
-##  - a single buffer never passes `SimArena.BUFFER_MOST` (2 GiB): record slots are 112 bytes, so 19,000,000 slots (2.13 GB) fit and 20,000,000 (2.24 GB) do not;
+##  - a single buffer never passes `SimArena.BUFFER_MOST` (2 GiB): record slots are 128 bytes, so 16,000,000 slots (2.05 GB) fit and 17,000,000 (2.18 GB) do not;
 ##    list entries are 32 bytes, so 60,000,000 fit (1.92 GB) and 70,000,000 do not (2.24 GB); each with a budget far above the total, so only the buffer's size refuses.
 ##  - `PoolLimits.new()` keeps the 6 GiB the tests set their own budgets from; the warning is at WARN_FRACTION of whatever budget is set.
 const GIB := 1024 * 1024 * 1024
@@ -233,11 +233,11 @@ func _buffer_most() -> void:
 	arena.husk_cap = 1024
 	arena.entry_cap = 12288
 	arena.event_cap = 1024
-	TestUtil.check(arena.fits(19000000, 0, 0, 0, 0), "19,000,000 slots (112 bytes each, 2.13 GB) fit")
-	TestUtil.check(not arena.fits(20000000, 0, 0, 0, 0), "20,000,000 slots (2.24 GB in one buffer) do not")
+	TestUtil.check(arena.fits(16000000, 0, 0, 0, 0), "16,000,000 slots (128 bytes each, 2.05 GB) fit")
+	TestUtil.check(not arena.fits(17000000, 0, 0, 0, 0), "17,000,000 slots (2.18 GB in one buffer) do not")
 	TestUtil.check(arena.fits(0, 0, 0, 0, 0, 0, 60000000), "60,000,000 entries (32 bytes each, 1.92 GB) fit")
 	TestUtil.check(not arena.fits(0, 0, 0, 0, 0, 0, 70000000), "70,000,000 entries (2.24 GB in one buffer) do not")
-	TestUtil.check(not arena.ensure_slots(20000000) and arena.slot_cap == 4096, "a growth of the record slots past it is refused and nothing changes")
+	TestUtil.check(not arena.ensure_slots(17000000) and arena.slot_cap == 4096, "a growth of the record slots past it is refused and nothing changes")
 	TestUtil.check(not arena.ensure_entries(70000000) and arena.entry_cap == 12288, "a growth of the entries past it is refused and nothing changes")
 
 

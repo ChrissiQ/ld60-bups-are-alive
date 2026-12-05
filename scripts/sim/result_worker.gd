@@ -252,5 +252,5 @@ static func stats_at(stats: PackedByteArray, core_row: int, sample: int) -> Dict
 	out["mutator"] = stats.decode_float(o + GpuLayout.ST_MUTATOR * 4) * per
 	out["donor"] = float(stats.decode_u32(o + GpuLayout.ST_DONORS * 4)) * per
 	out["key"] = stats.decode_float(o + GpuLayout.ST_KEY * 4) * per
-	out["generation"] = stats.decode_float(o + GpuLayout.ST_DIVISIONS * 4) * per
+	out["generation"] = stats.decode_float(o + GpuLayout.ST_GENERATION * 4)
 	return out

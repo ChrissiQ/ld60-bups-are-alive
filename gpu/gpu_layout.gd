@@ -7,8 +7,8 @@ extends RefCounted
 ## its genes' names (GENE_NAMES), and the static helpers that read and write a record's words; none of it may refer to another class.
 
 # ---- the bup record (BUPS, BUPS2, CHILD; an exported state) ------------------------------------------------------------------
-const RECORD_WORDS := 28
-const RECORD_VEC4 := 7  ## the record in 16-byte pieces (RECORD_WORDS / 4): `compact` and `copy` move records as uvec4
+const RECORD_WORDS := 32
+const RECORD_VEC4 := 8  ## the record in 16-byte pieces (RECORD_WORDS / 4): `compact` and `copy` move records as uvec4
 const R_ID_LO := 0  ## the id's low 32 bits (uint bits; ids are read through the uint views)
 const R_X := 1  ## where it is (µm from the dish's centre)
 const R_Y := 2
@@ -37,6 +37,7 @@ const R_FAST := 24  ## the fine step's chemotaxis memory (a step as short as `fi
 const R_SLOW := 25  ## ... and over a longer memory
 const R_NOISE := 26  ## its receptor noise
 const R_TUMBLING := 27  ## the seconds of tumble left
+const R_GENERATION := 28  ## a whole number as a float: the divisions of its line since it entered its dish (0 when it is founded or pipetted in); a dish's generation is the most of these any bup has had
 const ANSWER_WORDS := 24  ## the words of a record a pick's or a tracked bup's answer carries: all but the chemotaxis memory
 const RECORD_BYTES := RECORD_WORDS * 4
 const ANSWER_BYTES := ANSWER_WORDS * 4
@@ -130,7 +131,7 @@ const ST_STEP := 7  ## the step of the batch it was taken after
 const ST_MUTATOR := 8
 const ST_DONORS := 9  ## a uint: the donors
 const ST_KEY := 10  ## the bups with the acetate key
-const ST_DIVISIONS := 11
+const ST_GENERATION := 11  ## the dish's generation (DS_GENERATION), as a float: not a sum
 const ST_MASS := 12  ## the sum of the bups' masses (13-15 are 0)
 const STATS_SUMS := 12  ## the sums `stats1` makes for each group of 256 bups (SPART): count, the genes, harm, mutations, mutator, key, divisions, donors, mass
 
@@ -197,7 +198,7 @@ const DPF_ACETATE := 6
 const DPF_COUNT := 6
 
 ## DSTATE[d]: device-owned, read back each iteration. Uints; words 24-31 are the energy ledger.
-const DS_WORDS := 32
+const DS_WORDS := 36
 const DS_START := 0  ## the first slot of the dish's segment
 const DS_COUNT := 1
 const DS_SURVIVORS := 2
@@ -222,7 +223,8 @@ const DS_CLOUDS_TO_GRID := 20
 const DS_ENTRIES_CUT := 21
 const DS_HUSKS := 22
 const DS_OVERFLOW := 23  ## the physical-overflow flag
-const DS_LEDGER := 24  ## the energy ledger, while WORLD[WD_LEDGER] is on: term LG_* in words DS_LEDGER + 2 x term (low) and + 1 (high), a sum in 2^-20 units
+const DS_LEDGER := 25  ## the energy ledger, while WORLD[WD_LEDGER] is on: term LG_* in words DS_LEDGER + 2 x term (low) and + 1 (high), a sum in 2^-20 units
+const DS_GENERATION := 24  ## uint: the dish's generation: the most divisions (R_GENERATION) any of its bups has had since it began, taken with atomicMax
 const LG_UPKEEP := 0  ## the ledger's terms: the upkeep paid (and a starving bup's maintenance)
 const LG_UPTAKE := 1  ## food taken (glucose and acetate) less what the reserves gained, where that is more (a yield below 1, a full reserve)
 const LG_MADE := 2  ## energy made: the acetate let go (besides the gain, not taken from it), and a reserve's gain past the food taken (a yield above 1)
