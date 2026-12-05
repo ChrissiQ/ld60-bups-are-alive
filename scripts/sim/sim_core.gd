@@ -197,7 +197,8 @@ func _notification(what: int) -> void:
 		rd = null
 
 
-## Frees every buffer, shader and texture, and the device if it is the core's own.
+## Frees every buffer, shader and texture, and the device if it is the core's own. The main device must hold no import of the shared
+## textures by then, nor make one afterwards (`GpuSimBackend.shutdown` sees to it: ViewRenderer's header).
 func release() -> void:
 	if rd == null:
 		return

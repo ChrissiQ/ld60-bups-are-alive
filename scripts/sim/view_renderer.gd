@@ -28,6 +28,9 @@ extends RefCounted
 ##   side tells it which texture of each kind it used on which frame (`take_bound`; SimCore.texture_bound), every frame, the payload's
 ##   included whether or not a build read it (so the simulation's count of frames moves on).
 ## - A generation's imports are freed once none was used for `frame_queue_size` + 1 frames.
+## - The simulation frees its textures when it stops (`SimCore.release`), and an import used after that is a use of freed memory: on Direct3D 12
+##   the driver crashes in the main device's next submit or at its teardown. So the main side lets go of every import before the simulation
+##   stops (`let_go_all`, which `GpuSimBackend.shutdown` calls) and is handed no handle after it (`GpuSimBackend.texture_handles`).
 ##
 ## The CPU handover (`hand_over_picture`, `set_payload` with bytes): the simulation shares no textures, so there is nothing to reuse and
 ## nothing to tell it (`take_bound` stays empty). A picture's bytes go straight into its owned texture (`texture_update`; the atlas is
@@ -111,6 +114,7 @@ var _ho := {}  ## the CPU handover's payload texture and the ids' beside it (whi
 var _ho_generation := 0
 var _copy_made := {}  ## the copy kernel (staging buffers into the payload's and the ids' textures), made with the first payload handed over
 static var _copy_defs := {}
+static var _live: Array = []  ## WeakRefs of the renderers made on the main device (the ones that import the simulation's textures), for `let_go_all`
 static var _defs := {}  ## KERNELS' definitions (GpuKernels.all's), taken by the first view made
 static var _den_defs := {}  ## GpuKernelsView.DENSITY_KERNELS' definitions, taken by the first view that switches density mode on
 
@@ -123,6 +127,9 @@ func _init(limits_frame_queue := 2, device: RenderingDevice = null) -> void:
 	if rd == null:
 		errors.append("no main rendering device")
 		return
+	if not _local:
+		_live = _live.filter(func(r: WeakRef) -> bool: return r.get_ref() != null)
+		_live.append(weakref(self))
 	_take_defs()
 	var shaders := ShaderSet.imported(_defs)
 	_on_device(func() -> void: _made = shaders.create(rd))
@@ -919,6 +926,13 @@ func let_go() -> void:
 		_free_sets()
 		_free_handover()
 		_free_textures(rids))
+
+
+## Every view on the main device lets go of its imports (`let_go`): the simulation is about to free the textures they wrap. Main thread.
+static func let_go_all() -> void:
+	_live = _live.filter(func(r: WeakRef) -> bool: return r.get_ref() != null)
+	for r: WeakRef in _live:
+		(r.get_ref() as ViewRenderer).let_go()
 
 
 ## Frees every texture, buffer and shader this made. Call it before the simulation frees its textures, and once nothing draws with

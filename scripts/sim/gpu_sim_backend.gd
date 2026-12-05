@@ -7,6 +7,7 @@ static var _warm: Array[Resource] = []  ## the pooled kernels' shader files, loa
 
 var thread: SimThread = null
 var store: LineageStore = null
+var _stopped := false  ## `shutdown` ran: the shared textures are (being) freed, and no handle to one is given out
 
 
 ## Whether this machine can run it: a local device can be made (not under --headless) and the pooled kernels' imported shaders load.
@@ -60,8 +61,12 @@ func latest() -> Snapshot:
 	return thread.worker.latest() if thread != null else Snapshot.new()
 
 
+## Stops the simulation. The main device's views let go of their imports of the shared textures first, because the simulation frees
+## the textures it made as it stops and an import used after that crashes the driver (Direct3D 12); `texture_handles` gives none after it.
 func shutdown() -> void:
 	if thread != null:
+		_stopped = true
+		ViewRenderer.let_go_all()
 		thread.stop()
 	_warm.clear()
 
@@ -80,7 +85,7 @@ func texture_bound(kind: String, index: int, frame: int, seq: int) -> void:
 
 
 func texture_handles() -> Dictionary:
-	return thread.texture_handles() if thread != null else {}
+	return thread.texture_handles() if thread != null and not _stopped else {}
 
 
 func lineage() -> LineageStore:
