@@ -17,10 +17,10 @@ const NUTRIENT_RESOLUTION_STEP := 50
 const MIN_MEDIUM_THICKNESS := 1.0  ## water
 const DEFAULT_MEDIUM_THICKNESS := 1.0  ## what `medium_thickness` starts as (water); the other settings start as their `var` says
 const MAX_MEDIUM_THICKNESS := 100.0
-const MAX_BLOOM_DENSITY := 100.0  ## plankton blooming in each mm² of the dish every sim-day (about 2,500,000 a day, 100,000 floating at once, on the biggest dish)
+const MAX_BLOOM_DENSITY := 100.0  ## plankton blooming in each mm² of the dish every sim-day (on the biggest dish, Dish.MAX_PLANKTON is the most that float at once)
 const MIN_DISH_RADIUS := 1000.0  ## µm: 1 mm, the smallest dish a player can choose (smaller ones are not much use)
 const MIN_SIM_RADIUS := 150.0  ## µm: the smallest dish the simulation itself will run (the tests use small ones)
-const MAX_DISH_RADIUS := 90000.0  ## µm: 90 mm in radius, 180 mm across; the nutrient grid has the same number of grid squares at any size, so a big dish has coarse ones (1.8 mm each here)
+const MAX_DISH_RADIUS := 240000.0  ## µm: 240 mm in radius; the nutrient grid has the same number of grid squares at any size, so a big dish has coarse ones
 
 ## The numeric settings and the range each is held to when read back (integers stay integers); a new one is a var and a row here.
 const NUMBERS := {

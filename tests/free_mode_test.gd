@@ -121,7 +121,7 @@ func _initialize() -> void:
 	small.dish_radius = 5.0
 	d.strike(small)
 	TestUtil.check(d.radius == StartConditions.MIN_SIM_RADIUS, "radius clamped to the smallest the simulation runs")
-	small.dish_radius = 99999.0
+	small.dish_radius = 999999.0
 	d.strike(small)
 	TestUtil.check(d.radius == StartConditions.MAX_DISH_RADIUS, "radius clamped to max")
 	small.dish_radius = 3000.0
@@ -377,7 +377,7 @@ func _initialize() -> void:
 	growing.resize_to(1500.0)
 	var resizes := fake.calls_of(SimCommand.KIND_RESIZE)
 	TestUtil.check(growing.radius == 1500.0 and resizes.size() == resizes_before + 1 and is_equal_approx(resizes[-1]["args"]["radius"], 1500.0), "resize_to asks the world for the new size and the dish follows")
-	growing.resize_to(99999.0)
+	growing.resize_to(999999.0)
 	TestUtil.check(growing.radius == StartConditions.MAX_DISH_RADIUS, "...and never outgrows the largest")
 	growing.resize_to(10.0)
 	TestUtil.check(growing.radius == StartConditions.MIN_DISH_RADIUS, "...and never goes below the smallest dish")
@@ -411,7 +411,7 @@ func _initialize() -> void:
 	await _settle()
 	TestUtil.check(limited.bup_limit == 50 and limited.population() == 50 and _spec().limit == 50, "the bup limit caps the starting crowd (%d)" % limited.population())
 	TestUtil.check(StartConditions.from_dict({"bup_limit": 99999999}).bup_limit == StartConditions.MAX_BUP_LIMIT and StartConditions.from_dict({"bup_limit": 1}).bup_limit == StartConditions.MIN_BUP_LIMIT, "a saved limit is clamped to the slider's range")
-	TestUtil.check(StartConditions.MAX_DISH_RADIUS == 90000.0 and StartConditions.MAX_BUP_LIMIT == 2000000, "free mode offers dishes up to 90000 µm and limits up to 2,000,000")
+	TestUtil.check(StartConditions.MAX_DISH_RADIUS == 240000.0 and StartConditions.MAX_BUP_LIMIT == 2000000, "free mode offers dishes up to 240000 µm and limits up to 2,000,000")
 	limited.free()
 
 	# --- Nothing can be put where it would vanish: a spot the grid can't hold is refused as a source, a plankton and a dose.
