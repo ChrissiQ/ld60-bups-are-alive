@@ -41,7 +41,6 @@ var from_source := false  ## compile the kernels from GpuKernels.all() on the de
 ## The limits with `frame_queue_size` read from the project's settings and the budget from what the machine reports (the main thread calls
 ## this; the sim thread never reads a setting). The sim thread starts the memory watch on them (`start_watch`).
 static func from_settings() -> PoolLimits:
-	UserSettings.load_once()
 	var limits := PoolLimits.new()
 	limits.frame_queue_size = int(ProjectSettings.get_setting("rendering/rendering_device/vsync/frame_queue_size", 2))
 	limits.machine = MachineMemory.read(RenderingServer.get_video_adapter_type(), MachineMemory.card_handles())

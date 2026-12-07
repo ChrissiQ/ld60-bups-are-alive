@@ -223,10 +223,10 @@ def component_size_section():
             ("Gauge bar", "%s px high" % num(bar), "Reserve"),
             ("Gauge tick", "%s px wide" % num(tick), "Marks on a gauge"),
             ("Genome band", "%s × %s px" % (num(gw), num(gh)), "At 100%; grows with the text"),
-            ("Dialog padding", "%s px" % num(gd("scripts/dialog_style.gd", "PAD")), "At the sides"),
+            ("Dialog padding", "%s px" % num(gd("ui/dialog_style.gd", "PAD")), "At the sides"),
             ("Readout value", "%s px wide" % num(gd("ui/bup_gauges.gd", "VALUE_WIDTH")), "Gauge number and word"),
             ("Watch list", "%s px high at most" % num(gd("ui/watch_list.gd", "SCROLL_MAX_HEIGHT")), "Scrolls beyond it"),
-            ("Tooltip", "%d characters a line" % gd("scripts/ui_text.gd", "TOOLTIP_WIDTH"), "Longer text wraps"),
+            ("Tooltip", "%d characters a line" % gd("ui/ui_text.gd", "TOOLTIP_WIDTH"), "Longer text wraps"),
             ("Encyclopedia", "%s × %s of the window" % (pct(gd("ui/encyclopedia_panel.gd", "WIDTH_SHARE")), pct(gd("ui/encyclopedia_panel.gd", "HEIGHT_SHARE"))), "At 100%; grows with the setting")]
     return table(["Component", "Size", "Notes"], "".join("<tr><td>%s</td><td>%s</td><td>%s</td></tr>" % (e(a), e(b), e(c)) for a, b, c in rows), ["14rem", "16rem", None])
 

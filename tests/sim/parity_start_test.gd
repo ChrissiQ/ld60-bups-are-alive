@@ -14,7 +14,7 @@ extends SceneTree
 ## G  45 mm dishes struck with nutrient detail 100, 200 and 400 have grids of 100², 200² and 400² cells (squares_across: 3,600 wanted,
 ##    capped by the detail).
 ## F  A bare 3 mm dish (no bups, no nutrient, feed 3 units/mm² an hour) run about an hour at x3,600: the grid gains
-##    Dish.feed_per_second(3) x (the world time that passed) x (the sum of the feed's weights: the inside cells' count) x the cell's area,
+##    Medium.feed_per_second(3) x (the world time that passed) x (the sum of the feed's weights: the inside cells' count) x the cell's area,
 ##    within 1e-3 relative (every step adds feed x delta x weight to each cell; diffusion moves it, keeping the total).
 
 var g: ParityGame
@@ -109,7 +109,7 @@ func _feed() -> void:
 	var weights := 0.0
 	for w in grid.weights:
 		weights += w
-	var want := Dish.feed_per_second(3.0) * (t1 - t0) * weights * gs.y * gs.y
+	var want := Medium.feed_per_second(3.0) * (t1 - t0) * weights * gs.y * gs.y
 	var gain := ParityGame.total(after) - ParityGame.total(before)
 	TestUtil.show(t1 - t0 >= 3000.0 and absf(gain - want) <= 1e-3 * want and after.count() == 0, "F a bare dish fed 3 units/mm² an hour for %.0f s gains %.4f, want %.4f (weights %.2f over %d inside cells)" % [t1 - t0, gain, want, weights, grid.inside_count])
 	d.queue_free()

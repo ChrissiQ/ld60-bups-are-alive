@@ -767,11 +767,6 @@ static func cap_for(dish_radius: float) -> int:
 	return maxi(StartConditions.MAX_SQUARES, int(dish_radius))
 
 
-## The nutrient the feed adds every second, as a concentration, for a feed of `density` units to each mm² every hour.
-static func feed_per_second(density: float) -> float:
-	return density * Medium.CONCENTRATION_PER_DENSITY / 3600.0
-
-
 # --- The bups --------------------------------------------------------------------------------
 
 ## What the newest snapshot says of the dish (null until one has it): taken from each snapshot while in view, looked up while parked.

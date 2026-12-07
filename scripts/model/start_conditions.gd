@@ -107,7 +107,7 @@ static func from_dict(d: Dictionary) -> StartConditions:
 			var founder := {}
 			if entry is Dictionary:
 				if entry.get("name") is String:
-					founder["name"] = Dish.cleaned_name(entry["name"])
+					founder["name"] = BupNames.clean(entry["name"])
 				if Genome.is_hex_color(entry.get("color")):
 					founder["color"] = entry["color"].to_lower()
 			c.founders.append(founder)

@@ -26,7 +26,7 @@ Where the game's screen code lives:
 | What holds the game (pauses and holds) | `scripts/play_holds.gd` |
 | A dish's selection and hover | `Dish.selected`, `Dish.hovered`, `scripts/dish_pick.gd` |
 | State carried between screens | `scripts/session.gd` |
-| How a dish begins | `scripts/start_conditions.gd` |
+| How a dish begins | `scripts/model/start_conditions.gd` |
 | The experiments' goals | `scripts/goal_tracker.gd` |
 | Screen paths | `scripts/scenes.gd` |
 
@@ -80,7 +80,7 @@ Further rules:
 
 ### Dialogs
 
-Dialogs are styled in `scripts/dialog_style.gd`; the look is in the design system page under "Floating surfaces".
+Dialogs are styled in `ui/dialog_style.gd`; the look is in the design system page under "Floating surfaces".
 
 ### Interface size
 

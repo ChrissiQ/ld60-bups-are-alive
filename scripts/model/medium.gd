@@ -14,3 +14,8 @@ const DIFFUSE_INTERVAL := 5.0  ## seconds between solves of the nutrient field's
 const DIFFUSE_ACCURACY := 0.004  ## the most D dt / square^2 one solve of the diffusion is allowed (how far the nutrient spreads in it, in cells): a longer stretch is solved in pieces, down to DIFFUSE_INTERVAL.
 const CLOUD_HANDOVER := 0.5  ## a plankton's nutrient is kept as a Gaussian cloud until its sigma is this share of a grid cell, then given to the grid
 const CLOUD_CUT := 0.1  ## a cloud is looked for out to where it falls to this share of the detection floor (about 3-4 sigma): beyond, it is nothing a bup can tell from the medium or use
+
+
+## The nutrient the feed adds every second, as a concentration, for a feed of `density` units to each mm² every hour.
+static func feed_per_second(density: float) -> float:
+	return density * CONCENTRATION_PER_DENSITY / 3600.0

@@ -22,7 +22,7 @@ static func _label(key: String) -> String:
 		"donor": return Strings.t("hud.colony_donors")
 		"key": return Strings.t("hud.colony_key")
 		"generation": return Strings.t("hud.colony_generation")
-	return Genome.label(key)
+	return Strings.t("genes." + key)  # (a gene's name as the readouts show it)
 
 
 static func format(key: String, value: float) -> String:

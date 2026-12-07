@@ -144,22 +144,17 @@ static func allele_fraction(locus: String, value: float) -> float:
 	return clampf((value - spec[0]) / (spec[1] - spec[0]), 0.0, 1.0)
 
 
-## The name of the mutator allele nearest a fold (on the log scale the alleles are spread on), for a bup that is a mutator at all: a fold of 1 is just the usual rate and has none.
-static func mutator_allele_name(fold: float) -> String:
+## The text key (text/strings.cfg) of the name of the mutator allele nearest a fold (on the log scale the alleles are spread on), for a bup that is a mutator at all: a fold of 1 is just the usual rate and has none.
+static func mutator_allele_key(fold: float) -> String:
 	var best: Array = MUTATOR_ALLELES[0]
 	for allele: Array in MUTATOR_ALLELES:
 		if absf(log(fold) - log(allele[0])) < absf(log(fold) - log(best[0])):
 			best = allele
-	return Strings.t(best[1])
+	return best[1]
 
 
 ## How each gene is shown: its short label and decimals, so every readout agrees.
 const LABELED := ["speed", "sense", "metabolism", "size", "mutator"]  ## the traits the readouts list, in order
-
-
-## A trait's name as the readouts show it (see text/strings.cfg).
-static func label(gene: String) -> String:
-	return Strings.t("genes." + gene)
 
 
 const DECIMALS := {"speed": 0, "sense": 0, "metabolism": 2, "size": 1, "mutator": 1}

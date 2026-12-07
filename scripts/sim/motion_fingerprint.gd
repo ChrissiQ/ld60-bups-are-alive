@@ -1,6 +1,6 @@
 class_name MotionFingerprint
 extends RefCounted
-## What the motion table (scripts/motion_table.gd) was measured from, as two hashes it carries with it, so that a table
+## What the motion table (scripts/model/motion_table.gd) was measured from, as two hashes it carries with it, so that a table
 ## measured from a swimmer that no longer exists is found rather than trusted.
 ##   - The constants hash covers the constants of the real run-and-tumble swimming (SimConstants.MOTION_INPUTS).
 ##   - The code hash covers the text of the swimming kernel (GpuKernelsField.K_SWIM, which the pooled world's swim kernel is

@@ -4,25 +4,21 @@ extends RefCounted
 ## the game started: it is on when the machine is not classed enough (`PoolLimits.classify`), and the player does not choose it. A dish that is
 ## already over a limit (a saved one or one thawed) runs as it is and cannot be given more: the ranges offered for it end at what it has.
 
-## What the machine reported at start. Null until read; the simulation's start sets it to what it read itself (`SimService`), and the tests set a
-## made-up machine here.
-static var machine: MachineMemory = null
-
 ## The text of the start notices last shown, so the same ones are not shown again for the next game in the same run.
 static var last_notice := ""
 
 
 ## The machine's report (read now when nothing has set it).
 static func report() -> MachineMemory:
-	if machine == null:
-		machine = MachineMemory.read(RenderingServer.get_video_adapter_type(), MachineMemory.card_handles())
-	return machine
+	if MachineMemory.reported == null:
+		MachineMemory.reported = MachineMemory.read(RenderingServer.get_video_adapter_type(), MachineMemory.card_handles())
+	return MachineMemory.reported
 
 
 ## Whether there is no pool to protect and no machine was set: the main thread has no rendering device (a headless run: the adapter's type and
 ## memory cannot be read, so the machine would be classed by a guess) or the world's backend cannot simulate (the stub). No memory class applies.
 static func _no_pool() -> bool:
-	return machine == null and (RenderingServer.get_rendering_device() == null or not WorldClient.shared().can_simulate())
+	return MachineMemory.reported == null and (RenderingServer.get_rendering_device() == null or not WorldClient.shared().can_simulate())
 
 
 static func is_low() -> bool:

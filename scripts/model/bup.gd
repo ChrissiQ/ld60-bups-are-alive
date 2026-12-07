@@ -1,7 +1,7 @@
 class_name Bup
 extends RefCounted
 ## What a bup is, as numbers and formulas. The living bups themselves are in the pooled GPU world
-## (scripts/sim/sim_core.gd, gpu/kernels_life.gd), which reads every constant here through scripts/sim_constants.gd.
+## (scripts/sim/sim_core.gd, gpu/kernels_life.gd), which reads every constant here through scripts/sim/sim_constants.gd.
 ##
 ## A bup takes nutrient into an energy reserve, grows exponentially as fast as its metabolism and
 ## reserve allow, and divides once it has added a fixed amount of mass since birth (the "adder":
@@ -61,7 +61,7 @@ const MOTION_STRUCTURE := 500.0  ## µm: the size of the smallest structure in t
 const STEERING_WINDOW := 3600.0  ## seconds of swimming over which the steering readout asks whether a bup ends up further up the slope: an hour, about a generation and a half. Shorter and nearly every bup reads blind (a minute of drift is lost in its random walk wherever the slope is gentle); at an hour the words spread from blind where it is flat to sure on a cloud's flank (measured on 10 mm and 90 mm dishes at 100 h: about 40% blind, 30% faint, 15% clear, 15% sure)
 const FINE_STEP := 0.25  ## steps this short or shorter follow individual runs and tumbles
 # How a swimmer moves over many runs at once (long steps, fast playback) is not set here: it is measured from the run-and-tumble
-# model above (the constants of Biology and this file), by tools/gen_motion_table.gd, into scripts/motion_table.gd. A change to
+# model above (the constants of Biology and this file), by tools/gen_motion_table.gd, into scripts/model/motion_table.gd. A change to
 # a constant of the swimming makes that table stale; tests/motion_table_test.gd says so.
 
 
@@ -70,8 +70,3 @@ static func mass_to_add(genome: Dictionary) -> float:
 	var r: float = genome["size"]
 	return ADD_MASS_FACTOR * r * r
 
-
-## The size word in a bup's default name, going by the size its genome grows to. Only BupNames uses this:
-## to show a bup's name, ask the dish (`Dish.bup_name`).
-static func title_for(size_gene: float) -> String:
-	return Strings.t("bups.small") if size_gene < 3.5 else (Strings.t("bups.large") if size_gene > 5.5 else Strings.t("bups.medium"))

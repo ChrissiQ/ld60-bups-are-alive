@@ -27,7 +27,7 @@ The log is JSON:
 
 ### The frame record
 
-`recent_frames` and `recent_iterations` come from `FrameRecord` (`scripts/frame_record.gd`), a fixed-size ring that the `DebugHotkey` autoload keeps always on, with the overlay shown or not. It costs a few clock reads a frame, allocates nothing and does not depend on the number of dishes. Both blocks cover the last ten seconds before F12 was pressed (not the frames the game is held for while the log is written).
+`recent_frames` and `recent_iterations` come from `FrameRecord` (`scripts/sim/frame_record.gd`), a fixed-size ring that the `DebugHotkey` autoload keeps always on, with the overlay shown or not. It costs a few clock reads a frame, allocates nothing and does not depend on the number of dishes. Both blocks cover the last ten seconds before F12 was pressed (not the frames the game is held for while the log is written).
 
 For each frame it records:
 

@@ -19,6 +19,10 @@ extends RefCounted
 
 const UNKNOWN := -1
 
+## What the machine reported at start. Null until read; the simulation's start sets it to what it read itself (`SimService`), and the tests set a
+## made-up machine here. The game's screens judge the machine by it (`MemoryMode`).
+static var reported: MachineMemory = null
+
 var physical := UNKNOWN
 var available := UNKNOWN
 var adapter_type := RenderingDevice.DEVICE_TYPE_OTHER

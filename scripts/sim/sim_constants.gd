@@ -1,13 +1,13 @@
 class_name SimConstants
 extends RefCounted
 ## The simulation defines no numbers of its own. Every constant the pooled world's kernels use is
-## gathered here from the scripts that document it (biology.gd, bup.gd, genome.gd, dish.gd) and
+## gathered here from the scripts that document it (biology.gd, bup.gd, genome.gd, medium.gd, start_conditions.gd) and
 ## handed over once (SimCore loads it into the P slots and tables named in gpu/gpu_layout.gd). Add a
 ## constant by adding it to this dictionary and to the layout's P table, never by writing the value in a kernel.
 
 ## Every constant in build() is one of these two lists, and the test (tests/motion_table_test.gd) fails for one that is in
 ## neither. This is how a new constant gets a decision: does the real run-and-tumble swimming read it? The coarse motion of
-## long steps is measured from that swimming (scripts/motion_table.gd, made by tools/gen_motion_table.gd), so a change to
+## long steps is measured from that swimming (scripts/model/motion_table.gd, made by tools/gen_motion_table.gd), so a change to
 ## any of the first list makes the table stale, and the test says so (see MotionFingerprint).
 const MOTION_INPUTS := [
 	"tumble_base", "chemotaxis_gain", "tumble_up_factor", "tumble_seconds", "tumble_turn_mean", "tumble_turn_spread",

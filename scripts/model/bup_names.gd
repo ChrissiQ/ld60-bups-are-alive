@@ -27,9 +27,15 @@ static func random_pool() -> Array[String]:
 			push_error("No names in %s" % RANDOM_NAMES_FILE)
 	return _random_names
 
+## The size word in a bup's default name, going by the size its genome grows to. Only `default_name` uses this:
+## to show a bup's name, ask the dish (`Dish.bup_name`).
+static func title_for(size_gene: float) -> String:
+	return Strings.t("bups.small") if size_gene < 3.5 else (Strings.t("bups.large") if size_gene > 5.5 else Strings.t("bups.medium"))
+
+
 ## "lil bup #578": its size word, going by the size its genome grows to, and its number (its id).
 static func default_name(size_gene: float, id: int) -> String:
-	return Strings.t("bups.name", [Bup.title_for(size_gene), UiText.group(str(id))])
+	return Strings.t("bups.name", [title_for(size_gene), UiText.group(str(id))])
 
 
 ## What a typed name becomes: no line breaks or control characters, spaces trimmed, a sensible length.

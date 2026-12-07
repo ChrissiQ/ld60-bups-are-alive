@@ -1,6 +1,6 @@
 extends SceneTree
 
-const Blur := preload("res://scripts/field_blur.gd")
+const Blur := preload("res://ui/field_blur.gd")
 ## Run: godot --headless --path . -s tests/field_blur_test.gd
 ## A click away from a text field takes the keyboard from it, and a click on it does not (FieldBlur).
 

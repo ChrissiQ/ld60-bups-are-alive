@@ -52,7 +52,7 @@ func show_bup(info: Dictionary, with_tips := true) -> void:
 				var fold: float = info.get(Genome.INFO_KEYS["mutator"], 1.0)
 				var shade := Genome.allele_fraction(locus, fold)
 				slot.show_allele(shade, true)
-				value_label.text = Strings.t("genome.fold", [String.num(fold, 0 if fold >= 10.0 else 1)]) + ("  " + Genome.mutator_allele_name(fold) if fold > MUTATOR_NAMED_ABOVE else "")
+				value_label.text = Strings.t("genome.fold", [String.num(fold, 0 if fold >= 10.0 else 1)]) + ("  " + Strings.t(Genome.mutator_allele_key(fold)) if fold > MUTATOR_NAMED_ABOVE else "")
 			_:
 				var value: float = info[Genome.INFO_KEYS[locus]]
 				var shade := Genome.allele_fraction(locus, value)

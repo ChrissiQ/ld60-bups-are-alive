@@ -3016,7 +3016,7 @@ func _put_dishp(row: int) -> void:
 	u.call(GpuLayout.DP_BIN_BASE, cd.bin_base)
 	u.call(GpuLayout.DP_BINS_ACROSS, cd.bins_across)
 	fl.call(GpuLayout.DP_BIN_SIZE, 0.5 * g.spacing)
-	fl.call(GpuLayout.DP_FEED, Dish.feed_per_second(s.feed_density) * delta)
+	fl.call(GpuLayout.DP_FEED, Medium.feed_per_second(s.feed_density) * delta)
 	fl.call(GpuLayout.DP_UPKEEP_SCALE, s.upkeep)
 	u.call(GpuLayout.DP_LIMIT, s.limit)
 	u.call(GpuLayout.DP_CAP, cd.cap)

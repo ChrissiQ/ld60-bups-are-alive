@@ -28,10 +28,10 @@ func _walk(node: Node, who: String) -> void:
 func _init() -> void:
 	# (Bare scripts don't start autoloads; add the dialog style hook the way the project does.)
 	var hook := Node.new()
-	hook.set_script(load("res://scripts/dialog_style.gd"))
+	hook.set_script(load("res://ui/dialog_style.gd"))
 	root.add_child(hook)
 	await process_frame  # nodes added in _init only enter the tree on the first frame
-	TestUtil.check(str(ProjectSettings.get_setting("autoload/DialogStyle")) == "*res://scripts/dialog_style.gd", "DialogStyle is registered as an autoload")
+	TestUtil.check(str(ProjectSettings.get_setting("autoload/DialogStyle")) == "*res://ui/dialog_style.gd", "DialogStyle is registered as an autoload")
 
 	# 1. The font files and their license ship with the game.
 	for w in [500, 700]:
@@ -46,13 +46,13 @@ func _init() -> void:
 
 	# 2. Nothing defines or overrides a font anywhere else.
 	var scanned := 0
-	for dir in ["res://scenes", "res://scripts"]:
+	for dir in ["res://scenes", "res://scripts", "res://scripts/model", "res://ui"]:
 		for path in TestUtil.files([dir], ["tscn", "tres", "gd"]):
 			var text := FileAccess.get_file_as_string(path)
 			scanned += 1
 			for needle in ["SystemFont", "FontVariation", "theme_override_fonts", "load_dynamic_font", ".woff"]:
 				TestUtil.check(not text.contains(needle) or (needle == "FontVariation" and path == "res://scripts/user_settings.gd"), "%s contains '%s'" % [path, needle])  # (user_settings shortens big text's lines in the theme's fonts)
-			if path != THEME and path != "res://scripts/ui_text.gd":
+			if path != THEME and path != "res://ui/ui_text.gd":
 				TestUtil.check(not text.contains(".otf") and not text.contains(".ttf"), "%s references a font file directly; fonts belong in the theme" % path)
 	TestUtil.check(scanned > 10, "scanned the project (%d files)" % scanned)
 

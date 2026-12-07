@@ -1,6 +1,6 @@
 extends SceneTree
 ## Run: godot --headless --path . -s tests/memory_mode_test.gd
-## Low-memory mode, headless, over made-up machines (MemoryMode.machine) and FakeWorld.
+## Low-memory mode, headless, over made-up machines (MachineMemory.reported) and FakeWorld.
 ## Expected values [derived from PoolLimits: MIN_PHYSICAL 3 GiB, MIN_FREE 1 GiB, BUDGET_SHARE 0.4,
 ## DISCRETE_BUDGET 2 GiB, ENOUGH_BUDGET 3 GiB, LOW_BUPS 500,000, LOW_DISHES 10, LOW_GRID 200]:
 ##  - class: 16 GiB with 8 free is enough (not low mode); 4 GiB with 3 free has a budget of 1.6 GiB, under the 3 GiB a dish of the largest size
@@ -31,7 +31,7 @@ func _run() -> void:
 	_notices()
 	_no_pool()
 	await _dishes()
-	MemoryMode.machine = null
+	MachineMemory.reported = null
 	TestUtil.finish(self, "OK memory_mode_test")
 
 
@@ -46,18 +46,18 @@ func _classes() -> void:
 	TestUtil.check(PoolLimits.classify(card) == PoolLimits.MACHINE_LOW, "a 2 GiB card has 1.5 GiB: low")
 	card.card_dedicated = 8 * GIB
 	TestUtil.check(PoolLimits.classify(card) == PoolLimits.MACHINE_ENOUGH, "an 8 GiB card: enough")
-	MemoryMode.machine = _machine(16, 8)
+	MachineMemory.reported = _machine(16, 8)
 	TestUtil.check(not MemoryMode.is_low() and not MemoryMode.is_below(), "enough: not low-memory mode")
-	MemoryMode.machine = _machine(4, 3)
+	MachineMemory.reported = _machine(4, 3)
 	TestUtil.check(MemoryMode.is_low() and not MemoryMode.is_below(), "low: low-memory mode, not below")
-	MemoryMode.machine = _machine(2, 1.5)
+	MachineMemory.reported = _machine(2, 1.5)
 	TestUtil.check(MemoryMode.is_low() and MemoryMode.is_below(), "below: low-memory mode and below")
 
 
 func _limits_in_ranges() -> void:
-	MemoryMode.machine = _machine(16, 8)
+	MachineMemory.reported = _machine(16, 8)
 	TestUtil.check(MemoryMode.max_bup_limit() == StartConditions.MAX_BUP_LIMIT and MemoryMode.max_resolution() == StartConditions.MAX_NUTRIENT_RESOLUTION and MemoryMode.max_dishes() == GpuLayout.D_MAX, "enough: the interface's own ranges")
-	MemoryMode.machine = _machine(4, 3)
+	MachineMemory.reported = _machine(4, 3)
 	TestUtil.check(MemoryMode.max_bup_limit() == 500000 and MemoryMode.max_bup_limit(100000) == 500000, "low: bup limit at most 500,000")
 	TestUtil.check(MemoryMode.max_bup_limit(800000) == 800000, "a dish already over keeps what it has")
 	TestUtil.check(MemoryMode.max_resolution() == 200 and MemoryMode.max_dishes() == 10, "low: grid 200, dishes 10")
@@ -85,33 +85,33 @@ func _no_pool() -> void:
 	var stub := FakeSimBackend.new()
 	stub.simulates = false
 	service.use_backend(stub)
-	MemoryMode.machine = null
+	MachineMemory.reported = null
 	TestUtil.check(not MemoryMode.is_low() and not MemoryMode.is_below() and MemoryMode.start_notices().is_empty(), "nothing can simulate: no memory class and no notices")
 	TestUtil.check(MemoryMode.max_bup_limit() == StartConditions.MAX_BUP_LIMIT and MemoryMode.max_resolution() == StartConditions.MAX_NUTRIENT_RESOLUTION and MemoryMode.max_dishes() == GpuLayout.D_MAX, "and the interface's own ranges")
 	service.use_backend(FakeSimBackend.new())
-	TestUtil.check(not MemoryMode.is_low() and MemoryMode.machine == null, "and with no rendering device even a backend that simulates has no class (a headless run)")
-	MemoryMode.machine = _machine(4, 3)
+	TestUtil.check(not MemoryMode.is_low() and MachineMemory.reported == null, "and with no rendering device even a backend that simulates has no class (a headless run)")
+	MachineMemory.reported = _machine(4, 3)
 	TestUtil.check(MemoryMode.is_low(), "a machine set explicitly is still judged")
-	MemoryMode.machine = null
+	MachineMemory.reported = null
 
 
 func _notices() -> void:
-	MemoryMode.machine = _machine(16, 0.5)
+	MachineMemory.reported = _machine(16, 0.5)
 	var below := MemoryMode.below_text()
 	TestUtil.check(below == "This computer has 0.5 GB of memory free; the game needs about 1 GB. It runs in low memory mode and may be slow.", "below text (free): " + below)
-	MemoryMode.machine = _machine(2, 1.5)
+	MachineMemory.reported = _machine(2, 1.5)
 	TestUtil.check(MemoryMode.below_text() == "This computer has 2 GB of memory; the game needs about 3 GB. It runs in low memory mode and may be slow.", "below text (installed): " + MemoryMode.below_text())
 	TestUtil.check(MemoryMode.low_text() == "Low memory mode: dishes are limited to 500,000 bups, 10 dishes and 200 x 200 grid detail.", "low text: " + MemoryMode.low_text())
 	TestUtil.check(MemoryMode.start_notices().size() == 2, "below: both notices")
-	MemoryMode.machine = _machine(4, 3)
+	MachineMemory.reported = _machine(4, 3)
 	TestUtil.check(MemoryMode.start_notices().size() == 1, "low but not below: the low notice only")
-	MemoryMode.machine = _machine(16, 8)
+	MachineMemory.reported = _machine(16, 8)
 	TestUtil.check(MemoryMode.start_notices().is_empty(), "enough: none")
 	TestUtil.check(MemoryMode.gb_text(int(7.84 * GIB)) == "7.8 GB" and MemoryMode.gb_text(3 * GIB) == "3 GB", "sizes are GB with one decimal at most")
 
 
 func _dishes() -> void:
-	MemoryMode.machine = _machine(4, 3)
+	MachineMemory.reported = _machine(4, 3)
 	root.get_node("SimService").use_backend(FakeWorld.new())
 	var chosen := TestUtil.small_start()
 	chosen.bups = 20

@@ -16,7 +16,7 @@ func _asked_for() -> Dictionary:
 				asked[m.get_string(1)] = path
 	var code_key := RegEx.create_from_string('Strings\\.(?:t|raw|has_key)\\("([a-z0-9_]+\\.[a-z0-9_]+)"')
 	var dynamic := RegEx.create_from_string('Strings\\.t\\("([a-z0-9_]+\\.[a-z0-9_]+_)" \\+')
-	for dir in ["res://scripts", "res://ui"]:
+	for dir in ["res://scripts", "res://scripts/model", "res://ui"]:
 		for path: String in TestUtil.files([dir], ["gd"]):
 			if path.ends_with("/strings.gd"):
 				continue  # (its notes use example keys)
@@ -88,7 +88,7 @@ func _init() -> void:
 	# them, and then every text shows as its key: so each one a script names must be in every preset's filter.
 	var raw_file := RegEx.create_from_string('"res://([^"]+\\.(?:cfg|txt|json|csv))"')
 	var needed := {}
-	for dir in ["res://scripts", "res://ui"]:
+	for dir in ["res://scripts", "res://scripts/model", "res://ui"]:
 		for path: String in TestUtil.files([dir], ["gd"]):
 			for m in raw_file.search_all(FileAccess.get_file_as_string(path)):
 				needed[m.get_string(1)] = path

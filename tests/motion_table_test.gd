@@ -1,7 +1,7 @@
 extends SceneTree
 ## Run: godot --headless --path . -s tests/motion_table_test.gd
 ## The motion of fast playback (long steps, the coarse model) is read from a table measured from the real run-and-tumble
-## swimming (scripts/motion_table.gd, made by tools/gen_motion_table.gd). This keeps the two from drifting apart:
+## swimming (scripts/model/motion_table.gd, made by tools/gen_motion_table.gd). This keeps the two from drifting apart:
 ##   1. every constant handed to the simulation is classed as a motion input or not, so a new one gets a decision;
 ##   2. the table carries hashes of what it was measured from (the constants, and the text of the swimming kernel,
 ##      GpuKernelsField.K_SWIM) and they must match what is there now; a kernel whose text cannot be found never matches;

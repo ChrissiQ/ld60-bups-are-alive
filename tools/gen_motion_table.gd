@@ -1,5 +1,5 @@
 extends SceneTree
-## Measures the motion table (scripts/motion_table.gd) from the real run-and-tumble swimming, and writes it.
+## Measures the motion table (scripts/model/motion_table.gd) from the real run-and-tumble swimming, and writes it.
 ##
 ## A table is the average of many runs, because one run's drift in a weak gradient is mostly sampling error. In two steps:
 ##
@@ -37,7 +37,7 @@ extends SceneTree
 ## constants rather than measured (see _flat_diffusion): in a flat medium nothing sets a heading, and the measurement
 ## has nothing to climb.
 
-const OUT := "res://scripts/motion_table.gd"
+const OUT := "res://scripts/model/motion_table.gd"
 const V := 20.0  ## µm/s: the swimmers' speed (the table is per unit of speed: this only has to be one the run can measure)
 const C0 := 10000.0  ## the concentration at the ramp's centre; far above any detection floor, so the floor does not matter
 const RADIUS := 1200.0  ## µm: wide enough that no wall is in reach

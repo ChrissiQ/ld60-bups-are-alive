@@ -395,7 +395,7 @@ A bup shorter on screen than `Bup.MIN_VISIBLE_LENGTH_PX` is not a capsule. Those
 
 ## Biology in the kernels
 
-The model is the kernels (`gpu/kernels_life.gd` and its neighbours); the constants it uses are in `scripts/biology.gd` and `Genome`.
+The model is the kernels (`gpu/kernels_life.gd` and its neighbours); the constants it uses are in `scripts/model/biology.gd` and `Genome`.
 
 ### Nutrient intake
 
@@ -499,7 +499,7 @@ Every word of the bup record (the 64-bit id as two uint words, `R_ID_LO` and `R_
 
 | Kind | Meaning |
 |---|---|
-| `const` | From `SimConstants.build()` (`scripts/sim_constants.gd`), set at the load. |
+| `const` | From `SimConstants.build()` (`scripts/sim/sim_constants.gd`), set at the load. |
 | `array` | An array. |
 | `dish` | Set for each dish. |
 | `batch` | Set for each iteration. |
