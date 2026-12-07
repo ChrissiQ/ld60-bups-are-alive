@@ -1,0 +1,39 @@
+# Puts the Linux debug library (native/bin/libbups.linux.template_debug.x86_64.so) in place for a workflow that runs the project: a Godot
+# that is not an export loads the debug one. It is built only when no cached one matches what it is built from (the tracked native
+# sources, the godot-cpp commit pinned in build-native.yml, and this file's build command); otherwise the cached one is restored.
+name: Native library for Linux
+description: Restores or builds native/bin/libbups.linux.template_debug.x86_64.so.
+runs:
+  using: composite
+  steps:
+    - id: pin
+      shell: bash
+      run: |
+        commit="$(sed -n 's/^  GODOT_CPP_COMMIT: *//p' .github/workflows/build-native.yml)"
+        [ -n "$commit" ] || { echo "::error::GODOT_CPP_COMMIT was not found in build-native.yml"; exit 1; }
+        echo "commit=$commit" >> "$GITHUB_OUTPUT"
+    - id: cache
+      uses: actions/cache/restore@v4
+      with:
+        path: native/bin/libbups.linux.template_debug.x86_64.so
+        key: native-linux-debug-${{ steps.pin.outputs.commit }}-${{ hashFiles('native/SConstruct', 'native/src/**', '.github/actions/native-linux/action.yml') }}
+    - if: steps.cache.outputs.cache-hit != 'true'
+      uses: actions/setup-python@v5
+      with: { python-version: "3.12" }
+    - if: steps.cache.outputs.cache-hit != 'true'
+      name: Build the debug library
+      shell: bash
+      env:
+        COMMIT: ${{ steps.pin.outputs.commit }}
+      run: |
+        pip install scons
+        git clone https://github.com/godotengine/godot-cpp native/godot-cpp
+        git -C native/godot-cpp checkout "$COMMIT"
+        (cd native && scons platform=linux arch=x86_64 target=template_debug api_version=4.5 -j4)
+        test -f native/bin/libbups.linux.template_debug.x86_64.so
+    # Saved straight after the build, so a run whose tests fail still keeps it.
+    - if: steps.cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: native/bin/libbups.linux.template_debug.x86_64.so
+        key: ${{ steps.cache.outputs.cache-primary-key }}

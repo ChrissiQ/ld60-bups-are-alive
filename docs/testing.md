@@ -24,7 +24,7 @@ tools/run_headless_tests.sh toolbar strings  # only these (a name with or withou
 
 - It finds the tests by file name (`tests/*_test.gd`; `dialog_test` has a scene of the same name and runs as that scene), so a new test is picked up with no list to edit. Each runs as its own Godot process (`GODOT` names the binary, default `godot` on the PATH) with a timeout (`HEADLESS_TEST_TIMEOUT`, seconds), and writes its log to the folder named. It prints a line per test and a summary, and exits non-zero if any failed.
 - A test counts as passed only when its OK line is in its log; the exit status is not read. A script error can leave a test hanging until the timeout.
-- `.github/workflows/headless-tests.yml` (`headless-tests`) runs all of them on every push and pull request, after building the Linux native library and importing the project; the logs are kept as an artifact.
+- `.github/workflows/headless-tests.yml` (`headless-tests`) runs all of them on every push and pull request, after putting the Linux native library in place (cached; built only when its sources change) and importing the project; the logs are kept as an artifact.
 - By hand, one test runs as `godot --headless --path . -s tests/<name>.gd` (a scene as `godot --headless --path . res://tests/dialog_test.tscn`).
 - Run `godot --headless --path . --import` after adding a `class_name` script or a new asset.
 - A headless run is given a 1280 x 720 window and ignores the saved preferences. Its simulation backend is the stub (see [simulation.md](simulation.md#overview)).

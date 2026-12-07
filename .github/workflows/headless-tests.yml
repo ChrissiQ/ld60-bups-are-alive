@@ -1,6 +1,6 @@
 # Runs the headless tests (tests/*_test.gd, all of them, through tools/run_headless_tests.sh) on every push and
-# pull request, and by hand. They need no GPU: the Linux native library is built first (build-native.yml, for Linux
-# only), then the project is imported and each test runs as its own Godot process.
+# pull request, and by hand. They need no GPU: the Linux native library is put in place (.github/actions/native-linux: cached,
+# built only when its sources change), then the project is imported and each test runs as its own Godot process.
 #
 # A test counts as passed only when its OK line is in its log; its exit status is not read. The logs are kept as an
 # artifact. The simulation tests (tests/sim/) are not run here: see sim-tests.yml.
@@ -10,20 +10,12 @@ on:
   pull_request:
   workflow_dispatch:
 jobs:
-  native:
-    uses: ./.github/workflows/build-native.yml
-    with:
-      targets: '[{"os":"ubuntu-latest","platform":"linux","arch":"x86_64"}]'
   tests:
-    needs: native
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: bups-linux
-          path: native/bin
+      - uses: ./.github/actions/native-linux
       - uses: ./.github/actions/setup-godot
       - name: Import the project
         run: godot --headless --path . --import || true # (the first import may exit badly yet leave a good result)

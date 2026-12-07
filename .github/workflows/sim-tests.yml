@@ -33,18 +33,7 @@ jobs:
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
-      - run: pip install scons
-      # The project loads the lineage store, and a Godot that is not an export loads the debug library.
-      - name: Build the lineage store for Linux
-        run: |
-          commit="$(sed -n 's/^  GODOT_CPP_COMMIT: *//p' .github/workflows/build-native.yml)"
-          [ -n "$commit" ] || { echo "::error::GODOT_CPP_COMMIT was not found in build-native.yml"; exit 1; }
-          git clone https://github.com/godotengine/godot-cpp native/godot-cpp
-          git -C native/godot-cpp checkout "$commit"
-          (cd native && scons platform=linux arch=x86_64 target=template_debug api_version=4.5 -j4)
-          test -f native/bin/libbups.linux.template_debug.x86_64.so
+      - uses: ./.github/actions/native-linux
       - name: Install lavapipe, xvfb and the Vulkan loader
         run: |
           sudo apt-get update
