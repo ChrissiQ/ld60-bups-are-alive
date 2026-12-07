@@ -88,7 +88,6 @@ release() {
 }
 stop_watchdog() {
 	if [ -n "$watchdog" ]; then
-		pkill -P "$watchdog" 2>/dev/null
 		kill "$watchdog" 2>/dev/null
 		wait "$watchdog" 2>/dev/null
 		watchdog=""
@@ -112,14 +111,18 @@ mkdir -p "$(dirname "$out")"
 child=$!
 
 if [ -n "${RUN_TIMEOUT:-}" ]; then
-	# The timer only acts while the run is still going, so a finished run is never marked.
+	# The timer only acts while the run is still going, so a finished run is never marked. Stopping the timer stops
+	# its sleep too (a sleep left running would hold the caller's input open until it ends), and it reads no input.
 	(
-		sleep "$RUN_TIMEOUT"
+		sleep "$RUN_TIMEOUT" &
+		sleeper=$!
+		trap 'kill "$sleeper" 2>/dev/null; exit 0' TERM
+		wait "$sleeper"
 		if kill -0 "$child" 2>/dev/null; then
 			: > "$LOCK_DIR/timed-out"
 			kill -TERM "$child" 2>/dev/null
 		fi
-	) >/dev/null 2>&1 &
+	) </dev/null >/dev/null 2>&1 &
 	watchdog=$!
 fi
 
