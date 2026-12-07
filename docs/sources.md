@@ -7,7 +7,7 @@ The published work the simulation and the encyclopedia take facts from. Each ent
 - An entry's key is its first author's surname and the year, with a letter after the year when one author has two entries in a year (`Basan2015`, `Basan2020`; `Smith2019a`, `Smith2019b`).
 - Code comments and the comments in `text/strings.cfg` cite an entry as `@Key`: `[search: @Biselli2020]`, or in prose, "(@Schink2019; @Biselli2020)". Several facts from one entry cite the same key.
 - Text the player reads (the encyclopedia) names a source the way a reader expects ("Biselli, Schink and Gerland 2020"), and the comment above its key in `text/strings.cfg` cites the entry by its key.
-- A new fact from the literature gets an entry here in the same change, with the paper's DOI (or a stable link where it has none) and the facts taken from it. When the figure, table or page a number comes from was checked, the entry says so.
+- A new fact from the literature gets an entry here in the same change, with the paper's DOI (or a stable link where it has none) and the facts taken from it. An entry is written from the source itself, never from recall: no author list, volume or locator typed from memory (write "et al." or leave it out). When the figure, table or page a number comes from was checked, the entry says so.
 - `tests/sources_test.gd` fails on a cited key with no entry and on an entry nothing cites.
 
 The provenance tags beside a figure say where it comes from: `[search]` from a source (cited by its key), `[derived]` worked out from the code's rules and constants, `[measured]` read from a run, `[choice]` a game decision, `[placeholder]` not yet set with care, `[memory]` recalled and not checked against a source (treat it as unverified).

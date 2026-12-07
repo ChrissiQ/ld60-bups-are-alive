@@ -23,7 +23,7 @@ A laboratory for watching real evolution: bups eat, swim toward nutrient, divide
 | Read | When |
 |---|---|
 | [docs/simulation.md](docs/simulation.md) | Changing `gpu/`, `scripts/sim/`, `tests/sim/`, `tools/gpu/`, the views, dishes, memory limits or the kernels' biology. Holds the kernel rules (shaders, layouts, workgroups, the main `RenderingDevice`). |
-| [docs/interface.md](docs/interface.md) | Changing a scene, the theme, a control, a dialog or a panel. Holds the design-system rules. |
+| [docs/interface.md](docs/interface.md) | Changing a scene, the theme, a control, a dialog, a panel or interface text; run its [checks](docs/interface.md#checks-after-a-change) after the change. Holds the design-system rules. |
 | [docs/encyclopedia.md](docs/encyclopedia.md) | Changing what a gene, mechanism, rate, cost or range does, or adding a term the player meets. |
 | [docs/testing.md](docs/testing.md) | Running or writing tests, especially windowed (GPU) simulation tests, goldens and the software-GPU CI. |
 | [docs/debugging.md](docs/debugging.md) | Diagnosing a report: the F12 debug log and the F3 timing overlay. |
@@ -50,26 +50,17 @@ Part of the change, done without asking:
 
 ## Conventions the tests enforce
 
-- **All player-facing text** lives in `text/strings.cfg`: `Strings.t("section.key", args)` in code, `"@section.key"` in scenes, a comment above each key. `tests/strings_test.gd` checks that every key exists and that every raw file the game reads is covered by each export preset's `include_filter` (a raw file missing from an export makes the game show keys instead of words).
+- **All player-facing text** lives in `text/strings.cfg`: `Strings.t("section.key", args)` in code, `"@section.key"` in scenes, a comment above each key. `tests/strings_test.gd` checks that every key exists and that every export includes the raw files the game reads ([build-and-release.md](docs/build-and-release.md)).
 - **UI styling lives in the theme.** No per-node overrides, no styles or colours built in code, two typefaces, numeric settings through `ui/setting_row.tscn`. `tests/ui_lint_test.gd` fails on any of it; rules in [docs/interface.md](docs/interface.md#styling-rules).
 - **A bup's name has one source** (`bup_names.gd`); build names nowhere else.
-- **Facts from published work are cited by key** (`@Key`, as in `[search: @Biselli2020]`); `docs/sources.md` holds every source with its DOI and the facts taken from it — look there first, and a new source gets its entry in the same change (`tests/sources_test.gd` fails on a key with no entry and an entry nothing cites). Every new fact gets a key; some older lines name their source in prose or carry `[memory]`. An entry is written only from the verified source, never from recall: no author list, volume or locator typed from memory ("et al." or leave it out).
+- **Facts from published work are cited by key** (`@Key`, as in `[search: @Biselli2020]`); every source has its entry in `docs/sources.md`, whose rules say how to cite and add one (`tests/sources_test.gd` fails on a key with no entry and an entry nothing cites).
 - **Free-mode defaults are goal mode's settings.** `StartConditions.new()` holds the defaults; goal mode's dish is `dish.strike(null)`, which uses it, so free mode differs only in letting them be changed (`tests/free_mode_test.gd`). A feature on in goal mode and a toggle in free mode is on by default there, and "reset to defaults" restores `StartConditions.new()`'s value.
 - **GPU data layouts** are named once in `gpu/gpu_layout.gd`, never as numbers (`tests/sim_layout_test.gd`); see [docs/simulation.md](docs/simulation.md#layouts).
 - **The code's layers point one way.** *Model* (`scripts/model/`): the biology's and the medium's value classes and constants, with no node, no `RenderingDevice` and no kernel or layout class. *Sim* (`scripts/sim/`, `gpu/`): the pooled world, its thread, backends, kernels, layouts and view rendering. *Screen* (`scripts/`, `ui/`, `scenes/`): the dish nodes, game flow, saving, screens and widgets. A script names the classes of its own layer and lower layers only, so a number the model or the sim reads is a constant of a model class, never of a dish or a screen. `tests/` and `tools/` may name anything. `tests/layer_lint_test.gd` fails on a breach and lists the few allowed exceptions with their reasons.
 
-## The encyclopedia
-
-Kept true, complete and to concepts: a change to what an entry says (a constant, cost, rate, mechanism, name or range) updates the entry in the same change, checked against the code, and a new gene, flag, mechanic, dish thing or term the player meets gets an entry (`scripts/encyclopedia.gd`, `[encyclopedia]` in `text/strings.cfg`). Entries never say what to click or press. The rest, including the two-part shape, is in [docs/encyclopedia.md](docs/encyclopedia.md).
-
-## Running things
-
-- How to run tests: [docs/testing.md](docs/testing.md#headless-tests). After adding a `class_name` script or a new asset run `godot --headless --path . --import`.
-- After an interface change run the suite in [docs/interface.md](docs/interface.md#checks-after-a-change).
-- Simulation tests are slow and windowed ([docs/testing.md](docs/testing.md#simulation-tests)).
-
 ## Gotchas
 
+- After adding a `class_name` script or a new asset, run `godot --headless --path . --import`.
 - GDScript: `%g` is not a supported format. Comparing a `String` to a `bool` with `==` is an error (check `is bool` first).
 - `.uid` files are tracked.
 
