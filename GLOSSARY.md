@@ -82,3 +82,9 @@ _Avoid_: Plankton, puff
 **Husk**:
 The remnant a death leaves in place of a cloud when husks are on.
 _Avoid_: Corpse, cloud
+
+## Simulation data
+
+**Word**:
+Four bytes, one 32-bit value: the unit the simulation's GPU data is laid out and counted in. Not a word of a bup's name.
+_Avoid_: Dword
