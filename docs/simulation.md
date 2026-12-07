@@ -462,7 +462,7 @@ The field pass is fused. `pool_fdiff` (`gpu/kernels_field.gd`) does the feed and
 - `pool_dep_land` copies `EFF` to `CONC` with the deposits added. `pool_clear` is out of the step (`pool_squares` zeroes the owner squares' sums).
 - `pool_snapshot` copies `CONC` into `EFF`, the grid swimming and demand read; `pool_grad` then packs each square's concentration with its central differences in x and y into `EFF4` (a vec4 a cell; a neighbour with no owner is left out, one-sided, so the dish's wall gives no gradient), so swimming and the probes read the field and its gradient in four vector taps and no divisions.
 - `pool_apply`, `pool_apply_count` and `pool_ac_squares` read the acetate from `CONC2B`; `pool_ac_squares` writes `CONC2`.
-- The arithmetic and its order are the unfused pass's, so the goldens hold byte for byte. `SimCore.lone_field` runs the unfused path (`pool_feed`, `pool_diffuse_*`, `pool_dep_apply`, `pool_clear`, `pool_land_copy`) for `tools/gpu/fused_check.gd`.
+- The arithmetic and its order are the unfused pass's, so the goldens hold byte for byte. `SimCore.lone_field` runs the unfused path (`pool_feed`, `pool_diffuse_*`, `pool_dep_apply`, `pool_clear`, `pool_land_copy`) for `tests/sim/fused_test.gd`.
 - Field traffic is about 74 B a grid square a step at 2 iterations.
 - Per-kernel profiles of small dispatches are unreliable here: compare paths by interleaved wall-time batches.
 

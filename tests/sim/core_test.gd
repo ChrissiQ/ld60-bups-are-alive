@@ -1,29 +1,31 @@
 extends SceneTree
-## SimCore's own checks beyond the sim tests (tests/sim/*): the arena's growth and shrinking, the field edits, the publish into the shared
-## textures, and a dish whose clouds last (the sim tests' dishes hand theirs to the grid within a step or two). Windowed, through the lock. On macOS:
-##   tools/run_windowed.sh <out> -- --path . --rendering-driver metal --position 6000,6000 -s tools/gpu/core_check.gd
+## SimCore's own behaviour beyond the step and the calls of core_calls_test: the arena's growth and shrinking, the field edits, the publish into
+## the shared textures, and a dish whose clouds last (the other sim tests' dishes hand theirs to the grid within a step or two). Windowed only. On macOS:
+##   tools/run_windowed.sh <out> -- --path . --rendering-driver metal --position 6000,6000 -s tests/sim/core_test.gd
 ##
 ## Expected values:
 ## C1 growth: a dish with every flag but plankton husks (200 founders, 900 µm, a bloom) among six random others, in a pool started at 256
 ##    of everything (it grows several times) and in one started big: every dish's dump equal after every 20 of 100 steps, WORLD's overflow 0
 ##    in both [derived: a growth copies what the buffers hold and moves nothing; a dish's run does not depend on the pool's sizes].
 ## C2 shrink: a dish of 300,000 founders taken out of a pool that then runs a small dish: the record slots shrink to the limits' floor or
-##    twice the slots in use, and the buffers the arena holds fall by the slots' share (380 B a slot) [derived]; the device's own count of
-##    buffer memory falls by about as much once the device has passed the frames a freed buffer waits for (RenderingDevice disposes of a
-##    freed buffer when the frame slot it was freed in comes round again: a few submits later) [measured: a freed 3 GiB buffer still counted twice its
-##    footprint for a few submits].
+##    twice the slots in use, and the buffers the arena holds fall by what its table of buffer sizes gives for the capacities before and
+##    after (`SimArena.estimate_bytes`: each class that shrank, here the record slots', the husk slots' and the event ring, which shrinks at
+##    the next iteration's start, at its bytes a unit) within 5 % [derived]; the device's own count of buffer memory falls by at least 0.8 of that once the device has passed
+##    the frames a freed buffer waits for (RenderingDevice disposes of a freed buffer when the frame slot it was freed in comes round
+##    again: a few submits later) [measured: a freed 3 GiB buffer still counted twice its footprint for a few submits].
 ## C3 edits: a drop of 1,000 units of energy at the centre of an empty dish raises its grid's total (concentration x cell area) by 1,000
 ##    within 1e-5 relative (float32 sums) [derived]; an eraser of radius 200 µm and strength 1 at the centre takes the share 1 - d / r of
 ##    the cell under the centre, leaving d / r of what it held (d its centre's distance) [derived].
 ## C4 publish: the payload, id, haze, steering and thumbnail textures read back equal the storage buffers the kernels wrote, word for word
-##    [derived]. The reuse rule [derived: a texture never written is free; a written one is free once the main side has told of a newer
+##    [derived]; for the payload and ids that is the texels the copy writes, the dish's bups rounded up to a row (`pool_copy_payload`'s loop):
+##    the rest of the texture is never written. The reuse rule [derived: a texture never written is free; a written one is free once the main side has told of a newer
 ##    publish in use, on a frame more than frame_queue_size + 1 frames before the newest frame it told of]: with no use told,
 ##    SimCore.PAYLOAD_TEXTURES publishes take that many different payload textures and the next publishes nothing; told that the newest is in use on frame 10, nothing is
 ##    published on frame 10 nor on 10 + frame_queue_size + 1, and every kind is on 10 + frame_queue_size + 2, none into the newest's texture.
 ## C5 lasting clouds: a dish of 20 mm (400 µm squares: a burst's cloud lives about 25 steps, a death's about 40) with 2,000 founders, a bloom
 ##    of 10 and every flag but plankton husks, alone and among seven random others: equal after every 20 of 300 steps (a plankton floats
-##    an hour first, so bursts begin after about 170 steps), with clouds there at the end: about 73 [derived: 2.9 bursts a step x 25
-##    steps], so more than 30.
+##    from 30 to 90 minutes, so bursts begin after 90 steps and keep pace with the bloom's arrivals after 270), with clouds there at the end:
+##    the bursts alone make about 73 once they do [derived: 2.9 bursts a step x 25 steps], so more than 30.
 ## C6 numbers: dishes 1 and 2; 2 is frozen; a pipette from 1 with no destination makes dish 3 (not 2 again: numbers are never reused);
 ##    after 2 is thawed and the three run 40 steps, no id is in two dishes [derived: the new dish's ids carry its own number].
 ## C7 edits and rows: a drop queued on a dish that is then trashed does not reach the dish that takes its row next (its grid total is
@@ -35,19 +37,14 @@ extends SceneTree
 ## C9 overflow inside the buffers: with WORLD's capacities made smaller than what the next steps need (the records' to the first dish's
 ##    segment, the clouds' and husks' to their tops), the steps raise the overflow flag and nothing is written past the capacities: the
 ##    slots in use, the clouds' and husks' tops are within them, every dish's segment ends within the records' capacity, and the slots and
-##    block-table words past it (both halves, filled beforehand with a mark) keep the mark [derived: the kernels' guards].
-
-var fails := 0
-
-
-func ok(cond: bool, what: String) -> void:
-	print(("PASS " if cond else "FAIL ") + what)
-	if not cond:
-		fails += 1
+##    block-table words past it (both halves, filled beforehand with a mark) keep the mark [derived: the kernels' guards]. These are read from
+##    the device's WORLD and DSTATE: the core's own read back refuses a WORLD whose capacity words are not the arena's, which is the state
+##    this check makes, so the host's copy stays as it was and `failure` names the capacity word (`SimCore._invariants`) [derived].
 
 
-func _initialize() -> void:
-	var t0 := Time.get_ticks_msec()
+func _init() -> void:
+	if not SimHarness.begin(self, "core_test", "the pooled core (SimCore)"):
+		return
 	c1_growth()
 	c2_shrink()
 	c3_edits()
@@ -57,8 +54,7 @@ func _initialize() -> void:
 	c7_edits_and_rows()
 	c8_budget()
 	c9_overflow_inside()
-	print("CORE CHECK %s (%.1f s)" % ["OK" if fails == 0 else "FAILED (%d)" % fails, (Time.get_ticks_msec() - t0) / 1000.0])
-	quit(0 if fails == 0 else 1)
+	TestUtil.finish(self, "OK core_test")
 
 
 func _x(radius: float, founders: int, number: int) -> Scenario:
@@ -91,7 +87,7 @@ func _same_runs(name: String, a: SimHarness, b: SimHarness, steps: int) -> void:
 			if line != "":
 				line = "row %d: %s" % [row, line]
 				break
-		ok(line == "", "%s after %d steps: %s" % [name, (k + 1) * 20, line if line != "" else "same"])
+		TestUtil.show(line == "", "%s after %d steps: %s" % [name, (k + 1) * 20, line if line != "" else "same"])
 		if line != "":
 			return
 
@@ -113,7 +109,7 @@ func c1_growth() -> void:
 	var caps := "slots %d, squares %d, clouds %d, husks %d" % [b.core.arena.slot_cap, b.core.arena.square_cap, b.core.arena.cloud_cap, b.core.arena.husk_cap]
 	_same_runs("C1 a pool grown from 256 against one made big", a, b, 100)
 	print("C1 the small pool after its dishes were added: %s; after 100 steps: slots %d, clouds %d, husks %d, events %d" % [caps, b.core.arena.slot_cap, b.core.arena.cloud_cap, b.core.arena.husk_cap, b.core.arena.event_cap])
-	ok(a.core.overflow() == 0 and b.core.overflow() == 0, "C1 WORLD's overflow 0 in both")
+	TestUtil.show(a.core.overflow() == 0 and b.core.overflow() == 0, "C1 WORLD's overflow 0 in both")
 
 
 func c2_shrink() -> void:
@@ -127,6 +123,7 @@ func c2_shrink() -> void:
 	var mem_big := core.rd.get_memory_usage(RenderingDevice.MEMORY_BUFFERS)
 	var arena_big := core.arena.bytes_now()
 	var slots_big := core.arena.slot_cap
+	var caps_big := _capacities(core.arena)
 	h.remove(row)
 	h.add(Scenario.small(50, 600.0).seed(6))
 	core.arena.shrink_after_msec = 0
@@ -138,12 +135,19 @@ func c2_shrink() -> void:
 	var mem_small := core.rd.get_memory_usage(RenderingDevice.MEMORY_BUFFERS)
 	print("C2 the device's buffer memory right after the shrink %.1f MB, four submits later %.1f MB" % [mem_now / 1048576.0, mem_small / 1048576.0])
 	var arena_small := core.arena.bytes_now()
-	var freed_expected := (slots_big - core.arena.slot_cap) * 380
+	var caps_small := _capacities(core.arena)
+	var freed_expected: int = core.arena.estimate_bytes.callv(caps_big) - core.arena.estimate_bytes.callv(caps_small)
+	print("C2 capacities (slots, squares, bins, clouds, husks, events, entries) %s -> %s" % [caps_big, caps_small])
 	print("C2 record slots %d -> %d; the arena's buffers %.1f -> %.1f MB (expected a fall of about %.1f MB); the device's buffer memory %.1f -> %.1f MB" % [slots_big, core.arena.slot_cap, arena_big / 1048576.0, arena_small / 1048576.0, freed_expected / 1048576.0, mem_big / 1048576.0, mem_small / 1048576.0])
-	ok(core.arena.slot_cap < slots_big and core.arena.slot_cap <= maxi(PoolLimits.new().world_slots, 2 * core.world_word(GpuLayout.WD_SLOTS) + 256), "C2 the record slots shrank")
-	ok(absf(float(arena_big - arena_small) - freed_expected) <= 0.05 * freed_expected, "C2 the arena's buffers fell by the slots' share")
-	ok(mem_big - mem_small >= 0.8 * freed_expected, "C2 the device's buffer memory fell by at least 0.8 of that (%.1f MB)" % ((mem_big - mem_small) / 1048576.0))
-	ok(h.invariants().is_empty() and core.overflow() == 0, "C2 the small dish runs on after the shrink")
+	TestUtil.show(core.arena.slot_cap < slots_big and core.arena.slot_cap <= maxi(PoolLimits.new().world_slots, 2 * core.world_word(GpuLayout.WD_SLOTS) + 256), "C2 the record slots shrank")
+	TestUtil.show(absf(float(arena_big - arena_small) - freed_expected) <= 0.05 * freed_expected, "C2 the arena's buffers fell by what the capacities' bytes give")
+	TestUtil.show(mem_big - mem_small >= 0.8 * freed_expected, "C2 the device's buffer memory fell by at least 0.8 of that (%.1f MB)" % ((mem_big - mem_small) / 1048576.0))
+	TestUtil.show(h.invariants().is_empty() and core.overflow() == 0, "C2 the small dish runs on after the shrink")
+
+
+## The capacities `SimArena.estimate_bytes` takes, as the arena holds them.
+func _capacities(arena: SimArena) -> Array:
+	return [arena.slot_cap, arena.square_cap, arena.bin_cap, arena.cloud_cap, arena.husk_cap, arena.event_cap, arena.entry_cap]
 
 
 func _grid_total(core: SimCore, row: int) -> float:
@@ -166,10 +170,10 @@ func c3_edits() -> void:
 	h.core = core
 	var row := h.add(s)
 	var before := _grid_total(core, row)
-	ok(core.queue_edit(row, WorldEdit.drop(Vector2.ZERO, 1000.0, 100.0)), "C3 a drop is the core's edit")
+	TestUtil.show(core.queue_edit(row, WorldEdit.drop(Vector2.ZERO, 1000.0, 100.0)), "C3 a drop is the core's edit")
 	core.run(0, 20.0)
 	var after := _grid_total(core, row)
-	ok(absf(after - before - 1000.0) <= 1e-5 * after, "C3 a drop of 1,000 raised the grid's total %.3f -> %.3f" % [before, after])
+	TestUtil.show(absf(after - before - 1000.0) <= 1e-5 * after, "C3 a drop of 1,000 raised the grid's total %.3f -> %.3f" % [before, after])
 	var n := DishGrid.squares_across(600.0, 100)
 	var sp := 1200.0 / n
 	var c := (n / 2) * n + n / 2
@@ -179,10 +183,10 @@ func c3_edits() -> void:
 	core.run(0, 20.0)
 	var left: float = core.canonical_dump(row)["field"].decode_float(c * 4)
 	var d := sqrt(2.0) * cx
-	ok(is_equal_approx(left, held * d / 200.0), "C3 the eraser left the centre cell at %.6f of %.6f (expected %.6f)" % [left, held, held * d / 200.0])
+	TestUtil.show(is_equal_approx(left, held * d / 200.0), "C3 the eraser left the centre cell at %.6f of %.6f (expected %.6f)" % [left, held, held * d / 200.0])
 	var e := WorldEdit.new()
 	e.kind = WorldEdit.Kind.PLACE_SOURCE
-	ok(not core.queue_edit(row, e) and e.as_world_op()["op"] == "add_source", "C3 a source is the dish's world's edit, not the core's")
+	TestUtil.show(not core.queue_edit(row, e) and e.as_world_op()["op"] == "add_source", "C3 a source is the dish's world's edit, not the core's")
 
 
 func c4_publish() -> void:
@@ -194,32 +198,40 @@ func c4_publish() -> void:
 	view.want_field_view = true
 	view.want_thumbnails = true
 	var got := core.publish(view)
-	ok(got.has("payload") and got.has("haze") and got.has("steer") and got.has("thumbs"), "C4 every kind was published: %s" % [got])
+	TestUtil.show(got.has("payload") and got.has("haze") and got.has("steer") and got.has("thumbs"), "C4 every kind was published: %s" % [got])
 	if not got.has("payload"):
 		return
 	var pay: RID = core.textures("payload")[got["payload"]]
 	var ids: RID = core.textures("ids")[got["payload"]]
 	var texels := core.rd.texture_get_data(pay, 0).size() / GpuLayout.PAYLOAD_BYTES
 	var first := core._pic_slot * texels  # (the slot the picture was made in: SimCore._picture_slots)
-	ok(core.rd.texture_get_data(pay, 0) == core.rd.buffer_get_data(core.arena.buf("PAYLOAD"), first * GpuLayout.PAYLOAD_BYTES, texels * GpuLayout.PAYLOAD_BYTES), "C4 the payload texture is the PAYLOAD buffer's slot (%d texels)" % texels)
+	var written := mini(((core.count(0) + GpuLayout.PAYLOAD_TEX_WIDTH - 1) / GpuLayout.PAYLOAD_TEX_WIDTH) * GpuLayout.PAYLOAD_TEX_WIDTH, texels)  # (the texels `pool_copy_payload` writes)
+	var pay_bytes := core.rd.texture_get_data(pay, 0)
+	var buf := core.rd.buffer_get_data(core.arena.buf("PAYLOAD"), first * GpuLayout.PAYLOAD_BYTES, written * GpuLayout.PAYLOAD_BYTES)
+	var apart := -1
+	for k in written * GpuLayout.PAYLOAD_BYTES / 4:
+		if pay_bytes.decode_u32(k * 4) != buf.decode_u32(k * 4):
+			apart = k * 4 / GpuLayout.PAYLOAD_BYTES
+			break
+	TestUtil.show(apart < 0, "C4 the payload texture is the PAYLOAD buffer's slot (%d of %d texels; the first to differ: %d)" % [written, texels, apart])
 	var idt := core.rd.texture_get_data(ids, 0)
-	var idbuf := core.rd.buffer_get_data(core.arena.buf("IDTEX"), first * GpuLayout.IDT_BYTES, texels * GpuLayout.IDT_BYTES)
-	var before := core.rd.buffer_get_data(core.arena.buf("PREVXY"), first * GpuLayout.PV_BYTES, texels * GpuLayout.PV_BYTES)
+	var idbuf := core.rd.buffer_get_data(core.arena.buf("IDTEX"), first * GpuLayout.IDT_BYTES, written * GpuLayout.IDT_BYTES)
+	var before := core.rd.buffer_get_data(core.arena.buf("PREVXY"), first * GpuLayout.PV_BYTES, written * GpuLayout.PV_BYTES)
 	var same := idt.size() == texels * GpuLayout.IDS_BYTES
-	for k in texels if same else 0:
+	for k in written if same else 0:
 		same = same and idt.decode_u64(k * GpuLayout.IDS_BYTES) == idbuf.decode_u64(k * GpuLayout.IDT_BYTES) and idt.decode_u64(k * GpuLayout.IDS_BYTES + GpuLayout.IDS_PREV_X * 4) == before.decode_u64(k * GpuLayout.PV_BYTES)
 		if not same:
 			break
-	ok(same, "C4 the id texture is the IDTEX and PREVXY buffers' slot")
+	TestUtil.show(same, "C4 the id texture is the IDTEX and PREVXY buffers' slot (%d texels)" % written)
 	var n := DishGrid.squares_across(900.0, 100)
 	for pair in [["haze", "HAZEPIX"], ["steer", "STEERPIX"]]:
 		var tex: RID = core.textures(pair[0])[got[pair[0]]]
-		ok(core.rd.texture_get_data(tex, 0) == core.rd.buffer_get_data(core.arena.buf(pair[1]), 0, n * n * 4), "C4 the %s texture is the %s buffer" % pair)
+		TestUtil.show(core.rd.texture_get_data(tex, 0) == core.rd.buffer_get_data(core.arena.buf(pair[1]), 0, n * n * 4), "C4 the %s texture is the %s buffer" % pair)
 	var thumbs: RID = core.textures("thumbs")[got["thumbs"]]
-	ok(core.rd.texture_get_data(thumbs, 0) == core.rd.buffer_get_data(core.arena.buf("THUMBS")), "C4 the thumbnail atlas is the THUMBS buffer")
+	TestUtil.show(core.rd.texture_get_data(thumbs, 0) == core.rd.buffer_get_data(core.arena.buf("THUMBS")), "C4 the thumbnail atlas is the THUMBS buffer")
 	var recs: PackedByteArray = h.dump(0)["records"]
 	var px := core.rd.texture_get_data(pay, 0)
-	ok(px.decode_u32(GpuLayout.PL_X * 4) == recs.decode_u32(GpuLayout.R_X * 4) and px.decode_u32(GpuLayout.PL_Y * 4) == recs.decode_u32(GpuLayout.R_Y * 4), "C4 the first texel is the first bup's place")
+	TestUtil.show(px.decode_u32(GpuLayout.PL_X * 4) == recs.decode_u32(GpuLayout.R_X * 4) and px.decode_u32(GpuLayout.PL_Y * 4) == recs.decode_u32(GpuLayout.R_Y * 4), "C4 the first texel is the first bup's place")
 	var taken := {got["payload"]: true}
 	var last := got
 	var ring := SimCore.ring_of("payload")
@@ -227,18 +239,18 @@ func c4_publish() -> void:
 		last = core.publish(view)
 		if last.has("payload"):
 			taken[last["payload"]] = true
-	ok(taken.size() == ring, "C4 with no use told, %d publishes take %d different textures (%d)" % [ring, ring, taken.size()])
-	ok(core.publish(view).is_empty(), "C4 then, with no newer publish in use on the main side, nothing is published")
+	TestUtil.show(taken.size() == ring, "C4 with no use told, %d publishes take %d different textures (%d)" % [ring, ring, taken.size()])
+	TestUtil.show(core.publish(view).is_empty(), "C4 then, with no newer publish in use on the main side, nothing is published")
 	var newest := core.publish_seq
 	var fq := core.limits.frame_queue_size
 	for kind: String in last:
 		core.texture_bound(kind, last[kind], 10, newest)
-	ok(core.publish(view).is_empty(), "C4 the newest in use on frame 10: nothing is published on frame 10")
+	TestUtil.show(core.publish(view).is_empty(), "C4 the newest in use on frame 10: nothing is published on frame 10")
 	core.texture_bound("payload", last["payload"], 10 + fq + 1, newest)
-	ok(core.publish(view).is_empty(), "C4 nor on frame 10 + frame_queue_size + 1")
+	TestUtil.show(core.publish(view).is_empty(), "C4 nor on frame 10 + frame_queue_size + 1")
 	core.texture_bound("payload", last["payload"], 10 + fq + 2, newest)
 	var again := core.publish(view)
-	ok(again.size() == last.size() and not again.values().any(func(i: int) -> bool: return last.values().has(i)), "C4 on frame 10 + frame_queue_size + 2 every kind is published, none into the newest's texture (%s, newest %s)" % [again, last])
+	TestUtil.show(again.size() == last.size() and not again.values().any(func(i: int) -> bool: return last.values().has(i)), "C4 on frame 10 + frame_queue_size + 2 every kind is published, none into the newest's texture (%s, newest %s)" % [again, last])
 
 
 func c5_lasting_clouds() -> void:
@@ -253,11 +265,11 @@ func c5_lasting_clouds() -> void:
 		pool.step(20)
 		var line := SimHarness.diff(lone.dump(0), pool.dump(0))
 		var clouds: int = lone.dump(0)["clouds"].size() / 32
-		ok(line == "", "C5 the lasting clouds' dish among seven others after %d steps (%d clouds): %s" % [(k + 1) * 20, clouds, line if line != "" else "same"])
+		TestUtil.show(line == "", "C5 the lasting clouds' dish among seven others after %d steps (%d clouds): %s" % [(k + 1) * 20, clouds, line if line != "" else "same"])
 		if line != "":
 			return
-	ok(lone.dump(0)["clouds"].size() / 32 > 30, "C5 the dish has clouds that last")
-	ok(pool.invariants().is_empty(), "C5 the pool's invariants hold")
+	TestUtil.show(lone.dump(0)["clouds"].size() / 32 > 30, "C5 the dish has clouds that last")
+	TestUtil.show(pool.invariants().is_empty(), "C5 the pool's invariants hold")
 
 
 func c6_numbers() -> void:
@@ -271,7 +283,7 @@ func c6_numbers() -> void:
 	var blob: Variant = h.freeze(1)
 	var moved := h.pipette(0, Vector2.ZERO, 300.0)
 	var dst := h.last_pipette_row
-	ok(moved > 0 and dst >= 0 and core.spec_of(dst).number == 3, "C6 the pipette's new dish is number 3 with dish 2 frozen (moved %d, number %d)" % [moved, core.spec_of(dst).number if dst >= 0 else -1])
+	TestUtil.show(moved > 0 and dst >= 0 and core.spec_of(dst).number == 3, "C6 the pipette's new dish is number 3 with dish 2 frozen (moved %d, number %d)" % [moved, core.spec_of(dst).number if dst >= 0 else -1])
 	var thawed := h.thaw(blob)
 	h.step(40)
 	var seen := {}
@@ -281,7 +293,7 @@ func c6_numbers() -> void:
 			if seen.has(id):
 				twice += 1
 			seen[id] = true
-	ok(thawed >= 0 and twice == 0 and seen.size() > 0, "C6 after the thaw and 40 steps no id is in two dishes (%d ids, %d twice)" % [seen.size(), twice])
+	TestUtil.show(thawed >= 0 and twice == 0 and seen.size() > 0, "C6 after the thaw and 40 steps no id is in two dishes (%d ids, %d twice)" % [seen.size(), twice])
 
 
 func c7_edits_and_rows() -> void:
@@ -302,7 +314,7 @@ func c7_edits_and_rows() -> void:
 	var start := _grid_total(core, again)
 	core.run(0, 20.0)
 	var now := _grid_total(core, again)
-	ok(again == row and absf(now - start) <= 1e-5 * start, "C7 a drop queued on a trashed dish does not reach the dish in its row next (row %d, %.3f -> %.3f)" % [again, start, now])
+	TestUtil.show(again == row and absf(now - start) <= 1e-5 * start, "C7 a drop queued on a trashed dish does not reach the dish in its row next (row %d, %.3f -> %.3f)" % [again, start, now])
 	var before := _grid_total(core, again)
 	core.queue_edit(again, WorldEdit.drop(Vector2.ZERO, 1000.0, 100.0))
 	var blob: Variant = core.freeze(again)
@@ -312,7 +324,7 @@ func c7_edits_and_rows() -> void:
 	for v: float in blob.conc:
 		total += v
 	total *= sp * sp
-	ok(absf(total - before - 1000.0) <= 1e-5 * total, "C7 a drop queued before a freeze is in the blob (%.3f, before it %.3f)" % [total, before])
+	TestUtil.show(absf(total - before - 1000.0) <= 1e-5 * total, "C7 a drop queued before a freeze is in the blob (%.3f, before it %.3f)" % [total, before])
 
 
 func c8_budget() -> void:
@@ -330,15 +342,15 @@ func c8_budget() -> void:
 	limits.memory_budget_bytes = a.estimate_bytes(a.slot_cap, a.square_cap + ((n * n + 255) / 256) * 256, a.bin_cap + bins_across * bins_across, a.cloud_cap, a.husk_cap) + (1 << 20)  # (1 MB to spare for the new dish; the move needs about 8 MB)
 	var rows_before := core.running_rows()
 	var reply := core.pipette(0, Vector2.ZERO, 3000.0)
-	ok(reply.is_empty() and core.running_rows() == rows_before, "C8 a pipette past the budget moves nothing and leaves no new dish (reply %s, rows %s)" % [reply, core.running_rows()])
+	TestUtil.show(reply.is_empty() and core.running_rows() == rows_before, "C8 a pipette past the budget moves nothing and leaves no new dish (reply %s, rows %s)" % [reply, core.running_rows()])
 	var plan := IterationPlan.new()
 	plan.delta = 20.0
 	plan.events = {}
 	var got := core.run(20, 20.0, plan)
-	ok(int(got["steps"]) == 0 and (core.overflow() & SimCore.OVERFLOW_BUDGET) != 0 and not core.errors.is_empty(), "C8 an iteration past the budget runs no step and says so (steps %d, overflow %d, %s)" % [int(got["steps"]), core.overflow(), core.errors])
+	TestUtil.show(int(got["steps"]) == 0 and (core.overflow() & SimCore.OVERFLOW_BUDGET) != 0 and not core.errors.is_empty(), "C8 an iteration past the budget runs no step and says so (steps %d, overflow %d, %s)" % [int(got["steps"]), core.overflow(), core.errors])
 	limits.memory_budget_bytes = PoolLimits.new().memory_budget_bytes
 	core.run(1, 20.0, plan)
-	ok((core.overflow() & SimCore.OVERFLOW_BUDGET) != 0, "C8 the refusal stays in overflow() (%d)" % core.overflow())
+	TestUtil.show((core.overflow() & SimCore.OVERFLOW_BUDGET) != 0, "C8 the refusal stays in overflow() (%d)" % core.overflow())
 
 
 ## Fills buffer `nm` from byte `from` to its end with the byte `mark`.
@@ -390,7 +402,7 @@ func c9_overflow_inside() -> void:
 	core.run(4, 20.0, plan)
 	var used := core.world_word(GpuLayout.WD_SLOTS)
 	var cap := core.dstate_row(0).decode_u32(GpuLayout.DS_START * 4) + ((core.count(0) + 255) / 256) * 256
-	ok(cap < used and core.dstate_row(1).decode_u32(GpuLayout.DS_START * 4) == cap, "C9 the records' capacity %d is dish 0's segment, below the slots in use %d" % [cap, used])
+	TestUtil.show(cap < used and core.dstate_row(1).decode_u32(GpuLayout.DS_START * 4) == cap, "C9 the records' capacity %d is dish 0's segment, below the slots in use %d" % [cap, used])
 	var clouds := core.world_word(GpuLayout.WD_CLOUD_SLOTS)
 	var husks := core.world_word(GpuLayout.WD_HUSK_SLOTS)
 	_starve(core, 0, 150)
@@ -407,17 +419,23 @@ func c9_overflow_inside() -> void:
 		_mark(core, m[0], m[1], m[2])
 	var caps_before := [core.arena.slot_cap, core.arena.cloud_cap, core.arena.husk_cap]
 	core.run(2, 20.0, plan)
-	ok([core.arena.slot_cap, core.arena.cloud_cap, core.arena.husk_cap] == caps_before, "C9 the arena did not grow (the smaller capacities held)")
-	ok((core.overflow() & SimCore.OVERFLOW_DEVICE) != 0, "C9 the steps raised the overflow flag (%d)" % core.overflow())
-	var slots := core.world_word(GpuLayout.WD_SLOTS)
-	ok(slots <= cap, "C9 the slots in use %d are within the capacity %d" % [slots, cap])
-	ok(core.world_word(GpuLayout.WD_CLOUD_SLOTS) <= clouds and core.world_word(GpuLayout.WD_HUSK_SLOTS) <= husks, "C9 the clouds' top %d and the husks' %d are within their capacities %d, %d" % [core.world_word(GpuLayout.WD_CLOUD_SLOTS), core.world_word(GpuLayout.WD_HUSK_SLOTS), clouds, husks])
+	var world := core.rd.buffer_get_data(core.arena.buf("WORLD"))
+	var dstate := core.rd.buffer_get_data(core.arena.buf("DSTATE"))
+	TestUtil.show(core.failure.contains("capacity word"), "C9 the core's read back refused the state: %s" % core.failure)
+	TestUtil.show([core.arena.slot_cap, core.arena.cloud_cap, core.arena.husk_cap] == caps_before, "C9 the arena did not grow (the smaller capacities held)")
+	TestUtil.show((world.decode_u32(GpuLayout.WD_OVERFLOW * 4) & SimCore.OVERFLOW_DEVICE) != 0, "C9 the steps raised the overflow flag (%d)" % world.decode_u32(GpuLayout.WD_OVERFLOW * 4))
+	var slots := world.decode_u32(GpuLayout.WD_SLOTS * 4)
+	TestUtil.show(slots <= cap, "C9 the slots in use %d are within the capacity %d" % [slots, cap])
+	var clouds_top := world.decode_u32(GpuLayout.WD_CLOUD_SLOTS * 4)
+	var husks_top := world.decode_u32(GpuLayout.WD_HUSK_SLOTS * 4)
+	TestUtil.show(clouds_top <= clouds and husks_top <= husks, "C9 the clouds' top %d and the husks' %d are within their capacities %d, %d" % [clouds_top, husks_top, clouds, husks])
 	var ends_ok := true
 	for row: int in core.running_rows():
-		if core.dstate_row(row).decode_u32(GpuLayout.DS_START * 4) + core.count(row) > cap:
+		var at := row * GpuLayout.DS_WORDS
+		if dstate.decode_u32((at + GpuLayout.DS_START) * 4) + dstate.decode_u32((at + GpuLayout.DS_COUNT) * 4) > cap:
 			ends_ok = false
-	ok(ends_ok, "C9 every dish's segment ends within the records' capacity")
+	TestUtil.show(ends_ok, "C9 every dish's segment ends within the records' capacity")
 	var kept := true
 	for m: Array in marks:
 		kept = kept and _marked(core, m[0], m[1], m[2])
-	ok(kept, "C9 nothing was written past the records' capacity (records and block table, both halves)")
+	TestUtil.show(kept, "C9 nothing was written past the records' capacity (records and block table, both halves)")

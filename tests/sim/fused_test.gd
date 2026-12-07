@@ -1,8 +1,8 @@
 extends SceneTree
 ## The step's fused passes against the lone kernels they stand for (SimCore.lone_passes): pool_swim_demand against pool_swim then
 ## pool_demand, pool_apply_count against pool_apply then pool_conj_count, and pool_ac_conj_life with pool_donor_life against pool_ac_apply,
-## pool_conj_apply then pool_life, every other kernel the same, in the same order. Windowed, through the lock. On macOS:
-##   tools/run_windowed.sh <out> -- --path . --rendering-driver metal --position 6000,6000 -s tools/gpu/fused_check.gd [-- seed_shift=N]
+## pool_conj_apply then pool_life, every other kernel the same, in the same order. Windowed only. On macOS:
+##   tools/run_windowed.sh <out> -- --path . --rendering-driver metal --position 6000,6000 -s tests/sim/fused_test.gd
 ##
 ## Expected values [derived]: on each of three states (400 donors and recipients packed in a 100 µm dish
 ## with nutrient enough to divide and the donors' genes set apart from the others', so transfers happen and show; a 20 mm dish (a 400 µm grid, so a plankton's burst is a cloud, not cells) with the
@@ -23,10 +23,10 @@ extends SceneTree
 const STEPS := 360
 const BATCH := 60
 
-var fails := 0
 
-
-func _initialize() -> void:
+func _init() -> void:
+	if not SimHarness.begin(self, "fused_test", "the pooled core (SimCore)"):
+		return
 	var donors := Scenario.small(400, 100.0).with_flags({"conjugation": true}).seed(61)
 	donors.nutrient_density = StartConditions.MAX_NUTRIENT_DENSITY
 	donors.feed_density = StartConditions.MAX_FEED_DENSITY
@@ -45,11 +45,10 @@ func _initialize() -> void:
 	fused.step(STEPS)
 	wrong.step(STEPS)
 	var line := SimHarness.diff(fused.dump(0), wrong.dump(0))
-	_ok(line != "", "the donors' state with pool_life before pool_conj_apply differs (%s)" % (line if line != "" else "no difference: the check cannot see this error"))
+	TestUtil.show(line != "", "the donors' state with pool_life before pool_conj_apply differs (%s)" % (line if line != "" else "no difference: the check cannot see this error"))
 	fused.core.release()
 	wrong.core.release()
-	print("OK fused_check" if fails == 0 else "FAILED fused_check: %d" % fails)
-	quit(0 if fails == 0 else 1)
+	TestUtil.finish(self, "OK fused_test")
 
 
 ## The harness of one dish of `s`; when its founders carry the F factor, the donors' genes are set apart from the others' (speed x 1.5,
@@ -89,8 +88,8 @@ func _compare(label: String, s: Scenario) -> void:
 		print("%s after %d steps: %d bups (%d births, %d deaths so far), %d donors, %d clouds, %d husks; hashes %s %s" % [label, (b + 1) * BATCH,
 			fused.count(0), births, deaths, fused.dstate(0)[GpuLayout.DS_DONORS], (a["clouds"] as PackedByteArray).size() / 32,
 			(a["husks"] as PackedByteArray).size() / 32, _hash(a), _hash(z)])
-		_ok(line == "", "%s, %d steps: the fused passes equal the lone kernels%s" % [label, (b + 1) * BATCH, ": " + line if line != "" else ""])
-	_ok(fused.core.overflow() == 0 and lone.core.overflow() == 0, "%s: no overflow" % label)
+		TestUtil.show(line == "", "%s, %d steps: the fused passes equal the lone kernels%s" % [label, (b + 1) * BATCH, ": " + line if line != "" else ""])
+	TestUtil.show(fused.core.overflow() == 0 and lone.core.overflow() == 0, "%s: no overflow" % label)
 	fused.core.release()
 	lone.core.release()
 
@@ -115,12 +114,12 @@ func _compare_fields() -> void:
 			lone.step(SimHarness.CHUNK)
 		for row in mix.size():
 			var line := SimHarness.diff(fused.dump(row), lone.dump(row))
-			_ok(line == "", "fields, dish %d, %d steps: the fused field pass equals the lone passes%s" % [row, (b + 1) * BATCH, ": " + line if line != "" else ""])
+			TestUtil.show(line == "", "fields, dish %d, %d steps: the fused field pass equals the lone passes%s" % [row, (b + 1) * BATCH, ": " + line if line != "" else ""])
 	var its := []
 	for row in fused.core._dishes:
 		its.append(fused.core._dishes[row].iterations)
 	print("fields: iterations of the dishes ", its)
-	_ok(fused.core.overflow() == 0 and lone.core.overflow() == 0, "fields: no overflow")
+	TestUtil.show(fused.core.overflow() == 0 and lone.core.overflow() == 0, "fields: no overflow")
 	fused.core.release()
 	lone.core.release()
 
@@ -133,9 +132,3 @@ static func _hash(d: Dictionary) -> String:
 		if b.size() > 0:
 			ctx.update(b)
 	return ctx.finish().hex_encode().substr(0, 12)
-
-
-func _ok(cond: bool, what: String) -> void:
-	print(("PASS " if cond else "FAIL ") + what)
-	if not cond:
-		fails += 1

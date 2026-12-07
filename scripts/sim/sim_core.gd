@@ -120,7 +120,7 @@ var unfinished := 0  ## the syncs that returned before the device had finished (
 var _serial := 0  ## the number of the last completion mark recorded (`_record_mark`): WORLD[WD_SERIAL] holds it once the device has run the list that carries it
 var fault_stale_reads := 0  ## checks only: the next this many marked reads come back as a read the device had not finished (all zeros), as a timed-out wait leaves them
 var _husk_found := 0  ## the husks a read found past its bound, until a read is complete
-var lone_field := false  ## checks only: a step runs the lone feed and diffusion passes (ping-pong, then pool_land_copy) in place of pool_fdiff (tools/gpu/fused_check.gd)
+var lone_field := false  ## checks only: a step runs the lone feed and diffusion passes (ping-pong, then pool_land_copy) in place of pool_fdiff (tests/sim/fused_test.gd)
 var _tile_rounds := PackedInt32Array()  ## the tiles of pool_fdiff that run in each round (a prefix of TILES)
 var _split_usec := 0  ## the time `run`'s list spent in the field's own submits and waits (counted as the card's, not the recording's)
 var _submit_usec_most := 0  ## the longest single submit and wait of `run`'s list (the screen's frames share the card with it)
@@ -130,7 +130,7 @@ var _lists_marked := false  ## whether the step being recorded lists only the sq
 const MARKS_BUPS_PER_CLOUD := 2  ## the marks pay while the record slots in use number under this many a cloud slot ...
 const MARKS_SQUARES_PER_CLOUD := 100  ## ... and the squares number under this many a cloud slot
 var list_margin_override := -1.0  ## checks only: -1 the squares round each bup a step can reach are listed when the marks pay (`_marks_pay`), else every square; -2 every square, with no marks; 0 or more that many squares round each bup; 1e8 or more every square of a dish
-var lone_passes := false  ## checks only: a step runs the lone kernels in place of the fused passes, in the same order (tools/gpu/fused_check.gd)
+var lone_passes := false  ## checks only: a step runs the lone kernels in place of the fused passes, in the same order (tests/sim/fused_test.gd)
 var lone_order: Array = ["pool_ac_apply", "pool_conj_apply", "pool_life"]  ## what the lone passes run in place of pool_ac_conj_life and pool_donor_life (a check can change it to show that it would see a wrong order)
 
 

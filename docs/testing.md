@@ -53,7 +53,7 @@ The goldens were made on Apple Silicon with Metal. A run is deterministic per se
 
 ### Ad hoc checks
 
-The checks in `tools/gpu/` (`pool_*_check.gd`, `core_check.gd`, `view_check.gd`, `game_check.gd` and others) are not exported. On macOS run:
+The checks in `tools/gpu/` (`game_check.gd`, `mem_check.gd`, `dishes_check.gd` and others) are not exported. On macOS run:
 
 ```
 godot --path . --rendering-driver metal --position 6000,6000 -s tools/gpu/<script>.gd -- <args>
@@ -73,9 +73,9 @@ A window that is not managed is kept as it was started for the run's first 10 s 
 
 `.github/workflows/sim-tests.yml` runs these on a hosted Linux runner with no GPU, on the software Vulkan driver (lavapipe) under a virtual display (`xvfb-run`), by hand or as a job of the release:
 
-`isolation_test`, `permutation_test`, `field_padding_test`, `continuation_test`, `conjugation_isolation_test`, `medium_isolation_test`, `near_lists_test`, `invariants_test`, `stats_test`, `faint_view_test`, `picture_steps_test`, `places_before_test`, `stale_read_test`, `size_growth_test`, `husk_room_test`.
+`isolation_test`, `permutation_test`, `field_padding_test`, `continuation_test`, `conjugation_isolation_test`, `medium_isolation_test`, `near_lists_test`, `invariants_test`, `stats_test`, `faint_view_test`, `picture_steps_test`, `places_before_test`, `stale_read_test`, `size_growth_test`, `husk_room_test`, `core_test`, `fused_test`.
 
-- **No recorded values.** These tests need no values recorded on another machine: they compare runs made on the one device, or count. `conjugation_isolation_test` also expects a dish's donors to grow in number; `invariants_test` and `stats_test` hold sums to tolerances that were not measured on this driver; `faint_view_test` compares the nutrient picture with a sum it works out itself; `size_growth_test` holds a ratio of doubling times to a bound set between two spreads measured on Apple Silicon, not on this driver; `husk_room_test` counts husks and cloud slots.
+- **No recorded values.** These tests need no values recorded on another machine: they compare runs made on the one device, or count. `conjugation_isolation_test` also expects a dish's donors to grow in number; `invariants_test` and `stats_test` hold sums to tolerances that were not measured on this driver; `faint_view_test` compares the nutrient picture with a sum it works out itself; `size_growth_test` holds a ratio of doubling times to a bound set between two spreads measured on Apple Silicon, not on this driver; `husk_room_test` counts husks and cloud slots; `core_test` compares runs on the one device and counts and sizes it works out itself; `fused_test` compares the fused passes with the lone kernels on the one device.
 - **The build.** The workflow builds the Linux debug `LineageStore` itself (at `GODOT_CPP_COMMIT`) and first dispatches one trivial kernel in an empty project (`tools/ci/compute_probe.gd`, `tools/ci/probe_project/`). A failure there is the runner's, not the game's.
 - **Passing.** A test counts as passed only when its OK line is in the log.
 - **Adding a test.** A test added to `tests/sim/` runs there only when the workflow's list names it.

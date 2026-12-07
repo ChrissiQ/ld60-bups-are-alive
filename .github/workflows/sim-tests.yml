@@ -15,7 +15,11 @@
 #   size_growth: the doubling times of founders of three sizes against one another, within a ratio set between two spreads measured
 #   on another GPU (not measured on this driver).
 #   husk_room: the husks' pieces that fall due, counted by the device, against the count the host works out and the cloud slots an
-#   iteration is asked to have room for (exact counts).
+#   iteration is asked to have room for (exact counts);
+#   core: the pool's arena grown and shrunk against runs in pools of other sizes (word for word), the bytes the buffers hold against the
+#   bytes its table of sizes gives for the capacities, the published textures against the buffers they copy, the budget's refusals and the
+#   overflow guards (counts and sizes the test works out, and the device's own count of buffer memory against a share of the shrink);
+#   fused: the step's fused passes against the lone kernels they stand for, on one device, word for word.
 # Not run here: goldens_test (its recorded values are one machine's), the timing gates, the tests
 # of the game's screens, and list_agreement_test (it grows a 90 mm dish to about 200,000 bups first,
 # too long for a software GPU).
@@ -62,7 +66,7 @@ jobs:
       - name: Run the tests
         run: |
           failed=""
-          for t in isolation permutation field_padding continuation conjugation_isolation medium_isolation near_lists invariants stats faint_view picture_steps places_before stale_read size_growth husk_room; do
+          for t in isolation permutation field_padding continuation conjugation_isolation medium_isolation near_lists invariants stats faint_view picture_steps places_before stale_read size_growth husk_room core fused; do
             log="$RUNNER_TEMP/${t}_test.log"
             echo "::group::${t}_test"
             timeout -k 30 "$TEST_TIMEOUT" xvfb-run -a -s "-screen 0 1280x720x24" \
