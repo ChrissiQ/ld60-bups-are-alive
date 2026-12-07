@@ -17,7 +17,7 @@ How the simulation runs, from the commands the game sends to the pictures it dra
 
 ## Overview
 
-The simulation is **one pooled world on the GPU**. Every running dish's bups, nutrient grid, plankton clouds and husks share one set of buffers, and a dish's run does not depend on what else is in the pool. The model lives in the compute kernels and nowhere else; the host code (`scripts/sim/`, one snake_case file a class: `SimCore` is `sim_core.gd`) schedules them, moves data and applies edits.
+The simulation is **one pooled world on the GPU**. Every running dish's bups, nutrient grid, plankton clouds and husks share one set of buffers, and a dish's run does not depend on what else is in the pool. The model lives in the compute kernels, apart from what each dish's world puts into the medium, which the host works out: `DishWorld` (the plankton, the bloom, the sources and their emitters) and `DishGrid` (the grid's landscape and fill, and where a world event lands). The rest of the host code (`scripts/sim/`, one snake_case file a class: `SimCore` is `sim_core.gd`) schedules the kernels, moves data and applies edits.
 
 There is no CPU simulation, no backend setting and no automatic choice between backends. A machine that cannot make a local `RenderingDevice` with the imported `pool_*` shaders, and a headless run, get `CpuSimBackend`, a stub that runs nothing (`can_simulate()` is false, commands are dropped, the snapshot is empty).
 
