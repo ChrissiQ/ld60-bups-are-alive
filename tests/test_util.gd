@@ -82,7 +82,7 @@ static func dish_from(tree: SceneTree, start: StartConditions, seed_value := -1)
 
 ## Units of nutrient dissolved in the dish.
 static func units(dish: Dish) -> float:
-	return dish.field.total() / Dish.NUTRIENT_ENERGY
+	return dish.field.total() / Medium.NUTRIENT_ENERGY
 
 
 ## The nutrient in a dish as a density, in units per mm² (what the player chooses), from the total in the field.

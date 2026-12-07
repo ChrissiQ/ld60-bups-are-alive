@@ -161,7 +161,7 @@ static func _read_world(saved: Dictionary) -> Variant:
 		return null
 	if not (saved["rng_seed"] is int) or not (saved["rng_state"] is int):
 		return null
-	if saved["plankton"].size() > Dish.MAX_PLANKTON:
+	if saved["plankton"].size() > Plankton.MAX_FLOATING:
 		return null
 	for p: Variant in saved["plankton"]:
 		if not (p is Dictionary) or not (p.get("pos") is Vector2) or not is_finite(p["pos"].x) or not is_finite(p["pos"].y):

@@ -248,7 +248,7 @@ func _track_and_probe() -> void:
 	var row := c.add_dish(spec)
 	c.run(1, 20.0)
 	var p := c.probe(row, PackedFloat32Array([0.0, 0.0, 20.0, 1.0]))
-	var uniform := 32.0 * Dish.CONCENTRATION_PER_DENSITY
+	var uniform := 32.0 * Medium.CONCENTRATION_PER_DENSITY
 	TestUtil.show(p.size() == GpuLayout.PROBE_FLOATS and p[4] == 0.0 and absf(p[3] - uniform) <= 1e-5 * uniform and p[0] == 0.0 and p[1] == 0.0 and p[2] == 0.5, "Q a probe at the middle of a uniform medium reads %.4f (want %.4f), way (%.3f, %.3f), chance %.3f" % [p[3] if p.size() > 3 else -1.0, uniform, p[0] if p.size() > 0 else -1.0, p[1] if p.size() > 1 else -1.0, p[2] if p.size() > 2 else -1.0])
 	c.release()
 

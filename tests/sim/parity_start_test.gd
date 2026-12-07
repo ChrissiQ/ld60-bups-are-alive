@@ -5,10 +5,10 @@ extends SceneTree
 ##   tools/run_windowed.sh <out> -- --path . --rendering-driver metal --position 6000,6000 -s tests/sim/parity_start_test.gd
 ##
 ## Expected values [derived unless marked]:
-## N  A 3 mm dish struck with 32 units/mm² (100 grid squares of 60 µm), paused: the grid holds 32 x Dish.CONCENTRATION_PER_DENSITY x (the grid squares
+## N  A 3 mm dish struck with 32 units/mm² (100 grid squares of 60 µm), paused: the grid holds 32 x Medium.CONCENTRATION_PER_DENSITY x (the grid squares
 ##    inside the rim) x the cell's area in energy, within 1e-4 relative (DishGrid.filled: the landscape's weights average 1 over the
 ##    inside cells, each cell rounded to float32). "Area" is the inside cells', not pi R² (they differ by 0.3% here). The game's dish is
-##    always patchy (Dish.NUTRIENT_PATCHINESS; there is no even setting), so the patchy total is this same check.
+##    always patchy (Medium.NUTRIENT_PATCHINESS; there is no even setting), so the patchy total is this same check.
 ## P  Two dishes struck with the same seed hold the same grid cell for cell; one with another seed holds another landscape (cells differ)
 ##    with the same total within 1e-4.
 ## G  45 mm dishes struck with nutrient detail 100, 200 and 400 have grids of 100², 200² and 400² cells (squares_across: 3,600 wanted,
@@ -63,9 +63,9 @@ func _starting_nutrient() -> void:
 	var bc: DishBlob = await g.gather(c)
 	var gs := ParityGame.grid_of(ba)
 	var inside := _inside(ba)
-	var want := 32.0 * Dish.CONCENTRATION_PER_DENSITY * inside * gs.y * gs.y
+	var want := 32.0 * Medium.CONCENTRATION_PER_DENSITY * inside * gs.y * gs.y
 	var got := ParityGame.grid_total(ba)
-	TestUtil.show(absf(got - want) <= 1e-4 * want and ba.clouds.is_empty(), "N 32 units/mm² in a 3 mm dish: the grid holds %.4f, want %.4f (%d inside cells of %.0f µm; pi R² would give %.4f)" % [got, want, inside, gs.y, 32.0 * Dish.CONCENTRATION_PER_DENSITY * PI * 3000.0 * 3000.0])
+	TestUtil.show(absf(got - want) <= 1e-4 * want and ba.clouds.is_empty(), "N 32 units/mm² in a 3 mm dish: the grid holds %.4f, want %.4f (%d inside cells of %.0f µm; pi R² would give %.4f)" % [got, want, inside, gs.y, 32.0 * Medium.CONCENTRATION_PER_DENSITY * PI * 3000.0 * 3000.0])
 	var differ := 0
 	for k in bc.conc.size():
 		differ += 1 if bc.conc[k] != ba.conc[k] else 0

@@ -60,12 +60,12 @@ class Reference:
 		if bloom_per_day > 0.0:
 			var interval := 86400.0 / bloom_per_day
 			var arrivals := 0
-			while time >= due and arrivals < Dish.MAX_BLOOM_ARRIVALS_PER_STEP:
-				if plankton.size() < Dish.MAX_PLANKTON:
+			while time >= due and arrivals < DishWorld.MAX_BLOOM_ARRIVALS_PER_STEP:
+				if plankton.size() < Plankton.MAX_FLOATING:
 					var a := rng.randf() * TAU
-					var r := (radius - Dish.PLANKTON_DRAW_RADIUS) * sqrt(rng.randf())
+					var r := (radius - Plankton.DRAW_RADIUS) * sqrt(rng.randf())
 					var pos := Vector2(r * cos(a), r * sin(a))
-					var life: float = Dish.PLANKTON_MEAN_LIFE * (1.0 + Dish.PLANKTON_LIFE_SPREAD * (2.0 * rng.randf() - 1.0))
+					var life: float = Plankton.MEAN_LIFE * (1.0 + Plankton.LIFE_SPREAD * (2.0 * rng.randf() - 1.0))
 					rng.randf()
 					plankton.append([pos, time + life])
 				due += interval
@@ -73,7 +73,7 @@ class Reference:
 			if time >= due:
 				due = time + interval
 		burst_clock += delta
-		if burst_clock >= Dish.BURST_CHECK_SECONDS:
+		if burst_clock >= Plankton.BURST_CHECK_SECONDS:
 			burst_clock = 0.0
 			var kept: Array = []
 			for p in plankton:
@@ -284,7 +284,7 @@ func _test_edits() -> void:
 	f.set_bloom(10.0)
 	var before := f.plankton_count()
 	f.events(1.0e6, 3, 1.0e5)  # (arrivals every 6.9 s, a step of 100,000 s: more than the cap would let in)
-	check(f.plankton_count() - before <= 3 * Dish.MAX_BLOOM_ARRIVALS_PER_STEP, "a bloom far behind is capped a step")
+	check(f.plankton_count() - before <= 3 * DishWorld.MAX_BLOOM_ARRIVALS_PER_STEP, "a bloom far behind is capped a step")
 
 
 func _test_checkpoint() -> void:
@@ -312,7 +312,7 @@ func _test_checkpoint() -> void:
 		same = same and cp2.size() > 0 and w.events(k * STEPS * DELTA, STEPS, DELTA) == twin.events(k * STEPS * DELTA, STEPS, DELTA)
 	check(same and w.save() == twin.save(), "after a refused window the world goes on as one that never had it, over 20 more windows")
 	var crowded := _world(14, 0.0, 400.0)
-	for i in Dish.MAX_PLANKTON:
+	for i in Plankton.MAX_FLOATING:
 		crowded.apply({"op": "add_plankton", "pos": Vector2(i % 100, i / 100)})
 	var t0 := Time.get_ticks_usec()
 	for i in 100:

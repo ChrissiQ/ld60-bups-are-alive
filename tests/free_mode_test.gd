@@ -75,7 +75,7 @@ func _initialize() -> void:
 	s.bups = 9999
 	s.nutrient_density = 9999999  # (more than the most the game allows)
 	d.strike(s)
-	TestUtil.check(_spec().founders.size() == Dish.MAX_SQUARES * GpuLayout.RECORD_BYTES, "bups clamped to the dish's limit")
+	TestUtil.check(_spec().founders.size() == StartConditions.MAX_SQUARES * GpuLayout.RECORD_BYTES, "bups clamped to the dish's limit")
 	TestUtil.check(is_equal_approx(_spec().nutrient_density, StartConditions.MAX_NUTRIENT_DENSITY), "starting nutrient clamped to its maximum")
 	s.nutrient_density = 0
 	d.strike(s)
@@ -140,7 +140,7 @@ func _initialize() -> void:
 	var before := _edits(WorldEdit.Kind.DROP).size()
 	TestUtil.check(d.drop_nutrients(click, 1) and d.drop_nutrients(click, 30), "a drop inside the dish is accepted")
 	var drops := _edits(WorldEdit.Kind.DROP)
-	TestUtil.check(drops.size() == before + 2 and is_equal_approx(drops[-2].amount, 1.0 * Dish.NUTRIENT_ENERGY) and is_equal_approx(drops[-1].amount, 30.0 * Dish.NUTRIENT_ENERGY) and drops[-1].position.is_equal_approx(click - d.global_position), "one unit and a dose of 30 are asked of the world at the place clicked")
+	TestUtil.check(drops.size() == before + 2 and is_equal_approx(drops[-2].amount, 1.0 * Medium.NUTRIENT_ENERGY) and is_equal_approx(drops[-1].amount, 30.0 * Medium.NUTRIENT_ENERGY) and drops[-1].position.is_equal_approx(click - d.global_position), "one unit and a dose of 30 are asked of the world at the place clicked")
 	TestUtil.check(Dish.scatter_radius(1) == 0.0, "no spread for one")
 	TestUtil.check(Dish.scatter_radius(10) < Dish.scatter_radius(40), "a bigger dose spreads wider")
 	TestUtil.check(not d.drop_nutrients(d.global_position + Vector2(d.radius + 50.0, 0.0), 5) and _edits(WorldEdit.Kind.DROP).size() == before + 2, "a drop outside the dish asks for nothing")
@@ -149,7 +149,7 @@ func _initialize() -> void:
 	TestUtil.check(d.nutrients_placed == 0, "a new dish resets the counter")
 
 	# --- The crowd limit grows with the radius; the nutrient detail and the medium go to the world with the dish.
-	TestUtil.check(Dish.cap_for(150.0) == Dish.MAX_SQUARES and Dish.cap_for(300.0) == Dish.MAX_SQUARES and Dish.cap_for(1200.0) == 1200 and Dish.cap_for(6000.0) == 6000, "the crowd limit grows with the radius")
+	TestUtil.check(Dish.cap_for(150.0) == StartConditions.MAX_SQUARES and Dish.cap_for(300.0) == StartConditions.MAX_SQUARES and Dish.cap_for(1200.0) == 1200 and Dish.cap_for(6000.0) == 6000, "the crowd limit grows with the radius")
 	var fine_start := StartConditions.new()
 	fine_start.nutrient_resolution = 200
 	d.strike(fine_start)

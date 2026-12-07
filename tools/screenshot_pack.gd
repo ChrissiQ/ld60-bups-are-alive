@@ -84,7 +84,7 @@ func _free_setup(out: String) -> void:
 	root.add_child(setup)
 	await _frames(240)
 	var d: Dish = setup.dish
-	var expected := int(round(d.bloom_per_day() * Dish.PLANKTON_MEAN_LIFE / 86400.0))
+	var expected := int(round(d.bloom_per_day() * Plankton.MEAN_LIFE / 86400.0))
 	# The plankton go in after a pause in real time (FreeSetup.PLANKTON_SETTLE_SECONDS) and show from a later snapshot: a window that is
 	# not held to the display's rate runs many frames in that time, so wait for them by the clock, not by frames.
 	var waited := Time.get_ticks_msec()

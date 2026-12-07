@@ -27,8 +27,8 @@ var _patch_seed := 0
 
 ## The squares across a dish of `dish_radius` with `resolution` the most.
 static func squares_across(dish_radius: float, resolution: int) -> int:
-	var wanted := ceili(2.0 * dish_radius / Dish.FIELD_TARGET_SPACING)
-	return clampi(wanted, Dish.FIELD_MIN_ACROSS, maxi(resolution, Dish.FIELD_MIN_ACROSS))
+	var wanted := ceili(2.0 * dish_radius / Medium.FIELD_TARGET_SPACING)
+	return clampi(wanted, Medium.FIELD_MIN_ACROSS, maxi(resolution, Medium.FIELD_MIN_ACROSS))
 
 
 static func make(dish_radius: float, resolution: int, patchiness: float, patch_seed: int) -> DishGrid:

@@ -130,7 +130,7 @@ func _edits(kind: WorldEdit.Kind) -> Array[WorldEdit]:
 func _units_dropped() -> float:
 	var total := 0.0
 	for e in _edits(WorldEdit.Kind.DROP):
-		total += e.amount / Dish.NUTRIENT_ENERGY
+		total += e.amount / Medium.NUTRIENT_ENERGY
 	return total
 
 

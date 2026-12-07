@@ -72,7 +72,7 @@ func layer_changed(layer: Dish.Layer, shown: bool) -> void:
 func build_children() -> void:
 	var material := ShaderMaterial.new()
 	material.shader = Shader.new()
-	material.shader.code = Dish.BUP_SHADER
+	material.shader.code = ViewRenderer.BUP_SHADER
 	material.set_shader_parameter("fade_pixels", Dish.TRAIL_FADE_PIXELS)
 	var mesh := QuadMesh.new()
 	mesh.size = Vector2.ONE

@@ -68,8 +68,8 @@ func _source(label: String, radius: float, number: int) -> void:
 	var want_units := 6.0 / 60.0 * (t1 - t0)
 	var gain := ParityGame.total(after) - ParityGame.total(before)
 	var kept: float = c1[1] - c0[1]
-	var energy := units * Dish.NUTRIENT_ENERGY
+	var energy := units * Medium.NUTRIENT_ENERGY
 	TestUtil.show(t1 - t0 >= 500.0 and absf(units - want_units) <= 1e-9 * want_units, "%s the source counts %.6f units over %.0f s (want %.6f)" % [label, units, t1 - t0, want_units])
-	TestUtil.show(absf(gain + kept - energy) <= 1e-3 * energy and gain <= energy + 1e-3 * energy and energy - gain <= 60.0 * 6.0 / 60.0 * Dish.NUTRIENT_ENERGY + 1e-3 * energy, "%s the pool gains %.4f and the emitter keeps %.4f more: %.4f against %.4f emitted (%s)" % [label, gain, kept, gain + kept, energy, "clouds %d" % (after.clouds.size() / 8)])
+	TestUtil.show(absf(gain + kept - energy) <= 1e-3 * energy and gain <= energy + 1e-3 * energy and energy - gain <= 60.0 * 6.0 / 60.0 * Medium.NUTRIENT_ENERGY + 1e-3 * energy, "%s the pool gains %.4f and the emitter keeps %.4f more: %.4f against %.4f emitted (%s)" % [label, gain, kept, gain + kept, energy, "clouds %d" % (after.clouds.size() / 8)])
 	d.queue_free()
 	await g.run_frames(3)

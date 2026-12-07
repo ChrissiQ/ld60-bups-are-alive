@@ -35,7 +35,7 @@ static func source(d: Dictionary) -> String:
 ## A concentration in the unit the player works in: units of nutrient per square millimetre (the unit of a dose, a feed
 ## and a source), not the simulation's energy per square micrometre, which is far too small to read.
 static func concentration(energy_per_um2: float) -> String:
-	var units := energy_per_um2 * 1.0e6 / Dish.NUTRIENT_ENERGY
+	var units := energy_per_um2 * 1.0e6 / Medium.NUTRIENT_ENERGY
 	return Strings.t("panel.concentration", [("%.1f" if units < 10.0 else "%.0f") % units])
 
 

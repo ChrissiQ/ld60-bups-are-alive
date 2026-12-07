@@ -50,7 +50,7 @@ extends RefCounted
 ## - Duty: three frames in a row longer than SLOW_FRAME x the display's frame lower it by DUTY_DOWN; each frame within FAST_FRAME of it
 ##   raises it by DUTY_UP; after an iteration that kept the thread busy `busy` ms it rests `busy x (1 / duty - 1)` ms.
 
-const MAX_STEP := Dish.MAX_STEP  ## s: the longest world step
+const MAX_STEP := 20.0  ## the longest single step, in seconds: growth, uptake and division are slow (doubling takes 40 minutes), so they run once per step
 const FALLBACK_STEPS_PER_SECOND := 120.0  ## display frames a second assumed while the display's frame is not known
 const HEADROOM := 0.9  ## of the steps a second the machine sustains: what the step length is sized to
 const STRETCH_RAISE_BAND := 0.03  ## how far (relative) the stretch wanted may be above the current one before the step lengthens (a short step is the costlier mistake: the speed is missed)

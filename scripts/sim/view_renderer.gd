@@ -54,8 +54,29 @@ const IMPORT_FORMATS := {
 	"steer": RenderingDevice.DATA_FORMAT_R8G8B8A8_SRGB,
 	"thumbs": RenderingDevice.DATA_FORMAT_R8G8B8A8_SRGB,
 }
+const BUP_SHADER := """
+shader_type canvas_item;
+uniform float fade_pixels = 10.0;  // how far behind a bup its trail falls to about a third as bright, in screen pixels
+varying vec4 body;  // length, width and the margin round them, and the trail behind, in µm
+void vertex() { body = INSTANCE_CUSTOM; }
+void fragment() {
+	// A capsule (a rod with round ends, lengthened by the trail of a fast one) inside a quad a margin larger, with its
+	// edge antialiased over one screen pixel. A body thinner than a pixel stays visible, only fainter.
+	float total = body.x + body.w;
+	vec2 p = (UV - vec2(0.5)) * vec2(total + 2.0 * body.z, body.y + 2.0 * body.z);
+	float half_straight = max(total * 0.5 - body.y * 0.5, 0.0);
+	vec2 q = vec2(max(abs(p.x) - half_straight, 0.0), p.y);
+	float d = length(q) - body.y * 0.5;
+	float pixel = max(fwidth(p.y), 1e-6);
+	COLOR.a *= clamp(0.5 - d / pixel, 0.0, 1.0);
+	// The trail fades with the distance behind the body, at the same rate on screen however far the bup travelled: a
+	// longer trail (a faster bup) simply has a fainter tail, not a longer visible one.
+	float behind = max(total * 0.5 - body.x - p.x, 0.0);
+	COLOR.a *= body.w > 0.0 ? exp(-behind / (fade_pixels * pixel)) : 1.0;
+}
+"""
 const KERNELS := ["view_count", "view_sums", "view_scatter", "view_tail", "view_pick", "view_pick2", "view_answer"]
-const MIN_SLOTS := Dish.RENDER_MIN_CAPACITY
+const MIN_SLOTS := 256  ## the fewest bups the picture has room for
 const NONE := 0xFFFFFFFF
 const UNRESOLVED := -2  ## an answer's "id" for a bup whose id the payload did not carry (`answer`)
 const MAX_GROUPS := 4096  ## the most groups view_count and view_scatter run with (each a run of texels)
@@ -348,7 +369,7 @@ static func thumbnail_region(row: int) -> Rect2:
 
 # ---- the bups ------------------------------------------------------------------------------------------------------------------------
 
-## Draws the payload's bups into `multimesh` (a 2D MultiMesh with colours and custom data, Dish.BUP_SHADER's): those whose quad reaches
+## Draws the payload's bups into `multimesh` (a 2D MultiMesh with colours and custom data, ViewRenderer.BUP_SHADER's): those whose quad reaches
 ## into `camera` (dish-local µm) at `pixel_um` µm to a pixel, in the dish's order, each at least the least footprint. Its visible instances
 ## are the visible bups, from the count the last build for this view read back (half again, to a power of two), or the payload's every bup
 ## until the count for a new view is back, so no visible bup is ever left out. Rebuilt when the camera, the scale or the payload changed,

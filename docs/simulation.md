@@ -453,7 +453,7 @@ A dish's bups are held at `DP_LIMIT` with a hard cap `DP_CAP`. The trim expects 
 
 A dish's medium is an advanced option (`StartConditions.medium_thickness`, water or thicker). A thicker medium makes plankton clouds last longer so they can be climbed; that is a stopgap for playability, not a realism choice.
 
-The nutrient grid's squares across come from `StartConditions.nutrient_resolution`, not from the dish's size (`DishGrid.squares_across`), so a big dish keeps a plankton's burst as a Gaussian cloud until it has spread to `Dish.CLOUD_HANDOVER` of a square ([why](adr/0002-clouds-stay-off-the-grid-until-it-resolves-them.md)).
+The nutrient grid's squares across come from `StartConditions.nutrient_resolution`, not from the dish's size (`DishGrid.squares_across`), so a big dish keeps a plankton's burst as a Gaussian cloud until it has spread to `Medium.CLOUD_HANDOVER` of a square ([why](adr/0002-clouds-stay-off-the-grid-until-it-resolves-them.md)).
 
 ## The nutrient field
 

@@ -1013,7 +1013,7 @@ func _unmap(client: int) -> void:
 ## plankton: [Vector2]}).
 func _new_world(s: DishSpec, start: Dictionary) -> DishWorld:
 	var w := DishWorld.new(s.radius, s.seed)
-	w.set_medium(s.diffusion(), 2.0 * s.radius / DishGrid.squares_across(s.radius, s.resolution), Dish.CLOUD_HANDOVER, Dish.NUTRIENT_ENERGY)
+	w.set_medium(s.diffusion(), 2.0 * s.radius / DishGrid.squares_across(s.radius, s.resolution), Medium.CLOUD_HANDOVER, Medium.NUTRIENT_ENERGY)
 	w.plankton_husks = ((s.flags >> GpuLayout.DPF_PLANKTON_HUSKS) & 1) == 1
 	w.time = governor.clock
 	w.set_bloom(s.bloom_density)
@@ -1232,7 +1232,7 @@ func _resize(client: int, radius: float, resolution: int, reply: SimReply) -> vo
 			if (p["pos"] as Vector2).length() > radius:
 				w.apply({"op": "remove_plankton", "pos": p["pos"], "radius": 0.0})
 	w.radius = radius
-	w.set_medium(s.diffusion(), 2.0 * radius / DishGrid.squares_across(radius, s.resolution), Dish.CLOUD_HANDOVER, Dish.NUTRIENT_ENERGY)
+	w.set_medium(s.diffusion(), 2.0 * radius / DishGrid.squares_across(radius, s.resolution), Medium.CLOUD_HANDOVER, Medium.NUTRIENT_ENERGY)
 	_world_dirty[client] = true
 	var deaths: PackedByteArray = res["deaths"]
 	var now := governor.clock - _game_began

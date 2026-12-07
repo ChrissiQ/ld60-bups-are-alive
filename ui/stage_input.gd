@@ -225,7 +225,7 @@ func paint_spacing() -> float:
 		Toolbar.Tool.NUTRIENT:
 			width = Dish.scatter_radius(tool_options.nutrient_count())
 		Toolbar.Tool.PLANKTON:
-			width = Dish.PLANKTON_PATCH_RADIUS
+			width = Plankton.PATCH_RADIUS
 	return maxf(width, PAINT_MIN_PIXELS / camera.zoom.x)
 
 

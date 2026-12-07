@@ -70,5 +70,5 @@ func _put(rows: PackedFloat64Array) -> void:
 	await g.inspect(func(core: SimCore, map: Dictionary) -> int:
 		var plan := IterationPlan.new()
 		plan.events = {map[row]: {"discs": PackedFloat64Array(), "husks": rows, "puffs": PackedFloat64Array(), "deposits": PackedFloat64Array()}}
-		core.run(1, Dish.MAX_STEP, plan)
+		core.run(1, Governor.MAX_STEP, plan)
 		return 0)

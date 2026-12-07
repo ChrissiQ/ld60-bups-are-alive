@@ -1175,7 +1175,7 @@ func _click(world: Vector2) -> void:
 					_show_banner(Strings.t("hud.banner_edge"), BANNER_BRIEF_SECONDS)
 		Toolbar.Tool.PLANKTON:
 			if not dish.place_plankton(world) and dish.contains(world):
-				_show_banner(Strings.t("hud.banner_plankton_limit" if dish.plankton.size() >= Dish.MAX_PLANKTON else "hud.banner_edge"), BANNER_BRIEF_SECONDS)
+				_show_banner(Strings.t("hud.banner_plankton_limit" if dish.plankton.size() >= Plankton.MAX_FLOATING else "hud.banner_edge"), BANNER_BRIEF_SECONDS)
 		Toolbar.Tool.ERASE:
 			if dish.contains(world):
 				dish.erase_nutrient(world, tool_options.brush_radius())

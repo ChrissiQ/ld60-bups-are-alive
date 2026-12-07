@@ -17,10 +17,12 @@ const REFERENCE_MASS := 12.0  ## a typical mass, which the energy budget below i
 const REFERENCE_SIZE := 4.0  ## the founders' size (sqrt of mass) at division, where the sense gene is exact
 const REFERENCE_SENSE := 50.0
 const ADD_MASS_FACTOR := 0.5  ## a bup adds this times its size gene squared before dividing
+const DIVISION_SPREAD := 0.03  ## how unevenly a division splits the mother: the daughters' sizes vary a few percent
 # A bup is drawn at its true size, unless that would be too small to see: each bup on its own is then drawn at
 # the least that shows. (The simulation does it as it builds the picture.)
 const MIN_VISIBLE_LENGTH_PX := 2.0  ## no bup is drawn shorter than this many screen pixels ...
 const MIN_VISIBLE_WIDTH_PX := 1.0  ## ... or thinner than this
+const MAX_TRAIL_PIXELS := 80.0  ## the longest trail a fast bup is drawn with, in screen pixels
 
 # Energy is in arbitrary units, fixed by this: building one unit of mass costs COST_PER_MASS.
 const COST_PER_MASS := 4.0
@@ -54,6 +56,10 @@ const NOISE_REFERENCE_CONC := HALF_SATURATION  ## where receptors are about half
 # second; swimming up a gradient makes runs longer, and swimming down one does not shorten them.
 const TUMBLE_BASE := 1.0 / Biology.RUN_SECONDS
 const CHEMOTAXIS_GAIN := 64.0  ## how strongly an improving signal suppresses tumbling. Fitted so that a swimmer with no sensing noise climbs a gentle log-gradient as E. coli does: the decay constant v_d/D within 0.6-1.2x of Kalinin, Jiang, Tu & Wu 2009 (Fig. 6, read from the figure) at 0.025-0.2 %/µm, and chi = v_d/gradient within ~1.25x of Mattingly et al. 2021 (4300 µm²/s at 0.01-0.04 %/µm). A gain of 8 gives a climb ~10x too weak. The molecular gain (kinase amplification x the motor's cooperativity) is of order 100 or more [memory]; 64 is a fit, not a derivation.
+const MOTION_STEP := 3.0  ## the longest motion sub-step on a fine nutrient grid, in seconds: a swimmer must not jump farther than a gradient is wide (~50-100 µm; a bup diffuses ~40 µm in 3 s). On a coarser grid it grows, see MOTION_STRUCTURE
+const MOTION_STRUCTURE := 500.0  ## µm: the size of the smallest structure in the nutrient worth looking for (a plankton cloud: a patch of 250 µm radius, spread by hours of diffusion). Where grid cells are bigger than this the motion sub-step grows with the square of the cell since a bup sees no more by looking again after moving a short way across one
+const STEERING_WINDOW := 3600.0  ## seconds of swimming over which the steering readout asks whether a bup ends up further up the slope: an hour, about a generation and a half. Shorter and nearly every bup reads blind (a minute of drift is lost in its random walk wherever the slope is gentle); at an hour the words spread from blind where it is flat to sure on a cloud's flank (measured on 10 mm and 90 mm dishes at 100 h: about 40% blind, 30% faint, 15% clear, 15% sure)
+const FINE_STEP := 0.25  ## steps this short or shorter follow individual runs and tumbles
 # How a swimmer moves over many runs at once (long steps, fast playback) is not set here: it is measured from the run-and-tumble
 # model above (the constants of Biology and this file), by tools/gen_motion_table.gd, into scripts/motion_table.gd. A change to
 # a constant of the swimming makes that table stale; tests/motion_table_test.gd says so.

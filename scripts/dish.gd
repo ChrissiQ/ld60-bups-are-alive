@@ -19,24 +19,15 @@ enum Layer { MEDIUM, SOURCES, PLANKTON, BUPS, STEERING, HUSKS }  ## the nutrient
 
 const DEFAULT_RADIUS := 10000.0  ## µm: 10 mm, the dish before any start (the tests' dish too); goal mode and free mode start from StartConditions.DEFAULT_RADIUS
 const NUTRIENT_SCATTER := 5.0  ## radius a dose spreads over, per sqrt(nutrient) in it
-const MAX_SQUARES := 300  ## the smallest carrying limit; see `cap_for`. Past the limit each birth displaces a random bup (a Moran process)
 const MAX_SOURCES := 1000
-const PLANKTON_UNITS := 300.0  ## nutrient a plankton releases when it bursts [choice: a patch a few minutes of chemotaxis can use; see SUGGESTED_BLOOM_DENSITY]
-const PLANKTON_PATCH_RADIUS := 250.0  ## µm the released nutrient starts out spread over (a lysed cell's cloud: Stocker et al. 2008 used ~300 µm)
-const PLANKTON_MEAN_LIFE := 3600.0  ## s a plankton floats on average before bursting [choice: lysis timing is random; no measured scale]
-const PLANKTON_LIFE_SPREAD := 0.5  ## each one bursts at a random time from this share below to this share above the mean life, so the nutrient keeps coming
-const PLANKTON_DRAW_RADIUS := 40.0  ## µm: about a small diatom
 const PLANKTON_MIN_PIXELS := 3.0  ## drawn at least this many screen pixels in radius
 const PLANKTON_DETAIL_PIXELS := 8.0  ## plankton smaller than this on screen (radius, in pixels) are drawn from a small picture of one, all in a single draw: drawing thousands of outlines one by one is too slow
 const PLANKTON_PICTURE_SIZE := 64  ## pixels across that picture
 const PLANKTON_PICTURE_REACH := 1.3  ## how far from its centre, in plankton radii, the picture extends (the outline wobbles out to 1.26)
 const PLANKTON_PICTURE_REFRESH_MSEC := 100  ## the placing of the pictures is rebuilt at most this often (plankton appear and burst all the time, and are not missed for a moment)
-const MAX_PLANKTON := 200000  ## the most floating at once, a bound on what the dish unpacks to draw and what a save holds: past it the bloom adds none (a plankton floats about an hour, so a bloom floats its rate per mm² a day times the dish's area in mm², over 24; a big dish at a high bloom reaches this)
 const MAX_WATCHED := 1000  ## the most bups on the watch list
 const SUGGESTED_BLOOM_DENSITY := 0.08  ## plankton in each mm² every sim-day that the goal text suggests: about one an hour on a 10 mm dish, 300 units an hour
 const GOAL_UPKEEP_FACTOR := 3.0  ## how much costlier staying alive is once goal mode reaches experiment 2 (set by GoalTracker.apply_costs; 1 elsewhere) [choice: x10 kills colonies outright, x3 does not]
-const MAX_BLOOM_ARRIVALS_PER_STEP := int(2.0 * StartConditions.MAX_BLOOM_DENSITY * PI * pow(StartConditions.MAX_DISH_RADIUS / StartConditions.UM_PER_MM, 2) * MAX_STEP / 86400.0)  ## the most plankton one step lets the bloom add: twice what the longest step brings at the most bloom on the biggest dish, so only a bloom far behind is cut short (it starts over)
-const BURST_CHECK_SECONDS := 60.0  ## how often the plankton are looked over for ones that have burst (sim seconds): with thousands floating that is most of what they cost, and a minute is nothing against the hour they float
 const BLOOM_DENSITY_STEP := 0.01  ## the bloom density moves in these steps (plankton in each mm² a sim-day)
 const MIN_SOURCE_RATE := 0.5  ## nutrients per minute, like the global feed
 const MAX_SOURCE_RATE := 60.0
@@ -48,9 +39,6 @@ const DISC_SIDES := 720  ## sides of the dish's disc
 const SOURCE_PICK_PIXELS := 9.0  ## and can be picked from at least this many pixels away
 const SOURCE_PICK_RADIUS := 18.0  ## how close (in µm) a click must be to pick a source: generous, since it is small and often under bups
 const ERASE_STRENGTH := 0.9  ## the share of nutrient the eraser takes from the middle of its brush
-const DIFFUSE_INTERVAL := 5.0  ## seconds between solves of the nutrient field's diffusion (implicit, so long steps are fine)
-const DIFFUSE_ACCURACY := 0.004  ## the most D dt / square^2 one solve of the diffusion is allowed (how far the nutrient spreads in it, in cells): a longer stretch is solved in pieces, down to DIFFUSE_INTERVAL.
-const MAX_STEP := 20.0  ## the longest single step, in seconds: growth, uptake and division are slow (doubling takes 40 minutes), so they run once per step
 const HUSK_PIXELS := 3.0  ## a husk's dot on screen
 const HUSK_REFRESH_MSEC := 100  ## how often the husks' picture is rebuilt while time moves
 const HUSK_MIN_CAPACITY := 1024  ## the husk picture holds room for at least this many (it grows by doubling)
@@ -58,49 +46,12 @@ const HUSK_COLOR := Color(0.4, 0.29, 0.19, 0.75)
 const RING_PIXELS := 12.0  ## the radius of a selection or hover ring, in screen pixels
 const RING_GROW_ABOVE := 0.5  ## the ring only grows once its subject is more than this share of the ring's diameter ...
 const RING_GROW_TO := 0.25  ## ... and then to the size where the subject is this share of it
-const MAX_TRAIL_PIXELS := 80.0  ## the longest trail a fast bup is drawn with, in screen pixels
 const TRAIL_FADE_PIXELS := 10.0  ## a trail is a third as bright this many screen pixels behind the bup, however fast it went
 const HAZE_REFRESH_MSEC := 100  ## how often the picture of the dissolved nutrient is rebuilt
 const STEER_ALPHA := 0.35 * 255.0  ## the most opaque the steering map gets (where a bup is sure to end up further up the slope)
 const MIN_STEER_ARC := deg_to_rad(15.0)  ## the narrowest arc on the selection ring: how reliably its drift tends one way
 const ARC_SHOWN_ABOVE := 0.54  ## the chance that it ends up further up the slope after a minute (0.5 a coin toss, 1 sure) above which the arc shows
-const MOTION_STEP := 3.0  ## the longest motion sub-step on a fine nutrient grid, in seconds: a swimmer must not jump farther than a gradient is wide (~50-100 µm; a bup diffuses ~40 µm in 3 s). On a coarser grid it grows, see MOTION_STRUCTURE
-const MOTION_STRUCTURE := 500.0  ## µm: the size of the smallest structure in the nutrient worth looking for (a plankton cloud: a patch of 250 µm radius, spread by hours of diffusion). Where grid cells are bigger than this the motion sub-step grows with the square of the cell since a bup sees no more by looking again after moving a short way across one
-const CLOUD_HANDOVER := 0.5  ## a plankton's nutrient is kept as a Gaussian cloud until its sigma is this share of a grid cell, then given to the grid
-const STEERING_WINDOW := 3600.0  ## seconds of swimming over which the steering readout asks whether a bup ends up further up the slope: an hour, about a generation and a half. Shorter and nearly every bup reads blind (a minute of drift is lost in its random walk wherever the slope is gentle); at an hour the words spread from blind where it is flat to sure on a cloud's flank (measured on 10 mm and 90 mm dishes at 100 h: about 40% blind, 30% faint, 15% clear, 15% sure)
-const CLOUD_CUT := 0.1  ## a cloud is looked for out to where it falls to this share of the detection floor (about 3-4 sigma): beyond, it is nothing a bup can tell from the medium or use
-const FINE_STEP := 0.25  ## steps this short or shorter follow individual runs and tumbles
-const NUTRIENT_ENERGY := 16.0  ## the energy in one unit of nutrient: the unit of every feed, dose and source
-const NUTRIENT_PATCHINESS := 0.2  ## how uneven the nutrient put into the dish is: the spread of its density as a share of the mean, richer and poorer patches within patches at every scale [choice: no measured scale; gentle: patches you can see without starving a founder's neighbourhood]
-const CONCENTRATION_PER_DENSITY := NUTRIENT_ENERGY / 1.0e6  ## the concentration (energy per µm²) that one unit of nutrient per mm² makes: the field holds concentrations, so a density chosen in units/mm² goes in as it is
 const FOUNDER_ENERGY := 100.0  ## enough reserve to find a first meal in a sparse dish
-const DIVISION_SPREAD := 0.03  ## how unevenly a division splits the mother: the daughters' sizes vary a few percent
-const FIELD_TARGET_SPACING := 25.0  ## µm: plumes at the real diffusion are 50-100 µm wide, so a 25 µm grid resolves them
-const FIELD_MIN_ACROSS := 48  ## small dishes keep a fine grid (a 300 µm dish gets 12.5 µm grid squares)
-const FIELD_MAX_ACROSS := 100  ## a cost limit: the solve takes time in proportion to the grid squares (about 0.1 ms for this grid, once per step), and top playback speed depends on it
-const RENDER_MIN_CAPACITY := 256  ## the fewest bups the picture has room for
-
-const BUP_SHADER := """
-shader_type canvas_item;
-uniform float fade_pixels = 10.0;  // how far behind a bup its trail falls to about a third as bright, in screen pixels
-varying vec4 body;  // length, width and the margin round them, and the trail behind, in µm
-void vertex() { body = INSTANCE_CUSTOM; }
-void fragment() {
-	// A capsule (a rod with round ends, lengthened by the trail of a fast one) inside a quad a margin larger, with its
-	// edge antialiased over one screen pixel. A body thinner than a pixel stays visible, only fainter.
-	float total = body.x + body.w;
-	vec2 p = (UV - vec2(0.5)) * vec2(total + 2.0 * body.z, body.y + 2.0 * body.z);
-	float half_straight = max(total * 0.5 - body.y * 0.5, 0.0);
-	vec2 q = vec2(max(abs(p.x) - half_straight, 0.0), p.y);
-	float d = length(q) - body.y * 0.5;
-	float pixel = max(fwidth(p.y), 1e-6);
-	COLOR.a *= clamp(0.5 - d / pixel, 0.0, 1.0);
-	// The trail fades with the distance behind the body, at the same rate on screen however far the bup travelled: a
-	// longer trail (a faster bup) simply has a fainter tail, not a longer visible one.
-	float behind = max(total * 0.5 - body.x - p.x, 0.0);
-	COLOR.a *= body.w > 0.0 ? exp(-behind / (fade_pixels * pixel)) : 1.0;
-}
-"""
 
 const PROBE_SPEED := 20.0  ## the speed and sense range a point's probe is asked with (the founder's): only its concentration is shown
 const PROBE_SENSE := 50.0
@@ -186,7 +137,7 @@ var history: DishHistory:  ## what the graph shows of this dish (a parked dish's
 var _unrecorded: Array = []  ## history samples a parked dish was handed and has not recorded yet, oldest first (at most BACKLOG_MAX: `_thin_backlog`)
 const BACKLOG_MAX := 96  ## the most samples a parked dish keeps unrecorded; past it every second one is let go (the history draws a line across the gap)
 var edit_count := 0  ## bumped by every change made to the dish by hand and by every new copy of its world, so screens can tell when to look again
-var patch_seed := 0  ## which landscape of richer and poorer patches the nutrient follows (see NUTRIENT_PATCHINESS)
+var patch_seed := 0  ## which landscape of richer and poorer patches the nutrient follows (see Medium.NUTRIENT_PATCHINESS)
 var watched: Array[int] = []  ## the bups the player is watching, newest first (see watch_bup); each holds a pin of this dish's number
 var view_zoom := 0.0  ## where the screen was looking at this dish when it last looked away: the camera's zoom (0: never looked yet) ...
 var view_position := Vector2.ZERO  ## ... and its position
@@ -813,12 +764,12 @@ func recenter(new_position: Vector2) -> void:
 ## The default limit for a dish of this radius. It grows with the radius, so a bigger dish keeps a
 ## comparable crowd per length of rim; a limit is also a cap on how much work the simulation does.
 static func cap_for(dish_radius: float) -> int:
-	return maxi(MAX_SQUARES, int(dish_radius))
+	return maxi(StartConditions.MAX_SQUARES, int(dish_radius))
 
 
 ## The nutrient the feed adds every second, as a concentration, for a feed of `density` units to each mm² every hour.
 static func feed_per_second(density: float) -> float:
-	return density * CONCENTRATION_PER_DENSITY / 3600.0
+	return density * Medium.CONCENTRATION_PER_DENSITY / 3600.0
 
 
 # --- The bups --------------------------------------------------------------------------------
@@ -1389,7 +1340,7 @@ func husk_details(local: Vector2) -> Dictionary:
 	var details := _spot_details(local)
 	var left := exp(-0.25 * found[4])  # (what is left after the pieces already let go: see husk_share in gpu/kernels_husks.gd)
 	details["age"] = found[3]
-	details["units"] = found[2] * left / NUTRIENT_ENERGY
+	details["units"] = found[2] * left / Medium.NUTRIENT_ENERGY
 	details["left"] = left
 	return details
 
@@ -1410,7 +1361,7 @@ func _spot_details(local: Vector2) -> Dictionary:
 ## Puts a plankton in the dish (it shows from the next copy of the dish's world on). False when the dish holds as many as it can, or the
 ## spot can't take one.
 func place_plankton(world_pos: Vector2) -> bool:
-	if plankton.size() >= MAX_PLANKTON or not can_place_at(world_pos) or row < 0:
+	if plankton.size() >= Plankton.MAX_FLOATING or not can_place_at(world_pos) or row < 0:
 		return false
 	var e := WorldEdit.new()
 	e.kind = WorldEdit.Kind.PLACE_PLANKTON
@@ -1423,9 +1374,9 @@ func place_plankton(world_pos: Vector2) -> bool:
 ## Puts in the plankton a bloom of this density keeps floating (what arrives in the time one floats, on average), at
 ## random places: the dish as it looks once the bloom has been going a while. For a preview, which does not run.
 func add_steady_state_plankton() -> void:
-	var wanted := mini(int(round(bloom_per_day() * PLANKTON_MEAN_LIFE / 86400.0)), MAX_PLANKTON - plankton.size())
+	var wanted := mini(int(round(bloom_per_day() * Plankton.MEAN_LIFE / 86400.0)), Plankton.MAX_FLOATING - plankton.size())
 	for i in wanted:
-		var at := Vector2.from_angle(_rng.randf() * TAU) * ((radius - PLANKTON_DRAW_RADIUS) * sqrt(_rng.randf()))
+		var at := Vector2.from_angle(_rng.randf() * TAU) * ((radius - Plankton.DRAW_RADIUS) * sqrt(_rng.randf()))
 		place_plankton(global_position + at)
 
 
@@ -1473,7 +1424,7 @@ static func scatter_radius(count: int) -> float:
 func drop_nutrients(world_pos: Vector2, count: int) -> bool:
 	if not can_place_at(world_pos) or count <= 0 or row < 0:
 		return false
-	_world().edit_world(row, WorldEdit.drop(world_pos - global_position, count * NUTRIENT_ENERGY, scatter_radius(count)))
+	_world().edit_world(row, WorldEdit.drop(world_pos - global_position, count * Medium.NUTRIENT_ENERGY, scatter_radius(count)))
 	edit_count += 1
 	nutrients_placed += count
 	return true
@@ -1492,7 +1443,7 @@ func erase_nutrient(world_pos: Vector2, brush_radius: float) -> float:
 # DishDrawing draws; the sizes here are the ones picking shares with it.
 
 func plankton_draw_radius() -> float:
-	return maxf(PLANKTON_DRAW_RADIUS, PLANKTON_MIN_PIXELS * pixel())
+	return maxf(Plankton.DRAW_RADIUS, PLANKTON_MIN_PIXELS * pixel())
 
 
 ## How many screen pixels one µm of this dish covers: the camera's zoom and the dish's own scale (a setup

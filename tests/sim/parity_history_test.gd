@@ -94,7 +94,7 @@ func _extinct() -> void:
 	var empty_ok := times.size() - before >= 9
 	for i in range(before, times.size()):
 		var due := (i + 1) * DishHistory.INTERVAL
-		empty_ok = empty_ok and times[i] >= due and times[i] < due + Dish.MAX_STEP + 1e-6
+		empty_ok = empty_ok and times[i] >= due and times[i] < due + Governor.MAX_STEP + 1e-6
 	var fine := dish.history.fine
 	var n: int = fine["pop"].size()
 	for k in range(n - (times.size() - before), n):

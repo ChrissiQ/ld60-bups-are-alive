@@ -267,7 +267,7 @@ func add_dish(spec: DishSpec, grid: DishGrid = null) -> int:
 	_set_next_id(first + count)
 	next_number = maxi(next_number, s.number + 1)
 	var cd: CoreDish = _dishes[row]
-	var conc := grid.filled(clampf(s.nutrient_density, 0.0, StartConditions.MAX_NUTRIENT_DENSITY) * Dish.CONCENTRATION_PER_DENSITY)
+	var conc := grid.filled(clampf(s.nutrient_density, 0.0, StartConditions.MAX_NUTRIENT_DENSITY) * Medium.CONCENTRATION_PER_DENSITY)
 	var none := PackedFloat32Array()
 	none.resize(grid.n * grid.n)
 	_put_field(cd, conc, none, arena.zeros(grid.n * grid.n * 4), arena.zeros(grid.n * grid.n * 4))
@@ -3001,7 +3001,7 @@ func _put_dishp(row: int) -> void:
 	var cd: CoreDish = _dishes[row]
 	var s := cd.spec
 	var g := cd.grid
-	var delta := _delta if _delta > 0.0 else Dish.MAX_STEP
+	var delta := _delta if _delta > 0.0 else Governor.MAX_STEP
 	var diffusion := s.diffusion()  # the dish's own medium
 	var k_total := diffusion * delta / (g.spacing * g.spacing)
 	cd.iterations = maxi(2, 2 * ceili(k_total / 0.4))

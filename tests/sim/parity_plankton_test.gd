@@ -6,10 +6,10 @@ extends SceneTree
 ## Expected values [derived unless marked]:
 ## The dish: 20 mm, 100 grid squares of 400 µm; a cloud goes to the grid once its sigma reaches half a grid square (200 µm); D = 600 / 25 = 24 µm²/s.
 ## L  A plankton placed with Dish.place_plankton shows in the dish's next copy, born at the world's time then, and bursts between 0.5 and
-##    1.5 of PLANKTON_MEAN_LIFE (1,800 to 5,400 s) later (its burst_at).
+##    1.5 of Plankton.MEAN_LIFE (1,800 to 5,400 s) later (its burst_at).
 ## B  Run at x3,600 (steps of 20 s): it is still floating at every snapshot before burst_at and gone at the first snapshot past
-##    burst_at + BURST_CHECK_SECONDS + a step (the look-overs are a minute apart, each at a step's end).
-## C  At once after the burst, paused: one cloud of PLANKTON_UNITS x 16 = 4,800 energy (a disc of 250 µm: variance 250² / 4, sigma
+##    burst_at + Plankton.BURST_CHECK_SECONDS + a step (the look-overs are a minute apart, each at a step's end).
+## C  At once after the burst, paused: one cloud of Plankton.UNITS x 16 = 4,800 energy (a disc of 250 µm: variance 250² / 4, sigma
 ##    125 < 200, so a cloud), the dish's nutrient 4,800 within 1e-3 relative.
 ## S  The cloud reaches 200 µm after (200² - 125²) / (2 x 24) = 508 s: about 700 s on, paused, there is no cloud and the grid holds the
 ##    4,800 within 1e-3 relative (the hand-over's deposits are fixed point: 2^-20 of a concentration unit, 0.15 energy, a cell).
@@ -51,7 +51,7 @@ func _burst(d: Dish) -> void:
 	await g.settle()
 	var p: Plankton = d.plankton[0] if d.plankton.size() == 1 else null
 	var life := p.burst_at - p.born_at if p != null else -1.0
-	TestUtil.show(p != null and is_equal_approx(p.born_at, t_placed) and life >= 0.5 * Dish.PLANKTON_MEAN_LIFE and life <= 1.5 * Dish.PLANKTON_MEAN_LIFE, "L the dish's copy shows it, born at %s (placed at %s), bursting %.0f s later" % [p.born_at if p != null else -1.0, t_placed, life])
+	TestUtil.show(p != null and is_equal_approx(p.born_at, t_placed) and life >= 0.5 * Plankton.MEAN_LIFE and life <= 1.5 * Plankton.MEAN_LIFE, "L the dish's copy shows it, born at %s (placed at %s), bursting %.0f s later" % [p.born_at if p != null else -1.0, t_placed, life])
 	if p == null:
 		return
 	var last_seen := d.time
@@ -64,11 +64,11 @@ func _burst(d: Dish) -> void:
 			gone_at = now
 			break
 		last_seen = now
-		early = early or now > p.burst_at + Dish.BURST_CHECK_SECONDS + Dish.MAX_STEP
+		early = early or now > p.burst_at + Plankton.BURST_CHECK_SECONDS + Governor.MAX_STEP
 	await g.settle()
-	TestUtil.show(gone_at >= p.burst_at and not early and last_seen < p.burst_at + Dish.BURST_CHECK_SECONDS + Dish.MAX_STEP, "B it floats until its time (last seen at %.0f s, gone at %.0f s; due %.0f s)" % [last_seen, gone_at, p.burst_at])
+	TestUtil.show(gone_at >= p.burst_at and not early and last_seen < p.burst_at + Plankton.BURST_CHECK_SECONDS + Governor.MAX_STEP, "B it floats until its time (last seen at %.0f s, gone at %.0f s; due %.0f s)" % [last_seen, gone_at, p.burst_at])
 	var blob: DishBlob = await g.gather(d)
-	var energy := Dish.PLANKTON_UNITS * Dish.NUTRIENT_ENERGY
+	var energy := Plankton.UNITS * Medium.NUTRIENT_ENERGY
 	var total := ParityGame.total(blob)
 	TestUtil.show(blob.clouds.size() == 8 and absf(total - energy) <= 1e-3 * energy, "C at once after the burst (%.0f s): %d cloud, the dish holds %.4f (want %.0f)" % [d.time, blob.clouds.size() / 8, total, energy])
 	var t_burst := d.time

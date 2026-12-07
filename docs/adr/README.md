@@ -27,7 +27,7 @@ Some things have a home already and get no ADR: a rule with its reason in `AGENT
 - **Body: one paragraph.** The force that made a choice necessary, the decision, and the reasons that won it. Most ADRs are only the title and this paragraph.
 - **Optional sections**, each only when it earns its place: **Considered options** when a rejected path is likely to be suggested again (each option with why it lost); **Consequences** when an effect follows that a reader would not guess.
 - **Timeless.** Present tense, for any reader: no names, dates, sessions, plans, or the story of how the decision was reached. Git holds who and when.
-- **One source per value and rule.** Name a constant or setting (`Dish.MAX_PLANKTON`) and leave its number in the code, unless the number is the decision. A rule kept elsewhere (`AGENTS.md`, a doc, a test) is linked, not restated; its home may link back here. When an ADR takes over a reason a code comment held, the comment shrinks to a pointer to the ADR.
+- **One source per value and rule.** Name a constant or setting (`Plankton.MAX_FLOATING`) and leave its number in the code, unless the number is the decision. A rule kept elsewhere (`AGENTS.md`, a doc, a test) is linked, not restated; its home may link back here. When an ADR takes over a reason a code comment held, the comment shrinks to a pointer to the ADR.
 - **The project's evidence rules.** A figure says what it was measured on, generically ("Windows, Direct3D 12"). A fact from published work is cited by key (`@Key`) with its entry in `docs/sources.md`. Terms are `GLOSSARY.md`'s.
 
 ## When the decision changes

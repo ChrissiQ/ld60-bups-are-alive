@@ -161,12 +161,12 @@ func _init() -> void:
 	TestUtil.check(asked.call() == 0, "the preview has asked for no plankton the moment it is made")
 	await create_timer(preview.PLANKTON_SETTLE_SECONDS + 0.3).timeout
 	var floating: int = asked.call()
-	TestUtil.check(floating == roundi(preview.dish.bloom_per_day() * Dish.PLANKTON_MEAN_LIFE / 86400.0) and floating > 20, "once still, the preview asks for the plankton a bloom keeps floating (%d, a day's %.0f over 24)" % [floating, preview.dish.bloom_per_day()])
+	TestUtil.check(floating == roundi(preview.dish.bloom_per_day() * Plankton.MEAN_LIFE / 86400.0) and floating > 20, "once still, the preview asks for the plankton a bloom keeps floating (%d, a day's %.0f over 24)" % [floating, preview.dish.bloom_per_day()])
 	preview.bloom_row.slider.value = 1.0
 	await process_frame
 	TestUtil.check(asked.call() == 0, "moving a slider rebuilds the preview, without them until it is still again")
 	await create_timer(preview.PLANKTON_SETTLE_SECONDS + 0.3).timeout
-	TestUtil.check(asked.call() == roundi(preview.dish.bloom_per_day() * Dish.PLANKTON_MEAN_LIFE / 86400.0), "...and they come back for the new bloom (%d)" % asked.call())
+	TestUtil.check(asked.call() == roundi(preview.dish.bloom_per_day() * Plankton.MEAN_LIFE / 86400.0), "...and they come back for the new bloom (%d)" % asked.call())
 	preview.bloom_row.slider.value = 0.0
 	await create_timer(preview.PLANKTON_SETTLE_SECONDS + 0.3).timeout
 	TestUtil.check(asked.call() == 0, "no bloom, no plankton in the preview")

@@ -11,4 +11,4 @@ Sense costs upkeep (`Bup.SENSE_UPKEEP`), so a goal about it needs nutrient that 
 
 ## Consequences
 
-- Whether the goal can be reached depends on how long a cloud stays steep enough to climb: the medium's thickness, husks and `Dish.PLANKTON_UNITS` all change it.
+- Whether the goal can be reached depends on how long a cloud stays steep enough to climb: the medium's thickness, husks and `Plankton.UNITS` all change it.

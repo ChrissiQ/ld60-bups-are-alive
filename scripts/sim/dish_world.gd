@@ -7,7 +7,7 @@ extends RefCounted
 ##
 ## The rules of its events:
 ## the bloom's arrivals are on a steady schedule and each draws its place, its life and its shape in that order; the plankton are looked
-## over every BURST_CHECK_SECONDS of simulated time and burst at the first look at or after their time; a source's emitter lets go of
+## over every Plankton.BURST_CHECK_SECONDS of simulated time and burst at the first look at or after their time; a source's emitter lets go of
 ## what it kept when its age reaches clamp(lived, 5, EMIT_INTERVAL).
 
 const STRIDE_DISC := 5  ## a row of `discs`: step, x, y, energy, disc radius (a plankton's burst: the field's add_cloud)
@@ -18,6 +18,7 @@ const STRIDE_HUSK := 4  ## a row of `husks`: step, x, y, energy (a plankton's bu
 const EMIT_INTERVAL := 60.0  ## s: the longest an emitter keeps what a steady source gives
 const EMIT_FIRST := 5.0  ## s: the least it waits, so a new source shows soon
 const MIN_CLOUD_VARIANCE := 100.0  ## µm²: no cloud is thinner than 10 µm across
+const MAX_BLOOM_ARRIVALS_PER_STEP := int(2.0 * StartConditions.MAX_BLOOM_DENSITY * PI * pow(StartConditions.MAX_DISH_RADIUS / StartConditions.UM_PER_MM, 2) * Governor.MAX_STEP / 86400.0)  ## the most plankton one step lets the bloom add: twice what the longest step brings at the most bloom on the biggest dish, so only a bloom far behind is cut short (it starts over)
 
 var time := 0.0  ## sim seconds: where the last window ended
 var radius := 0.0  ## µm: the dish's
@@ -94,7 +95,7 @@ func apply(edit: Dictionary) -> Variant:
 			if _sources.has(edit["id"]):
 				_sources[edit["id"]]["rate"] = float(edit["rate"])
 		"add_plankton":
-			if _plankton.size() >= Dish.MAX_PLANKTON:
+			if _plankton.size() >= Plankton.MAX_FLOATING:
 				return false
 			_add_plankton(edit["pos"], time)
 			return true
@@ -158,8 +159,8 @@ func restore(saved: Dictionary) -> void:
 func _plankton_events(t0: float, steps: int, delta: float, out: Dictionary) -> void:
 	var t_end := t0 + steps * delta
 	var interval := 86400.0 / bloom_per_day() if bloom_density > 0.0 else INF
-	var period := maxi(1, ceili(Dish.BURST_CHECK_SECONDS / delta))  ## steps between look-overs
-	var first_check := maxi(1, ceili((Dish.BURST_CHECK_SECONDS - _burst_clock) / delta))  ## the first look-over's step: they are on a grid of `period` steps from it, whether or not anything is due
+	var period := maxi(1, ceili(Plankton.BURST_CHECK_SECONDS / delta))  ## steps between look-overs
+	var first_check := maxi(1, ceili((Plankton.BURST_CHECK_SECONDS - _burst_clock) / delta))  ## the first look-over's step: they are on a grid of `period` steps from it, whether or not anything is due
 	var next_check := first_check
 	var cur := 1  ## the first step not yet handled
 	while cur <= steps:
@@ -176,8 +177,8 @@ func _plankton_events(t0: float, steps: int, delta: float, out: Dictionary) -> v
 		var now := t0 + n * delta
 		if arrival == n:
 			var arrivals := 0
-			while now >= _bloom_due and arrivals < Dish.MAX_BLOOM_ARRIVALS_PER_STEP:
-				if _plankton.size() < Dish.MAX_PLANKTON:
+			while now >= _bloom_due and arrivals < MAX_BLOOM_ARRIVALS_PER_STEP:
+				if _plankton.size() < Plankton.MAX_FLOATING:
 					_add_plankton(_random_spot(), now)
 				_bloom_due += interval
 				arrivals += 1
@@ -192,7 +193,7 @@ func _plankton_events(t0: float, steps: int, delta: float, out: Dictionary) -> v
 				if plankton_husks:
 					out["husks"].append_array(PackedFloat64Array([n, at.x, at.y, energy]))
 				else:
-					out["discs"].append_array(PackedFloat64Array([n, at.x, at.y, energy, Dish.PLANKTON_PATCH_RADIUS]))
+					out["discs"].append_array(PackedFloat64Array([n, at.x, at.y, energy, Plankton.PATCH_RADIUS]))
 				gone += 1
 			_plankton = _plankton.slice(gone)
 			_plankton_shared = false  # (a new array, which no checkpoint holds)
@@ -205,15 +206,15 @@ func _plankton_events(t0: float, steps: int, delta: float, out: Dictionary) -> v
 
 
 func _random_spot() -> Vector2:
-	var reach := radius - Dish.PLANKTON_DRAW_RADIUS
+	var reach := radius - Plankton.DRAW_RADIUS
 	var a := rng.randf() * TAU
 	var r := reach * sqrt(rng.randf())
 	return Vector2(r * cos(a), r * sin(a))
 
 
 func _add_plankton(pos: Vector2, now: float) -> void:
-	var life: float = Dish.PLANKTON_MEAN_LIFE * (1.0 + Dish.PLANKTON_LIFE_SPREAD * (2.0 * rng.randf() - 1.0))
-	var p := {"id": _next_plankton, "pos": pos, "born_at": now, "burst_at": now + life, "units": Dish.PLANKTON_UNITS, "shape": rng.randf() * TAU}
+	var life: float = Plankton.MEAN_LIFE * (1.0 + Plankton.LIFE_SPREAD * (2.0 * rng.randf() - 1.0))
+	var p := {"id": _next_plankton, "pos": pos, "born_at": now, "burst_at": now + life, "units": Plankton.UNITS, "shape": rng.randf() * TAU}
 	_next_plankton += 1
 	if _plankton_shared:
 		_plankton = _plankton.duplicate()

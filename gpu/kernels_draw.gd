@@ -13,7 +13,7 @@ extends RefCounted
 ## The element type of each buffer only the drawing's kernels bind (name -> GLSL type).
 ## INST: the MultiMesh's instances (RenderingServer.multimesh_get_buffer_rd_rid, or a plain buffer in tools), 16 floats each as
 ## RenderingServer.multimesh_set_buffer takes them for 2D with colours and custom data: x.x, y.x, 0, origin.x | x.y, y.y, 0, origin.y |
-## colour r, g, b, a | custom: length, width, margin, trail (what Dish.BUP_SHADER reads). Four vec4 per instance.
+## colour r, g, b, a | custom: length, width, margin, trail (what ViewRenderer.BUP_SHADER reads). Four vec4 per instance.
 const TYPES := {"INST": "vec4"}
 
 ## Godot's Color.from_hsv (core/math/color.cpp, Color::set_hsv), in floats as there: the hue scaled to six sectors, wrapped as C's
