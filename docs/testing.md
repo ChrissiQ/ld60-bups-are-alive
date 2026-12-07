@@ -39,7 +39,11 @@ Outcomes are deterministic for a seed ([simulation.md](simulation.md#overview));
 
 Helpers for the windowed tests in `tests/sim/` are `sim_harness.gd`, `scenario.gd` and `smoke.gd`.
 
-`tools/run_sim_tests.sh` (a script for macOS) runs them one after another through `tools/run_windowed.sh`, with a timeout each. `run_windowed.sh` holds a lock so only one GPU run happens at a time. Nothing else may use the GPU during timings.
+`tools/run_sim_tests.sh [test ...]` runs them (all, or the ones named) one after another through `tools/run_windowed.sh`, with a timeout each. `run_windowed.sh` holds a lock so only one GPU run happens at a time. Nothing else may use the GPU during timings.
+
+- **The shell is the platform's own, in a desktop session.** Terminal on macOS, Git Bash on Windows, a shell on Linux (under `xvfb-run -a -s "-screen 0 1280x720x24"` when there is no display). A Godot started outside the desktop session cannot make its window's swap chain: it logs `swap_chain_resize ... ERR_CANT_CREATE` (a test that only computes on its own device still passes). A shell of another system driving this system's Godot (WSL driving the Windows Godot) is not supported: the lock's process ids, its folder and the paths belong to one system.
+- **The driver** is `RUN_SIM_DRIVER`, by default the platform's own: `metal` on macOS, `d3d12` on Windows, `vulkan` on Linux. On Linux with no GPU driver, point `VK_ICD_FILENAMES` at the software driver's file (as `sim-tests.yml` does).
+- **The binary** is `RUN_WINDOWED_BIN`, by default the macOS application or `godot` on the PATH. The timeout per test is `RUN_SIM_TIMEOUT` and the logs go to `RUN_SIM_OUT` (see the script's header).
 
 ### Goldens
 
