@@ -1,6 +1,6 @@
 # Decision records
 
-An ADR (architecture decision record) holds one decision the project has made and the reasons for it, the reasons a reader of the code cannot find there. This file is the format for every ADR here, whoever or whatever writes it; it replaces any tool's or skill's default format.
+An ADR (architecture decision record) holds one decision the project has made and the reasons for it, the reasons a reader of the code cannot find there. This file's rules and format hold for every ADR here, whoever or whatever writes it, and replace any tool's or skill's (an ADR is written, not offered).
 
 ## When a decision gets one
 
@@ -12,7 +12,7 @@ All three hold:
 
 Here that is typically a mechanism chosen for realism over a simpler one, a cost accepted or refused for speed at x10,000, a place where realism is scaled for play, a boundary (what runs on the GPU and what on the host), or an alternative that keeps being suggested.
 
-A decision is the maintainer's. An agent offers an ADR once a decision is made and records only made decisions; a proposal stays a proposal (an issue, a discussion).
+Check every change against these tests. One that meets them gets its ADR in the same change, written without asking: a change the maintainer asked for is a decision made. A choice not yet made (a proposal, options still open) gets none and stays an issue or a discussion.
 
 Some things have a home already and get no ADR: a rule with its reason in `AGENTS.md` or a doc, a constant's value (its code comment), a fact from published work (`docs/sources.md`, cited where it is used).
 
@@ -27,6 +27,7 @@ Some things have a home already and get no ADR: a rule with its reason in `AGENT
 - **Body: one paragraph.** The force that made a choice necessary, the decision, and the reasons that won it. Most ADRs are only the title and this paragraph.
 - **Optional sections**, each only when it earns its place: **Considered options** when a rejected path is likely to be suggested again (each option with why it lost); **Consequences** when an effect follows that a reader would not guess.
 - **Timeless.** Present tense, for any reader: no names, dates, sessions, plans, or the story of how the decision was reached. Git holds who and when.
+- **Code in backticks, and nothing else.** A class (`Governor`), a member (`Plankton.MAX_FLOATING`; a script with no class name is named by its file, `main.gd` as `Main.freeze_dish`) or a path (`scripts/model/genome.gd`). `tests/adr_test.gd` fails on a name that no longer exists, so a rename updates the ADRs that name it.
 - **One source per value and rule.** Name a constant or setting (`Plankton.MAX_FLOATING`) and leave its number in the code, unless the number is the decision. A rule kept elsewhere (`AGENTS.md`, a doc, a test) is linked, not restated; its home may link back here. When an ADR takes over a reason a code comment held, the comment shrinks to a pointer to the ADR.
 - **The project's evidence rules.** A figure says what it was measured on, generically ("Windows, Direct3D 12"). A fact from published work is cited by key (`@Key`) with its entry in `docs/sources.md`. Terms are `GLOSSARY.md`'s.
 

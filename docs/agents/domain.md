@@ -53,3 +53,5 @@ An ADR written or changed here follows [`docs/adr/README.md`](../adr/README.md):
 If your output contradicts an existing ADR, surface it explicitly rather than silently overriding:
 
 > _Contradicts ADR-0007 (event-sourced orders), but worth reopening because…_
+
+A change that is carried out rewrites the ADR it contradicts in the same change ([AGENTS.md](../../AGENTS.md#every-change)).

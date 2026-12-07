@@ -11,4 +11,9 @@ Sense costs upkeep (`Bup.SENSE_UPKEEP`), so a goal about it needs nutrient that 
 
 ## Consequences
 
-- Whether the goal can be reached depends on how long a cloud stays steep enough to climb: the medium's thickness, husks and `Plankton.UNITS` all change it.
+- Whether the goal can be reached depends on how long a cloud stays steep enough to climb: the medium's thickness, husks and `Plankton.UNITS` all change it. From stage 2, 10 seeds each, capped near 600 h [measured]:
+  - Water with no husks: 0 of 10. A thicker medium: x4 3 of 10, x25 10 of 10 (126 h), x100 76 h.
+  - Water with rich husks (about 6,000 units each, leaked over about 3 h): 10 of 10, median 144 h. Small husks (300 to 1,500 units) leaking alone: 0 of 10.
+  - Bups that feed on touching a husk have no use for sense: 4 of 11.
+  - The default dish (water, both husks) is not measured.
+- Sense is selected only while the bloom leaves the bups short of nutrient. With N bups on A mm², that is below about 0.27 N/A plankton per mm² a day, and 0.03 to 0.13 N/A worked (0.125 to 0.5 on a 90 mm dish of 100,000 bups). A bloom of 1 or more there over-feeds them, the medium saturates and only metabolism is selected [measured].

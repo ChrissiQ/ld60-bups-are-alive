@@ -270,7 +270,7 @@ The pool is bounded by what the machine can give the GPU. The pieces:
 
 **Low-memory mode.** `MemoryMode` says whether the game is in low-memory mode: the machine is low or below the minimum, and nothing the player sets changes it. With no rendering device, or the stub backend, there is no pool to protect and the mode is off. The mode limits a dish to `PoolLimits.LOW_BUPS` (500,000 bups), `LOW_DISHES` (10 running dishes) and `LOW_GRID` (200 grid squares across); a loaded or thawed dish over a limit runs as it is and cannot be raised.
 
-**What the player sees.** A notice after the start (after the tutorial) says when the machine is below the minimum or the mode is on (`MemoryNoticeDialog` in `scenes/main.tscn`, once a run for each text). A refused growth shows `banner.memory_budget`.
+**What the player sees.** A notice after the start (after the tutorial) says when the machine is below the minimum or the mode is on (`MemoryNoticeDialog` in `scenes/main.tscn`, once a run for each text). A refused growth shows `banner.memory_budget`. There is no standing memory gauge.
 
 **Tests and tools.** `PoolLimits.new()` keeps a fixed 6 GiB for tests. `tools/gpu/mem_check.gd` probes all of this on any machine.
 
@@ -280,7 +280,7 @@ The pool is bounded by what the machine can give the GPU. The pieces:
 
 `main.gd` keeps `dishes` (every running `Dish`, children of Main) and `dish`, the one in the main view. `add_dish(start)` joins one; `set_main_dish(d)` brings it into view (graph, watch list, layers and camera follow it; a selection or lineage open on the old one is closed).
 
-**The view moves by itself only** when the dish in view goes (frozen, trashed, died out) and to a dish that dies out (and back once play resumes). A late answer never moves it off a dish the player chose; a pipette's answer follows the bups only if the player is still on the dish it was made in.
+**The view moves by itself only** when the dish in view goes (frozen, trashed, died out) and to a dish that dies out (and back once play resumes). A late answer never moves it off a dish the player chose; a pipette's answer follows the bups only if the player is still on the dish it was made in. The player expects their own action, so its late result must not override a choice made since; an event they did not cause (an extinction) is a surprise and is shown. `tests/view_choice_test.gd` holds it.
 
 **Numbers and rows.** `Dish.number` is the world's number and is never reused within a world, but a new game's screen or the menu's backdrop may get the same number in the same row as the dish that left it. A dish therefore also knows the row's epoch (`WorldClient.epoch_of`, a count that grows each time a row is handed out, carried by the commands that fill a row and by every `DishState` and `PayloadInfo`). `Dish.is_mine` and the view's `_take` accept a state or a picture only if its number and epoch are the dish's own, so what a pipeline still holds of a dish that left the row is never shown by the dish that took it (`tests/sim/leave_game_test.gd`). The number the player sees (`_take_label`, 1 to 999, then the lowest free among running and frozen dishes) is a label that a thaw keeps.
 

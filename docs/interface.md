@@ -78,6 +78,10 @@ Further rules:
 - Show keys in tooltips and the controls list, never in a button's or hint's text.
 - Do not use a toolbar button for a setting, and do not make something that is not a control look like one.
 
+### Text
+
+Interface text (banners, status lines, row details, labels, tooltips, dialogs) is a word or a short phrase, read at a glance while watching the dish: "Freezing…", not a sentence about what freezing means. It never says what the interface already shows (a disabled button needs no sentence saying so); explanation is the encyclopedia's. Review every new string in a diff for length, the change's own strings and not a sweep of the game.
+
 ### Dialogs
 
 Dialogs are styled in `ui/dialog_style.gd`; the look is in the design system page under "Floating surfaces".
@@ -86,15 +90,17 @@ Dialogs are styled in `ui/dialog_style.gd`; the look is in the design system pag
 
 How the interface scales is in the design system page under "Interface size". For layout, never place a panel at a fixed pixel offset that a bigger font can overrun: use containers, a title's measured bottom, or a `ScrollContainer` as the fallback.
 
-Render a new or changed screen (a `SubViewport` holding it, saved as an image) and look at it at 100%, 150% and 250% in a busy state (several dishes, a picked bup, a full watch list, a tool open) before calling it done. A capture script can set `UserSettings.native_override` and `ui_scale`, then call `apply()`.
+Sizes chosen by feel come out too big: go smaller than feels natural and check the worst case of ten or more items. There is no hidden global scale factor: change the numbers, or name the ratio where it is used.
+
+Render a new or changed screen (a `SubViewport` holding it, saved as an image) and look at it at 100%, 150% and 250% in a busy state (several dishes, a picked bup, a full watch list, a tool open) and at its extremes (hundreds of founders, long names, dead bups, a small window); fix what is wrong before calling it done. A capture script can set `UserSettings.native_override` and `ui_scale`, then call `apply()`.
 
 ### Accessibility
 
-Bups are artwork, not interface. Accessibility work (contrast, reduced motion, sizes) is for the interface; never alter bup colours or behaviour for it.
+Accessibility work (contrast, reduced motion, sizes) is for the interface; bups are artwork, and their colours and behaviour are never altered for it ([why](adr/0004-accessibility-work-changes-the-interface-never-the-bups.md)).
 
 ### Keeping the design system current
 
-A change that touches the design system (a colour, font, size, radius, spacing, component, layout rule or behaviour) ends with a review of `design/tokens.json`, `tools/gen_design.py` and the page, across every area and not only the part changed. An unused token is removed. A token whose purpose changed is renamed if its name is no longer accurate (names are roles, never appearances), with its description and the page's text updated. A new need reuses an existing token before adding one. The page's text describes the game as it is, with no trace of a superseded choice. Regenerate, then run `design_tokens_test` and `ui_lint_test`.
+A change that touches the design system (a colour, font, size, radius, spacing, component, layout rule or behaviour) ends with a review of `design/tokens.json`, `tools/gen_design.py` and the page, across every area and not only the part changed. An unused token is removed. A token whose purpose changed is renamed if its name is no longer accurate (names are roles, never appearances), with its description and the page's text updated. A new need reuses an existing token before adding one. A section of the page gives its reader the standard form (a gallery, swatches, a spec table), with short names as labels and no implementation terms. The page's text describes the game as it is, with no trace of a superseded choice. Regenerate, then run `design_tokens_test` and `ui_lint_test`.
 
 A changed or new interface part also updates or adds a tutorial step ([The tutorial](#the-tutorial)), and a change to what an entry says updates the entry ([encyclopedia.md](encyclopedia.md)).
 

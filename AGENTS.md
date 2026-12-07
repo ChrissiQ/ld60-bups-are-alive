@@ -10,6 +10,10 @@ A laboratory for watching real evolution: bups eat, swim toward nutrient, divide
 2. **Accurate to real evolution.** A realistic *life* simulator, not an E. coli one: prefer the realistic mechanism over a gamey one and say where realism was scaled for playability (mutation *rates* are raised well above a real microbe's; the *shape* of the spectrum stays realistic). A feature borrowed from another organism is fine if the combined organism is plausible and keeps its real costs and trade-offs.
 3. Everything else.
 
+**The interface never locks up**, at any number of dishes or however slow the simulation: the simulation slows or something is turned off instead, and a message appears only where the player must act.
+
+**No setting as a workaround.** A setting the player must change for the game to work is a bug: get what the game needs another way (the graphics-memory budget is read natively, `GpuMemory`), never from a setting or a fixed guess.
+
 **Platform.** Windows with a desktop gaming GPU is first-class and the performance targets are judged there; a cost in speed or smoothness elsewhere (Apple Silicon, for example) and NVIDIA-only features are acceptable. Say what a figure was measured on, generically ("Windows, Direct3D 12"; "Apple Silicon, Metal").
 
 **Clocks and units.** Two clocks only: real time and the simulation clock (playback speed multiplies it). No scaled "game clock"; show times with `SimClock.format`. Units are µm and seconds. "Metabolism" is a gene, nothing else.
@@ -26,6 +30,17 @@ A laboratory for watching real evolution: bups eat, swim toward nutrient, divide
 | [docs/build-and-release.md](docs/build-and-release.md) | Rebuilding the native library, regenerating a generated file, exports, the release. |
 | [docs/sources.md](docs/sources.md) | Before researching or citing a fact from published work. |
 | [docs/adr/README.md](docs/adr/README.md) | Recording a decision (an ADR), or changing one an ADR holds. |
+
+## Every change
+
+Part of the change, done without asking:
+
+- **Docs.** Rewrite every doc, comment, test header, encyclopedia entry and `GLOSSARY.md` term the change makes untrue. One source per rule and value: delete a restatement rather than update it. Tracked text is for any reader, in the present tense: no person, machine, session, plan or history (git holds that). Keep only what helps the next reader act; a replaced choice stays only where it stops a repeat (an ADR's Considered options).
+- **Decisions.** Check the change against the three tests in [docs/adr/README.md](docs/adr/README.md#when-a-decision-gets-one); if it meets them, write its ADR or rewrite the ADR it changes.
+- **Knowledge.** What the game does, why, and the figures that show it go in the repo (a doc, an ADR, a code comment, `GLOSSARY.md`), never only in an agent's own memory or working notes.
+- **Tests and CI.** Add or update the test for changed behaviour; a new convention gets a test that fails when it is broken (check that it can fail). A new or renamed simulation test that fits the software-GPU list ([testing.md](docs/testing.md#the-tests-on-a-software-gpu)) goes into that list and `.github/workflows/sim-tests.yml`.
+- **Clean up.** Leave nothing behind: temporary files and scripts, output outside the test folders, worktrees, branches, processes and scheduled tasks you started.
+- **Report** what was not verified (a test not run, a platform or the software GPU not tried) and when the C++ changed (the other platforms' libraries come from `build-native.yml`). Pushing and running workflows are the maintainer's.
 
 ## Hard rules
 
