@@ -47,9 +47,18 @@ Helpers for the windowed tests in `tests/sim/` are `sim_harness.gd`, `scenario.g
 
 ### Goldens
 
-`goldens_test.gd` compares `validate_dynamics.gd gpu <scenario> 1 6` with `tools/gpu/golden/dynamics_pooled_<scenario>_seed1_6h.txt`, byte for byte. It is the check for a refactor that changes no behaviour.
+`goldens_test.gd` compares a run of each scenario (`SCENARIOS` in the test) with the golden files of the device it runs on, byte for byte: `validate_dynamics.gd gpu <scenario> 1 6` against `dynamics_pooled_<scenario>_seed1_6h.txt`. It is the check for a refactor that changes no behaviour.
 
-The goldens were made on Apple Silicon with Metal. A run is deterministic per seed on one machine, but another GPU or driver gives different numbers, so on another machine make a golden yourself before the change.
+- **A set per kind of device.** A run is deterministic per seed on one machine, but another GPU or driver gives other bits, so the files live in a folder per set, `tools/gpu/golden/<set>/`. The set is `<driver>-<kind>`: the rendering driver Godot is using (`metal`, `d3d12`, `vulkan`) and the device's vendor in lower case (`apple`, `nvidia`, `amd`, `intel`), or for a software driver the driver's own name (`llvmpipe`, the first word of its device name). The driver is in the name because it decides the arithmetic as much as the hardware does. The vendor, not the card, is the unit: two cards of one vendor on one driver are taken to give the same bits, and the first card that does not shows as a failure. The test reads the driver and the device from the `RenderingDevice` the simulation runs on (`get_device_vendor_name()`, `get_device_name()`); only that the adapter is a CPU comes from the main adapter (`RenderingDevice` does not report it).
+- **A device with no set skips.** The test prints `SKIP` with the set's name and the folder to commit; it does not fail.
+- **Recording a set.** On the device, run the test with `-- record` (`-- record=<folder>` writes the files into that folder instead); it writes the set's files and prints `RECORDED goldens_test`. Windowed, through the run lock:
+
+  ```
+  tools/run_windowed.sh <out> -- --path . --rendering-driver <driver> --position 6000,6000 -s tests/sim/goldens_test.gd -- record
+  ```
+
+  Record twice in separate runs and compare the files before committing one: a set that differs from run to run is a finding about that device, not a golden.
+- **What a set checks.** A set checks a refactor against the code it was recorded from. A change that alters behaviour on purpose changes every set, and each is recorded again, on its own kind of device.
 
 ### Ad hoc checks
 
