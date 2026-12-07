@@ -297,6 +297,12 @@ func set_world_seed(seed_value: int) -> void:
 	_send(SimThread.KIND_WORLD_SEED, {"seed": seed_value})
 
 
+## The medium at `points` of dish `row`, read once (x, y, speed, sense range a point, dish-local; up to GpuLayout.PROBES_MOST points): the
+## reply's value is a PackedFloat32Array of GpuLayout.PROBE_FLOATS a point, as `ask`'s probes are answered.
+func probe(row: int, points: PackedFloat32Array) -> SimReply:
+	return _send(SimThread.KIND_PROBE, {"row": row, "points": points}, true)
+
+
 ## The ids of the bups at texels `indices` of the payload published as number `seq` (PayloadInfo.seq), when the pictures are handed over
 ## as bytes and so carry no ids: the reply's value is a PackedInt64Array, an id each, -1 for a texel of a payload the simulation no longer
 ## holds (it keeps the last SimCore.ID_RING).

@@ -261,6 +261,12 @@ func submit(cmd: SimCommand) -> void:
 				_dishes[int(a["row"])]["asked"] = Array(a["questions"].get("tracked", []))
 		SimCommand.KIND_SAVE_ALL:
 			cmd.reply.complete(_save_all())
+		SimThread.KIND_PROBE:
+			var points: PackedFloat32Array = a["points"]
+			var answers := PackedFloat32Array()
+			for i in range(0, points.size(), 4):  # (the concentration it answers is the point's distance from the centre, so each point's answer can be told apart)
+				answers.append_array([0.0, 0.0, 0.5, Vector2(points[i], points[i + 1]).length(), 0.0])
+			_answer(cmd.reply, answers)
 		SimCommand.KIND_EDIT_WORLD:
 			_edit_world(int(a["row"]), a["edit"])
 		SimCommand.KIND_RESIZE:

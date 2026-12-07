@@ -18,7 +18,7 @@ F12, on any screen, writes a log and a screenshot of the screen to `user://logs/
 The log is JSON:
 
 - The run's settings and state, the selected bup, and every simulation constant.
-- The mean nutrient by distance from the dish centre (a rim ring or step shows there).
+- The mean nutrient by distance from the dish centre (a rim ring or step shows there) and where the selected bup is, read from the simulation when the log is written; "not read" when it did not answer in time.
 - `display`: the frame the game assumed, and the refresh rate, window mode and vsync mode the screen reports now.
 - `memory`: the figures the timing overlay's memory rows show, and the held share `memory_fraction`.
 - `pictures_last_second`: `WorldClient.picture_rate()`.

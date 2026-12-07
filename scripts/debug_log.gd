@@ -9,6 +9,7 @@ const MAX_AGE_DAYS := 14  ## and none older than this
 const PREFIX := "bups-"
 const RIM_FRACTIONS := [0.0, 0.3, 0.6, 0.9, 0.95, 0.97, 0.985, 0.995]  ## the distances from the centre (of the radius) the nutrient is read at
 const RIM_DIRECTIONS := 24  ## how many directions around the dish each is averaged over
+const MEDIUM_WAIT_FRAMES := 120  ## the most frames `read_medium` waits for the simulation's answers; a log written without them says the nutrient was not read
 
 static var directory := "user://logs"  ## (the tests use another)
 
@@ -26,7 +27,8 @@ static func _display() -> Dictionary:
 
 ## Everything worth knowing about the screen, the run and its dish (when there is one), as text. `extra` is what only the screen knows (speed, tour, goals).
 ## `key_usec` is when F12 was pressed (`Time.get_ticks_usec`; 0: now), where the recent frames and iterations end.
-static func report(dish: Dish, scene: Node, extra: Dictionary, key_usec := 0) -> String:
+## `medium` is `read_medium`'s answer ({}: the nutrient is reported as not read).
+static func report(dish: Dish, scene: Node, extra: Dictionary, key_usec := 0, medium := {}) -> String:
 	var data := {
 		"written": Time.get_datetime_string_from_system(false, true),
 		"godot": Engine.get_version_info()["string"],
@@ -78,9 +80,9 @@ static func report(dish: Dish, scene: Node, extra: Dictionary, key_usec := 0) ->
 			"max_across": dish.resolution,
 			"square_um": 2.0 * dish.radius / squares,
 			"diffusion": Biology.WATER_DIFFUSION / dish.medium_thickness,
-			"by_distance_from_centre": nutrient_profile(dish),
+			"by_distance_from_centre": medium.get("by_distance", "not read"),
 		}
-		data["selected"] = _selected(dish)
+		data["selected"] = _selected(dish, medium)
 	data["constants"] = _constants()
 	return JSON.stringify(data, "\t", false, true)  # (in the order written here: what is looked at first comes first)
 
@@ -165,14 +167,49 @@ static func _draw_slots(dish: Dish) -> Dictionary:
 	return {"drawn": mesh.multimesh.visible_instance_count, "capacity": mesh.multimesh.instance_count, "live": dish.population()}
 
 
-## The mean nutrient at each of RIM_FRACTIONS of the radius, averaged around the dish: where a ring or a step shows up.
-static func nutrient_profile(dish: Dish) -> Dictionary:
-	var out := {}
+## The nutrient as the simulation reads it now, for `report`: {"by_distance": the mean concentration at each of RIM_FRACTIONS of the
+## radius, averaged over RIM_DIRECTIONS directions (where a ring or a step shows up), "at_selected": the concentration where the selected
+## bup is}. Asked once of the world and waited for (MEDIUM_WAIT_FRAMES at most: {} if it does not answer); the screen's own reading
+## (`Dish.nutrient_reading`) follows one point and answers a frame later, so it cannot read many points at once.
+static func read_medium(dish: Dish, tree: SceneTree) -> Dictionary:
+	var world := WorldClient.shared()
+	if dish == null or dish.row < 0 or world == null:
+		return {}
+	var points := PackedVector2Array()
 	for fraction: float in RIM_FRACTIONS:
+		for k in RIM_DIRECTIONS:
+			points.append(Vector2.from_angle(TAU * k / RIM_DIRECTIONS) * dish.radius * fraction)
+	var info := dish.bup_info(dish.selected.bup) if dish.has_bup(dish.selected.bup) else {}
+	if info.has("pos"):
+		points.append(info["pos"])
+	var replies: Array[SimReply] = []
+	for first in range(0, points.size(), GpuLayout.PROBES_MOST):
+		var asked := PackedFloat32Array()
+		for p in points.slice(first, first + GpuLayout.PROBES_MOST):
+			asked.append_array([p.x, p.y, Dish.PROBE_SPEED, Dish.PROBE_SENSE])
+		replies.append(world.probe(dish.row, asked))
+	for i in MEDIUM_WAIT_FRAMES:
+		if replies.all(func(r: SimReply) -> bool: return r.is_done()):
+			break
+		await tree.process_frame
+	var conc := PackedFloat32Array()
+	for r in replies:
+		var v: Variant = r.value()
+		if not (r.is_done() and v is PackedFloat32Array):
+			return {}
+		for j in range(0, (v as PackedFloat32Array).size(), GpuLayout.PROBE_FLOATS):
+			conc.append(v[j + 3])  # (a point's answer: the way up, x and y, the chance of steering up it, the concentration, the gradient's size)
+	if conc.size() != points.size():
+		return {}
+	var by_distance := {}
+	for f in RIM_FRACTIONS.size():
 		var total := 0.0
 		for k in RIM_DIRECTIONS:
-			total += dish.nutrient_reading(Vector2.from_angle(TAU * k / RIM_DIRECTIONS) * dish.radius * fraction).x
-		out["%.3f" % fraction] = total / RIM_DIRECTIONS
+			total += conc[f * RIM_DIRECTIONS + k]
+		by_distance["%.3f" % RIM_FRACTIONS[f]] = total / RIM_DIRECTIONS
+	var out := {"by_distance": by_distance}
+	if info.has("pos"):
+		out["at_selected"] = conc[conc.size() - 1]
 	return out
 
 
@@ -264,11 +301,11 @@ static func _layers_hidden(dish: Dish) -> Array:
 	return hidden
 
 
-static func _selected(dish: Dish) -> Dictionary:
+static func _selected(dish: Dish, medium: Dictionary) -> Dictionary:
 	var info := dish.bup_info(dish.selected.bup) if dish.has_bup(dish.selected.bup) else {}
 	if not info.is_empty():  # (on the GPU path a bup's info comes a few frames after it is chosen, and goes as it dies)
 		info["steering_reading"] = dish.bup_steering(dish.selected.bup)
-		info["nutrient_here"] = dish.nutrient_reading(info["pos"])
+		info["nutrient_here"] = medium.get("at_selected", "not read")
 		return {"bup": info}
 	if dish.selected.source != null:
 		return {"source": dish.source_details(dish.selected.source)}

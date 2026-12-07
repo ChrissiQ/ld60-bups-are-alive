@@ -7,6 +7,14 @@ func _logs() -> Array:
 	return Array(DirAccess.get_files_at(DebugLog.directory)).filter(func(f: String) -> bool: return f.ends_with(".log"))
 
 
+## Waits until the hotkey's log is written: the freeze, and the nutrient's reading, which the canned world answers on its own frames.
+func _written(hotkey: Node) -> void:
+	for i in hotkey.FREEZE_FRAMES + DebugLog.MEDIUM_WAIT_FRAMES + 3:
+		await process_frame
+		if not hotkey._logging:
+			return
+
+
 func _initialize() -> void:
 	DebugLog.directory = "user://test_logs"
 	DirAccess.make_dir_recursive_absolute(DebugLog.directory)
@@ -34,7 +42,8 @@ func _initialize() -> void:
 	dish.selected.bup = dish.bup_ids()[0]
 	for i in 3:
 		await process_frame  # (the world answers about a picked bup a frame later)
-	var data: Variant = JSON.parse_string(DebugLog.report(dish, m, m.debug_state()))
+	var medium: Dictionary = await DebugLog.read_medium(dish, self)
+	var data: Variant = JSON.parse_string(DebugLog.report(dish, m, m.debug_state(), 0, medium))
 	TestUtil.check(data is Dictionary, "the report is readable text")
 	if data is Dictionary:
 		for key in ["written", "godot", "dish", "nutrient", "selected", "constants", "screen"]:
@@ -54,7 +63,13 @@ func _initialize() -> void:
 		TestUtil.check(be.has("pick_latency_frames") and be["pick_latency_frames"] is Dictionary and be["pick_latency_frames"].has("last") and be["pick_latency_frames"].has("max") and be["pick_latency_frames"].has("last_ms"), "...pick_latency_frames has last, max and last_ms")
 		TestUtil.check(data["dish"].has("births_refused") and data["dish"]["births_refused"] is float,"the dish has its births refused at the pool's edge")
 		TestUtil.check(data["dish"].has("layers_hidden") and data["dish"]["layers_hidden"] is Array, "layers_hidden is an Array")
-		TestUtil.check(data["nutrient"]["by_distance_from_centre"].size() == DebugLog.RIM_FRACTIONS.size(), "it has the nutrient by distance from the centre")
+		var profile: Dictionary = data["nutrient"]["by_distance_from_centre"]
+		var each_distance := profile.size() == DebugLog.RIM_FRACTIONS.size()
+		for fraction: float in DebugLog.RIM_FRACTIONS:
+			each_distance = each_distance and is_equal_approx(float(profile.get("%.3f" % fraction, -1.0)), fraction * dish.radius)
+		TestUtil.check(each_distance, "it has the nutrient by distance from the centre, each distance read where it is (the canned world answers a point's distance) (%s)" % str(profile))
+		TestUtil.check(is_equal_approx(float(data["selected"]["bup"]["nutrient_here"]), (dish.bup_info(dish.selected.bup)["pos"] as Vector2).length()), "...and the selected bup's nutrient is read where it is")
+		TestUtil.check(JSON.parse_string(DebugLog.report(dish, m, {}))["nutrient"]["by_distance_from_centre"] == "not read", "a log written without the reading says the nutrient was not read")
 		var rf: Dictionary = data.get("recent_frames", {})
 		TestUtil.check(int(rf.get("frames", 0)) > 3 and float(rf.get("late_limit_ms", 0.0)) > 0.0 and rf.has("late_share") and rf.has("late_with_long_process_share"), "the log has the recent frames: a count, the late limit and shares (%s)" % str(rf.get("frames")))
 		for key in ["frame_ms", "process_ms", "poll_ms", "main_own_ms", "main_children_ms", "family_tree_lookup_ms"]:
@@ -165,8 +180,7 @@ func _initialize() -> void:
 	TestUtil.check(not overlay.visible, "F3 hides it again")
 	hotkey._input(TestUtil.key_event(KEY_F12))
 	TestUtil.check(not hotkey.notice.visible, "nothing is said before the log is written")
-	for i in hotkey.FREEZE_FRAMES + 3:
-		await process_frame
+	await _written(hotkey)
 	TestUtil.check(_logs().size() == 1, "F12 writes one log (%d)" % _logs().size())
 	TestUtil.check(hotkey.notice.visible and hotkey.notice.text == "Debug info logged", "and then says so")
 	TestUtil.check(not hotkey._logging, "and is ready for the next press")
@@ -186,8 +200,7 @@ func _initialize() -> void:
 	current_scene = menu
 	await process_frame
 	hotkey.write()
-	for i in hotkey.FREEZE_FRAMES + 2:
-		await process_frame
+	await _written(hotkey)
 	var newest := _logs()
 	newest.sort()
 	var on_menu: Variant = JSON.parse_string(FileAccess.get_file_as_string(DebugLog.directory.path_join(newest[-1])))
@@ -199,8 +212,7 @@ func _initialize() -> void:
 	var ask := ConfirmationDialog.new()
 	root.add_child(ask)
 	ask.window_input.emit(TestUtil.key_event(KEY_F12))
-	for i in hotkey.FREEZE_FRAMES + 2:
-		await process_frame
+	await _written(hotkey)
 	TestUtil.check(_logs().size() == before + 1, "F12 writes a log while a dialog is up")
 	ask.queue_free()
 
@@ -210,8 +222,7 @@ func _initialize() -> void:
 	current_scene = setup
 	await process_frame
 	hotkey.write()
-	for i in hotkey.FREEZE_FRAMES + 2:
-		await process_frame
+	await _written(hotkey)
 	newest = _logs()
 	newest.sort()
 	var on_setup: Variant = JSON.parse_string(FileAccess.get_file_as_string(DebugLog.directory.path_join(newest[-1])))

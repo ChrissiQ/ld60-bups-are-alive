@@ -77,7 +77,8 @@ func write() -> void:
 	var scene := get_tree().current_scene
 	var dish: Dish = scene.get("dish") if scene != null else null
 	var state: Dictionary = scene.debug_state() if scene != null and scene.has_method("debug_state") else {}
-	var path := DebugLog.write(DebugLog.report(dish, scene, state, _key_usec), screenshot)
+	var medium: Dictionary = await DebugLog.read_medium(dish, get_tree())
+	var path := DebugLog.write(DebugLog.report(dish, scene, state, _key_usec, medium), screenshot)
 	get_tree().paused = was_paused
 	notice.text = Strings.t("debug.logged" if path != "" else "debug.failed")
 	_notice_until = Time.get_ticks_msec() + int(NOTICE_SECONDS * 1000.0)
