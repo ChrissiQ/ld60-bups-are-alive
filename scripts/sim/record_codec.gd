@@ -1,6 +1,6 @@
 class_name RecordCodec
 extends RefCounted
-## A bup's record (28 words, `GpuLayout.R_*`) as the dictionary the info panel reads, worked out in script from the
+## A bup's record (`GpuLayout.R_*`) as the dictionary the info panel reads, worked out in script from the
 ## step kernel's formulas (tests/record_codec_test.gd checks it against the layout). A pick's panel reads its answer from the record this way.
 ##
 ## What a record cannot say comes in as arguments: `born` (the family record's, 0 for a founder), `steering` (the chance of

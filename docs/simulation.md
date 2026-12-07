@@ -495,7 +495,7 @@ After editing a kernel, regenerate the shaders and import ([Generated files](bui
 
 ### Layouts
 
-Every word of the bup record (28 words, 112 bytes, the 64-bit id as two uint words, 0 and 21; words 24-27 are the chemotaxis memory), the family events, the `DISHP` and `DSTATE` rows, `WORLD`, and every slot of P is named once in `gpu/gpu_layout.gd` (`GpuLayout`). A slot of P has a kind:
+Every word of the bup record (the 64-bit id as two uint words, `R_ID_LO` and `R_ID_HI`; `R_FAST` to `R_TUMBLING` are the chemotaxis memory), the family events, the `DISHP` and `DSTATE` rows, `WORLD`, and every slot of P is named once in `gpu/gpu_layout.gd` (`GpuLayout`). A slot of P has a kind:
 
 | Kind | Meaning |
 |---|---|

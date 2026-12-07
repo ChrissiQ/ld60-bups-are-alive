@@ -203,7 +203,7 @@ func _stale_refusal() -> void:
 	var limits := PoolLimits.new()
 	var thread := _start(limits)
 	var big := Scenario.small(20, 3000.0).seed(55)
-	big.limit = 200000000  # (112 bytes a slot: 22 GB, past the 6 GiB the budget is)
+	big.limit = 200000000  # (GpuLayout.RECORD_BYTES a slot: over 20 GB, past the 6 GiB the budget is)
 	var small := Scenario.small(30, 600.0).seed(56)
 	var first := _spec(1, big)
 	var second := _spec(2, small)

@@ -182,8 +182,8 @@ static func _read_world(saved: Dictionary) -> Variant:
 	return saved
 
 
-## A block of bytes as a save holds it: its size, and the bytes compressed (zstd) and as text. A bup's record is 112 bytes and a family
-## record 88, so a hundred thousand of each is about 20 MB raw and a few MB compressed.
+## A block of bytes as a save holds it: its size, and the bytes compressed (zstd) and as text. A hundred thousand bups' records and as
+## many family records are about 20 MB raw and a few MB compressed.
 static func pack_bytes(bytes: PackedByteArray) -> Dictionary:
 	return {"raw": bytes.size(), "z": "" if bytes.is_empty() else Marshalls.raw_to_base64(bytes.compress(FileAccess.COMPRESSION_ZSTD))}  # (nothing to compress: base64 of an empty array is an error)
 
