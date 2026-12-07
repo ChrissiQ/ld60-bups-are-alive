@@ -19,7 +19,7 @@ extends SimBackend
 ## FakeSimBackend: WorldClient finds the family tree through a method named `lineage`, which FakeSimBackend's variable of that name rules out.
 
 const START_CLOCK := 3661.0  ## s: the world's clock when the fake is made (the program has run a while before the game: not a multiple of INTERVAL)
-const MAX_FRAME_SECONDS := 0.1  ## the longest frame the clock owes (Governor's)
+const MAX_FRAME_SECONDS := Governor.MAX_FRAME_SECONDS  ## the longest frame the clock owes
 
 var store := LineageStore.new()
 var calls: Array[Dictionary] = []  ## {kind, args} in submit order
