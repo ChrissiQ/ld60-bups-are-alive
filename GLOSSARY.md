@@ -61,8 +61,12 @@ The second nutrient, which a bup releases when it takes in more glucose than its
 _Avoid_: Second food
 
 **Plankton**:
-A food source placed in a dish that later bursts into a cloud of nutrient.
+A floating cell that later bursts into a cloud of nutrient, or leaves a husk.
 _Avoid_: Food patch, bloom
+
+**Bloom**:
+Plankton appearing in a dish by themselves, at random places, at a set rate per mm² per day.
+_Avoid_: Plankton (one plankton is not a bloom)
 
 **Cloud**:
 A puff of nutrient released by a plankton bursting or by a bup dying.
