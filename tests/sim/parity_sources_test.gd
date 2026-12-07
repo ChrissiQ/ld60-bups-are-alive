@@ -40,7 +40,8 @@ func _count(d: Dish) -> Array:
 	var row := d.row
 	var thread: Variant = g.world.backend.get("thread")
 	return await g.inspect(func(_core: SimCore, _rows: Dictionary) -> Array:
-		var w: DishWorld = thread._worlds.get(row)
+		var dish: Variant = thread._dishes.get(row)
+		var w: DishWorld = dish.world if dish != null else null
 		if w == null or w._sources.is_empty():
 			return [0.0, 0.0]
 		var s: Dictionary = w._sources.values()[0]

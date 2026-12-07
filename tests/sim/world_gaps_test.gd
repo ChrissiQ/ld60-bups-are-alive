@@ -440,7 +440,7 @@ func _through_thread() -> void:
 	snap = thread.worker.latest()
 	var copy: DishWorldCopy = snap.worlds.get(0)
 	var s: Dictionary = copy.sources[0] if copy != null and copy.sources.size() == 1 else {}
-	var now: Dictionary = (thread._worlds[0] as DishWorld).copy()
+	var now: Dictionary = (thread._dishes[0].world as DishWorld).copy()
 	var exact: float = (now["sources"] as Dictionary).values()[0]["emitted"]
 	var guessed: float = float(s.get("emitted", -1.0)) + 6.0 / 60.0 * (float(now["time"]) - (copy.time if copy != null else 0.0))
 	TestUtil.show(not s.is_empty() and exact > 10.0 and absf(guessed - exact) <= 1e-6 * exact, "S a source's release from its copy (%.3f at %.1f s) and its rate since is the world's own (%.3f, want %.3f)" % [float(s.get("emitted", -1.0)), copy.time if copy != null else -1.0, guessed, exact])
