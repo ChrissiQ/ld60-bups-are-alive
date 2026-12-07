@@ -530,8 +530,12 @@ A new constant in `SimConstants.build()` that the GPU reads is a `const` slot of
 
 ## Where the code lives
 
+The folders are the code's layers ([AGENTS.md](../AGENTS.md#conventions-the-tests-enforce)): the model below, the simulation on it, the screens above.
+
 | Class | File | Role |
 |---|---|---|
+| `Biology`, `Bup`, `Genome`, `Medium`, `Plankton`, `NutrientSource`, `StartConditions`, `BupNames`, `Validate`, `MotionTable` | `scripts/model/` | The model's numbers and value classes: what a bup is, the medium, a dish's start. |
+| `SimConstants`, `MotionFingerprint`, `DishHistory`, `FrameRecord` | `scripts/sim/` | What the kernels are handed, the guard of the motion table, a dish's history of samples (the graph's data), the record of frames and iterations. |
 | `SimService` | `scripts/sim/sim_service.gd` | Autoload; makes the backend. |
 | `WorldClient` | `scripts/sim/world_client.gd` | The main thread's only way to the simulation: commands, answers, snapshots, `Playout`. |
 | `SimBackend`, `GpuSimBackend`, `CpuSimBackend` | `scripts/sim/` | The seam, the GPU backend, the stub. |
