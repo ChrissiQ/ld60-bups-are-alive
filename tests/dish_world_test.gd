@@ -15,8 +15,9 @@ extends SceneTree
 ## - A checkpoint taken before a window and restored after it (a window the simulation refused) leaves the world as it was (its save, the
 ##   pending release of a moved source, the random state): the window asked again gives the same rows as the first time, and a twin world
 ##   that never had the refused window gives the same rows over the next 20 windows. The checkpoint holds the plankton without copying
-##   them, so a world of 20,000 plankton checkpoints in about what a world of none does [measured: printed]; 1,000 worlds of 3 sources
-##   each checkpoint in under 5 ms [placeholder limit].
+##   them, so a world of Plankton.MAX_FLOATING plankton checkpoints in at most 5 x what a world of none does (a copy would cost thousands
+##   of times more); checkpointing 1,000 worlds of 3 sources costs at most a quarter of their window [placeholder]. Both are measured in
+##   the same run, so they hold on any machine.
 
 const R := 20000.0
 const DELTA := 20.0
@@ -339,7 +340,8 @@ func _test_checkpoint() -> void:
 		m.checkpoint()
 	var bare_us := Time.get_ticks_usec() - t0
 	print("checkpoint: a world of %d plankton %.1f us; 1,000 worlds of 3 sources %d us (their window of %d steps: %d us); 1,000 worlds with no source %d us [measured]" % [crowded.plankton_count(), crowded_us, many_us, STEPS, window_us, bare_us])
-	check(many_us < 5000, "1,000 worlds of 3 sources checkpoint in %d us (placeholder limit 5,000)" % many_us)
+	check(crowded_us <= 5.0 * bare_us / 1000.0, "a world of %d plankton checkpoints in %.1f us, at most 5 x a world of none (%.2f us): the plankton are not copied" % [crowded.plankton_count(), crowded_us, bare_us / 1000.0])
+	check(many_us <= 0.25 * window_us, "1,000 worlds of 3 sources checkpoint in %d us, at most a quarter of their window (%d us)" % [many_us, window_us])
 
 
 func _test_cost() -> void:
