@@ -12,7 +12,6 @@ const WORLD_NUMBERS := ["time", "radius", "bloom_density", "diffusion", "handove
 const PLANKTON_NUMBERS := ["id", "born_at", "burst_at", "units", "shape"]
 const SOURCE_NUMBERS := ["rate", "emitted", "em_mass", "em_age", "em_lived"]
 const SLOT_BYTES := 32  ## a cloud's or a husk's slot: eight words
-const LINEAGE_RECORD_BYTES := 88  ## LineageStore::RECORD_BYTES
 
 
 ## The save of a dish taken out of the world (`SimCore.gather`, with `blob.world` from `DishWorld.save()` and `blob.host` holding what the
@@ -118,7 +117,7 @@ static func lineage_readable(bytes: PackedByteArray) -> bool:
 	var size := bytes.size()
 	if size < 8:
 		return false
-	var at := 4 + int(bytes.decode_u32(0)) * LINEAGE_RECORD_BYTES
+	var at := 4 + int(bytes.decode_u32(0)) * LineageStore.RECORD_BYTES
 	if at + 4 > size:
 		return false
 	var names := int(bytes.decode_u32(at))

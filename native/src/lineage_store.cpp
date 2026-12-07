@@ -11,13 +11,11 @@
 #include <utility>
 
 using namespace godot;
+using namespace gpu_layout;
 
 // ---- the words of the GPU's events, and the export's fields --------------------------------------------------------
 
 namespace {
-constexpr int BIRTH_WORDS = 16, DEATH_WORDS = 14;
-constexpr uint32_t STEP_MASK = 0x1FFF; // a birth's or a death's step word: the step's place in the batch in the low 13 bits, the dish number above
-constexpr int DISH_SHIFT = 13, DISH_MASK = 0x7FFFF;
 // An imported record that was alive where it was exported from has this `died` while an import runs, until the import knows whether it
 // lives here (never seen outside: a living record reads died -1).
 constexpr int ALIVE_IN_BLOB = INT_MIN;
@@ -50,10 +48,20 @@ T take(const uint8_t *&at) {
 	return value;
 }
 int step_of(uint32_t word) { // a step word (a birth's or a death's): the step's place in the batch
-	return (int)(word & STEP_MASK);
+	return (int)(word & EV_STEP_MASK);
 }
 int dish_of(uint32_t word) { // and the number of the dish the event happened in
-	return (int)((word >> DISH_SHIFT) & DISH_MASK);
+	return (int)((word >> EV_DISH_SHIFT) & EV_DISH_MASK);
+}
+// A traits word's parts (a birth's mutations or a death's divisions, the reach word, the F factor).
+int low_of(uint32_t traits) {
+	return (int)(traits & EV_LOW_MASK);
+}
+int reach_of(uint32_t traits) {
+	return (int)((traits >> EV_REACH_SHIFT) & EV_REACH_MASK);
+}
+bool donor_of(uint32_t traits) {
+	return ((traits >> EV_DONOR_SHIFT) & 1u) != 0;
 }
 
 // One record of an export (see export_bytes).
@@ -224,6 +232,7 @@ public:
 };
 
 void LineageStore::_bind_methods() {
+	BIND_CONSTANT(RECORD_BYTES);
 	ClassDB::bind_method(D_METHOD("set_constants", "reserve_per_mass", "add_mass_factor"), &LineageStore::set_constants);
 	ClassDB::bind_method(D_METHOD("set_time", "seconds"), &LineageStore::set_time);
 	ClassDB::bind_method(D_METHOD("apply_events", "births", "deaths", "first_step_end", "step_seconds"), &LineageStore::apply_events);
@@ -350,8 +359,8 @@ void LineageStore::make_room(size_t count, size_t buckets, Lock &lock) {
 }
 
 void LineageStore::apply_events(const PackedByteArray &births, const PackedByteArray &deaths, double first_step_end_seconds, double step_seconds) {
-	ERR_FAIL_COND_MSG(births.size() % (BIRTH_WORDS * 4) != 0, "LineageStore.apply_events: births are 64 bytes each");
-	ERR_FAIL_COND_MSG(deaths.size() % (DEATH_WORDS * 4) != 0, "LineageStore.apply_events: deaths are 56 bytes each");
+	ERR_FAIL_COND_MSG(births.size() % (BIRTH_WORDS * 4) != 0, "LineageStore.apply_events: births are BIRTH_WORDS words each (GpuLayout)");
+	ERR_FAIL_COND_MSG(deaths.size() % (DEATH_WORDS * 4) != 0, "LineageStore.apply_events: deaths are DEATH_WORDS words each (GpuLayout)");
 	Lock lock(*this);
 	const int64_t born_count = births.size() / (BIRTH_WORDS * 4), died_count = deaths.size() / (DEATH_WORDS * 4);
 	if (born_count > 0) { // (the births' room first, in slices, and twice the buckets, as the map would grow itself)
@@ -363,48 +372,48 @@ void LineageStore::apply_events(const PackedByteArray &births, const PackedByteA
 	while (bi < born_count || di < died_count) {
 		uint32_t step = UINT32_MAX;
 		if (bi < born_count) {
-			step = (uint32_t)step_of(get_u32(bp + bi * BIRTH_WORDS * 4, 4));
+			step = (uint32_t)step_of(get_u32(bp + bi * BIRTH_WORDS * 4, EB_STEP));
 		}
 		if (di < died_count) {
-			step = std::min(step, get_u32(dp + di * DEATH_WORDS * 4, 2) & STEP_MASK);
+			step = std::min(step, get_u32(dp + di * DEATH_WORDS * 4, ED_STEP) & EV_STEP_MASK);
 		}
 		now_seconds = first_step_end_seconds + step * step_seconds;
-		for (; bi < born_count && (uint32_t)step_of(get_u32(bp + bi * BIRTH_WORDS * 4, 4)) == step; bi++) {
+		for (; bi < born_count && (uint32_t)step_of(get_u32(bp + bi * BIRTH_WORDS * 4, EB_STEP)) == step; bi++) {
 			const uint8_t *e = bp + bi * BIRTH_WORDS * 4;
-			int64_t id = get_id(e, 0, 1);
+			int64_t id = get_id(e, EB_ID_LO, EB_ID_HI);
 			if (records.contains(id)) {
 				continue;
 			}
 			Record f;
-			f.divisions = (int)get_u32(e, 5);
-			const uint32_t traits = get_u32(e, 6); // the mutations in the low 20 bits, the reach word above them (10 bits), the F factor at bit 30
-			f.g.mutations = (int)(traits & 0xFFFFFu);
-			f.g.reach = (int)((traits >> 20) & 0x3FFu);
-			f.g.donor = ((traits >> 30) & 1u) != 0;
+			f.divisions = (int)get_u32(e, EB_DIVISIONS);
+			const uint32_t traits = get_u32(e, EB_TRAITS); // the mutations, the reach word and the F factor
+			f.g.mutations = low_of(traits);
+			f.g.reach = reach_of(traits);
+			f.g.donor = donor_of(traits);
 			for (int k = 0; k < GENES; k++) {
-				f.g.genes[k] = get_f32(e, 7 + k);
+				f.g.genes[k] = get_f32(e, EB_SPEED + k);
 			}
-			f.g.hue = get_f32(e, 11);
-			f.g.sat = get_f32(e, 12);
-			f.g.val = get_f32(e, 13);
-			f.g.harm = get_f32(e, 14);
-			f.g.mutator = get_f32(e, 15);
-			make_record(id, get_id(e, 2, 3), f, dish_of(get_u32(e, 4)));
+			f.g.hue = get_f32(e, EB_HUE);
+			f.g.sat = get_f32(e, EB_SAT);
+			f.g.val = get_f32(e, EB_VAL);
+			f.g.harm = get_f32(e, EB_HARM);
+			f.g.mutator = get_f32(e, EB_MUTATOR);
+			make_record(id, get_id(e, EB_PARENT_LO, EB_PARENT_HI), f, dish_of(get_u32(e, EB_STEP)));
 		}
-		for (; di < died_count && (get_u32(dp + di * DEATH_WORDS * 4, 2) & STEP_MASK) == step; di++) {
+		for (; di < died_count && (get_u32(dp + di * DEATH_WORDS * 4, ED_STEP) & EV_STEP_MASK) == step; di++) {
 			const uint8_t *e = dp + di * DEATH_WORDS * 4;
 			Record f;
-			const uint32_t traits = get_u32(e, 3); // the divisions in the low 20 bits, the reach word above them, the F factor at bit 30
-			f.divisions = (int)(traits & 0xFFFFFu);
-			f.g.reach = (int)((traits >> 20) & 0x3FFu);
-			f.g.donor = ((traits >> 30) & 1u) != 0;
-			f.mass = get_f32(e, 4);
-			f.energy = get_f32(e, 8);
-			f.birth_mass = get_f32(e, 9);
+			const uint32_t traits = get_u32(e, ED_TRAITS); // the divisions, the reach word and the F factor
+			f.divisions = low_of(traits);
+			f.g.reach = reach_of(traits);
+			f.g.donor = donor_of(traits);
+			f.mass = get_f32(e, ED_MASS);
+			f.energy = get_f32(e, ED_ENERGY);
+			f.birth_mass = get_f32(e, ED_BIRTH_MASS);
 			for (int g = 0; g < GENES; g++) {
-				f.g.genes[g] = get_f32(e, 10 + g);
+				f.g.genes[g] = get_f32(e, ED_SPEED + g);
 			}
-			record_death(get_id(e, 0, 1), f, (int)((get_u32(e, 2) >> DISH_SHIFT) & DISH_MASK));
+			record_death(get_id(e, ED_ID_LO, ED_ID_HI), f, dish_of(get_u32(e, ED_STEP)));
 		}
 	}
 }

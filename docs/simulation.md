@@ -504,7 +504,7 @@ Every word of the bup record (the 64-bit id as two uint words, `R_ID_LO` and `R_
 | `dish` | Set for each dish. |
 | `batch` | Set for each iteration. |
 
-`GpuKernels.add` declares the names a kernel uses at its top, so the GLSL and the host code read names, never numbers. A new record word, counter or slot goes in `GpuLayout`. Records move through the integer views, never as floats (`scripts/sim/record_codec.gd` is the host's codec). `tests/sim_layout_test.gd` (headless) checks the table.
+`GpuKernels.add` declares the names a kernel uses at its top, so the GLSL and the host code read names, never numbers. A new record word, counter or slot goes in `GpuLayout`. Records move through the integer views, never as floats (`scripts/sim/record_codec.gd` is the host's codec). `tests/sim_layout_test.gd` (headless) checks the table. The C++ lineage store reads the family events through `native/src/gpu_layout.h`, which `tools/gen_native_layout.gd` writes from `GpuLayout` ([Generated files](build-and-release.md#generated-files)): a word the store reads is added to that generator's lists, never typed in the C++.
 
 ### A dispatch runs whole workgroups
 

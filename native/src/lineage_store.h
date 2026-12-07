@@ -16,6 +16,8 @@
 #include <unordered_map>
 #include <vector>
 
+#include "gpu_layout.h"
+
 // The family tree of every running dish: who each bup came from, kept while a living bup or a pin holds it. One store for every dish
 // (ids are unique across dishes), written from the births and deaths a batch of GPU steps made and read by the game. Times are whole
 // minutes of simulation time.
@@ -44,7 +46,7 @@ class LineageStore : public godot::RefCounted {
 	GDCLASS(LineageStore, godot::RefCounted)
 
 public:
-	static constexpr int GENES = 4; // speed, sense, metabolism, size
+	static constexpr int GENES = gpu_layout::GENES;
 	static constexpr int RECORD_BYTES = 88; // one record of the export: see export_bytes
 
 	// What a bup inherits and its record keeps: the genes (and the raised ceilings and F factor as they were when it died), its colour.
@@ -196,7 +198,7 @@ public:
 	// with, when nothing else says. apply_events moves it to the end of the last step it was given.
 	void set_time(double seconds);
 
-	// The births and deaths of a batch of GPU steps (see GpuLayout: a birth is 16 words, a death 14; a death's step word holds the
+	// The births and deaths of a batch of GPU steps (the words are GpuLayout's, written into gpu_layout.h; a step word holds the
 	// dish number the bup was in above the step's place in the batch). A birth whose id has a record is passed over.
 	void apply_events(const godot::PackedByteArray &births, const godot::PackedByteArray &deaths, double first_step_end_seconds, double step_seconds);
 

@@ -116,7 +116,7 @@ static func _living_ids(export: PackedByteArray) -> PackedInt64Array:
 	var out := PackedInt64Array()
 	var count := export.decode_u32(0)
 	for i in count:
-		var at := 4 + i * DishCodec.LINEAGE_RECORD_BYTES
+		var at := 4 + i * LineageStore.RECORD_BYTES
 		if export.decode_s32(at + 8 + 8 + 4) < 0:
 			out.append(export.decode_s64(at))
 	return out
@@ -155,11 +155,11 @@ func _round_trip(original: DishBlob, parsed: Variant, store: LineageStore) -> vo
 ## from `names`, then `drop` bytes taken off the end.
 static func _lineage(records: int, names: Array, drop: int) -> PackedByteArray:
 	var out := PackedByteArray()
-	out.resize(4 + records * DishCodec.LINEAGE_RECORD_BYTES + 4)
+	out.resize(4 + records * LineageStore.RECORD_BYTES + 4)
 	out.encode_u32(0, records)
 	for i in records:
-		out.encode_s64(4 + i * DishCodec.LINEAGE_RECORD_BYTES, i + 1)
-	out.encode_u32(4 + records * DishCodec.LINEAGE_RECORD_BYTES, names.size())
+		out.encode_s64(4 + i * LineageStore.RECORD_BYTES, i + 1)
+	out.encode_u32(4 + records * LineageStore.RECORD_BYTES, names.size())
 	for i in names.size():
 		var text: PackedByteArray = String(names[i]).to_utf8_buffer()
 		var head := PackedByteArray()
