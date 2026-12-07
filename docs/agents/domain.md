@@ -44,6 +44,10 @@ When your output names a domain concept (in an issue title, a refactor proposal,
 
 If the concept you need isn't in the glossary yet, that's a signal: either you're inventing language the project doesn't use (reconsider) or there's a real gap (note it for `/domain-modeling`).
 
+## Write ADRs in this repo's format
+
+An ADR written or changed here follows [`docs/adr/README.md`](../adr/README.md): when one is warranted, the file and its template, how it is written, and what happens when the decision changes. It replaces any skill's default ADR format.
+
 ## Flag ADR conflicts
 
 If your output contradicts an existing ADR, surface it explicitly rather than silently overriding:

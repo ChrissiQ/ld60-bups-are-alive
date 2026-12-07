@@ -25,6 +25,7 @@ A laboratory for watching real evolution: bups eat, swim toward food, divide, mu
 | [docs/debugging.md](docs/debugging.md) | Diagnosing a report: the F12 debug log and the F3 timing overlay. |
 | [docs/build-and-release.md](docs/build-and-release.md) | Rebuilding the native library, regenerating a generated file, exports, the release. |
 | [docs/sources.md](docs/sources.md) | Before researching or citing a fact from published work. |
+| [docs/adr/README.md](docs/adr/README.md) | Recording a decision (an ADR), or changing one an ADR holds. |
 
 ## Hard rules
 
