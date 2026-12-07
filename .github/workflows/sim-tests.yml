@@ -21,12 +21,12 @@
 #   overflow guards (counts and sizes the test works out, and the device's own count of buffer memory against a share of the shrink);
 #   fused: the step's fused passes against the lone kernels they stand for, on one device, word for word;
 #   goldens: a run of each scenario against the set tools/gpu/golden/vulkan-llvmpipe/, byte for byte. The runner image and the env pins
-#   below decide its bits (docs/adr/0005). With no set committed it skips and passes; the set is recorded by dispatching this workflow
-#   with record_goldens (docs/testing.md, "Goldens").
+#   below decide its bits (docs/adr/0005); the set is recorded by dispatching this workflow with record_goldens
+#   (docs/testing.md, "Goldens").
 # Not run here: the timing gates, the tests of the game's screens, and list_agreement_test (it grows a 90 mm dish to about 200,000 bups
 # first, too long for a software GPU).
 #
-# A test counts as passed only when its OK line is in its log (goldens_test also when it skips for want of a set); its exit status is not read.
+# A test counts as passed only when its OK line is in its log; its exit status is not read.
 name: sim-tests
 on:
   workflow_dispatch:
@@ -102,8 +102,7 @@ jobs:
             timeout -k 30 "$TEST_TIMEOUT" xvfb-run -a -s "-screen 0 1280x720x24" \
               godot --path . --rendering-driver vulkan -s "tests/sim/${t}_test.gd" 2>&1 | tee "$log"
             echo "::endgroup::"
-            # (goldens_test passes by skipping while no set is committed: its SKIP line says so)
-            if ! grep -q "^OK ${t}_test\|^SKIP ${t}_test: no golden set" "$log"; then
+            if ! grep -q "^OK ${t}_test" "$log"; then
               echo "::error::${t}_test did not print its OK line"
               failed="$failed ${t}_test"
             fi
