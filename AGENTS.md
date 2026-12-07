@@ -4,7 +4,7 @@ Bups Are Alive is a realistic bacteria-evolution simulation and game: Godot 4.7 
 
 ## What the project is for
 
-A laboratory for watching real evolution: bups eat, swim toward food, divide, mutate and compete at real scales (micrometres, seconds), at playback speeds from real time to x10,000. When goals conflict, in this order:
+A laboratory for watching real evolution: bups eat, swim toward nutrient, divide, mutate and compete at real scales (micrometres, seconds), at playback speeds from real time to x10,000. When goals conflict, in this order:
 
 1. **Watchable and fun at speed.** x10,000 is the most important performance target and anything adding per-step cost is measured there. A little speed can be traded for clear accuracy, not a large chunk.
 2. **Accurate to real evolution.** A realistic *life* simulator, not an E. coli one: prefer the realistic mechanism over a gamey one and say where realism was scaled for playability (mutation *rates* are raised well above a real microbe's; the *shape* of the spectrum stays realistic). A feature borrowed from another organism is fine if the combined organism is plausible and keeps its real costs and trade-offs.

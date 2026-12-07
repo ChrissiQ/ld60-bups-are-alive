@@ -397,7 +397,7 @@ A bup shorter on screen than `Bup.MIN_VISIBLE_LENGTH_PX` is not a capsule. Those
 
 The model is the kernels (`gpu/kernels_life.gd` and its neighbours); the constants it uses are in `scripts/biology.gd` and `Genome`.
 
-### Food intake
+### Nutrient intake
 
 A bup takes in at most `Bup.UPTAKE_PER_MASS x mass x metabolism` of nutrient a second, Monod-limited by the concentration it stands in (`Bup.HALF_SATURATION`) and by the room left in its reserve (`pool_demand`, `pool_apply`; acetate uses the same factor). The energy it gains is that intake times its yield, `exp(-harm) / sqrt(metabolism)`. Intake is proportional to mass because a bup keeps its width as it lengthens, so its membrane area and its volume both follow its length; growth is proportional to mass too, so the ratio of intake to the growth it feeds is the same at every size: 1.5 x saturation / sqrt(metabolism) at saturation. The law is derived from the body's shape, not measured: no study of one growing rod's uptake against its size is in `docs/sources.md`, and `Bup.UPTAKE_PER_MASS`'s comment gives the surface-area view and the measured counterpoints. With intake proportional to the square root of mass the biggest bups are the slowest to double: the slowest founders take 1.55 times the fastest across sizes 2.5 to 6.5 at metabolism 2 (Apple Silicon, Metal), against 1.12 times with intake proportional to mass. `tests/sim/size_growth_test.gd` checks that the doubling time at saturation does not depend on size.
 
@@ -423,9 +423,9 @@ The kernels `pool_conj_clear`, `pool_conj_count`, `pool_conj_scan`, `pool_conj_s
 
 ### Raised ceilings
 
-A bup's record word 12 is its `reach`: two bits a gene, speed the lowest, counting how many times that gene's ceiling has been raised (`Genome.REACH_*`). It is not the bup's food yield, which is `exp(-harm) / sqrt(metabolism)` worked out where it is read. A raise multiplies the gene's `gene_max` in the mutation clamp (in `pool_life`), costs growth, and travels with the genes in a conjugation.
+A bup's record word 12 is its `reach`: two bits a gene, speed the lowest, counting how many times that gene's ceiling has been raised (`Genome.REACH_*`). It is not the bup's yield, which is `exp(-harm) / sqrt(metabolism)` worked out where it is read. A raise multiplies the gene's `gene_max` in the mutation clamp (in `pool_life`), costs growth, and travels with the genes in a conjugation.
 
-### Acetate: the second food
+### Acetate: the second nutrient
 
 A bup that takes in more than its growth can use lets go of acetate besides (`Biology.ACETATE_*`: threshold-linear in the growth rate its intake could sustain, its own gain not reduced). A bup with room in its reserve takes acetate up from the cell it is in, at up to 0.45 of its glucose rate and less while there is glucose.
 

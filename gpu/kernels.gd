@@ -18,7 +18,7 @@ const TYPES := {
 	"PUFF": "float", "PUFF2": "float", "PUFF_V": "vec4", "PUFF2_V": "vec4", "PCNT": "uint", "PDLO": "uint", "PDHI": "uint", "PSCALE": "float",
 	"BINC": "uint", "BINS": "uint", "BCUR": "uint", "BMARK": "uint", "BMARK2": "uint", "BINDISH": "uint", "ENT": "uint", "ENTD": "vec4", "EVR": "int", "EVP": "float", "EVSQ": "int", "EVSA": "float",
 	"PQ": "float", "PR": "float", "DPLO": "uint", "DPHI": "uint", "WANTC": "float", "PAL": "uint", "PEXC": "uint",
-	# the second food (acetate): its grid (and the copy diffusion needs), the bups' wants and the places they take from, the per-cell sums of what is wanted and let go (2^30 to the unit, two words each) and the share of the want each cell can give
+	# acetate, the second nutrient: its grid (and the copy diffusion needs), the bups' wants and the places they take from, the per-cell sums of what is wanted and let go (2^30 to the unit, two words each) and the share of the want each cell can give
 	"CONC2": "float", "CONC2B": "float", "WANT2": "float", "SQUARE2": "int", "AWLO": "uint", "AWHI": "uint", "ADLO": "uint", "ADHI": "uint", "SCALE2": "float",
 	# the snapshot with the gradient: each cell's concentration, its central difference in x and its central difference in y (EFF4, a vec4
 	# a cell), packed by pool_grad so the swimmers and the probes read the field and its gradient in four vector taps and no divisions

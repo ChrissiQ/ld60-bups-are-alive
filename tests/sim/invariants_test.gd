@@ -9,7 +9,7 @@ extends SceneTree
 ##   1e-5; placeholder until measured].
 ## - the energy balance of a dish with bups, with the core's energy ledger on (`SimCore.keep_ledger`): over 300 steps of 20 s, in three
 ##   dishes (50 founders each, no feed, no world events: a plain one with nutrient 32, one with every flag, one with nutrient 0.5),
-##   E_after = E_before - upkeep - uptake losses - what life loses + the energy made (the acetate let go; a reserve's gain past the food it
+##   E_after = E_before - upkeep - uptake losses - what life loses + the energy made (the acetate let go; a reserve's gain past the nutrient it
 ##   took, a yield above 1, which a metabolism gene below 1 gives), where E is the glucose (the grid's cells x
 ##   the cell area, the deposits waiting, the live clouds' masses, the energy the live husks still hold), the acetate (cells x area) and
 ##   the bups' reserves and bodies (energy + COST_PER_MASS x mass), and the four sums are the ledger's (LG_*) [derived: every other

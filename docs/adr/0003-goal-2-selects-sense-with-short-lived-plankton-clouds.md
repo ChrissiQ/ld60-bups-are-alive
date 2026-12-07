@@ -1,6 +1,6 @@
 # Goal 2 selects sense with short-lived plankton clouds
 
-Sense costs upkeep (`Bup.SENSE_UPKEEP`), so a goal about it needs food that a sensing bup reaches first: patches that appear at random and fade, which a bup steering up the slope reaches while they are rich and a drifting one reaches late. Real chemotactic bacteria gain this way: in the short-lived patches that lysing algae and sinking particles leave in the sea, they take up to several times the nutrient non-motile cells get (@Stocker2008). So goal 2 (Keen Senses) feeds the dish with a plankton bloom in open water: plankton burst at random places and times into clouds that spread and fade. Keeping those clouds steep on a big dish is what [0002](0002-clouds-stay-off-the-grid-until-it-resolves-them.md) is for.
+Sense costs upkeep (`Bup.SENSE_UPKEEP`), so a goal about it needs nutrient that a sensing bup reaches first: patches that appear at random and fade, which a bup steering up the slope reaches while they are rich and a drifting one reaches late. Real chemotactic bacteria gain this way: in the short-lived patches that lysing algae and sinking particles leave in the sea, they take up to several times the nutrient non-motile cells get (@Stocker2008). So goal 2 (Keen Senses) feeds the dish with a plankton bloom in open water: plankton burst at random places and times into clouds that spread and fade. Keeping those clouds steep on a big dish is what [0002](0002-clouds-stay-off-the-grid-until-it-resolves-them.md) is for.
 
 ## Considered options
 

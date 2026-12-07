@@ -46,11 +46,18 @@ _Avoid_: Tick, frame
 A batch of steps run together before the next picture of the dishes is shown.
 _Avoid_: Tick, batch
 
-## Food and what the dish holds
+## Nutrient and what the dish holds
 
 **Nutrient**:
-The dissolved food in a dish's medium. The general term.
-_Avoid_: Food (outside informal speech)
+The dissolved glucose and acetate in a dish's medium, clouds included, which bups take in. The general term.
+_Avoid_: Food (only in player text; see Food)
+
+**Food**:
+Nutrient as the player reads it: what a bup eats. Player text may say food or nutrient; design text, code and decision records say nutrient.
+
+**Food-limited**:
+A bup whose energy reserve sits at its floor while it still grows, so all it takes in goes into growth. The reserve gauge's word, and the state's name in design text too.
+_Avoid_: Starving (a starving bup no longer grows)
 
 **Glucose**:
 The main nutrient a bup takes in.

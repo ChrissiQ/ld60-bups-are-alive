@@ -1,10 +1,10 @@
 extends SceneTree
-## A bup's growth rate does not depend on its size when food is plentiful.
+## A bup's growth rate does not depend on its size when nutrient is plentiful.
 ##
 ## Expected values:
 ## - Intake and growth are both proportional to mass (Bup.UPTAKE_PER_MASS; Bup.GROWTH_RATE x mass): at saturation a bup of metabolism m takes in
 ##   1.5 x COST_PER_MASS x GROWTH_RATE x m x mass x yield, with yield 1 / sqrt(m), and needs COST_PER_MASS x GROWTH_RATE x m x mass to grow at its full
-##   rate, so their ratio is 1.5 x c/(c+K) / sqrt(m) whatever the mass [derived, docs/simulation.md "Food intake"]. At m = 2 and c/(c+K) near 0.9
+##   rate, so their ratio is 1.5 x c/(c+K) / sqrt(m) whatever the mass [derived, docs/simulation.md "Nutrient intake"]. At m = 2 and c/(c+K) near 0.9
 ##   that is about 0.95: every size is held a little under its full rate by the same factor, so the doubling time is the same for every size,
 ##   apart from the costs with a fixed part per bup (Bup.BASE_UPKEEP, SENSE_UPKEEP, MAINTENANCE_FLOOR), which weigh more on a small body.
 ##   With intake proportional to the square root of mass the biggest bups are slow: founders of size 2.5, 4 and 6.5 at metabolism 2 doubled in

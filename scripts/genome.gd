@@ -53,7 +53,7 @@ const HARMFUL_MUTATIONS := 0.2 * MUTATION_SUPPLY  ## damage elsewhere in the gen
 const COMPENSATORY_MUTATIONS := 0.004 * MUTATION_SUPPLY  ## the rare helpful ones: they repair some harm
 const LETHAL_FRACTION := 0.05  ## share of harmful mutations that kill the daughter outright
 const HARM_SHAPE := 0.3  ## gamma shape below 1: mostly tiny effects, a long tail of big ones
-const MEAN_HARM := 0.03  ## average cost of a harmful mutation, as a fraction of food yield
+const MEAN_HARM := 0.03  ## average cost of a harmful mutation, as a fraction of yield
 const MEAN_REPAIR := 0.02
 
 # Mutators. A bup carries `mutator`: how many times the usual rate it makes its daughters at (1 for the usual). It changes in jumps, as the
@@ -171,7 +171,7 @@ static func format(gene: String, value: float) -> String:
 	return String.num(value, DECIMALS[gene])
 
 
-## The share of food yield a bup's accumulated harm costs it (0 to nearly 1): the same figure the simulation uses.
+## The share of yield a bup's accumulated harm costs it (0 to nearly 1): the same figure the simulation uses.
 static func harm_share(harm: float) -> float:
 	return 1.0 - exp(-harm)
 

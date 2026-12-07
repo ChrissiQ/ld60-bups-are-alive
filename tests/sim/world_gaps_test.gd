@@ -32,7 +32,7 @@ extends SceneTree
 ##    (1e-3 relative): the gradient the reader answers with follows the field's own slope, and does not step from cell to cell or jump
 ##    where the quad's cells change.
 ## W  The same kind of dish whose glucose is even (5.12e-4 everywhere), no bups, no feed, after one 20 s step: at 72 points round the wall,
-##    0.2 and 0.5 of a spacing inside it, the gradient's size is below 1e-3 of the concentration over a spacing: the wall lets no food
+##    0.2 and 0.5 of a spacing inside it, the gradient's size is below 1e-3 of the concentration over a spacing: the wall lets no nutrient
 ##    through, so it gives no gradient. (A reader whose differences take in the grid squares beyond the rim, which hold 0, answers up to 0.2 of
 ##    it there: a pull away from the wall.)
 ## S  Through SimThread, with the main side's part played by the test (every texture it is shown told back as used, each frame): a 3 mm

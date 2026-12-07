@@ -5,9 +5,9 @@ extends SceneTree
 ##   tools/run_windowed.sh <out> -- --path . --rendering-driver metal --position 6000,6000 -s tools/gpu/fused_check.gd [-- seed_shift=N]
 ##
 ## Expected values [derived]: on each of three states (400 donors and recipients packed in a 100 µm dish
-## with food enough to divide and the donors' genes set apart from the others', so transfers happen and show; a 20 mm dish (a 400 µm grid, so a plankton's burst is a cloud, not cells) with the
-## bloom at its most and scarce food, so plankton clouds and
-## starvation's death clouds; the stationary phase on scarce food), STEPS steps of 20 s (two hours: past the cloud compactions and husk
+## with nutrient enough to divide and the donors' genes set apart from the others', so transfers happen and show; a 20 mm dish (a 400 µm grid, so a plankton's burst is a cloud, not cells) with the
+## bloom at its most and scarce nutrient, so plankton clouds and
+## starvation's death clouds; the stationary phase on scarce nutrient), STEPS steps of 20 s (two hours: past the cloud compactions and husk
 ## culls, and the first divisions) give 0 differing words between the two at every BATCH-th step (records, field, clouds, husks, DSTATE
 ## but the start, the events of the last batch, the stats; the canonical dumps' hashes equal): a fused pass calls the lone kernels' own functions for a bup in their order, and
 ## a donor lives only after every recipient has read it, as the lone pool_life after pool_conj_apply. The energy ledger is off (the lone
@@ -17,7 +17,7 @@ extends SceneTree
 ##
 ## The fused field pass (pool_fdiff, SimCore.lone_field) is compared the same way against pool_feed, the ping-pong of pool_diffuse_a/b and
 ## pool_diffuse2_a/b and pool_land_copy, in a pool of dishes with 2, 4 and 62 iterations (3000 µm at 100 grid squares across, 3000 µm at 400, 150 µm
-## at 100) one of them without the second food: 0 differing words at every BATCH-th step of STEPS, as the same arithmetic in the same order
+## at 100) one of them without acetate: 0 differing words at every BATCH-th step of STEPS, as the same arithmetic in the same order
 ## gives the same words ("fields" in the output). GPU_FROM_SOURCE=1 compiles the kernels from source.
 
 const STEPS := 360

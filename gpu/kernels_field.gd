@@ -238,7 +238,7 @@ SQUARE_LOOP(f, WORLD[WD_SQUARES])
 ## swimmers' and the probes' reads. The gradient is the central differences done once per square instead of once per read, divided by the
 ## true distance between the squares it takes. A neighbour counts only if it is in the grid and has an owner (OWNER >= 0); otherwise the
 ## square itself stands in, making the difference one-sided. So at the grid's edge, and at a rim square (which holds its nearest inside
-## square's value) whose outer neighbour has no owner (the snapshot's 0), the wall gives no gradient: no food crosses it. A square with no
+## square's value) whose outer neighbour has no owner (the snapshot's 0), the wall gives no gradient: no nutrient crosses it. A square with no
 ## owner has none either. A square outside a dish's grid keeps no packed value; no read reaches there.
 const K_POOL_GRAD := """
 void f(uint c, uint d, uint l) {
@@ -266,7 +266,7 @@ SQUARE_LOOP(f, WORLD[WD_SQUARES])
 ## pool, which the host orders by iteration count (most first) so that the squares that still need pass p are a prefix (the end of a block of
 ## 256-aligned squares, which a float holds exactly up to 2^32). A dish whose own
 ## (even) count is done returns at once: its field is already in CONC where its lone run would leave it. The acetate's passes are
-## skipped for a dish without the second food (its field is all zeros, which diffuse to zeros exactly).
+## skipped for a dish without acetate (its field is all zeros, which diffuse to zeros exactly).
 const K_POOL_DIFFUSE := """
 void f(uint c, uint d, uint l) {
 	if (uint(pcs.pa) >= DPU(d, DP_ITERATIONS)) return;
@@ -293,7 +293,7 @@ SQUARE_LOOP(f, uint(pcs.pb))
 ## rounds' m adding up to its iterations (`round_steps`). A round reads the A buffers (CONC, CONC2) when it is even and the B buffers (EFF,
 ## CONC2B) when it is odd, and writes the other: a dish's rounds are always an odd number, so the diffusion always ends in B, and the
 ## kernels that follow read the acetate there (pool_apply, pool_ac_squares, which writes CONC2 again) and pool_dep_land puts the glucose from
-## EFF into CONC with the deposits. A dish without the second food has its acetate copied A to B in its first round (the second food's
+## EFF into CONC with the deposits. A dish without acetate has its acetate copied A to B in its first round (acetate's
 ## kernels read B). `TILES` holds a word a tile of the dishes running, those with the most rounds first: the dish's row in the upper 16
 ## bits and the tile's number in the dish in the lower; pcs.pa is the round, pcs.pb the tiles that still have a round to run.
 const FIELD_TILE := 16

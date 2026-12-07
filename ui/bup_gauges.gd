@@ -2,7 +2,7 @@ class_name BupGauges
 extends VBoxContainer
 ## The two bars at the top of a bup's panel: its MASS (how big it is: the bar's length is its body's, a tick where it was born, the end where it divides, and with starvation on a red tick
 ## where it dies) and its RESERVE (the energy it holds, out of the most its body can hold, a tick at the floor below which growth stops). The reserve's colour says how the bup stands:
-## amber at the floor (food-limited: all its food goes straight into growth), red when it is starving, green above. `show_bup` takes a living bup's info or a dead one's record: a dead bup's
+## amber at the floor (food-limited: all it takes in goes straight into growth), red when it is starving, green above. `show_bup` takes a living bup's info or a dead one's record: a dead bup's
 ## bars are what they were when it died, in grey.
 
 const VALUE_WIDTH := 110.0  ## the room at the end of a row: its number and the word beside the reserve's

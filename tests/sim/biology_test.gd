@@ -4,7 +4,7 @@ extends SceneTree
 ## Expected values:
 ## - Doubling time (derived from Biology.DOUBLING_SECONDS = 2400 s, which holds for a bup that is fed to saturation): one unit of nutrient
 ##   is NUTRIENT_ENERGY 16, so 64 units/mm2 is 64 x 16 / 1e6 = 0.001 energy/um2, below Bup.HALF_SATURATION 0.002: uptake is c/(c+K) = 0.34
-##   of its maximum, and the bups are food-limited by concentration, not by the dish's total (that is 64 x 28.3 mm2 x 16 = 29,000 energy,
+##   of its maximum, and the bups are nutrient-limited by concentration, not by the dish's total (that is 64 x 28.3 mm2 x 16 = 29,000 energy,
 ##   900 bups' worth). Growth at that density is about 0.4 of the full rate, a doubling of about 7000 s.
 ##   The test needs saturation, c >> K: 1000 units/mm2 (the density cap) is 0.016 energy/um2, c/(c+K) = 0.89, so intake covers the full
 ##   rate, and 20 founders eat under 1% of the dish in 3 h, so c stays put. Then log2(count at 3 h / count at 1 h) = 7200 / doubling and

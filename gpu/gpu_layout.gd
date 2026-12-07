@@ -226,8 +226,8 @@ const DS_OVERFLOW := 23  ## the physical-overflow flag
 const DS_LEDGER := 25  ## the energy ledger, while WORLD[WD_LEDGER] is on: term LG_* in words DS_LEDGER + 2 x term (low) and + 1 (high), a sum in 2^-20 units
 const DS_GENERATION := 24  ## uint: the dish's generation: the most divisions (R_GENERATION) any of its bups has had since it began, taken with atomicMax
 const LG_UPKEEP := 0  ## the ledger's terms: the upkeep paid (and a starving bup's maintenance)
-const LG_UPTAKE := 1  ## food taken (glucose and acetate) less what the reserves gained, where that is more (a yield below 1, a full reserve)
-const LG_MADE := 2  ## energy made: the acetate let go (besides the gain, not taken from it), and a reserve's gain past the food taken (a yield above 1)
+const LG_UPTAKE := 1  ## nutrient taken (glucose and acetate) less what the reserves gained, where that is more (a yield below 1, a full reserve)
+const LG_MADE := 2  ## energy made: the acetate let go (besides the gain, not taken from it), and a reserve's gain past the nutrient taken (a yield above 1)
 const LG_LIFE := 3  ## a death's reserve and body less what it gives back; a lethal daughter's share; a daughter's reserve past what she can hold
 const LG_TERMS := 4
 

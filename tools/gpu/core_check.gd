@@ -363,7 +363,7 @@ func _marked(core: SimCore, nm: String, from: int, mark: int) -> bool:
 	return true
 
 
-## The first `n` bups of dish `row` with an empty reserve (they die at the next step: the dish has no food).
+## The first `n` bups of dish `row` with an empty reserve (they die at the next step: the dish has no nutrient).
 func _starve(core: SimCore, row: int, n: int) -> void:
 	var start := core.dstate_row(row).decode_u32(GpuLayout.DS_START * 4)
 	var buf := core.arena.buf(core._cur("BUPS"))
