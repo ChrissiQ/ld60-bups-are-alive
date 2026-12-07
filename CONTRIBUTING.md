@@ -27,12 +27,10 @@ Follow "Build and run from source" in the [README](README.md). The C++ lineage s
 
 ## Tests
 
-Headless scripts in `tests/`, each prints an OK line or the failures:
+Headless scripts in `tests/`, each prints an OK line or the failures. `tools/run_headless_tests.sh [test ...]` runs all of them, or the ones named; CI runs all of them on every push (`.github/workflows/headless-tests.yml`):
 
 ```
-godot --headless --path . -s tests/ui_lint_test.gd
-godot --headless --path . -s tests/strings_test.gd
-godot --headless --path . res://tests/dialog_test.tscn
+tools/run_headless_tests.sh ui_lint strings dialog
 ```
 
 The quick ones cover the interface (`ui_lint_test`, `strings_test`, `fonts_test`, `screens_test`, `settings_test`, `toolbar_test`, `free_mode_test`, `tutorial_test`, `dish_codec_test`). The simulation ones (`tests/sim/`, run on macOS by `tools/run_sim_tests.sh`) open a window, need a GPU and are slow (a release runs seven of them on a software Vulkan driver first: `.github/workflows/sim-tests.yml`); `motion_table_test` checks the generated motion table. Run `godot --headless --path . --import` after adding a `class_name` script.

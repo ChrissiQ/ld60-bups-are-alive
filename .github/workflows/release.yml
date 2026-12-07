@@ -14,8 +14,6 @@ name: release
 on:
   push:
     tags: ["v*"]
-env:
-  GODOT_VERSION: "4.7.2"
 jobs:
   native:
     uses: ./.github/workflows/build-native.yml
@@ -34,16 +32,9 @@ jobs:
           pattern: bups-*
           path: native/bin
           merge-multiple: true
-      - name: Get Godot and its export templates
-        run: |
-          base="https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable"
-          curl -fsSL -o godot.zip "$base/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
-          curl -fsSL -o templates.tpz "$base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
-          unzip -q godot.zip
-          sudo mv "Godot_v${GODOT_VERSION}-stable_linux.x86_64" /usr/local/bin/godot
-          dir="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
-          mkdir -p "$dir"
-          unzip -q -j templates.tpz 'templates/*' -d "$dir"
+      - id: godot
+        uses: ./.github/actions/setup-godot
+        with: { templates: "true" }
       - name: Export the three builds
         run: |
           godot --headless --path . --import || true # (the first import may exit badly yet leave a good result)
@@ -67,6 +58,8 @@ jobs:
           rm -rf stage/bups-are-alive/.claude
           (cd stage && zip -qr "../dist/BupsAreAlive-$tag-godot-project.zip" bups-are-alive)
       - name: Write the release notes
+        env:
+          GODOT_VERSION: ${{ steps.godot.outputs.version }}
         run: |
           tag="$GITHUB_REF_NAME"
           prev=$(git describe --tags --abbrev=0 "$tag^" 2>/dev/null || true)

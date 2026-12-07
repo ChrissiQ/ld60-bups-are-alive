@@ -49,6 +49,15 @@ A new constant in `SimConstants.build()` must be classified in `MOTION_INPUTS` o
 
 ## Release
 
-`.github/workflows/release.yml` builds a release when a `v*` tag is pushed, and only if `.github/workflows/sim-tests.yml` passes in that run. Changing a workflow in `.github/workflows/` changes what builds. No workflow runs on a push to a branch. The simulation tests the release gates on are in [testing.md](testing.md#the-tests-on-a-software-gpu).
+`.github/workflows/release.yml` builds a release when a `v*` tag is pushed, and only if `.github/workflows/sim-tests.yml` passes in that run. Changing a workflow in `.github/workflows/` changes what builds. The workflows:
+
+| Workflow | Runs | Does |
+|---|---|---|
+| `release.yml` | On a `v*` tag | The release, after `build-native.yml` and `sim-tests.yml` pass |
+| `build-native.yml` | By hand, from `release.yml`, from `headless-tests.yml` | Builds the native library (for all three platforms, or the ones its `targets` input lists) |
+| `sim-tests.yml` | By hand, from `release.yml` | The simulation tests on a software GPU ([testing.md](testing.md#the-tests-on-a-software-gpu)) |
+| `headless-tests.yml` | On every push and pull request, by hand | The Linux native build, then every headless test ([testing.md](testing.md#headless-tests)) |
+
+The Godot version the workflows use is set in `.github/actions/setup-godot/action.yml`, the composite action they all call.
 
 The release workflow imports the project with `--import || true`, which hides a shader that fails to import. It then runs `tests/gpu_shaders_test.gd` and stops the release if that fails.

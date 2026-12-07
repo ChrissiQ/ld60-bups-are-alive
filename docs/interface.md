@@ -213,4 +213,4 @@ The F3 timing overlay is a debug aid, not part of the interface a player meets: 
 
 ## Checks after a change
 
-After any interface change run `ui_lint_test`, `strings_test`, `fonts_test`, `screens_test`, `settings_test`, `toolbar_test`, `free_mode_test`, `tutorial_test` and `debug_log_test`. After a design-system change add `design_tokens_test`. How to run them is in [testing.md](testing.md#headless-tests).
+After any interface change run `tools/run_headless_tests.sh ui_lint strings fonts screens settings toolbar free_mode tutorial debug_log`. After a design-system change add `design_tokens`. More on the runner is in [testing.md](testing.md#headless-tests).

@@ -26,7 +26,6 @@ on:
   workflow_dispatch:
   workflow_call:
 env:
-  GODOT_VERSION: "4.7.2"
   TEST_TIMEOUT: "900" # (seconds a test may take: a bound for a test that hangs, not a measured time)
 jobs:
   lavapipe:
@@ -50,12 +49,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y mesa-vulkan-drivers libvulkan1 vulkan-tools xvfb unzip
-      - name: Get Godot
-        run: |
-          base="https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable"
-          curl -fsSL -o "$RUNNER_TEMP/godot.zip" "$base/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
-          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
-          sudo mv "$RUNNER_TEMP/Godot_v${GODOT_VERSION}-stable_linux.x86_64" /usr/local/bin/godot
+      - uses: ./.github/actions/setup-godot
       - name: Use lavapipe as the Vulkan driver
         run: |
           ls /usr/share/vulkan/icd.d/

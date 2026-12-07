@@ -1,0 +1,32 @@
+# Installs the Linux Godot the workflows use as /usr/local/bin/godot, and with `templates` the export templates too.
+# The Godot version is set here and nowhere else; `version` outputs it for a step that needs to say it.
+name: Set up Godot
+description: Installs the Linux Godot, headless-capable, as /usr/local/bin/godot.
+inputs:
+  templates:
+    description: Also install the export templates ("true" or "false").
+    default: "false"
+outputs:
+  version:
+    description: The Godot version installed.
+    value: ${{ steps.install.outputs.version }}
+runs:
+  using: composite
+  steps:
+    - id: install
+      shell: bash
+      env:
+        GODOT_VERSION: "4.7.2"
+        TEMPLATES: ${{ inputs.templates }}
+      run: |
+        base="https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable"
+        curl -fsSL -o "$RUNNER_TEMP/godot.zip" "$base/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+        unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+        sudo mv "$RUNNER_TEMP/Godot_v${GODOT_VERSION}-stable_linux.x86_64" /usr/local/bin/godot
+        if [ "$TEMPLATES" = "true" ]; then
+          curl -fsSL -o "$RUNNER_TEMP/templates.tpz" "$base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          dir="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          mkdir -p "$dir"
+          unzip -q -j "$RUNNER_TEMP/templates.tpz" 'templates/*' -d "$dir"
+        fi
+        echo "version=$GODOT_VERSION" >> "$GITHUB_OUTPUT"

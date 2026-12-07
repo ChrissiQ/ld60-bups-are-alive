@@ -1,6 +1,7 @@
 # Builds the native simulation (native/) for every platform the game ships on, so a player needs
 # nothing installed. It runs by hand (a check that the C++ still builds everywhere) and as the first step of
-# release.yml, which collects these libraries into the release. It does not run on pushes.
+# release.yml, which collects these libraries into the release. It has no push trigger of its own; the caller
+# headless-tests.yml, which runs on pushes, builds only Linux by passing `targets`.
 #
 # It builds against godot-cpp's own bundled Godot 4.5 API (api_version=4.5, matching
 # compatibility_minimum in native/bups.gdextension), so no API dump is needed, and the result runs
@@ -9,6 +10,11 @@ name: build-native
 on:
   workflow_dispatch:
   workflow_call:
+    inputs:
+      targets:
+        description: The builds to make, as a JSON list of { os, platform, arch }; all three platforms when empty.
+        type: string
+        default: ""
 env:
   GODOT_CPP_COMMIT: 2bb1acf6f8ae1ce96ac7b9ba3a10b499c59c49ec
 jobs:
@@ -16,10 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { os: windows-latest, platform: windows, arch: x86_64 }
-          - { os: ubuntu-latest, platform: linux, arch: x86_64 }
-          - { os: macos-latest, platform: macos, arch: universal }
+        include: ${{ fromJSON(inputs.targets || '[{"os":"windows-latest","platform":"windows","arch":"x86_64"},{"os":"ubuntu-latest","platform":"linux","arch":"x86_64"},{"os":"macos-latest","platform":"macos","arch":"universal"}]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
