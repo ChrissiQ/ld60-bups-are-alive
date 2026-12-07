@@ -255,10 +255,14 @@ static func _window_size() -> Array:
 	return [size.x, size.y]
 
 
-static func _free_stem() -> String:
-	var stamp := Time.get_datetime_string_from_system(false, true).replace(":", "-").replace(" ", "_")
-	var msec := int(fmod(Time.get_unix_time_from_system(), 1.0) * 1000.0)  # (so that a log written the same second as another is named after it, never before it)
-	return "%s%s-%03d" % [PREFIX, stamp, msec]
+## The log's name: the local date and time of `now` (Unix seconds) to the millisecond, so a later log's name sorts after an earlier one's.
+## Second and millisecond come from the one reading: read apart, they can disagree as a second turns, and a log named with the second
+## it left sorts as the oldest, which the next prune removes.
+static func _free_stem(now := Time.get_unix_time_from_system()) -> String:
+	var second := floori(now)
+	var local := second + int(Time.get_time_zone_from_system()["bias"]) * 60
+	var stamp := Time.get_datetime_string_from_unix_time(local, true).replace(":", "-").replace(" ", "_")
+	return "%s%s-%03d" % [PREFIX, stamp, floori((now - second) * 1000.0)]
 
 
 ## The simulation's constants, with the long measured tables (the motion table) left as their length.
