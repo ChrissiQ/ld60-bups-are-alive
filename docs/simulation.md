@@ -104,7 +104,7 @@ The screen asks questions of the simulation (`WorldClient.ask`: shares, tracked 
 
 ## Time and speed
 
-Every dish shares one world clock. `Main._advance_world` sends `WorldClient.set_time(sim_speed, paused, real_dt)`, and the `Governor` (`scripts/sim/governor.gd`) turns it into steps. If the machine cannot keep up, the whole world slows together (`achieved_speed`).
+Every dish shares one world clock ([why](adr/0001-all-dishes-share-one-world-clock.md)). `Main._advance_world` sends `WorldClient.set_time(sim_speed, paused, real_dt)`, and the `Governor` (`scripts/sim/governor.gd`) turns it into steps. If the machine cannot keep up, the whole world slows together (`achieved_speed`).
 
 ### Step length
 
@@ -453,7 +453,7 @@ A dish's bups are held at `DP_LIMIT` with a hard cap `DP_CAP`. The trim expects 
 
 A dish's medium is an advanced option (`StartConditions.medium_thickness`, water or thicker). A thicker medium makes plankton clouds last longer so they can be climbed; that is a stopgap for playability, not a realism choice.
 
-The nutrient grid's squares are 2R/100 across (R the dish radius), so a big dish keeps plankton as sub-grid Gaussian "clouds" until they have spread to about a cell.
+The nutrient grid's squares across come from `StartConditions.nutrient_resolution`, not from the dish's size (`DishGrid.squares_across`), so a big dish keeps a plankton's burst as a Gaussian cloud until it has spread to `Dish.CLOUD_HANDOVER` of a square ([why](adr/0002-clouds-stay-off-the-grid-until-it-resolves-them.md)).
 
 ## The nutrient field
 

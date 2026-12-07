@@ -36,14 +36,4 @@ An ADR always states what is decided now. A change to the decision rewrites its 
 
 ## Example
 
-The shape of a good one (an illustration of the format, not a record kept true):
-
-```md
-# The nutrient grid has the same number of squares at any dish size
-
-The diffusion solve costs time in proportion to the grid's squares, once a step, and top playback speed depends on it. So the squares across a dish come from its nutrient resolution, not its size, and a big dish has coarse squares. A plankton's burst stays a cloud until it is wide enough for the grid (`Dish.CLOUD_HANDOVER`), so coarse squares do not blur a fresh burst.
-
-## Considered options
-
-- **Squares of one size on every dish**: the largest dish would need far more squares than the solve affords at x10,000.
-```
+[0002](0002-clouds-stay-off-the-grid-until-it-resolves-them.md) has the shape of a good one: a title that states the rule, one paragraph with the measured reason, a rejected option likely to be suggested again, and effects a reader would not guess.

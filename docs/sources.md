@@ -41,12 +41,26 @@ Enjalbert B, Millard P, Dinclaux M, Portais JC, Létisse F. Acetate fluxes in *E
 
 - Used for: acetate not slowing growth at the concentrations a dish reaches (`Biology` overflow section).
 
+### Fraebel2017
+
+Fraebel DT, Mickalide H, Schnitkey D, Merritt J, Kuhlman TE, Kuehn S. Environment determines evolutionary trajectory in a constrained phenotypic space. *eLife* 6: e24669 (2017). [doi:10.7554/eLife.24669](https://doi.org/10.7554/eLife.24669)
+
+- Used for: why goal 2 is not set in soft agar ([ADR 0003](adr/0003-goal-2-selects-sense-with-short-lived-plankton-clouds.md)).
+- Checked (abstract and full text): *E. coli* selected for faster migration through low-viscosity (0.3%) agar, by repeatedly taking cells from the migrating front, evolves along a trade-off between swimming speed and growth rate; run speed and growth rate have the largest effect on the migration rate, tumble frequency only a small one.
+
 ### Glover2022
 
 Glover G, Voliotis M, Łapińska U, Invergo BM, Soanes D, O'Neill P, Moore K, Nikolic N, Petrov PG, Milner DS, Roy S, Heesom K, Richards TA, Tsaneva-Atanasova K, Pagliara S. Nutrient and salt depletion synergistically boosts glucose metabolism in individual *Escherichia coli* cells. *Communications Biology* 5: 385 (2022). [doi:10.1038/s42003-022-03336-6](https://doi.org/10.1038/s42003-022-03336-6)
 
 - Used for: the prevailing view that glucose uptake increases with a cell's surface area, and the finding that increasing cell size does not accelerate glucose metabolism in single cells (`Bup.UPTAKE_PER_MASS`).
 - Checked (abstract, introduction, results and discussion; the reference list and the proteomics and statistics at the end were not read): "Seminal experiments carried out in chemostats suggest that glucose uptake increases with cell surface area"; the changes in glucose accumulation "are not dictated by changes in cell size"; "changes in cell size alone cannot account for the measured glucose accumulation traits". The uptake measured is that of the fluorescent glucose analogue 2-NBDG, in *E. coli* BW25113.
+
+### Leatham2005
+
+Leatham MP, Stevenson SJ, Gauger EJ, Krogfelt KA, Lins JJ, Haddock TL, Autieri SM, Conway T, Cohen PS. Mouse intestine selects nonmotile *flhDC* mutants of *Escherichia coli* MG1655 with increased colonizing ability and better utilization of carbon sources. *Infection and Immunity* 73(12): 8039–8049 (2005). [doi:10.1128/IAI.73.12.8039-8049.2005](https://doi.org/10.1128/IAI.73.12.8039-8049.2005)
+
+- Used for: why goal 2 is not set in a gut ([ADR 0003](adr/0003-goal-2-selects-sense-with-short-lived-plankton-clouds.md)).
+- Checked (abstract): the streptomycin-treated mouse large intestine selects nonmotile mutants with deletions in the *flhDC* operon, which grow 15 to 30% faster on the sugars tested and colonise better; Δ*flhDC* mutants made in the laboratory act the same.
 
 ### Marshall2022
 
@@ -79,6 +93,13 @@ Pinhal S, Ropers D, Geiselmann J, de Jong H. Acetate metabolism and the inhibiti
 Schink SJ, Biselli E, Ammar C, Gerland U. Death rate of *E. coli* during starvation is set by maintenance cost and biomass recycling. *Cell Systems* 9(1): 64–73 (2019). [doi:10.1016/j.cels.2019.06.003](https://doi.org/10.1016/j.cels.2019.06.003)
 
 - Used for: starvation death as a constant rate set by maintenance and by what the living recover from the dead (`Biology` starvation section; the encyclopedia's starvation entry).
+
+### Stocker2008
+
+Stocker R, Seymour JR, Samadani A, Hunt DE, Polz MF. Rapid chemotactic response enables marine bacteria to exploit ephemeral microscale nutrient patches. *Proceedings of the National Academy of Sciences* 105(11): 4209–4214 (2008). [doi:10.1073/pnas.0709765105](https://doi.org/10.1073/pnas.0709765105)
+
+- Used for: what sensing gains in short-lived nutrient patches, the reason goal 2 uses plankton clouds ([ADR 0003](adr/0003-goal-2-selects-sense-with-short-lived-plankton-clouds.md)).
+- Checked (abstract): in microfluidic nutrient pulses (as from lysed algae) the fastest 20% of chemotactic *Pseudoalteromonas haloplanktis* got 10 times the nutrient exposure of nonmotile cells, and in plumes behind sinking particles up to 4 times.
 
 ### Valgepea2010
 
