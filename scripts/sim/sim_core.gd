@@ -1048,7 +1048,8 @@ func _sync_tiles() -> void:
 ## `profile_steps`). Returns the list the rest of the batch goes into: the field's diffusion rounds are split into submits of at most
 ## FIELD_SUBMIT_MS each by the time a round's tile was measured to take (many dishes of many rounds, small ones in water, make a step
 ## of a hundred ms or more of them, 999 dishes of 300 µm about 140 ms, which in one submit leaves the interface's frames late), and each
-## split ends the list, submits, waits and begins a new one.
+## split ends the list, submits, waits and begins a new one. Recording takes the CPU about 0.2 ms a step [measured] (Windows, Direct3D 12;
+## one dish of about 2M bups, x10,000 asked), about 1% of the iteration, so a schedule of passes built ahead would gain at most that.
 func _record_step(cl: int, s: int) -> int:
 	_lists_marked = _marks_pay()
 	var bg := _bup_groups()
