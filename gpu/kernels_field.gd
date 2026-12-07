@@ -236,7 +236,8 @@ SQUARE_LOOP(f, WORLD[WD_SQUARES])
 
 ## The snapshot with its gradient, packed into EFF4 (a vec4 a square: concentration, the central difference in x, the one in y) for the
 ## swimmers' and the probes' reads. The gradient is the central differences done once per square instead of once per read, divided by the
-## true distance between the squares it takes. A neighbour counts only if it is in the grid and has an owner (OWNER >= 0); otherwise the
+## true distance between the squares it takes. Done once per read (twelve reads of EFF instead of four) it made gate C's step a fifth longer
+## and held gate E below x10,000; packed here it costs gate C 0.7% of its speed and gate E none [measured] (Apple Silicon, Metal). A neighbour counts only if it is in the grid and has an owner (OWNER >= 0); otherwise the
 ## square itself stands in, making the difference one-sided. So at the grid's edge, and at a rim square (which holds its nearest inside
 ## square's value) whose outer neighbour has no owner (the snapshot's 0), the wall gives no gradient: no nutrient crosses it. A square with no
 ## owner has none either. A square outside a dish's grid keeps no packed value; no read reaches there.
