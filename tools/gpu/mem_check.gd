@@ -420,7 +420,7 @@ func _game_wait_ready() -> void:
 		await process_frame
 	var w := WorldClient.shared()
 	for i in 3600:
-		if bool(w.backend.status().get("ready", false)):
+		if bool(w.status().get("ready", false)):
 			break
 		await process_frame
 

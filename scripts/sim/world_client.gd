@@ -320,6 +320,21 @@ func latest() -> Snapshot:
 	return backend.latest()
 
 
+## Whether the simulation runs here (false for the stub, where no local GPU device can be made).
+func can_simulate() -> bool:
+	return backend.can_simulate()
+
+
+## The name of the device the simulation runs on ("" when it runs on none).
+func device_name() -> String:
+	return backend.device_name()
+
+
+## What the backend reports of itself (SimBackend.status).
+func status() -> Dictionary:
+	return backend.status()
+
+
 ## How far the drawing runs behind the newest publish that arrived: {sim_s (simulated time between the clock and it), ms (that at the
 ## pace the publishes arrive at), pictures (the publishes waiting past the one shown, and the share of the shown one still to go)}.
 func lag() -> Dictionary:
@@ -369,8 +384,7 @@ func poll() -> void:
 	if snap == null or snap.seq <= 0 or snap.seq == _last_seq:
 		return
 	_last_seq = snap.seq
-	if backend.has_method("ack"):
-		backend.ack(snap.seq)
+	backend.ack(snap.seq)
 	_time_answers(snap)
 	var gone: Dictionary = snap.timing.get("refused", {})
 	var first_carried: Dictionary = snap.timing.get("refused_seq", {})
@@ -437,19 +451,29 @@ func _time_answers(snap: Snapshot) -> void:
 ## The main side used texture `index` of `kind`, holding publish `seq` (PayloadInfo.seq, FieldViewInfo.seq), on its frame `frame`: every
 ## use is told, every frame, so the simulation writes a texture again only once it is safely done with (SimCore's header).
 func texture_bound(kind: String, index: int, frame: int, seq: int) -> void:
-	if backend.has_method("texture_bound"):
-		backend.texture_bound(kind, index, frame, seq)
+	backend.texture_bound(kind, index, frame, seq)
+
+
+## Whether the simulation makes textures the main device can draw from (then `texture_handles` gives them, once there are some).
+func shares_textures() -> bool:
+	return backend.shares_textures()
+
+
+## kind -> {generation, handles (native, for texture_create_from_extension), width, height, format}: the shared textures as last made;
+## empty when there are none.
+func texture_handles() -> Dictionary:
+	return backend.texture_handles()
 
 
 ## The family tree (a LineageStore; null when the backend keeps none).
 func lineage() -> Object:
-	return backend.lineage() if backend.has_method("lineage") else null
+	return backend.lineage()
 
 
 ## Whether the family tree has done the steps up to `ticket` (Snapshot.lineage_ticket, a pipette reply's "lineage"): a record missing
 ## after them is gone, before them not known yet. A backend whose family tree never runs behind has always done them.
 func lineage_has(ticket: int) -> bool:
-	return not backend.has_method("lineage_done") or backend.lineage_done() >= ticket
+	return backend.lineage_done() >= ticket
 
 
 ## A pipette's answer: the bups `ids` (as the answer lists them) live in dish `number` now, and until the family tree has done the retarget

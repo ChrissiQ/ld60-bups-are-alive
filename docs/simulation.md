@@ -41,7 +41,7 @@ ViewRenderer (main device): view_* kernels, MultiMesh, picks
 
 ### Threads and the seam
 
-`SimService` (autoload, `scripts/sim/sim_service.gd`) makes the backend once: `GpuSimBackend` when `available()`, else the stub. `SimBackend` is the seam, and `tests/fakes` holds the test double.
+`SimService` (autoload, `scripts/sim/sim_service.gd`) makes the backend once: `GpuSimBackend` when `available()`, else the stub. `SimBackend` is the seam: it declares everything `WorldClient`, its one caller, asks of a backend (the views and screens ask the client, never the backend), each with the answer of a backend that lacks the ability, and a backend overrides what it can do. `tests/fakes` holds the test doubles.
 
 The main thread talks to the simulation only through `WorldClient` (`scripts/sim/world_client.gd`, `WorldClient.shared()`):
 

@@ -17,7 +17,7 @@ func tick(w: WorldClient) -> void:
 		return
 	var info := w.latest().thumbs
 	if info != null and info.texture_index >= 0 and (_info == null or info.seq != _info.seq):
-		var handles: Dictionary = (w.backend.texture_handles() as Dictionary).get("thumbs", {})
+		var handles: Dictionary = w.texture_handles().get("thumbs", {})
 		if not info.bytes.is_empty():
 			_view.hand_over_picture("thumbs", info.bytes, Vector2i(GpuKernelsDraw.THUMB_ATLAS, info.tile_rows * GpuKernelsDraw.THUMB_TILE), info.seq)
 			_info = info
@@ -89,7 +89,7 @@ func _ensure(w: WorldClient) -> bool:
 	if _tried:
 		return false
 	_tried = true
-	if not w.backend.has_method("texture_handles") or RenderingServer.get_rendering_device() == null:
+	if not w.shares_textures() or RenderingServer.get_rendering_device() == null:
 		return false
 	_view = ViewRenderer.new(PoolLimits.from_settings().frame_queue_size)
 	if _view.rd == null:

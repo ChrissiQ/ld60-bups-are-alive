@@ -116,11 +116,11 @@ func _run() -> void:
 		await process_frame
 	var w := WorldClient.shared()
 	for i in 3600:
-		var st: Dictionary = w.backend.status()
+		var st: Dictionary = w.status()
 		if st.get("ready", false):
 			break
 		await process_frame
-	print("refresh rate %.1f Hz, device %s, status %s" % [DisplayServer.screen_get_refresh_rate(), w.backend.device_name(), w.backend.status()])
+	print("refresh rate %.1f Hz, device %s, status %s" % [DisplayServer.screen_get_refresh_rate(), w.device_name(), w.status()])
 	match mode:
 		"smoke":
 			await _smoke()

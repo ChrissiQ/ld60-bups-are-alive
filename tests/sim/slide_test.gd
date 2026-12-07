@@ -62,7 +62,7 @@ func _run() -> void:
 		if m.is_node_ready() and m.dish != null and m.dish.row >= 0:
 			break
 	for i in 3600:
-		if WorldClient.shared().backend.status().get("ready", false):
+		if WorldClient.shared().status().get("ready", false):
 			break
 		await process_frame
 	m.toolbar.set_paused(false)
@@ -159,7 +159,7 @@ func _frames(d: Dish, look: Callable) -> Array:
 			if absf(advance) < 1e-6:
 				stalls += 1
 				at_one += 1 if share >= 1.0 else 0
-		var lag: Dictionary = WorldClient.shared().lag() if WorldClient.shared().has_method("lag") else {"ms": 0.0, "pictures": 0.0}
+		var lag: Dictionary = WorldClient.shared().lag()
 		lag_ms += float(lag["ms"]) / FRAMES
 		lag_pictures += float(lag["pictures"]) / FRAMES
 		last_seq = seq

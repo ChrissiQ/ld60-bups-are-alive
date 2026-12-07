@@ -25,7 +25,7 @@ func _run() -> void:
 			break
 		await process_frame
 	for i in 3600:
-		if WorldClient.shared().backend.status().get("ready", false):
+		if WorldClient.shared().status().get("ready", false):
 			break
 		await process_frame
 	m.toolbar.set_paused(false)

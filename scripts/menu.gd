@@ -66,7 +66,7 @@ func _strike_backdrop() -> void:
 	if _still == null:
 		_still = StillBups.new()
 		dish.add_child(_still)
-	_still.show_start(start if not WorldClient.shared().backend.can_simulate() else null, dish.radius)
+	_still.show_start(start if not WorldClient.shared().can_simulate() else null, dish.radius)
 
 
 ## The dish behind the title: a fed colony of founders in evenly spaced colours.

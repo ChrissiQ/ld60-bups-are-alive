@@ -114,7 +114,7 @@ func _run() -> void:
 		if m.is_node_ready() and m.dish != null and m.dish.row >= 0:
 			break
 	for i in 3600:
-		if WorldClient.shared().backend.status().get("ready", false):
+		if WorldClient.shared().status().get("ready", false):
 			break
 		await process_frame
 	m.toolbar.set_paused(false)

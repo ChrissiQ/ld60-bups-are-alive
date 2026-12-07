@@ -138,7 +138,7 @@ func process() -> void:
 	refresh_husks(w.latest().husk_view)
 	if not _ensure_view(w):
 		return
-	var handles: Dictionary = w.backend.texture_handles()
+	var handles: Dictionary = w.texture_handles()
 	_take(w, handles)
 	var field := w.latest().field_view
 	var haze: Dictionary = handles.get("haze", {})
@@ -168,7 +168,7 @@ func process() -> void:
 ## the screen did not first (Main takes it before it moves the camera, so a followed bup's place is the one the frame draws).
 func take_payload() -> void:
 	if view != null and dish.row >= 0 and dish.world != null:
-		_take(dish.world, dish.world.backend.texture_handles())
+		_take(dish.world, dish.world.texture_handles())
 
 
 func _take(w: WorldClient, handles: Dictionary) -> void:
@@ -232,7 +232,7 @@ func forget_view() -> void:
 func _ensure_view(w: WorldClient) -> bool:
 	if view != null:
 		return true
-	if _no_view or not w.backend.has_method("texture_handles"):
+	if _no_view or not w.shares_textures():
 		return false
 	view = ViewRenderer.new(PoolLimits.from_settings().frame_queue_size)
 	_asked = {true: [], false: []}  # (a new view numbers its questions afresh)
@@ -245,7 +245,7 @@ func _ensure_view(w: WorldClient) -> bool:
 	return true
 
 
-## The publish `p` with the payload's and the ids' native handles and size (the backend's `texture_handles`); null when the textures were
+## The publish `p` with the payload's and the ids' native handles and size (`WorldClient.texture_handles`); null when the textures were
 ## made again since it was published.
 static func _with_handles(p: PayloadInfo, handles: Dictionary) -> PayloadInfo:
 	if not p.bytes.is_empty() or ViewRenderer.cpu_handover():

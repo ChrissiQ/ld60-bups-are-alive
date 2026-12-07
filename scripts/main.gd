@@ -1039,7 +1039,7 @@ func thaw(entry: Dictionary) -> void:
 	_register_dish(d, entry["label"])
 	entry["thawing"] = true
 	_thawing[d.row] = {"entry": entry, "dish": d}
-	if not WorldClient.shared().backend.can_simulate():
+	if not WorldClient.shared().can_simulate():
 		_thawed(d.row)  # (the stub backend shows no dish: there is nothing to wait for)
 	_sync_reply_hold()
 

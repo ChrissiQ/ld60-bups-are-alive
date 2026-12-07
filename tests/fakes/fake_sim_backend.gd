@@ -11,7 +11,7 @@ extends SimBackend
 var simulates := true  ## what `can_simulate` answers (a UI test wants true; set false to see the CPU stub's face)
 var reply_latency_frames := 0  ## frames a reply waits when nothing scripted says otherwise
 var default_reply: Variant = {}  ## the value of an unscripted reply
-var lineage_store: Object = null  ## the lineage seam: where `feed_lineage` sends events (and what `lineage()` answers, as WorldClient asks)
+var lineage_store: Object = null  ## the lineage seam: where `feed_lineage` sends events (and what `lineage()` answers)
 var calls: Array[Dictionary] = []  ## {kind, args, frame, reply (SimReply or null)} in submit order
 var frame := 0
 var started := false

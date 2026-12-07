@@ -49,7 +49,7 @@ func _run() -> void:
 	var main: Node = null
 	for i in 3600:
 		main = current_scene
-		if main != null and main.get("holds") != null and not main.dishes.is_empty() and w.backend.status().get("ready", false):
+		if main != null and main.get("holds") != null and not main.dishes.is_empty() and w.status().get("ready", false):
 			break
 		await _frame()
 	for i in 20:

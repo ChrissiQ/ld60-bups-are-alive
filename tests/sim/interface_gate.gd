@@ -108,7 +108,7 @@ func _run() -> void:
 		if m.is_node_ready() and m.dish != null and m.dish.row >= 0:
 			break
 	for i in 3600:
-		if WorldClient.shared().backend.status().get("ready", false):
+		if WorldClient.shared().status().get("ready", false):
 			break
 		await process_frame
 	m.toolbar.set_paused(false)
@@ -201,7 +201,7 @@ func _run() -> void:
 		var base_speed_ab := float(_perf.lookup(baseline, ["scenarios", scenario, "achieved_speed_mean_of_runs"]))
 		print("IFACE %s [measured] p95 %.2f ms, mean %.2f, p50 %.2f, worst %.2f, speed x%.0f, population %d at the start of the window and %d at the end" % [scenario, p95, mean, p50, worst, reached, pop_start, m.dish.population()])
 		print("IFACE %s baseline [measured]: p95 %.2f ms, mean %.2f, worst %.2f, speed x%.0f" % [scenario, base_p95, base_mean, base_max, base_speed_ab])
-		var status_ab: Dictionary = WorldClient.shared().backend.status()
+		var status_ab: Dictionary = WorldClient.shared().status()
 		TestUtil.show(in_world >= m.dishes.size() and m.dishes.size() >= count, "gate %s: %d dishes running in the world (%d asked)" % [scenario, in_world, count])
 		TestUtil.show((status_ab.get("errors", []) as Array).is_empty() and status_ab.get("alive", false), "gate %s: the world is clean (%s)" % [scenario, status_ab])
 		TestUtil.show(_perf.gate_ab(p95, base_p95), "gate %s: p95 %.2f ms <= the baseline's %.2f ms (speed x%.0f against x%.0f)" % [scenario, p95, base_p95, reached, base_speed_ab])
@@ -214,13 +214,13 @@ func _run() -> void:
 		var base_speed := float(_perf.lookup(baseline, ["scenarios", "E", "achieved_speed_mean_of_runs"]))
 		print("IFACE E [measured] p95 %.2f ms, mean %.2f, p50 %.2f, worst %.2f, speed x%.0f, population %d at the start of the window and %d at the end" % [p95, mean, p50, worst, reached, pop_start, m.dish.population()])
 		print("IFACE E baseline [measured]: p95 %.2f ms, mean %.2f, worst %.2f, speed x%.0f; cap min(%.2f, %.2f x %.3f = %.2f) ms, speed >= x%.0f" % [base_p95, base_mean, base_max, base_speed, base_p95, _perf.E_FRAME_SHARE, _perf.DISPLAY_FRAME_MS, _perf.E_FRAME_SHARE * _perf.DISPLAY_FRAME_MS, _perf.E_SPEED_FLOOR])
-		var status_e: Dictionary = WorldClient.shared().backend.status()
+		var status_e: Dictionary = WorldClient.shared().status()
 		TestUtil.show((status_e.get("errors", []) as Array).is_empty() and status_e.get("alive", false), "gate E: the world is clean (%s)" % [status_e])
 		TestUtil.show(_perf.gate_e(p95, reached, base_p95), "gate E: p95 %.2f ms <= min(%.2f, %.2f) and speed x%.0f >= x%.0f" % [p95, base_p95, _perf.E_FRAME_SHARE * _perf.DISPLAY_FRAME_MS, reached, _perf.E_SPEED_FLOOR])
 		TestUtil.finish(self, "OK interface_gate E (p95 %.2f ms, mean %.2f ms, worst %.2f ms, x%.0f reached)" % [p95, mean, worst, reached])
 		return
 	print("IFACE baseline (20 dishes, %s, 2560 x 1440): mean %.2f ms, p95 %.2f, worst %.2f [measured]; this run's bound: p95 <= %.2f ms, mean <= %.2f ms" % [BASELINE_KEY, base_mean, base_p95, base_max, base_p95, base_mean])
-	var status: Dictionary = WorldClient.shared().backend.status()
+	var status: Dictionary = WorldClient.shared().status()
 	TestUtil.show(in_world >= m.dishes.size() and m.dishes.size() >= count, "interface gate: %d dishes running in the world (%d asked)" % [in_world, count])
 	TestUtil.show((status.get("errors", []) as Array).is_empty() and status.get("alive", false), "interface gate: the world is clean (%s)" % [status])
 	TestUtil.show(_perf.gate_interface(p95, mean, base_p95, base_mean), "interface gate: p95 %.2f ms <= the 20-dish baseline's %.2f and mean %.2f ms <= %.2f" % [p95, base_p95, mean, base_mean])

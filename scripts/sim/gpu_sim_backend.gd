@@ -71,9 +71,6 @@ func shutdown() -> void:
 	_warm.clear()
 
 
-# ---- beyond the seam (WorldClient uses them when the backend has them) ---------------------------------------------------------------
-
-## The main thread took snapshot `seq` (what it carried once is not carried again).
 func ack(seq: int) -> void:
 	if thread != null:
 		thread.worker.ack(seq)
@@ -84,6 +81,10 @@ func texture_bound(kind: String, index: int, frame: int, seq: int) -> void:
 		thread.texture_bound(kind, index, frame, seq)
 
 
+func shares_textures() -> bool:
+	return true
+
+
 func texture_handles() -> Dictionary:
 	return thread.texture_handles() if thread != null and not _stopped else {}
 
@@ -92,7 +93,7 @@ func lineage() -> LineageStore:
 	return store
 
 
-## How many of the family tree's steps are done (LineageWorker.done: WorldClient.lineage_has).
+## How many of the family tree's steps are done (LineageWorker.done).
 func lineage_done() -> int:
 	return thread.lineage.done() if thread != null else 0
 

@@ -22,7 +22,7 @@ static func report() -> MachineMemory:
 ## Whether there is no pool to protect and no machine was set: the main thread has no rendering device (a headless run: the adapter's type and
 ## memory cannot be read, so the machine would be classed by a guess) or the world's backend cannot simulate (the stub). No memory class applies.
 static func _no_pool() -> bool:
-	return machine == null and (RenderingServer.get_rendering_device() == null or not WorldClient.shared().backend.can_simulate())
+	return machine == null and (RenderingServer.get_rendering_device() == null or not WorldClient.shared().can_simulate())
 
 
 static func is_low() -> bool:

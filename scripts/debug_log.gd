@@ -95,14 +95,13 @@ static func report(dish: Dish, scene: Node, extra: Dictionary, key_usec := 0, me
 ## payload's age behind the clock, and the pick latency.
 static func backend(dish: Dish) -> Dictionary:
 	var world := WorldClient.shared()
-	var sim: SimBackend = world.backend if world != null else null
 	var snap: Snapshot = world.latest() if world != null else Snapshot.new()
 	var timing: Dictionary = snap.timing
 	var shown: PayloadInfo = world.shown_payload() if world != null else null
 	return {
-		"running": "gpu" if sim != null and sim.can_simulate() else "cpu",
+		"running": "gpu" if world != null and world.can_simulate() else "cpu",
 		"gpu_available": GpuSimBackend.available(),
-		"gpu_device": sim.device_name() if sim != null else "",
+		"gpu_device": world.device_name() if world != null else "",
 		"main_device": RenderingServer.get_video_adapter_name(),
 		"governor": {
 			"k": timing.get("steps", 0),

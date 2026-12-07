@@ -277,7 +277,7 @@ func _refresh() -> void:
 	if _still == null:
 		_still = StillBups.new()
 		dish.add_child(_still)
-	_still.show_start(_start if not WorldClient.shared().backend.can_simulate() else null, dish.radius)  # (no device: the founders as a still picture)
+	_still.show_start(_start if not WorldClient.shared().can_simulate() else null, dish.radius)  # (no device: the founders as a still picture)
 	# A bloom's plankton are put in once the settings have been still for a moment (a dish that has run a while has them floating).
 	_refreshes += 1
 	var refresh := _refreshes

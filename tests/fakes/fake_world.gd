@@ -16,7 +16,8 @@ extends SimBackend
 ## makes) waiting in order, as the simulation's lineage worker does when it is behind, until `release_worker`; a freeze's reply comes after
 ## its export, so it waits too, while a pipette's does not. Each snapshot carries the ticket of the family tree's work asked before it, and
 ## `lineage_done` counts the work done, as the simulation's do (WorldClient.lineage_has). It extends SimBackend, not
-## FakeSimBackend: WorldClient finds the family tree through a method named `lineage`, which FakeSimBackend's variable of that name rules out.
+## FakeSimBackend: it keeps a world of its own and answers every command itself, where FakeSimBackend serves canned snapshots and scripted
+## replies, so the two share only the seam.
 
 const START_CLOCK := 3661.0  ## s: the world's clock when the fake is made (the program has run a while before the game: not a multiple of INTERVAL)
 const MAX_FRAME_SECONDS := Governor.MAX_FRAME_SECONDS  ## the longest frame the clock owes

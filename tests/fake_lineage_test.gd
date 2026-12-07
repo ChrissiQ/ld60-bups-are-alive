@@ -16,7 +16,7 @@ func _init() -> void:
 	store.set_constants(Bup.RESERVE_PER_MASS, Bup.ADD_MASS_FACTOR)
 	var fake := FakeSimBackend.new()
 	fake.lineage_store = store
-	TestUtil.check(fake.has_method("lineage") and fake.lineage() == store, "the store is reached through a method named lineage, as WorldClient looks for it")
+	TestUtil.check(WorldClient.new(fake).lineage() == store, "the world client reaches the store the fake was given")
 	var a1 := _id(1)
 	var a2 := _id(2)
 	var a3 := _id(3)
@@ -49,6 +49,8 @@ func _init() -> void:
 	var plain := FakeSimBackend.new()
 	plain.feed_lineage(PackedByteArray(), PackedByteArray(), 0.0, 20.0)
 	TestUtil.check(plain.calls.size() == 1 and plain.calls[0]["kind"] == &"lineage_pending", "without a store it logs one lineage_pending call")
+	var plain_world := WorldClient.new(plain)
+	TestUtil.check(plain_world.lineage() == null and plain_world.lineage_has(1000000), "without a store the world client has no family tree, and it has done every step")
 	TestUtil.finish(self, "FAKE LINEAGE TEST OK")
 
 
