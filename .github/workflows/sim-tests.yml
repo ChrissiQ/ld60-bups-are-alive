@@ -2,7 +2,7 @@
 # (lavapipe) does the compute, under a virtual display. It runs by hand and as a job of release.yml,
 # which makes no release unless this passes. It does not run on pushes.
 #
-# The tests are the ones that need no values recorded on another machine:
+# The tests need no values recorded on another machine, except goldens_test, which checks against a set recorded on this same driver:
 #   isolation, permutation, field_padding, continuation, conjugation_isolation, medium_isolation, near_lists:
 #     each compares runs made on the one device, word for word (conjugation_isolation also expects a
 #     dish's donors to grow in number, which is not derived for any device);
@@ -19,29 +19,46 @@
 #   core: the pool's arena grown and shrunk against runs in pools of other sizes (word for word), the bytes the buffers hold against the
 #   bytes its table of sizes gives for the capacities, the published textures against the buffers they copy, the budget's refusals and the
 #   overflow guards (counts and sizes the test works out, and the device's own count of buffer memory against a share of the shrink);
-#   fused: the step's fused passes against the lone kernels they stand for, on one device, word for word.
-# Not run here: goldens_test (its recorded values are one machine's), the timing gates, the tests
-# of the game's screens, and list_agreement_test (it grows a 90 mm dish to about 200,000 bups first,
-# too long for a software GPU).
+#   fused: the step's fused passes against the lone kernels they stand for, on one device, word for word;
+#   goldens: a run of each scenario against the files of the set `tools/gpu/golden/vulkan-llvmpipe/`, byte for byte. The set holds
+#   the bits of one driver build on one vector width, so what decides them is fixed here: the runner image (ubuntu-24.04), the exact
+#   Mesa and LLVM packages (MESA_VERSION, LLVM_VERSION: the versions of the release, which Ubuntu never replaces, so they stay in the
+#   package index) and llvmpipe's vector width (LP_NATIVE_VECTOR_WIDTH: with another width the same code gives other bits, and the
+#   default follows the CPU). With no set committed the test skips and passes; the set is recorded by dispatching this workflow
+#   with `record_goldens` (docs/testing.md, "Goldens"), never on another machine.
+# Not run here: the timing gates, the tests of the game's screens, and list_agreement_test (it grows a 90 mm dish to about 200,000 bups
+# first, too long for a software GPU).
 #
-# A test counts as passed only when its OK line is in its log; its exit status is not read.
+# A test counts as passed only when its OK line is in its log (goldens_test also when it skips for want of a set); its exit status is not read.
 name: sim-tests
 on:
   workflow_dispatch:
+    inputs:
+      record_goldens:
+        description: Record the golden set of this driver and upload it as an artifact, instead of running the tests
+        type: boolean
+        default: false
   workflow_call:
 env:
   TEST_TIMEOUT: "900" # (seconds a test may take: a bound for a test that hangs, not a measured time)
+  # The packages that decide the software driver's bits. Both are the versions of the 24.04 release, which Ubuntu's updates never replace.
+  MESA_VERSION: "24.0.5-1ubuntu1"
+  LLVM_VERSION: "1:17.0.6-9ubuntu1"
+  LP_NATIVE_VECTOR_WIDTH: "256" # (llvmpipe's vector width in bits; the default is the CPU's, capped at 256)
 jobs:
   lavapipe:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/native-linux
-      - name: Install lavapipe, xvfb and the Vulkan loader
+      - name: Install lavapipe (pinned), xvfb and the Vulkan loader
         run: |
           sudo apt-get update
-          sudo apt-get install -y mesa-vulkan-drivers libvulkan1 vulkan-tools xvfb unzip
+          sudo apt-get install -y --allow-downgrades "mesa-vulkan-drivers=$MESA_VERSION" "libllvm17t64=$LLVM_VERSION" libvulkan1 vulkan-tools xvfb unzip
+          # The pins hold only if apt installed exactly them.
+          [ "$(dpkg-query -W -f='${Version}' mesa-vulkan-drivers)" = "$MESA_VERSION" ] || { echo "::error::mesa-vulkan-drivers is not $MESA_VERSION"; exit 1; }
+          [ "$(dpkg-query -W -f='${Version}' libllvm17t64)" = "$LLVM_VERSION" ] || { echo "::error::libllvm17t64 is not $LLVM_VERSION"; exit 1; }
       - uses: ./.github/actions/setup-godot
       - name: Use lavapipe as the Vulkan driver
         run: |
@@ -49,7 +66,9 @@ jobs:
           icd="$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -n 1)"
           [ -n "$icd" ] || { echo "::error::No lavapipe driver file (lvp_icd*.json) in /usr/share/vulkan/icd.d"; exit 1; }
           echo "VK_ICD_FILENAMES=$icd" >> "$GITHUB_ENV"
-          VK_ICD_FILENAMES="$icd" vulkaninfo --summary || true
+          VK_ICD_FILENAMES="$icd" vulkaninfo --summary | tee "$RUNNER_TEMP/vulkaninfo.log"
+          # The device's name says the vector width the driver uses.
+          grep -q "llvmpipe (LLVM [0-9.]*, $LP_NATIVE_VECTOR_WIDTH bits)" "$RUNNER_TEMP/vulkaninfo.log" || { echo "::error::llvmpipe does not report $LP_NATIVE_VECTOR_WIDTH bits"; exit 1; }
       # One trivial kernel in an empty project: when this fails the runner has no working compute
       # device, and a failure of the tests below would say nothing about the game.
       - name: Check that the driver runs a compute kernel
@@ -63,16 +82,31 @@ jobs:
           # The import reports success even when a GPU shader fails to compile, so the shaders are checked here.
           godot --headless --path . -s tests/gpu_shaders_test.gd || { echo "::error::The GPU shader check failed (tests/gpu_shaders_test.gd). The failures are listed above."; exit 1; }
           godot --headless --path . -s tests/native_layout_test.gd || { echo "::error::The native layout header is stale (tests/native_layout_test.gd). The failures are listed above."; exit 1; }
+      - name: Record the golden set
+        if: ${{ inputs.record_goldens }}
+        run: |
+          timeout -k 30 "$TEST_TIMEOUT" xvfb-run -a -s "-screen 0 1280x720x24" \
+            godot --path . --rendering-driver vulkan -s tests/sim/goldens_test.gd -- record 2>&1 | tee "$RUNNER_TEMP/record.log"
+          grep -q "^RECORDED goldens_test: set vulkan-llvmpipe" "$RUNNER_TEMP/record.log" || { echo "::error::The recording did not print its RECORDED line for the set vulkan-llvmpipe"; exit 1; }
+      - name: Upload the golden set
+        if: ${{ inputs.record_goldens }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: goldens-vulkan-llvmpipe
+          path: tools/gpu/golden/vulkan-llvmpipe/
+          if-no-files-found: error
       - name: Run the tests
+        if: ${{ !inputs.record_goldens }}
         run: |
           failed=""
-          for t in isolation permutation field_padding continuation conjugation_isolation medium_isolation near_lists invariants stats faint_view picture_steps places_before stale_read size_growth husk_room core fused; do
+          for t in isolation permutation field_padding continuation conjugation_isolation medium_isolation near_lists invariants stats faint_view picture_steps places_before stale_read size_growth husk_room core fused goldens; do
             log="$RUNNER_TEMP/${t}_test.log"
             echo "::group::${t}_test"
             timeout -k 30 "$TEST_TIMEOUT" xvfb-run -a -s "-screen 0 1280x720x24" \
               godot --path . --rendering-driver vulkan -s "tests/sim/${t}_test.gd" 2>&1 | tee "$log"
             echo "::endgroup::"
-            if ! grep -q "^OK ${t}_test" "$log"; then
+            # (goldens_test passes by skipping while no set is committed: its SKIP line says so)
+            if ! grep -q "^OK ${t}_test\|^SKIP ${t}_test: no golden set" "$log"; then
               echo "::error::${t}_test did not print its OK line"
               failed="$failed ${t}_test"
             fi
