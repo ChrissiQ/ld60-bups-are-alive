@@ -21,6 +21,7 @@ const FIXTURES := "res://tools/gpu/golden/parity/"
 const FIXTURE_RADIUS := 3000.0
 const FIXTURE_SEED := 5
 const FIXTURE_BUPS := 20000
+const FIXTURE_RECORD_BYTES := 112  ## a record as the fixture's file holds it: the format it was recorded in, which the file keeps (fixture_records)
 const PLACE := Vector2(4.0e5, 0.0)  ## the dish's centre in the world (Main.DISH_SPACING along: its second slot)
 const FRAME := 1.0 / 60.0
 const WAIT_FRAMES := 3600
@@ -263,16 +264,25 @@ static var _fixture_ids := PackedInt64Array()
 ## world, whose founders take the world's ids 1, 2, ... in record order.
 static func pooled_id(_number: int, id: int) -> int:
 	if _fixture_ids.is_empty():
-		var recs := gz("state_records.bin.gz")
+		var recs := fixture_records(_number)
 		for i in recs.size() / GpuLayout.RECORD_BYTES:
 			_fixture_ids.append(GpuLayout.id_of(recs, i))
 	var at := _fixture_ids.find(id)
 	return at + 1 if at >= 0 else -1
 
 
-## The fixture's records (the founders' ids are the world's: the core gives them out when the dish is added).
+## The fixture's records in the record's current layout (the founders' ids are the world's: the core gives them out when the dish is
+## added). The file holds them as they were recorded, FIXTURE_RECORD_BYTES each: the current record's first words, in the same places;
+## the words added since are 0, as a founder has them.
 static func fixture_records(_number: int) -> PackedByteArray:
-	return gz("state_records.bin.gz")
+	var file := gz("state_records.bin.gz")
+	var added := PackedByteArray()
+	added.resize(GpuLayout.RECORD_BYTES - FIXTURE_RECORD_BYTES)
+	var out := PackedByteArray()
+	for i in file.size() / FIXTURE_RECORD_BYTES:
+		out.append_array(file.slice(i * FIXTURE_RECORD_BYTES, (i + 1) * FIXTURE_RECORD_BYTES))
+		out.append_array(added)
+	return out
 
 
 ## The fixture's clouds as pool slots (x, y, mass, variance, cut; the row word and the list words the core fills).
