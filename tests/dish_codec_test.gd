@@ -17,6 +17,10 @@ extends SceneTree
 ##   no records (8 bytes) and one of two records and two names, which the store then holds (the second named "Ada").
 ## - Save in a format this reader does not know: a dictionary with "cells", "lineage" as a block and "moved_out" is refused, as is a file
 ##   of version 2: SaveGame.read gives {} for it.
+## - Save layout: a save of two running dishes (the second in the main view), a frozen one with a 4 x 4 picture, the clock and the numbering reads back as it was written
+##   (SaveGame.read, the picture's size, the label pairs as a dictionary), and is refused when any part is missing or of the wrong kind: no dishes, the main
+##   dish out of range or negative, no frozen list, a frozen dish with no time or freeze moment or a picture that is not a block, a dish of another format, an entry with no label,
+##   a pair of labels of three numbers, no world time, a clock that is text, goals that are a list; and a save of version 3 (the one-dish layout).
 ## - Save file round trip: a tracker at index 2 holding 1234.5678 seconds, and a dish, written with SaveGame.write to a scratch file and read back: the
 ##   tracker's index is 2 and its held time within 0.001 of 1234.5678, and the dish blob reads back equal to the one written.
 
@@ -35,7 +39,8 @@ func _init() -> void:
 	_refusals(written)
 	_safe_values(original)
 	_old_formats(written)
-	_goal_tracker_through_a_save(original, written)
+	_goal_tracker_through_a_save(original)
+	_save_layout(original)
 	SaveGame.delete(SCRATCH)
 	TestUtil.finish(self, "DISH CODEC TEST OK")
 
@@ -262,13 +267,63 @@ func _old_formats(written: Dictionary) -> void:
 	TestUtil.check(SaveGame.read(SCRATCH).is_empty() and not SaveGame.has_save(SCRATCH), "refused: a save file of version 2")
 
 
+# ---- save layout ------------------------------------------------------------------------------------------------------------------------
+
+func _save_layout(original: DishBlob) -> void:
+	var picture := Image.create_empty(4, 4, false, Image.FORMAT_RGBA8)
+	picture.fill(Color8(64, 128, 192))
+	var good := SaveGame.make([SaveGame.dish_entry(1, original), SaveGame.dish_entry(2, original)], 1, [SaveGame.frozen_entry(3, 12.5, 77.25, 5, picture, original)], 100.0, 40.0, 4, 3, {NUMBER: 1, 9: 2}, {"index": 1, "held": 0.0})
+	TestUtil.check(SaveGame.write(good, SCRATCH), "a save of two running dishes and a frozen one is written")
+	var saved := SaveGame.read(SCRATCH)
+	TestUtil.check(not saved.is_empty() and saved["dishes"].size() == 2 and int(saved["main"]) == 1 and saved["frozen"].size() == 1, "...and read back with its dishes, its main dish and its frozen dish")
+	if saved.is_empty():
+		return
+	var shown := SaveGame.picture_of(saved["frozen"][0])
+	TestUtil.check(shown != null and shown.get_size() == Vector2i(4, 4) and shown.get_pixel(1, 1) == Color8(64, 128, 192), "the frozen dish's picture comes back as it was")
+	TestUtil.check(SaveGame.label_of(saved) == {NUMBER: 1, 9: 2} and int(saved["next_dish_number"]) == 4 and int(saved["labels_given"]) == 3 and float(saved["clock"]) == 40.0, "the numbering and the clock come back")
+	TestUtil.check(float(saved["frozen"][0]["time"]) == 12.5 and float(saved["frozen"][0]["frozen_at"]) == 77.25, "the frozen dish's game-clock time and the world time it was frozen at come back")
+	TestUtil.check(SaveGame.picture_of(SaveGame.frozen_entry(3, 0.0, 0.0, 0, null, original)) == null, "a frozen dish with no picture has none")
+	var broken := {
+		"no dishes": func(s: Dictionary) -> void: s["dishes"] = [],
+		"dishes of no kind": func(s: Dictionary) -> void: s["dishes"] = "x",
+		"a main dish out of range": func(s: Dictionary) -> void: s["main"] = 2,
+		"a negative main dish": func(s: Dictionary) -> void: s["main"] = -1,
+		"no main dish": func(s: Dictionary) -> void: s.erase("main"),
+		"no frozen list": func(s: Dictionary) -> void: s.erase("frozen"),
+		"a frozen dish with no time": func(s: Dictionary) -> void: s["frozen"][0].erase("time"),
+		"a frozen dish with no freeze moment": func(s: Dictionary) -> void: s["frozen"][0].erase("frozen_at"),
+		"a frozen dish whose freeze moment is text": func(s: Dictionary) -> void: s["frozen"][0]["frozen_at"] = "77",
+		"a frozen dish with no bups": func(s: Dictionary) -> void: s["frozen"][0].erase("bups"),
+		"a picture that is not a block": func(s: Dictionary) -> void: s["frozen"][0]["picture"] = "x",
+		"a dish of another format": func(s: Dictionary) -> void: s["dishes"][0]["dish"]["format"] = DishCodec.FORMAT - 1,
+		"a frozen dish of another format": func(s: Dictionary) -> void: s["frozen"][0]["dish"]["format"] = DishCodec.FORMAT + 1,
+		"an entry with no label": func(s: Dictionary) -> void: s["dishes"][1].erase("label"),
+		"an entry with no dish": func(s: Dictionary) -> void: s["dishes"][1].erase("dish"),
+		"a pair of labels of three numbers": func(s: Dictionary) -> void: s["label_of"][0].append(1),
+		"labels of no kind": func(s: Dictionary) -> void: s["label_of"] = {},
+		"no world time": func(s: Dictionary) -> void: s.erase("world_time"),
+		"a clock that is text": func(s: Dictionary) -> void: s["clock"] = "40",
+		"no next dish number": func(s: Dictionary) -> void: s.erase("next_dish_number"),
+		"goals that are a list": func(s: Dictionary) -> void: s["goals"] = [],
+	}
+	for what: String in broken:
+		var bad: Dictionary = JSON.parse_string(JSON.stringify(good))
+		(broken[what] as Callable).call(bad)
+		TestUtil.check(SaveGame.write(bad, SCRATCH) and SaveGame.read(SCRATCH).is_empty() and not SaveGame.has_save(SCRATCH), "refused: a save with %s" % what)
+	var old := {"version": 3, "dish": good["dishes"][0]["dish"], "goals": {}}
+	var file := FileAccess.open(SCRATCH, FileAccess.WRITE)
+	file.store_string(JSON.stringify(old))
+	file.close()
+	TestUtil.check(SaveGame.read(SCRATCH).is_empty(), "refused: a save file of version 3, whose layout holds one dish")
+
+
 # ---- save file round trip ----------------------------------------------------------------------------------------------------------------
 
-func _goal_tracker_through_a_save(original: DishBlob, written: Dictionary) -> void:
+func _goal_tracker_through_a_save(original: DishBlob) -> void:
 	var tracker := GoalTracker.new()
 	tracker.index = 2
 	tracker.held = 1234.5678
-	TestUtil.check(SaveGame.write({"dish": written, "goals": tracker.to_dict()}, SCRATCH), "the scratch save is written")
+	TestUtil.check(SaveGame.write(SaveGame.single(original, tracker.to_dict()), SCRATCH), "the scratch save is written")
 	var saved := SaveGame.read(SCRATCH)
 	TestUtil.check(not saved.is_empty(), "the scratch save is read")
 	if saved.is_empty():
@@ -277,5 +332,5 @@ func _goal_tracker_through_a_save(original: DishBlob, written: Dictionary) -> vo
 	again.from_dict(saved["goals"])
 	TestUtil.check(again.index == 2, "the goal tracker's index is restored (%d)" % again.index)
 	TestUtil.check(absf(again.held - 1234.5678) < 0.001, "the goal tracker's held time is restored (%s)" % again.held)
-	var back := DishCodec.read_blob(saved["dish"])
+	var back := DishCodec.read_blob(saved["dishes"][0]["dish"])
 	TestUtil.check(back != null and back.records == original.records and back.world == original.world and back.spec == original.spec, "the dish in the save file is the dish that was written")

@@ -65,7 +65,7 @@ var row := -1  ## the dish's row in the world (-1: not in it: not struck yet, fr
 var number := 0  ## the dish's world number, as its bups' ids and its pins carry it (never reused in a game; the screen shows the dish by a number of its own); the screen sets it before `strike` (0 is taken as 1)
 var radius := DEFAULT_RADIUS  ## physical size of the dish; it changes only with a new dish (`strike`, a load) or `resize_to`
 var resolution := StartConditions.MIN_NUTRIENT_RESOLUTION  ## the most grid squares across its nutrient grid (StartConditions.nutrient_resolution)
-var bup_limit := StartConditions.DEFAULT_BUP_LIMIT:  ## the most bups the dish holds (chosen in free mode)
+var bup_limit := StartConditions.DEFAULT_BUP_LIMIT:  ## the most bups the dish holds (chosen once every mechanic is open)
 	set(value):
 		bup_limit = clampi(value, 1, StartConditions.MAX_BUP_LIMIT)
 		_send_params({"limit": bup_limit})

@@ -285,11 +285,12 @@ func save_all() -> SimReply:
 	return _send(SimCommand.KIND_SAVE_ALL, {}, true)
 
 
-## A new game begins (sent before its first dish is asked for): the dishes' numbers start again past the running dishes' (from 1 when
-## none runs), and the family tree's times count from `game_began` (the world time the game began at: Main.game_began), so a bup's birth
-## and death read on the game's clock, and a loaded game's go on from the times its save kept.
-func begin_game(game_began: float) -> void:
-	_send(SimThread.KIND_BEGIN_GAME, {"game_began": game_began})
+## A new game begins (sent before its first dish is asked for): the dishes' numbers start again at `first_number` (the number the game's
+## next dish takes: a loaded game's, past its frozen dishes' too) or past the running dishes' (from 1 when none runs), and the family tree's
+## times count from `game_began` (the world time the game began at: Main.game_began), so a bup's birth and death read on the game's clock,
+## and a loaded game's go on from the times its save kept.
+func begin_game(game_began: float, first_number := 1) -> void:
+	_send(SimThread.KIND_BEGIN_GAME, {"game_began": game_began, "first_number": first_number})
 
 
 ## The world's seed (a new dish's seed is drawn from it and its number when its spec has none).

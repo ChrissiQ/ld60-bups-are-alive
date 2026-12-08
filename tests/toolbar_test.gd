@@ -1053,10 +1053,17 @@ func _initialize() -> void:
 	TestUtil.check(not g.toolbar.button_for(Toolbar.Tool.SELECT).disabled and not g.toolbar.button_for(Toolbar.Tool.PAN).disabled, "...but not select or pan")
 	TestUtil.check(g.toolbar.source_button.tooltip_text.contains("unlocks with experiment 2"), "a locked tool says why")
 	g.tracker.index = 1
-	g._sync_tool_locks()
+	g._sync_unlocks()
 	for locked_tool in [Toolbar.Tool.NUTRIENT, Toolbar.Tool.SOURCE, Toolbar.Tool.ERASE, Toolbar.Tool.PLANKTON]:
 		TestUtil.check(not g.toolbar.button_for(locked_tool).disabled, "experiment 2 unlocks the nutrient tools")
+	TestUtil.check(g.toolbar.button_for(Toolbar.Tool.PIPETTE).disabled and g.toolbar.pipette_button.tooltip_text.contains("unlocks when every experiment is complete") and not g.freezer_section.visible and not g.card_actions.visible, "...but not the pipette, the freezer or the card's freeze and trash")
+	TestUtil.check(g._dish_lines() == Strings.t("hud.readout_bups", [g.dish.population()]), "the top bar's bups carry no limit while a mechanic is locked")
+	g.tracker.index = g.tracker.goals.size()
+	g._sync_unlocks()
+	TestUtil.check(not g.toolbar.button_for(Toolbar.Tool.PIPETTE).disabled and g.freezer_section.visible and g.card_actions.visible and g._all_unlocked(), "completing every experiment opens the pipette, the freezer and the card's buttons")
+	TestUtil.check(g._dish_lines() == Strings.t("hud.readout_bups_limit", [g.dish.population(), g.dish.bup_limit]), "...and the top bar's bups gain the dish's limit")
 	g.tracker.index = 0
+	g._sync_unlocks()
 	# The rate box: the feed is always there; the bloom comes with plankton, at experiment 2, and starts at none.
 	await process_frame
 	TestUtil.check(g.inspector.dish_card.visible and g.feed_row.visible and g.bloom_row.visible and not g.bloom_row.slider.editable and g.bloom_row.label.tooltip_text == "Unlocks with experiment 2" and g.dish.bloom_density == 0.0, "goal 1 shows the feed control, and the bloom control faint with the reason")
@@ -1094,7 +1101,7 @@ func _initialize() -> void:
 	await _clear_plankton(g)
 	g.toolbar.select_tool(Toolbar.Tool.SOURCE)
 	g.tracker.index = 0
-	g._sync_tool_locks()
+	g._sync_unlocks()
 	TestUtil.check(g.tool == Toolbar.Tool.SELECT, "locking the selected tool falls back to select")
 	# The layers panel: six toggles, all lit at first; hiding a layer stops it being drawn and pointed at.
 	var layers: LayersPanel = g.layers_panel

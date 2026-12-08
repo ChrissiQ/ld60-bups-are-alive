@@ -39,7 +39,7 @@ Only the lineage store needs compiling. GDScript changes take effect on the next
 
 ## Things to know
 
-- **Saves** are `save.json` (goal mode) and `free_settings.json` (free-mode setup) in Godot's user data folder; the format may change before release.
+- **Saves** are `save.json` (goal mode: every running and frozen dish) and `free_settings.json` (free-mode setup) in Godot's user data folder; the format may change before release.
 - Fonts: IBM Plex Sans and Commit Mono (SIL Open Font License, `fonts/OFL-IBMPlex.txt`, `fonts/OFL.txt`).
 
 ## Contributing and license

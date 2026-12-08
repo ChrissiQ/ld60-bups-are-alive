@@ -102,9 +102,9 @@ func _run() -> void:
 	for id: int in ids:
 		infos[id] = store.info(id)
 	blob.host.merge({"history": DishHistory.new().write(), "watched": PackedInt64Array(), "nutrients_placed": 0})
-	TestUtil.show(SaveGame.write({"dish": DishCodec.write_blob(blob), "goals": {}}, PATH), "the save file is written")
+	TestUtil.show(SaveGame.write(SaveGame.single(blob, {}), PATH), "the save file is written")
 	var data := SaveGame.read(PATH)
-	var back := DishCodec.read_blob(data.get("dish", {})) if not data.is_empty() else null
+	var back := DishCodec.read_blob(data["dishes"][0]["dish"]) if not data.is_empty() else null
 	TestUtil.show(back != null, "the save file reads back")
 	if back == null:
 		thread.stop()

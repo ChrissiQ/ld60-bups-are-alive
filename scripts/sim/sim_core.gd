@@ -3250,10 +3250,11 @@ func _derived_seed(number: int) -> int:
 	return h if h != 0 else 1
 
 
-## A new game begins in this world: the dishes' numbers start again past the running dishes' (1 when none runs), so numbers stay unique
-## within a game and a game's first pipette makes dish 2; with no dish running the ids start again from 1.
-func begin_game() -> void:
-	next_number = 1
+## A new game begins in this world: the dishes' numbers start again at `first_number` or past the running dishes' (1 when there is no floor and
+## none runs), so numbers stay unique within a game and a game's first pipette makes dish 2; with no dish running the ids start again from 1.
+## A loaded game gives the floor: the number its next dish takes, past those of its frozen dishes, which are in no world yet.
+func begin_game(first_number := 1) -> void:
+	next_number = maxi(first_number, 1)
 	if _dishes.is_empty():
 		_set_next_id(1)
 	for row: int in _dishes:

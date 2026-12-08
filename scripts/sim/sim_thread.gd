@@ -46,7 +46,7 @@ const KIND_WORLD_SEED := &"world_seed"  ## args {seed}: the world's seed (new di
 const KIND_PROBE := &"probe"  ## args {row, points}: the medium at up to GpuLayout.PROBES_MOST points of dish `row` once (WorldClient.probe; SimCore.probe); the reply's value is a PackedFloat32Array, GpuLayout.PROBE_FLOATS a point (empty for a dish that is not running)
 const KIND_IDS_AT := &"ids_at"  ## args {seq, indices}: the ids of the bups at those texels of payload number `seq` (WorldClient.ids_at; SimCore.ids_at); the reply's value is a PackedInt64Array, -1 where unknown
 const KIND_DISCARD_FROZEN := &"discard_frozen"  ## args {number}: a frozen dish is trashed or left behind (WorldClient.discard_frozen): the family tree lets go of its claims, after any freeze of it still in the lineage worker's queue
-const KIND_BEGIN_GAME := &"begin_game"  ## args {game_began}: a new game (WorldClient.begin_game): the numbers start again, the family tree's times count from it
+const KIND_BEGIN_GAME := &"begin_game"  ## args {game_began, first_number}: a new game (WorldClient.begin_game): the numbers start again, the family tree's times count from it
 const HUSK_VIEW_MSEC := 100  ## the least real time between two reads of the main dish's husks (dish.gd's HUSK_REFRESH_MSEC)
 const FIELD_VIEW_MSEC := 100  ## the least real time between two field pictures (dish.gd's HAZE_REFRESH_MSEC)
 const THUMBS_MSEC := 1000  ## the least real time between two thumbnail atlases
@@ -958,7 +958,7 @@ func _handle(cmd: SimCommand) -> void:
 		KIND_WORLD_SEED:
 			_core.world_seed = int(a["seed"])
 		KIND_BEGIN_GAME:
-			_core.begin_game()
+			_core.begin_game(int(a.get("first_number", 1)))
 			_game_began = float(a["game_began"])
 		KIND_DISCARD_FROZEN:
 			var number := int(a["number"])

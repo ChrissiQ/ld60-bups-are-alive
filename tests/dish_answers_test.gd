@@ -22,7 +22,7 @@ extends SceneTree
 ##    snapshot's clock is 1,120 s, and 100 at 1,000 s.
 ##  - A dose of 9 units is one DROP of 9 x 16 = 144 energy over a disc of 5 x sqrt(9) = 15 µm (scatter_radius, the preview's circle); one
 ##    unit's disc is 0.
-##  - WorldClient.begin_game(123) sends one begin_game command with game_began 123.
+##  - WorldClient.begin_game(123) sends one begin_game command with game_began 123 and first_number 1; begin_game(124, 9) one with first_number 9.
 ##  - The game screen (over FakeWorld) sends begin_game, with its game_began, before its first add_dish. Starting again after the last dish
 ##    (dish 3) died out: a remove_dish of its row, then begin_game, then an add_dish of number 1; Main's next number is 2.
 
@@ -93,7 +93,10 @@ func _run() -> void:
 	_drop(d)
 	d.world.begin_game(123.0)
 	var began := _b.last(SimThread.KIND_BEGIN_GAME)
-	TestUtil.check(began.get("game_began") == 123.0, "begin_game tells the world when the game began (%s)" % [began])
+	TestUtil.check(began.get("game_began") == 123.0 and began.get("first_number") == 1, "begin_game tells the world when the game began, and that its dishes are numbered from 1 (%s)" % [began])
+	d.world.begin_game(124.0, 9)
+	began = _b.last(SimThread.KIND_BEGIN_GAME)
+	TestUtil.check(began.get("game_began") == 124.0 and began.get("first_number") == 9, "...or from the number a loaded game goes on at (%s)" % [began])
 	d.queue_free()
 	await process_frame
 	await _game_starts()

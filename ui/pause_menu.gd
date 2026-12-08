@@ -1,9 +1,9 @@
 class_name PauseMenu
 extends Control
 ## The menu Escape opens over a running game, dressed like the title screen. It asks whether to
-## carry on or quit. In free mode it also lets the player enlarge the dish and change the bup limit,
-## the two starting conditions that still mean something once a dish is running (the feed has its
-## own keys, and bups are meant to evolve rather than be placed). It only reports what was chosen:
+## carry on or quit. Once every mechanic is open (free mode, or a goal game whose experiments are all complete) it also lets the
+## player enlarge the dish and change the bup limit, the two starting conditions that still mean something once a dish is running
+## (the feed has its own keys, and bups are meant to evolve rather than be placed). It only reports what was chosen:
 ## the game screen applies it. Escape closes it again; main.gd handles the key.
 
 signal resume_requested
@@ -13,8 +13,8 @@ signal dish_radius_chosen(dish: Dish, radius: float)  ## the dish the menu was o
 signal bup_limit_chosen(limit: int)
 
 @onready var card: PanelContainer = %Card
-@onready var settings: Control = %Settings  ## the dish's size and limit (free mode)
-@onready var right: Control = %Right  ## the column of the dish: its settings and how it began (free mode)
+@onready var settings: Control = %Settings  ## the dish's size and limit (once every mechanic is open)
+@onready var right: Control = %Right  ## the column of the dish: its settings and how it began
 @onready var divider: Control = %Divider
 @onready var controls_panel: ControlsPanel = $ControlsPanel
 @onready var options_panel: OptionsPanel = $OptionsPanel
@@ -72,15 +72,16 @@ func _ready() -> void:
 	quit_button.focus_neighbor_bottom = quit_button.get_path_to(resume_button)
 
 
-## Shows the menu for this dish. In free mode the sliders start at the dish's size and limit, and
+## Shows the menu for this dish. `free_mode` is the game's mode: it decides how quitting is asked and whether how the dish began is on the record
+## (`started_as`). `unlocked` is whether the dish's settings are open: the sliders start at the dish's size and limit, and
 ## cannot go below them: the limit can't drop under the bups there are. The dish can grow or shrink.
-func open(dish: Dish, free_mode: bool, started_as: StartConditions = null) -> void:
+func open(dish: Dish, free_mode: bool, unlocked: bool, started_as: StartConditions = null) -> void:
 	_free_mode = free_mode
 	_dish = dish
 	_from_game = false
-	settings.visible = free_mode
-	right.visible = free_mode
-	divider.visible = free_mode
+	settings.visible = unlocked
+	right.visible = unlocked
+	divider.visible = unlocked
 	_record_shown = free_mode and started_as != null
 	initial_panel.visible = _record_shown
 	if _record_shown:
@@ -102,7 +103,7 @@ func open(dish: Dish, free_mode: bool, started_as: StartConditions = null) -> vo
 		initial_plankton_husks.value_text = Strings.t("pause.husks_value" if started_as.plankton_husks else "pause.husks_off_value")
 		initial_limit.value_text = UiText.thousands(started_as.bup_limit)
 	quit_button.text = Strings.t("pause.quit") if free_mode else Strings.t("pause.save_quit")
-	if free_mode:
+	if unlocked:
 		_opening = true
 		var floor_limit := maxi(StartConditions.MIN_BUP_LIMIT, dish.population())
 		limit_row.disabled_reason = Strings.t("pause.at_max")

@@ -487,9 +487,9 @@ func _save(d: Dish) -> void:
 	if blob == null:
 		return
 	blob.host.merge(d.host_part(), true)
-	SaveGame.write({"dish": DishCodec.write_blob(blob), "goals": main.tracker.to_dict()}, SAVE_PATH)
+	SaveGame.write(SaveGame.single(blob, main.tracker.to_dict()), SAVE_PATH)
 	var data := SaveGame.read(SAVE_PATH)
-	var back: DishBlob = DishCodec.read_blob(data.get("dish", {})) if data.has("dish") else null
+	var back: DishBlob = DishCodec.read_blob(data["dishes"][0]["dish"]) if not data.is_empty() else null
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
 	var same := back != null and back.records == blob.records and back.conc == blob.conc and back.clouds == blob.clouds and back.husks == blob.husks and back.dstate == blob.dstate and back.conc2 == blob.conc2
 	TestUtil.show(same, "the save written and read back holds the gathered dish word for word (%d bups)" % blob.count())

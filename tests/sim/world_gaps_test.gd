@@ -46,7 +46,7 @@ extends SceneTree
 ##    (T is the world's time at the first begin_game, Ts its time at the save, T2 its time at the thaw.)
 ##    begin_game at the world's time T (paused) and dish 1 again: its founders are born at minute 0, and its first pipette makes dish 2.
 ##    Saved at game time Ts - T, trashed, the world run on, then begin_game(T + T2 - Ts) (Main's carried origin) and
-##    the save thawed at T2: a founder trashed then (pinned by another holder) dies at minute int((Ts - T) / 60) and keeps born 0 (the
+##    the save thawed at T2 (the game began with first_number 7: the next dish number is 7, though only dish 1 is running): a founder trashed then (pinned by another holder) dies at minute int((Ts - T) / 60) and keeps born 0 (the
 ##    game's clock goes on from the save, though the world's moved on).
 
 var _store_ok := ClassDB.class_exists("LineageStore")
@@ -554,9 +554,13 @@ func _numbers_and_clock() -> void:
 	_settle(thread)
 	var t2: float = thread.worker.latest().sim_time
 	var origin := t + t2 - ts
-	thread.submit(SimCommand.new(SimThread.KIND_BEGIN_GAME, {"game_began": origin}))
+	thread.submit(SimCommand.new(SimThread.KIND_BEGIN_GAME, {"game_began": origin, "first_number": 7}))
 	thread.submit(SimCommand.new(SimCommand.KIND_THAW, {"row": 0, "blob": blob}))
 	_settle(thread)
+	var next_reply := SimReply.new()
+	thread.submit(SimCommand.new(SimThread.KIND_INSPECT, {"call": func(core: SimCore, _rows: Dictionary) -> int: return core.next_number}, next_reply))
+	_wait(next_reply)
+	TestUtil.show(next_reply.value() == 7, "N a loaded game's numbering goes on from the floor it is told (7), past the thawed dish 1 (%s)" % [next_reply.value()])
 	store.pin(kept, 99)
 	thread.submit(SimCommand.new(SimCommand.KIND_REMOVE_DISH, {"row": 0}))
 	_settle(thread)

@@ -31,9 +31,21 @@ extends SceneTree
 ##    let go.
 ##  - The last running dish dying out with dishes frozen pauses on it and stays, empty, after resuming; an unfreeze takes its place
 ##    and comes into view; that one dying out is noticed.
-##  - A goal-mode save written to a scratch file has only the keys dish, goals and version (no freezer); loaded, the shelf is empty,
-##    the dish has the bups it was saved with, and the game's clock carries on from what it was (|shown - saved| < 1e-6 s), though the
-##    world's clock moved on; a save whose dish is of another format is no save.
+##  - A goal game's mechanics are closed until its last experiment is complete: the pipette is locked (with a reason of its own), the freezer section and
+##    the dish card's freeze and trash buttons are hidden; experiment 2 opens only the nutrient tools; the last experiment's banner names what is new and
+##    everything opens. A game with no bup alive is not saved, and asks the world for nothing.
+##  - Its save, written to a scratch file with two running dishes (the second in the main view) and a frozen one that has the highest world number and whose freeze has not answered when the save is asked, has the
+##    keys clock, dishes, frozen, goals, label_of, labels_given, main, next_dish_number, version and world_time. Loaded 5,000 s of world time later, the
+##    game's clock carries on from what it was (|shown - saved| < 1e-6 s); both running dishes are back with their world numbers, labels and bups and the
+##    saved main dish is in view; the frozen dish is on the shelf with its number, label, count and the game-clock time it was frozen at; unfrozen, it is
+##    handed to the world with the world block it was frozen with, exactly (the blob's own time, its plankton's and bloom's times: DishWorld.load_blob moves
+##    them from there, as for a freeze and an unfreeze without a save; the world's clock moved by gap = the world time at the load less the saved one, 5,000 s
+##    and more), its history origin moved by gap, and its history padded by the samples from the world time it was frozen at plus gap to the unfreeze (the
+##    save's `frozen_at`, which the freeze's own blob time is: the plankton and the bloom are given it a time away from 0), and it runs under its label with
+##    its bups. A pipette after the load (before the unfreeze) makes a dish numbered past the frozen dish's.
+##  - Saved again, still frozen, after the load: `frozen_at` is the first one plus gap and the blob's world block is as first saved. Loaded in a world
+##    whose clock is behind (a new program run: 5,000 s or so back, a negative gap) and unfrozen, the dish has the first world block still, its history
+##    origin moved by both gaps, and the pad counted from the first `frozen_at` plus both gaps.
 ##  - The question after a pipette holds the game until a button answers; Freeze is an answer, and play goes on.
 
 const SCRATCH := "user://freezer_test_save.json"
@@ -253,44 +265,193 @@ func _run() -> void:
 	TestUtil.finish(self, "FREEZER TESTS OK")
 
 
-## A goal-mode save has no freezer, and a load shows an empty one; the game's clock carries on across it.
+## A goal game's mechanics are closed until every experiment is complete; its save then holds every running and frozen dish, and a load puts them back:
+## the labels, the main dish, a freezer entry that unfreezes (as a freeze and unfreeze without a save would), the game's clock, and a numbering
+## that goes on past every dish the game has had.
 func _save(fake: FakeWorld) -> void:
 	SaveGame.delete(SCRATCH)
 	Session.mode = Session.Mode.GOALS
 	Session.load_requested = false
+	var chosen := TestUtil.small_start()
+	chosen.bups = 20
+	chosen.nutrient_density = 40
+
+	# A game whose dishes are all empty is not saved.
+	fake = FakeWorld.new()
+	root.get_node("SimService").use_backend(fake)
+	var empty: Node = load(Scenes.GAME).instantiate()
+	empty.save_path = SCRATCH
+	root.add_child(empty)
+	for i in 3:
+		await process_frame
+	for row: int in fake.rows():
+		fake.kill(row)
+	for i in 3:
+		await process_frame
+	empty.save_game()
+	TestUtil.check(empty.dish.population() == 0 and not FileAccess.file_exists(SCRATCH) and fake.calls_of(SimCommand.KIND_SAVE_ALL).is_empty(), "a game with no bup alive is not saved, and the world is not asked to gather one")
+	empty.queue_free()
+	await process_frame
+
+	fake = FakeWorld.new()
+	root.get_node("SimService").use_backend(fake)
 	var m: Node = load(Scenes.GAME).instantiate()
 	m.save_path = SCRATCH
 	root.add_child(m)
 	m.toolbar.set_paused(false)
 	for i in 30:
 		await process_frame
-	var bups: int = m.dish.population()
+	TestUtil.check(m.toolbar.button_for(Toolbar.Tool.PIPETTE).disabled and m.toolbar.button_for(Toolbar.Tool.PIPETTE).tooltip_text.contains(Strings.t("toolbar.pipette_locked_reason")) and not m.freezer_section.visible and not m.card_actions.visible, "before the last experiment is complete the pipette is locked, with its own reason, and the freezer and the dish card's freeze and trash are hidden")
+	m.tracker.index = 1
+	m._sync_unlocks()
+	TestUtil.check(not m.toolbar.button_for(Toolbar.Tool.PLANKTON).disabled and m.toolbar.button_for(Toolbar.Tool.PIPETTE).disabled and not m.freezer_section.visible, "experiment 2 opens the nutrient tools and nothing more")
+	m.tracker.index = m.tracker.goals.size()
+	m._on_goal_completed(m.tracker.goals[-1])
+	for i in 4:
+		await process_frame
+	TestUtil.check(m.banner.text.contains(Strings.t("hud.banner_unlocked_all")) and not m.toolbar.button_for(Toolbar.Tool.PIPETTE).disabled and m.freezer_section.visible and m.card_actions.visible, "the last experiment's banner says what is new, and the pipette, the freezer and the card's buttons open")
+	m.toolbar.set_paused(false)
+
+	# Three dishes, the last one frozen; the first one in the main view.
+	var first: Dish = m.dish
+	var second: Dish = m.add_dish(chosen)
+	var third: Dish = m.add_dish(chosen)
+	for i in 3:
+		await process_frame
+	m.sim_speed = 600.0  # (300 s in 30 frames: the dishes' histories have samples to go on level with)
+	for i in 30:
+		await process_frame
+	m.sim_speed = 1.0
+	var n_first := first.number
+	var n_second := second.number
+	var n_third := third.number
+	var labels := {n_first: m._dish_numbers[first], n_second: m._dish_numbers[second], n_third: m._dish_numbers[third]}
+	var third_world := fake.world_of(third.row)
+	third_world.set_bloom(0.08)
+	third_world.apply({"op": "add_plankton", "pos": Vector2(10.0, 0.0)})
+	fake.reply_frames = 30  # (the freeze has not answered when the save is asked)
+	m.freeze_dish(third)
+	await process_frame
+	m.set_main_dish(second)
+	await process_frame
+	var most_number := maxi(n_first, maxi(n_second, n_third))
+	var bups := {m._dish_numbers[first]: first.population(), m._dish_numbers[second]: second.population()}
+	var entry: Dictionary = m.freezer_shelf.entries[0]
+	var frozen_clock: float = entry["data"]["time"]
+	var origin_before: float = float(entry["host"]["history"].get("history_origin", 0.0))
+	var samples_before: int = (entry["host"]["history"]["history"]["pop"] as Array).size()
+	TestUtil.check(samples_before >= 2, "the frozen dish had history samples (%d)" % samples_before)
+	TestUtil.check(m.dishes.size() == 2 and m.freezer_shelf.entries.size() == 1 and n_third > n_first and n_third > n_second, "two dishes run and one is frozen, the frozen one with the highest number")
+	TestUtil.check(FreezerShelf.is_freezing(entry), "the frozen dish's freeze has not answered when the save is asked")
 	var shown: float = m.world_time() - m.game_began
 	m.save_game()
+	fake.reply_frames = 1
+	var frozen_blob: DishBlob = (entry["reply"] as SimReply).value()
+	var frozen_world_time: float = float(frozen_blob.world["time"]) if frozen_blob != null else -1.0
 	var written: Variant = JSON.parse_string(FileAccess.get_file_as_string(SCRATCH))
 	var keys: Array = (written as Dictionary).keys() if written is Dictionary else []
 	keys.sort()
-	TestUtil.check(keys == ["dish", "goals", "version"], "a save holds the dish and the goals, and no freezer (%s)" % [keys])
+	TestUtil.check(keys == ["clock", "dishes", "frozen", "goals", "label_of", "labels_given", "main", "next_dish_number", "version", "world_time"], "a save holds the dishes, the frozen dishes, the clock, the numbering and the goals (%s)" % [keys])
+	var saved := SaveGame.read(SCRATCH)
+	TestUtil.check(not saved.is_empty() and saved["dishes"].size() == 2 and saved["frozen"].size() == 1 and int(saved["label_of"].size()) == 3, "it holds both running dishes, the frozen one (its freeze answered by the time the save did) and the three labels")
+	TestUtil.check(frozen_blob != null and not frozen_blob.world["plankton"].is_empty() and frozen_blob.world["bloom_density"] > 0.0 and frozen_world_time > 1000.0, "the frozen dish's world block has a plankton and a bloom due, at a time that is not 0")
+	TestUtil.check(saved.get("frozen", []).size() == 1 and absf(float(saved["frozen"][0]["frozen_at"]) - frozen_world_time) < 1e-6, "its save has the world time the dish was frozen at, on the clock it was saved on (%s, the blob's time %.3f)" % [saved["frozen"][0].get("frozen_at"), frozen_world_time])
+	TestUtil.check(saved.get("frozen", []).size() == 1 and (SaveGame.picture_of(saved["frozen"][0]) == null) == (entry["picture"] == null), "the frozen dish's picture is in it when the shelf has one")
 	m.queue_free()
 	await process_frame
-	fake.clock += 5000.0  # (the world runs on before the save is loaded)
+
+	# Loaded after the world has gone on.
+	fake.jump_clock(5000.0)
 	Session.mode = Session.Mode.GOALS
 	Session.load_requested = true
 	m = load(Scenes.GAME).instantiate()
 	m.save_path = SCRATCH
 	root.add_child(m)
 	var carried: float = m.world_time() - m.game_began
+	var gap: float = m.world_time() - float(saved["world_time"])
+	TestUtil.check(gap > 4999.0, "the world's clock has moved on since the save (%.1f s)" % gap)
 	TestUtil.check(absf(carried - shown) < 1e-6 and shown > 0.0, "the game's clock carries on from the save (%.3f, saved at %.3f), not from the world's (%.1f)" % [carried, shown, m.world_time()])
-	for i in 3:
+	for i in 4:
 		await process_frame
-	TestUtil.check(m.freezer_shelf.entries.is_empty() and m.dish.population() == bups and bups > 0, "a loaded game has an empty freezer and the dish it saved (%d bups, saved %d)" % [m.dish.population(), bups])
+	var loaded_labels := {}
+	for d: Dish in m.dishes:
+		loaded_labels[d.number] = m._dish_numbers[d]
+	TestUtil.check(m.dishes.size() == 2 and m.freezer_shelf.entries.size() == 1, "a loaded game has both running dishes and the frozen one on the shelf")
+	TestUtil.check(loaded_labels.size() == 2 and loaded_labels[n_first] == labels[n_first] and loaded_labels[n_second] == labels[n_second], "the dishes keep their world numbers and the numbers they are shown by (%s)" % [loaded_labels])
+	TestUtil.check(m._dish_numbers[m.dish] == labels[n_second] and m.dish.number == n_second, "the dish that was in the main view is in it")
+	var counts_ok := true
+	for d: Dish in m.dishes:
+		counts_ok = counts_ok and d.population() == bups[m._dish_numbers[d]] and d.population() > 0
+	TestUtil.check(counts_ok, "each running dish has the bups it was saved with")
+	TestUtil.check(m._next_dish_number > most_number and m._labels_given == 3 and m.tracker.all_done() and not m.toolbar.button_for(Toolbar.Tool.PIPETTE).disabled and m.freezer_section.visible, "the numbering and the goals are back, and the mechanics stay open")
+	var loaded_entry: Dictionary = m.freezer_shelf.entries[0]
+	TestUtil.check(loaded_entry["label"] == labels[n_third] and loaded_entry["number"] == n_third and absf(float(loaded_entry["data"]["time"]) - frozen_clock) < 1e-6 and loaded_entry["bups"] == 20, "the frozen dish keeps its number, its label, its count and the time it was frozen on the game's clock")
+
+	# A new dish is numbered past every dish the saved game had.
+	m.pipette(m.dish.global_position, 250.0)
+	for i in 4:
+		await process_frame
+	var made: Dish = m.dish
+	TestUtil.check(made.number > most_number and m.dishes.size() == 3, "a pipette after the load takes a world number past every saved dish's (%d, the highest saved %d)" % [made.number, most_number])
+
+	# Saved again with the dish still frozen: its freeze moment is on this clock, its blob's world block as first saved.
+	var frozen_at_first := frozen_world_time + gap
+	m.save_game()
+	var saved_again := SaveGame.read(SCRATCH)
+	var again_blob: DishBlob = DishCodec.read_blob(saved_again["frozen"][0]["dish"]) if not saved_again.is_empty() and saved_again["frozen"].size() == 1 else null
+	TestUtil.check(again_blob != null and absf(float(saved_again["frozen"][0]["frozen_at"]) - frozen_at_first) < 1e-6, "a second save writes the freeze moment on the new clock (%s, expected %.3f)" % [saved_again["frozen"][0].get("frozen_at") if again_blob != null else "none", frozen_at_first])
+	TestUtil.check(again_blob != null and again_blob.world == frozen_blob.world, "...and the blob's world block as first saved")
+	TestUtil.check(again_blob != null and absf(float(again_blob.host["history"]["history_origin"]) - (origin_before + gap)) < 1e-6, "...and the history origin on the new clock")
+
+	# The unfreeze hands the world the blob as it was frozen: the simulation moves what was due on from the blob's own time (DishWorld.load_blob), as for a freeze and
+	# an unfreeze without a save. The history goes level from the moment it was frozen at, on this clock, to now.
+	var unfrozen_at: float = m.world_time()
+	m.thaw(loaded_entry)
+	for i in 4:
+		await process_frame
+	var thaws := fake.calls_of(SimCommand.KIND_THAW)
+	var handed: DishBlob = thaws[-1]["args"]["blob"] if not thaws.is_empty() else null
+	TestUtil.check(handed != null and handed.world == frozen_blob.world and handed.world.hash() == frozen_blob.world.hash(), "the unfrozen dish is handed over with the world block it was frozen with: its time, its plankton's and its bloom's times (%s, frozen at %.3f)" % [handed.world["time"] if handed != null else "none", frozen_world_time])
+	TestUtil.check(handed != null and absf(float(handed.host["history"]["history_origin"]) - (origin_before + gap)) < 1e-6, "the dish's history origin is moved on by as much as the world's clock (%.3f s)" % gap)
+	var padded_first := clampi(DishHistory.boundary_of(unfrozen_at) - DishHistory.boundary_of(frozen_at_first), 0, DishHistory.LEN)
+	var unshifted_first := clampi(DishHistory.boundary_of(unfrozen_at) - DishHistory.boundary_of(frozen_world_time), 0, DishHistory.LEN)
+	TestUtil.check(handed != null and padded_first < unshifted_first and (handed.host["history"]["history"]["pop"] as Array).size() == samples_before + padded_first, "its history is padded from the moment it was frozen at on this clock, not the one it was saved on (%d samples, %d before, %d padded, not %d)" % [(handed.host["history"]["history"]["pop"] as Array).size() if handed != null else -1, samples_before, padded_first, unshifted_first])
+	TestUtil.check(m.freezer_shelf.entries.is_empty() and m.dishes.size() == 4 and m.dishes.any(func(d: Dish) -> bool: return d.number == n_third and m._dish_numbers[d] == labels[n_third] and d.population() == 20), "the unfrozen dish runs again under its number and label")
 	m.queue_free()
 	await process_frame
-	(written as Dictionary)["dish"]["format"] = DishCodec.FORMAT - 1
-	var file := FileAccess.open(SCRATCH, FileAccess.WRITE)
-	file.store_string(JSON.stringify(written))
-	file.close()
-	TestUtil.check(SaveGame.read(SCRATCH).is_empty() and not SaveGame.has_save(SCRATCH), "a save whose dish is of another format is no save")
+
+	# The second save, loaded in a world whose clock is behind (a new program run): a negative gap, and the same checks. The world has gone on a while before the unfreeze.
+	fake = FakeWorld.new()
+	root.get_node("SimService").use_backend(fake)
+	Session.mode = Session.Mode.GOALS
+	Session.load_requested = true
+	m = load(Scenes.GAME).instantiate()
+	m.save_path = SCRATCH
+	root.add_child(m)
+	var gap_back: float = m.world_time() - float(saved_again["world_time"])
+	TestUtil.check(gap_back < -4000.0, "the new world's clock is behind the save's (%.1f s)" % gap_back)
+	m.toolbar.set_paused(false)
+	m.sim_speed = 600.0
+	for i in 30:
+		await process_frame
+	m.sim_speed = 1.0
+	var back_entry: Dictionary = m.freezer_shelf.entries[0] if m.freezer_shelf.entries.size() == 1 else {}
+	var frozen_at_back := frozen_at_first + gap_back
+	TestUtil.check(not back_entry.is_empty() and absf(float(back_entry["frozen_at"]) - frozen_at_back) < 1e-6 and m.world_time() > frozen_at_back + 200.0, "the loaded dish's freeze moment is on the new clock, and the world has gone on since (%.1f, now %.1f)" % [frozen_at_back, m.world_time()])
+	unfrozen_at = m.world_time()
+	m.thaw(back_entry)
+	for i in 4:
+		await process_frame
+	thaws = fake.calls_of(SimCommand.KIND_THAW)
+	handed = thaws[-1]["args"]["blob"] if not thaws.is_empty() else null
+	TestUtil.check(handed != null and handed.world == frozen_blob.world, "loaded in a world whose clock is behind, the dish is still handed over with the world block it was frozen with")
+	TestUtil.check(handed != null and absf(float(handed.host["history"]["history_origin"]) - (origin_before + gap + gap_back)) < 1e-6, "its history origin is moved by both gaps")
+	var padded_back := clampi(DishHistory.boundary_of(unfrozen_at) - DishHistory.boundary_of(frozen_at_back), 0, DishHistory.LEN)
+	var unshifted_back := clampi(DishHistory.boundary_of(unfrozen_at) - DishHistory.boundary_of(frozen_at_first), 0, DishHistory.LEN)
+	TestUtil.check(handed != null and padded_back > unshifted_back and (handed.host["history"]["history"]["pop"] as Array).size() == samples_before + padded_back, "its history is padded from the freeze moment on the newest clock (%d samples, %d before, %d padded, not %d)" % [(handed.host["history"]["history"]["pop"] as Array).size() if handed != null else -1, samples_before, padded_back, unshifted_back])
+
+	m.queue_free()
+	await process_frame
 	SaveGame.delete(SCRATCH)
 
 

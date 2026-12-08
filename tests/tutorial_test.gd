@@ -1,7 +1,8 @@
 extends SceneTree
 ## Run: godot --headless --path . -s tests/tutorial_test.gd
 ## The guided tour: it starts when asked, holds the game, lights something real at each step, waits for what it asks,
-## can be skipped at any time, and leaves the screen as it found it.
+## can be skipped at any time, and leaves the screen as it found it. In a goal game the steps of the dish card, the tools and the side column say
+## when the pipette, the freezer and the card's buttons open (three steps), until every experiment is complete.
 
 
 func _screen(mode: Session.Mode, wanted: bool) -> Node:
@@ -178,11 +179,21 @@ func _initialize() -> void:
 	var g: Node = await _screen(Session.Mode.GOALS, true)
 	TestUtil.check(g.tutorial.active and g.tutorial._steps.size() == 19, "goal mode's tour has the goal step as well (%d steps)" % g.tutorial._steps.size())
 	TestUtil.check(g.tutorial._steps[1]["text"].begins_with("Your experiment") and g.tutorial._steps[6]["text"].contains("experiment 2"), "it explains the goal and that the nutrient tools unlock later")
+	var locked_notes: Array = g.tutorial._steps.filter(func(st: Dictionary) -> bool: return st["text"].contains("every experiment is complete"))
+	TestUtil.check(locked_notes.size() == 3, "while mechanics are locked the dish card, tools and side column steps say when they open (%d steps)" % locked_notes.size())
 	TestUtil.check(g.paused, "goal mode is held for the tour")
 	g.tutorial.skip()
 	await process_frame
 	TestUtil.check(not g.paused, "a game that was running runs again when the tour ends")
 	g.queue_free()
+	var done: Node = await _screen(Session.Mode.GOALS, false)
+	done.tracker.index = done.tracker.goals.size()
+	done._sync_unlocks()
+	done._start_tutorial()
+	var notes_left: Array = done.tutorial._steps.filter(func(st: Dictionary) -> bool: return st["text"].contains("every experiment is complete"))
+	TestUtil.check(done.tutorial.active and notes_left.is_empty(), "a goal game with every experiment complete has no note on what is locked")
+	done.tutorial.skip()
+	done.queue_free()
 
 	# With several dishes the tour shows the dish tabs (the step is not there with one dish: the tabs are hidden then).
 	var several: Node = await _screen(Session.Mode.FREE, false)

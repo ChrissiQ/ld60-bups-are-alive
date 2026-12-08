@@ -73,6 +73,12 @@ func lineage() -> LineageStore:
 	return store
 
 
+## The clock goes on by `seconds` at once, with no sample taken for the time, and the newest snapshot shows it (a world that has run on, as a new game's does).
+func jump_clock(seconds: float) -> void:
+	clock += seconds
+	_publish(clock)
+
+
 ## The family tree's work held back by `hold_worker` is done, in order, and no more is held.
 func release_worker() -> void:
 	hold_worker = false
@@ -261,7 +267,14 @@ func submit(cmd: SimCommand) -> void:
 			if _dishes.has(int(a["row"])):
 				_dishes[int(a["row"])]["asked"] = Array(a["questions"].get("tracked", []))
 		SimCommand.KIND_SAVE_ALL:
-			cmd.reply.complete(_save_all())
+			var blobs := _save_all()
+			_store_op(func() -> void:  # (a save is answered by the family tree's worker, in order with the freezes asked before it: they have answered by then)
+				_answer_pending()
+				cmd.reply.complete(blobs))
+		SimThread.KIND_BEGIN_GAME:
+			_next_number = maxi(int(a.get("first_number", 1)), 1)
+			for row: int in _dishes:
+				_next_number = maxi(_next_number, (_dishes[row]["spec"] as DishSpec).number + 1)
 		SimThread.KIND_PROBE:
 			var points: PackedFloat32Array = a["points"]
 			var answers := PackedFloat32Array()
@@ -377,8 +390,8 @@ func _remove(row: int) -> void:
 	_dishes.erase(row)
 
 
-## The dish as the simulation gathers it: its records and a DSTATE that counts them, an empty field of its grid's size and a world at the
-## clock (what DishCodec needs to read it back), and its part of the family tree.
+## The dish as the simulation gathers it: its records and a DSTATE that counts them, an empty field of its grid's size and its world (its plankton, sources and
+## bloom) at the clock (what DishCodec needs to read it back), and its part of the family tree.
 func _blob(row: int, with_lineage := true) -> DishBlob:
 	var d: Dictionary = _dishes[row]
 	var spec: DishSpec = d["spec"]
@@ -394,8 +407,7 @@ func _blob(row: int, with_lineage := true) -> DishBlob:
 	blob.dplo.resize(squares * squares * 4)
 	blob.dphi.resize(squares * squares * 4)
 	var w := DishWorld.new(spec.radius, maxi(spec.seed, 1))
-	w.time = clock
-	w.set_bloom(spec.bloom_density)
+	w.load_blob((d["world"] as DishWorld).save(), clock)
 	blob.world = w.save()
 	if with_lineage:
 		var ex: Dictionary = store.export_dish(d["number"], _live(row))
@@ -492,6 +504,13 @@ func _set_time(p_speed: float, p_paused: bool, real_dt: float) -> void:
 			still.append(p)
 	_pending = still
 	_publish(t0)
+
+
+## Every reply asked for so far is answered now.
+func _answer_pending() -> void:
+	for p in _pending:
+		(p["reply"] as SimReply).complete(p["value"], p["error"])
+	_pending.clear()
 
 
 func _publish(t0: float) -> void:
