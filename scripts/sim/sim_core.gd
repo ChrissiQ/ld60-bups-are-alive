@@ -519,7 +519,7 @@ func prepare_pipette_room() -> bool:
 	return true
 
 
-## Changes a running dish's settings from its next step: `params` may hold feed_density (units to each mm² an hour), upkeep,
+## Changes a running dish's settings from its next step: `params` may hold feed_density (units to each mm² an hour), upkeep_factor,
 ## limit and flags (DP_FLAGS bits the dish asks for, as DishSpec.flags; the core keeps its own). Its spec takes them (so `gather` keeps
 ## them) and its DISHP row is written again. The cap (the slots it may fill) follows the limit but never drops below the bups it has now:
 ## a limit under the count is reached by the trim, step by step, as in a dish struck with it; no bup is cut. Returns the keys it did not
@@ -533,8 +533,8 @@ func set_params(row: int, params: Dictionary) -> Array:
 		match key:
 			"feed_density":
 				cd.spec.feed_density = clampf(float(params[key]), 0.0, StartConditions.MAX_FEED_DENSITY)
-			"upkeep":
-				cd.spec.upkeep = float(params[key])
+			"upkeep_factor":
+				cd.spec.upkeep_factor = clampf(float(params[key]), StartConditions.MIN_UPKEEP_FACTOR, StartConditions.MAX_UPKEEP_FACTOR)
 			"limit":
 				cd.spec.limit = maxi(int(params[key]), 1)
 			"flags":
@@ -3018,7 +3018,7 @@ func _put_dishp(row: int) -> void:
 	u.call(GpuLayout.DP_BINS_ACROSS, cd.bins_across)
 	fl.call(GpuLayout.DP_BIN_SIZE, 0.5 * g.spacing)
 	fl.call(GpuLayout.DP_FEED, Medium.feed_per_second(s.feed_density) * delta)
-	fl.call(GpuLayout.DP_UPKEEP_SCALE, s.upkeep)
+	fl.call(GpuLayout.DP_UPKEEP_SCALE, s.upkeep_factor)
 	u.call(GpuLayout.DP_LIMIT, s.limit)
 	u.call(GpuLayout.DP_CAP, cd.cap)
 	u.call(GpuLayout.DP_FLAGS, cd.flags)

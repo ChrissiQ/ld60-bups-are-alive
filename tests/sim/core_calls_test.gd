@@ -6,7 +6,7 @@ extends SceneTree
 ## Expected values [derived unless marked]:
 ## R  reads: `records`, `live_ids` (the `pool_ids` kernel) and `gather`'s field equal what a straight `buffer_get_data` of the same range
 ##    gives, byte for byte, after 20 steps of a dish of 60 founders beside another dish (a read copies the bytes, nothing else).
-## P  set_params: a dish struck with spec Y (feed 0, upkeep 1, limit 1000, no flags) and given X (feed 5, upkeep 1.3, limit 400,
+## P  set_params: a dish struck with spec Y (feed 0, upkeep_factor 1, limit 1000, no flags) and given X (feed 5, upkeep_factor 1.3, limit 400,
 ##    stationary and death husks) by set_params before its first step runs as the dish struck with X: 0 differing words after 40 steps
 ##    (records, field, clouds, husks, DSTATE but the start, events, stats) [derived: the same DISHP words, the cap the limit's since the
 ##    count is far below it]; Y left alone differs (so the comparison can see it); giving X's own values again after 20 steps changes
@@ -116,10 +116,10 @@ func _set_params() -> void:
 	x.feed_density = 5.0
 	x.limit = 400
 	x.with_flags({"stationary": true, "death_husks": true})
-	var want := {"feed_density": 5.0, "upkeep": 1.3, "limit": 400, "flags": x.dish_flags()}
+	var want := {"feed_density": 5.0, "upkeep_factor": 1.3, "limit": 400, "flags": x.dish_flags()}
 	var cx := SimCore.new()
 	var sx := _spec(1, x)
-	sx.upkeep = 1.3
+	sx.upkeep_factor = 1.3
 	var rx := cx.add_dish(sx)
 	var cy := SimCore.new()
 	var ry := cy.add_dish(_spec(1, y))
@@ -140,7 +140,7 @@ func _set_params() -> void:
 	line = _diff(cx, rx, cw, rw)
 	TestUtil.show(line == "", "P giving X's own values again changes nothing%s" % (": " + line if line != "" else ""))
 	var spec := DishSpec.from_dict(cy.gather(ry).spec)
-	TestUtil.show(spec.feed_density == 5.0 and spec.upkeep == 1.3 and spec.limit == 400 and spec.flags == x.dish_flags(), "P gather keeps the new settings")
+	TestUtil.show(spec.feed_density == 5.0 and spec.upkeep_factor == 1.3 and spec.limit == 400 and spec.flags == x.dish_flags(), "P gather keeps the new settings")
 	TestUtil.show(cx.overflow() == 0 and cy.overflow() == 0, "P no overflow")
 	for c: SimCore in [cx, cy, cz, cw]:
 		c.release()

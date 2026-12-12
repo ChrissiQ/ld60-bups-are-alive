@@ -6,7 +6,7 @@ extends RefCounted
 const MAX_SAVED_BYTES := 600000000  ## the most a save's block of bups or of family records may be once decompressed (2,000,000 bups are 224 MB)
 
 const FORMAT := 3  ## the blob format; a save of any other format is refused, never read
-const SPEC_NUMBERS := ["number", "seed", "radius", "resolution", "limit", "step", "flags", "nutrient_density", "feed_density", "bloom_density", "upkeep",
+const SPEC_NUMBERS := ["number", "seed", "radius", "resolution", "limit", "step", "flags", "nutrient_density", "feed_density", "bloom_density", "upkeep_factor",
 		"medium_thickness", "patch_seed", "patchiness", "cloud_quota", "husk_quota"]
 const WORLD_NUMBERS := ["time", "radius", "bloom_density", "diffusion", "handover_len", "nutrient_energy", "next_plankton", "next_source", "bloom_due", "burst_clock", "rng_seed", "rng_state"]
 const PLANKTON_NUMBERS := ["id", "born_at", "burst_at", "units", "shape"]
@@ -144,10 +144,12 @@ static func _read_spec(saved: Dictionary) -> Variant:
 	spec["number"] = maxi(int(spec["number"]), 0)
 	spec["step"] = maxi(int(spec["step"]), 0)
 	spec["limit"] = clampi(int(spec["limit"]), 1, StartConditions.MAX_BUP_LIMIT)
-	spec["upkeep"] = clampf(float(spec["upkeep"]), 1.0, 100.0)
+	spec["upkeep_factor"] = clampf(float(spec["upkeep_factor"]), StartConditions.MIN_UPKEEP_FACTOR, StartConditions.MAX_UPKEEP_FACTOR)
 	spec["medium_thickness"] = clampf(float(spec["medium_thickness"]), StartConditions.MIN_MEDIUM_THICKNESS, StartConditions.MAX_MEDIUM_THICKNESS)
-	for key: String in ["feed_density", "bloom_density", "nutrient_density", "patchiness"]:
-		spec[key] = maxf(float(spec[key]), 0.0)
+	spec["feed_density"] = clampf(float(spec["feed_density"]), 0.0, StartConditions.MAX_FEED_DENSITY)
+	spec["bloom_density"] = clampf(float(spec["bloom_density"]), 0.0, StartConditions.MAX_BLOOM_DENSITY)
+	spec["nutrient_density"] = clampf(float(spec["nutrient_density"]), 0.0, StartConditions.MAX_NUTRIENT_DENSITY)
+	spec["patchiness"] = maxf(float(spec["patchiness"]), 0.0)
 	spec["cloud_quota"] = maxi(int(spec["cloud_quota"]), 0)
 	spec["husk_quota"] = maxi(int(spec["husk_quota"]), 0)
 	return spec

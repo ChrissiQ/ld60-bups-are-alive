@@ -97,8 +97,8 @@ var stationary_phase := false:  ## starving bups stop growing, shrink and die at
 		_send_params({"flags": _flags()})
 var upkeep_factor := 1.0:  ## multiplies what staying alive costs every bup (its base and per-mass maintenance)
 	set(value):
-		upkeep_factor = maxf(value, 0.0)
-		_send_params({"upkeep": upkeep_factor})
+		upkeep_factor = clampf(value, StartConditions.MIN_UPKEEP_FACTOR, StartConditions.MAX_UPKEEP_FACTOR)
+		_send_params({"upkeep_factor": upkeep_factor})
 var plankton: Array[Plankton]:  ## the plankton, as the newest copy of the dish's world has them (positions in the dish)
 	get:
 		_take_plankton()
@@ -430,7 +430,7 @@ func strike(start: StartConditions = null) -> void:
 	spec.nutrient_density = clampf(start.nutrient_density, 0.0, StartConditions.MAX_NUTRIENT_DENSITY)
 	spec.feed_density = feed_density
 	spec.bloom_density = bloom_density
-	spec.upkeep = upkeep_factor
+	spec.upkeep_factor = upkeep_factor
 	spec.medium_thickness = medium_thickness
 	spec.patch_seed = patch_seed
 	var founders := clampi(start.bups, 1, bup_limit)
@@ -495,7 +495,7 @@ func load_blob(blob: DishBlob) -> bool:
 	bup_limit = spec.limit
 	feed_density = spec.feed_density
 	bloom_density = float(blob.world.get("bloom_density", spec.bloom_density))
-	upkeep_factor = spec.upkeep
+	upkeep_factor = spec.upkeep_factor
 	stationary_phase = ((flags >> GpuLayout.DPF_STATIONARY) & 1) == 1
 	death_husks = ((flags >> GpuLayout.DPF_DEATH_HUSKS) & 1) == 1
 	plankton_husks = ((flags >> GpuLayout.DPF_PLANKTON_HUSKS) & 1) == 1

@@ -46,6 +46,20 @@ _Avoid_: Tick, frame
 A batch of steps run together before the next picture of the dishes is shown.
 _Avoid_: Tick, batch
 
+## Games and settings
+
+**Game**:
+One play in goal or free mode, from its first dish to leaving it. Not the world, which outlives games.
+_Avoid_: World, save, session
+
+**Game setting**:
+A setting the game holds once, shared by all its dishes: nutrient detail, medium, both husks, starvation, upkeep. A dish reads it from the game, not from a copy of its own.
+_Avoid_: Dish setting
+
+**Dish setting**:
+A setting each dish holds for itself: size, bup limit, feed and bloom. Chosen per dish, when it is struck.
+_Avoid_: Game setting
+
 ## Nutrient and what the dish holds
 
 **Nutrient**:

@@ -11,8 +11,8 @@ extends SceneTree
 ## - Malformed blobs refused: a dict that is of another format, lacks a block, has a block that does not decompress to its size or of the wrong size for
 ##   its part (a record, the dish's state, a grid, a slot, the lineage), a spec out of range in its radius, a world with a missing or
 ##   non-finite number: read_blob returns null each time, and the dictionary it was given is as it was (nothing is built on it). A limit,
-##   upkeep, feed or medium out of range is made safe, not refused: limit 0 with 5 bups reads as 5, upkeep 1000 as 100, a feed of -3 as 0,
-##   a medium of 1000 as 100. Lineage bytes LineageStore.import_bytes cannot read whole are refused: a count with no count of names
+##   upkeep, feed or medium out of range is made safe, not refused: limit 0 with 5 bups reads as 5, upkeep 1000 as 100 and 0.4 as 1,
+##   a feed of -3 as 0, a medium of 1000 as 100. Lineage bytes LineageStore.import_bytes cannot read whole are refused: a count with no count of names
 ##   after it (4 bytes, and a record with none), a name cut short by a byte, a byte past the names; read are none at all, a lineage of
 ##   no records (8 bytes) and one of two records and two names, which the store then holds (the second named "Ada").
 ## - Save in a format this reader does not know: a dictionary with "cells", "lineage" as a block and "moved_out" is refused, as is a file
@@ -61,7 +61,7 @@ func _blob() -> Dictionary:
 	spec.step = 4321
 	spec.feed_density = 9.1
 	spec.bloom_density = 2.3
-	spec.upkeep = 1.7
+	spec.upkeep_factor = 1.7
 	var blob := DishBlob.new()
 	blob.spec = spec.to_dict()
 	blob.records = _random_bytes(rng, 5 * GpuLayout.RECORD_BYTES)
@@ -241,7 +241,7 @@ func _safe_values(original: DishBlob) -> void:
 	var edited := DishBlob.new()
 	edited.spec = original.spec.duplicate()
 	edited.spec["limit"] = 0
-	edited.spec["upkeep"] = 1000.0
+	edited.spec["upkeep_factor"] = 1000.0
 	edited.spec["feed_density"] = -3.0
 	edited.spec["medium_thickness"] = 1000.0
 	for part: String in ["records", "dstate", "conc", "conc2", "dplo", "dphi", "clouds", "husks", "world", "host"]:
@@ -251,9 +251,16 @@ func _safe_values(original: DishBlob) -> void:
 	if back == null:
 		return
 	TestUtil.check(back.spec["limit"] == 5, "a limit of 0 with 5 bups reads as 5 (%s)" % back.spec["limit"])
-	TestUtil.check(back.spec["upkeep"] == 100.0, "an upkeep of 1000 reads as 100 (%s)" % back.spec["upkeep"])
+	TestUtil.check(back.spec["upkeep_factor"] == 100.0, "an upkeep of 1000 reads as 100 (%s)" % back.spec["upkeep_factor"])
 	TestUtil.check(back.spec["feed_density"] == 0.0, "a feed of -3 reads as 0 (%s)" % back.spec["feed_density"])
 	TestUtil.check(back.spec["medium_thickness"] == StartConditions.MAX_MEDIUM_THICKNESS, "a medium of 1000 reads as %s (%s)" % [StartConditions.MAX_MEDIUM_THICKNESS, back.spec["medium_thickness"]])
+	var low := DishBlob.new()
+	low.spec = original.spec.duplicate()
+	low.spec["upkeep_factor"] = 0.4  # (under the run range's low bound)
+	for part: String in ["records", "dstate", "conc", "conc2", "dplo", "dphi", "clouds", "husks", "world", "host"]:
+		low.set(part, original.get(part))
+	var back_low := DishCodec.read_blob(DishCodec.write_blob(low))
+	TestUtil.check(back_low != null and back_low.spec["upkeep_factor"] == StartConditions.MIN_UPKEEP_FACTOR, "an upkeep of 0.4 reads as %s (%s)" % [StartConditions.MIN_UPKEEP_FACTOR, back_low.spec["upkeep_factor"] if back_low != null else "refused"])
 
 
 # ---- unknown save format ----------------------------------------------------------------------------------------------------------------

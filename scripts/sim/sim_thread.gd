@@ -1234,8 +1234,8 @@ func _retarget(client: int, asked_number: int, centre: Vector2, radius: float, d
 			reply.complete({"new_row": dest, "number": number, "moved": moved, "ids": ids, "pass_ms": pass_ms, "lineage": ticket}))
 
 
-## A running dish's settings: the bloom is its world's; the feed, upkeep, limit and flags the core's (SimCore.set_params), and the flags'
-## plankton husks the world's too.
+## A running dish's settings: the bloom is its world's; the feed, upkeep_factor, limit and flags the core's (SimCore.set_params), and the
+## flags' plankton husks the world's too.
 func _set_params(client: int, params: Dictionary) -> void:
 	var dish: MappedDish = _dishes.get(client)
 	if dish == null:

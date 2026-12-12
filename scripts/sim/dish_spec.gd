@@ -14,7 +14,7 @@ var flags := 0  ## DP_FLAGS bits the dish asks for (GpuLayout.DPF_STATIONARY, DP
 var nutrient_density := 32.0  ## units of nutrient in each mm² at the start (StartConditions.nutrient_density)
 var feed_density := 0.0  ## units fed in to each mm² every hour (StartConditions.feed_density)
 var bloom_density := 0.0  ## plankton in each mm² every sim-day: the dish's DishWorld's, which the core does not hold
-var upkeep := 1.0  ## the upkeep factor
+var upkeep_factor := 1.0  ## the upkeep factor (StartConditions.upkeep_factor)
 var medium_thickness := Biology.MEDIUM_THICKNESS  ## as StartConditions.medium_thickness: the medium's diffusion is the water's over this
 var patch_seed := 0  ## the landscape of richer and poorer patches the nutrient follows; 0: derived from the seed
 var patchiness := Medium.NUTRIENT_PATCHINESS
@@ -35,7 +35,7 @@ func diffusion() -> float:
 func to_dict() -> Dictionary:
 	return {
 		"number": number, "radius": radius, "resolution": resolution, "limit": limit, "seed": seed, "step": step, "flags": flags,
-		"nutrient_density": nutrient_density, "feed_density": feed_density, "bloom_density": bloom_density, "upkeep": upkeep,
+		"nutrient_density": nutrient_density, "feed_density": feed_density, "bloom_density": bloom_density, "upkeep_factor": upkeep_factor,
 		"medium_thickness": medium_thickness, "patch_seed": patch_seed, "patchiness": patchiness, "cloud_quota": cloud_quota,
 		"husk_quota": husk_quota, "noise_reference": noise_reference,
 	}

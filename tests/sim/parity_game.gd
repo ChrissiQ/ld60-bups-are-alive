@@ -168,7 +168,7 @@ func add(spec: DishSpec) -> Dish:
 	d.bup_limit = spec.limit
 	d.feed_density = spec.feed_density
 	d.bloom_density = spec.bloom_density
-	d.upkeep_factor = spec.upkeep
+	d.upkeep_factor = spec.upkeep_factor
 	d.medium_thickness = spec.medium_thickness
 	d.patch_seed = spec.patch_seed
 	d.death_husks = (spec.flags >> GpuLayout.DPF_DEATH_HUSKS) & 1 == 1

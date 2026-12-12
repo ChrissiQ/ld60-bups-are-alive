@@ -23,18 +23,30 @@ const MIN_DISH_RADIUS := 1000.0  ## µm: 1 mm, the smallest dish a player can ch
 const MIN_SIM_RADIUS := 150.0  ## µm: the smallest dish the simulation itself will run (the tests use small ones)
 const MAX_DISH_RADIUS := 240000.0  ## µm: 240 mm in radius; the nutrient grid has the same number of grid squares at any size, so a big dish has coarse ones
 
-## The numeric settings and the range each is held to when read back (integers stay integers); a new one is a var and a row here.
-const NUMBERS := {
-	"bups": [MIN_BUPS, MAX_BUPS],
-	"nutrient_density": [0.0, MAX_NUTRIENT_DENSITY],
-	"feed_density": [0.0, MAX_FEED_DENSITY],
-	"bloom_density": [0.0, MAX_BLOOM_DENSITY],
-	"dish_radius": [MIN_DISH_RADIUS, MAX_DISH_RADIUS],
-	"medium_thickness": [MIN_MEDIUM_THICKNESS, MAX_MEDIUM_THICKNESS],
-	"nutrient_resolution": [MIN_NUTRIENT_RESOLUTION, MAX_NUTRIENT_RESOLUTION],
-	"bup_limit": [MIN_BUP_LIMIT, MAX_BUP_LIMIT],
+const MIN_UPKEEP_FACTOR := 1.0  ## what staying alive costs in `Bup`'s figures; below it life is cheaper than real
+const MAX_UPKEEP_FACTOR := 100.0  ## the most the cost of staying alive is raised to
+
+## Each dish setting, named once. The key is the `StartConditions` var (its kind is the default's type, as `from_dict` reads it).
+## `run`: the range the game accepts once a dish exists (`Dish`'s setters, `set_params`, the codec); null for a switch.
+## `chosen`: the range a player chooses within (the setup screens, `from_dict`, `free_settings.json`); null: not chosen and not
+##   in that file. A switch is chosen (read from the file) with no range of its own.
+## `scope`: "game" (held once for the game), "dish" (per dish) or "start" (read when a dish is struck).
+## `live`: a running dish takes a change through `set_params`.
+const SETTINGS := {
+	"dish_radius": {"run": [MIN_SIM_RADIUS, MAX_DISH_RADIUS], "chosen": [MIN_DISH_RADIUS, MAX_DISH_RADIUS], "scope": "dish", "live": false},
+	"bup_limit": {"run": [1, MAX_BUP_LIMIT], "chosen": [MIN_BUP_LIMIT, MAX_BUP_LIMIT], "scope": "dish", "live": true},
+	"feed_density": {"run": [0.0, MAX_FEED_DENSITY], "chosen": [0.0, MAX_FEED_DENSITY], "scope": "dish", "live": true},
+	"bloom_density": {"run": [0.0, MAX_BLOOM_DENSITY], "chosen": [0.0, MAX_BLOOM_DENSITY], "scope": "dish", "live": true},
+	"upkeep_factor": {"run": [MIN_UPKEEP_FACTOR, MAX_UPKEEP_FACTOR], "chosen": null, "scope": "game", "live": true},
+	"nutrient_resolution": {"run": [MIN_NUTRIENT_RESOLUTION, MAX_NUTRIENT_RESOLUTION], "chosen": [MIN_NUTRIENT_RESOLUTION, MAX_NUTRIENT_RESOLUTION], "scope": "game", "live": false},
+	"medium_thickness": {"run": [MIN_MEDIUM_THICKNESS, MAX_MEDIUM_THICKNESS], "chosen": [MIN_MEDIUM_THICKNESS, MAX_MEDIUM_THICKNESS], "scope": "game", "live": false},
+	"stationary_phase": {"run": null, "chosen": null, "scope": "game", "live": false},
+	"death_husks": {"run": null, "chosen": null, "scope": "game", "live": false},
+	"plankton_husks": {"run": null, "chosen": null, "scope": "game", "live": false},
+	"nutrient_density": {"run": [0.0, MAX_NUTRIENT_DENSITY], "chosen": [0.0, MAX_NUTRIENT_DENSITY], "scope": "start", "live": false},
+	"bups": {"run": [MIN_BUPS, MAX_BUPS], "chosen": [MIN_BUPS, MAX_BUPS], "scope": "start", "live": false},
+	"tutorial": {"run": null, "chosen": null, "scope": "start", "live": false},
 }
-const FLAGS := ["death_husks", "plankton_husks", "stationary_phase", "tutorial"]  ## the yes/no settings
 
 var bups := 4
 var nutrient_density := 32.0  ## units of nutrient in each mm² of the dish at the start, spread evenly: enough that a few founders grow past the first goal (1,000 bups) with room to spare ([measured] at 10 mm radius, 10,000 units in all, about this much: all of 110 runs reached 1,000, at about 25-27 sim-hours; twice the nutrient gets there in about 12). A density, not a total, so the dish can be made any size without choosing the nutrient again.
@@ -48,6 +60,7 @@ var nutrient_resolution := MIN_NUTRIENT_RESOLUTION  ## grid squares across the d
 var founders: Array = []
 var tutorial := true  ## the guided tour of the screen runs when the dish starts (goal mode always has it); on by default, as every free-mode default is goal mode's
 var bup_limit := DEFAULT_BUP_LIMIT  ## the most bups the dish holds: past it each birth displaces a random bup
+var upkeep_factor := MIN_UPKEEP_FACTOR  ## multiplies what staying alive costs every bup (its base and per-mass maintenance); a game setting no player chooses: only the goals raise it (from experiment 2 on)
 var stationary_phase := true  ## starving bups stop growing, shrink and die at a constant rate, as E. coli does (Biology.STARVE_*), instead of dying when the reserve is gone (an advanced option)
 var plankton_husks := true  ## a plankton that dies leaves a husk that leaks its nutrient back slowly (Biology.HUSK_SECONDS) instead of bursting into a cloud (an advanced option)
 var death_husks := true  ## a dead bup leaves a husk that leaks its nutrient back slowly (Biology.HUSK_SECONDS) instead of giving it back at once (an advanced option)
@@ -82,24 +95,33 @@ func copy() -> StartConditions:
 
 func to_dict() -> Dictionary:
 	var d := {"founders": founders.slice(0, bups).duplicate(true)}  # (only the founders there are: nothing hidden is carried over)
-	for key in NUMBERS:
-		d[key] = get(key)
-	for key in FLAGS:
+	for key: String in SETTINGS:
 		d[key] = get(key)
 	return d
 
 
-## Anything missing, malformed or out of range falls back to the default / the nearest valid value.
+## The free-mode file's keys: every switch and the chosen numbers (not the game's upkeep, which no player chooses).
+func chosen_dict() -> Dictionary:
+	var d := {"founders": founders.slice(0, bups).duplicate(true)}
+	for key: String in SETTINGS:
+		if get(key) is bool or SETTINGS[key]["chosen"] != null:
+			d[key] = get(key)
+	return d
+
+
+## Anything missing, malformed or out of range falls back to the default / the nearest valid value. The chosen keys only are
+## read (the game's upkeep is not among them); a switch is read when it is a bool.
 static func from_dict(d: Dictionary) -> StartConditions:
 	var c := StartConditions.new()
-	for key in NUMBERS:
-		var range: Array = NUMBERS[key]
-		var value := clampf(_number(d, key, float(c.get(key))), range[0], range[1])
-		c.set(key, int(value) if c.get(key) is int else value)
+	for key: String in SETTINGS:
+		if c.get(key) is bool:
+			if d.get(key) is bool:
+				c.set(key, d[key])
+		elif SETTINGS[key]["chosen"] != null:
+			var range: Array = SETTINGS[key]["chosen"]
+			var value := clampf(_number(d, key, float(c.get(key))), range[0], range[1])
+			c.set(key, int(value) if c.get(key) is int else value)
 	c.bup_limit = maxi(c.bup_limit, c.bups)  # the dish holds at least its founders
-	for key in FLAGS:
-		if d.get(key) is bool:
-			c.set(key, d[key])
 	var saved_founders: Variant = d.get("founders")
 	if saved_founders is Array:
 		c.founders = []  # (what was saved replaces the default colours)
@@ -119,7 +141,7 @@ func save() -> bool:
 	if file == null:
 		push_warning("Could not save free-mode settings: %s" % error_string(FileAccess.get_open_error()))
 		return false
-	file.store_string(JSON.stringify(to_dict()))
+	file.store_string(JSON.stringify(chosen_dict()))
 	return true
 
 

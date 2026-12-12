@@ -777,26 +777,22 @@ func _setting_tests() -> void:
 	var goal_dish := TestUtil.dish_from(self, null)
 	var goal_spec := _spec()
 	var fresh := StartConditions.new()
+	# (the dish's property under each table key; two are named differently until the names are one)
+	var dish_prop := {"dish_radius": "radius", "nutrient_resolution": "resolution"}
 	var differs := []
-	if not (goal_dish.bup_limit == fresh.bup_limit and goal_spec.limit == fresh.bup_limit):
-		differs.append(0)
-	if not (goal_dish.radius == fresh.dish_radius):
-		differs.append(1)
-	if not (is_equal_approx(goal_spec.nutrient_density, fresh.nutrient_density)):
-		differs.append(2)
-	if not (goal_dish.feed_density == fresh.feed_density):
-		differs.append(3)
-	if not (goal_dish.bloom_density == fresh.bloom_density):
-		differs.append(4)
-	if not (goal_dish.stationary_phase == fresh.stationary_phase):
-		differs.append(5)
-	if not (goal_dish.death_husks == fresh.death_husks):
-		differs.append(6)
-	if not (goal_dish.plankton_husks == fresh.plankton_husks):
-		differs.append(7)
-	if not (goal_spec.founders.size() == fresh.bups * GpuLayout.RECORD_BYTES):
-		differs.append(8)
-	if not (is_equal_approx(goal_dish.medium_thickness, fresh.medium_thickness)):
-		differs.append(9)
+	for key: String in StartConditions.SETTINGS:
+		if StartConditions.SETTINGS[key]["scope"] == "start":
+			continue  # (read when the dish is struck: the nutrient and the founders, checked below; tutorial is not the dish's)
+		var held: Variant = goal_dish.get(dish_prop.get(key, key))
+		var want: Variant = fresh.get(key)
+		var same: bool = (held == want) if (held is bool or held is int) else is_equal_approx(float(held), float(want))
+		if not same:
+			differs.append(key)
+	if not is_equal_approx(goal_spec.nutrient_density, fresh.nutrient_density):
+		differs.append("nutrient_density")
+	if goal_spec.limit != fresh.bup_limit:
+		differs.append("bup_limit in the spec")
+	if goal_spec.founders.size() != fresh.bups * GpuLayout.RECORD_BYTES:
+		differs.append("bups")
 	TestUtil.check(differs.is_empty(), "goal mode's dish begins from the free-mode defaults, `StartConditions.new()`, and nothing else (differs: %s)" % [differs])
 	goal_dish.free()
