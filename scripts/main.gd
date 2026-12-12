@@ -300,19 +300,13 @@ static func _frozen_at(entry: Dictionary, blob: DishBlob) -> float:
 ## save cannot be read.
 func _load_game(data: Dictionary) -> bool:
 	var running: Array[DishBlob] = []
-	var floor_number := int(data["next_dish_number"])
-	for entry: Dictionary in data["dishes"]:
-		var blob := DishCodec.read_blob(entry["dish"])
-		if blob == null:
-			return false
-		running.append(blob)
-		floor_number = maxi(floor_number, blob.number() + 1)
+	if not _read_blobs(data["dishes"], running):
+		return false
 	var frozen: Array[DishBlob] = []
-	for entry: Dictionary in data["frozen"]:
-		var blob := DishCodec.read_blob(entry["dish"])
-		if blob == null:
-			return false
-		frozen.append(blob)
+	if not _read_blobs(data["frozen"], frozen):
+		return false
+	var floor_number := int(data["next_dish_number"])
+	for blob: DishBlob in running + frozen:
 		floor_number = maxi(floor_number, blob.number() + 1)
 	var now := world_time()
 	var gap := now - float(data["world_time"])
@@ -323,20 +317,9 @@ func _load_game(data: Dictionary) -> bool:
 	for k in running.size():
 		var blob := running[k]
 		_carry_by(blob, now - float(blob.world.get("time", now)))
-		var d := dish
-		if k != int(data["main"]):
-			d = Dish.new()
-			d.visible = false  # (parked: what it draws is made when it is first shown)
-			add_child(d)
-		d.load_blob(blob)
-		if d.row < 0 and d != dish:  # (no row at all: as the graphics memory refusing it)
-			d.queue_free()
-			_show_banner(Strings.t("banner.memory_budget"), BANNER_SECONDS, true)
+		var d := _put_back(blob, int(data["dishes"][k]["label"]), dish if k == int(data["main"]) else null)
+		if d == null:
 			continue
-		if d != dish:
-			for layer: int in Dish.Layer.values():
-				d.show_layer(layer, dish.layer_shown(layer))
-		_register_dish(d, int(data["dishes"][k]["label"]))
 		if d.row >= 0:
 			_asked_rows[d.row] = d
 	for k in frozen.size():
@@ -359,6 +342,36 @@ func _load_game(data: Dictionary) -> bool:
 	tracker.from_dict(data["goals"])
 	stage_input.fit_camera()
 	return true
+
+
+## Appends the blobs a save's dishes hold, in the save's order, to `into` (false: one of them cannot be read).
+static func _read_blobs(entries: Array, into: Array) -> bool:
+	for entry: Dictionary in entries:
+		var blob := DishCodec.read_blob(entry["dish"])
+		if blob == null:
+			return false
+		into.append(blob)
+	return true
+
+
+## Puts a dish's blob back into the world as a running dish shown by `label`: into `node` when it is given (the scene's own dish, the main
+## view's, which is never freed and is registered even without a row), else into a new parked dish. Null when the world gave the new dish no
+## row (as the graphics memory refusing it: it is freed and the banner shown).
+func _put_back(blob: DishBlob, label: int, node: Dish = null) -> Dish:
+	var d := node if node != null else Dish.new()
+	if node == null:
+		d.visible = false  # (parked: what it draws is made when it is first shown)
+		add_child(d)
+	d.load_blob(blob)
+	if d.row < 0 and node == null:  # (no row at all: as the graphics memory refusing it)
+		d.queue_free()
+		_show_banner(Strings.t("banner.memory_budget"), BANNER_SECONDS, true)
+		return null
+	if node == null:
+		for layer: int in Dish.Layer.values():
+			d.show_layer(layer, dish.layer_shown(layer))
+	_register_dish(d, label)
+	return d
 
 
 ## The world's time, as the newest snapshot has it.
@@ -429,8 +442,11 @@ func _write_save(blobs: Variant) -> void:
 	var main_at := 0
 	var world_saved := 0.0
 	var taken := {}
+	var by_number := {}  # (the running dishes by their world number, so each blob finds its dish once)
+	for d: Dish in dishes:
+		by_number[d.number] = d
 	for blob: DishBlob in (blobs if blobs is Array else []):
-		var d := _running_dish(blob.number())
+		var d: Dish = by_number.get(blob.number())
 		if d == null or blob.count() == 0:
 			continue
 		blob.host.merge(d.host_part(), true)
@@ -451,14 +467,6 @@ func _write_save(blobs: Variant) -> void:
 		var shown: Texture2D = entry["picture"]
 		frozen.append(SaveGame.frozen_entry(entry["label"], float(entry["data"]["time"]), _frozen_at(entry, blob), entry["bups"], shown.get_image() if shown != null else null, blob))
 	SaveGame.write(SaveGame.make(running, main_at, frozen, world_saved, world_saved - game_began, _next_dish_number, _labels_given, _label_of, tracker.to_dict()), save_path)
-
-
-## The running dish with world number `number` (null: none).
-func _running_dish(number: int) -> Dish:
-	for d in dishes:
-		if d.number == number:
-			return d
-	return null
 
 
 func _notification(what: int) -> void:
@@ -1127,17 +1135,9 @@ func thaw(entry: Dictionary) -> void:
 	var history: Dictionary = (entry["host"]["history"] as Dictionary).duplicate(true)
 	DishHistory.pad(history, _frozen_at(entry, blob), now)  # (the graph's time axis stays the world's)
 	blob.host["history"] = history
-	var d := Dish.new()  # (not struck: a new dish under its number would put founders' records under the frozen dish's own ids)
-	d.visible = false  # (parked: what it draws is made when it is first shown)
-	add_child(d)
-	d.load_blob(blob)
-	if d.row < 0:  # (no row at all: as the graphics memory refusing it)
-		d.queue_free()
-		_show_banner(Strings.t("banner.memory_budget"), BANNER_SECONDS, true)
+	var d := _put_back(blob, entry["label"])  # (not struck: a new dish under its number would put founders' records under the frozen dish's own ids)
+	if d == null:
 		return
-	for layer: int in Dish.Layer.values():
-		d.show_layer(layer, dish.layer_shown(layer))
-	_register_dish(d, entry["label"])
 	entry["thawing"] = true
 	_thawing[d.row] = {"entry": entry, "dish": d}
 	if not WorldClient.shared().can_simulate():
@@ -1455,11 +1455,11 @@ func _start_tutorial() -> void:
 		steps.append(_tour("goal", func() -> Rect2: return goal_card.get_global_rect()))
 	steps.append(_tour("dish", func() -> Rect2: return dish.get_global_transform_with_canvas() * Rect2(-dish.radius, -dish.radius, 2.0 * dish.radius, 2.0 * dish.radius)))
 	steps.append(_tour("readout", func() -> Rect2: return vitals.get_global_rect().grow(8.0)))
-	steps.append(_tour("rates", func() -> Rect2: return _in_tray(inspector.dish_card), Callable(), Callable(), "" if _all_unlocked() else Strings.t("tutorial.rates_locked")))
+	steps.append(_tour("rates", func() -> Rect2: return _in_tray(inspector.dish_card), Callable(), Callable(), "tutorial.rates_locked"))
 	steps.append(_tour("graph", func() -> Rect2: return _in_tray(graph_section), Callable(), _tutorial_show_graph))
-	steps.append(_tour("tools", func() -> Rect2: return toolbar.select_button.get_global_rect().merge(toolbar.plankton_button.get_global_rect()), Callable(), Callable(), "" if _all_unlocked() else Strings.t("tutorial.tools_locked")))
+	steps.append(_tour("tools", func() -> Rect2: return toolbar.select_button.get_global_rect().merge(toolbar.plankton_button.get_global_rect()), Callable(), Callable(), "tutorial.tools_locked"))
 	steps.append(_tour("tray", func() -> Rect2: return tool_options.get_global_rect()))
-	steps.append(_tour("sections", func() -> Rect2: return _in_tray(graph_section), Callable(), Callable(), "" if _all_unlocked() else Strings.t("tutorial.sections_locked")))
+	steps.append(_tour("sections", func() -> Rect2: return _in_tray(graph_section), Callable(), Callable(), "tutorial.sections_locked"))
 	steps.append(_tour("time", func() -> Rect2: return toolbar.pause_button.get_global_rect().merge(toolbar.speed_ultra_button.get_global_rect()).grow(4.0)))
 	if dish_strip.visible:  # (the tabs are there only while several dishes run)
 		steps.append(_tour("dishes", func() -> Rect2: return dish_strip.get_global_rect().grow(4.0)))
@@ -1476,9 +1476,11 @@ func _start_tutorial() -> void:
 	tutorial.start(steps)
 
 
-## One step of the tour (see Tutorial): its text by key (with `extra` added), what it lights, what it waits for, what it does first.
-func _tour(key: String, target := Callable(), wait := Callable(), enter := Callable(), extra := "") -> Dictionary:
-	return {"title": Strings.t("tutorial.title_" + key), "text": Strings.t("tutorial." + key) + extra, "target": target, "wait": wait, "enter": enter}
+## One step of the tour (see Tutorial): its text by key (with the note of `locked`, a strings key, while the mechanic is locked), what it
+## lights, what it waits for, what it does first.
+func _tour(key: String, target := Callable(), wait := Callable(), enter := Callable(), locked := "") -> Dictionary:
+	var note := "" if locked.is_empty() or _all_unlocked() else Strings.t(locked)
+	return {"title": Strings.t("tutorial.title_" + key), "text": Strings.t("tutorial." + key) + note, "target": target, "wait": wait, "enter": enter}
 
 
 ## Brings the camera close to a bup and makes sure a click on it would select it: the step that asks for that click.

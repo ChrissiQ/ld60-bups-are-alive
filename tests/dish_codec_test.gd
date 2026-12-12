@@ -330,7 +330,7 @@ func _goal_tracker_through_a_save(original: DishBlob) -> void:
 	var tracker := GoalTracker.new()
 	tracker.index = 2
 	tracker.held = 1234.5678
-	TestUtil.check(SaveGame.write(SaveGame.single(original, tracker.to_dict()), SCRATCH), "the scratch save is written")
+	TestUtil.check(SaveGame.write(TestUtil.single(original, tracker.to_dict()), SCRATCH), "the scratch save is written")
 	var saved := SaveGame.read(SCRATCH)
 	TestUtil.check(not saved.is_empty(), "the scratch save is read")
 	if saved.is_empty():

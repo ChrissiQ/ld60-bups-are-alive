@@ -60,11 +60,6 @@ static func make(running: Array, main: int, frozen: Array, world_time: float, cl
 			"labels_given": labels_given, "label_of": pairs, "goals": goals}
 
 
-## A save of one running dish and nothing else: what a game that has not used the pipette holds.
-static func single(blob: DishBlob, goals: Dictionary) -> Dictionary:
-	return make([dish_entry(1, blob)], 0, [], float(blob.world.get("time", 0.0)), 0.0, blob.number() + 1, 1, {blob.number(): 1}, goals)
-
-
 ## The `label_of` of a save read, as the dictionary it was made from.
 static func label_of(save: Dictionary) -> Dictionary:
 	var labels := {}
@@ -117,6 +112,6 @@ static func _shaped(save: Dictionary) -> bool:
 
 
 static func _entry_shaped(entry: Variant) -> bool:
-	if not (entry is Dictionary) or not Validate.is_number(entry.get("label")) or not (entry.get("dish") is Dictionary):
+	if not (entry is Dictionary) or not Validate.is_number(entry.get("label")):
 		return false
-	return Validate.is_number(entry["dish"].get("format")) and int(entry["dish"]["format"]) == DishCodec.FORMAT  # (a dish of another format is never read: the title screen does not offer it)
+	return DishCodec.has_format(entry.get("dish"))

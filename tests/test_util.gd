@@ -95,6 +95,11 @@ static func saved(dish: Dish) -> Dictionary:
 	return JSON.parse_string(JSON.stringify(dish.to_dict()))
 
 
+## A save of one running dish and nothing else, as `SaveGame.make` makes it: what a test or a tool writes when it needs a save file.
+static func single(blob: DishBlob, goals: Dictionary) -> Dictionary:
+	return SaveGame.make([SaveGame.dish_entry(1, blob)], 0, [], float(blob.world.get("time", 0.0)), 0.0, blob.number() + 1, 1, {blob.number(): 1}, goals)
+
+
 ## A key press (or its release, repeat or shift) as an event to hand to a node's `_input` or to `Input.parse_input_event`.
 static func key_event(code: Key, pressed := true, echo := false, shift := false) -> InputEventKey:
 	var e := InputEventKey.new()

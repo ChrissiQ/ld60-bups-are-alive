@@ -72,8 +72,8 @@ func _ready() -> void:
 	quit_button.focus_neighbor_bottom = quit_button.get_path_to(resume_button)
 
 
-## Shows the menu for this dish. `free_mode` is the game's mode: it decides how quitting is asked and whether how the dish began is on the record
-## (`started_as`). `unlocked` is whether the dish's settings are open: the sliders start at the dish's size and limit, and
+## Shows the menu for this dish. `free_mode` is the game's mode: it decides how quitting is asked. `started_as` (null in goal mode) puts how
+## the dish began on the record. `unlocked` is whether the dish's settings are open: the sliders start at the dish's size and limit, and
 ## cannot go below them: the limit can't drop under the bups there are. The dish can grow or shrink.
 func open(dish: Dish, free_mode: bool, unlocked: bool, started_as: StartConditions = null) -> void:
 	_free_mode = free_mode
@@ -82,7 +82,7 @@ func open(dish: Dish, free_mode: bool, unlocked: bool, started_as: StartConditio
 	settings.visible = unlocked
 	right.visible = unlocked
 	divider.visible = unlocked
-	_record_shown = free_mode and started_as != null
+	_record_shown = started_as != null
 	initial_panel.visible = _record_shown
 	if _record_shown:
 		initial_bups.value_text = UiText.thousands(started_as.bups)
