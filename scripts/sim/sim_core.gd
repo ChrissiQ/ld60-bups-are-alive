@@ -520,7 +520,8 @@ func prepare_pipette_room() -> bool:
 
 
 ## Changes a running dish's settings from its next step: `params` may hold feed_density (units to each mm² an hour), upkeep_factor,
-## limit and flags (DP_FLAGS bits the dish asks for, as DishSpec.flags; the core keeps its own). Its spec takes them (so `gather` keeps
+## limit and flags (DP_FLAGS bits the dish asks for, as DishSpec.flags; the core keeps its own), each number held to its run range
+## (StartConditions.SETTINGS). Its spec takes them (so `gather` keeps
 ## them) and its DISHP row is written again. The cap (the slots it may fill) follows the limit but never drops below the bups it has now:
 ## a limit under the count is reached by the trim, step by step, as in a dish struck with it; no bup is cut. Returns the keys it did not
 ## change (bloom_density and anything else that is not the core's).
@@ -536,7 +537,7 @@ func set_params(row: int, params: Dictionary) -> Array:
 			"upkeep_factor":
 				cd.spec.upkeep_factor = clampf(float(params[key]), StartConditions.MIN_UPKEEP_FACTOR, StartConditions.MAX_UPKEEP_FACTOR)
 			"limit":
-				cd.spec.limit = maxi(int(params[key]), 1)
+				cd.spec.limit = clampi(int(params[key]), 1, StartConditions.MAX_BUP_LIMIT)
 			"flags":
 				cd.spec.flags = int(params[key])
 			_:

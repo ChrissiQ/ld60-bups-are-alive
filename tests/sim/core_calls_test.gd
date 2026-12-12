@@ -10,7 +10,8 @@ extends SceneTree
 ##    stationary and death husks) by set_params before its first step runs as the dish struck with X: 0 differing words after 40 steps
 ##    (records, field, clouds, husks, DSTATE but the start, events, stats) [derived: the same DISHP words, the cap the limit's since the
 ##    count is far below it]; Y left alone differs (so the comparison can see it); giving X's own values again after 20 steps changes
-##    nothing (0 words after 40); `gather`'s spec has X's values; bloom_density is handed back as not the core's.
+##    nothing (0 words after 40); `gather`'s spec has X's values; bloom_density is handed back as not the core's. Each live setting of
+##    StartConditions.SETTINGS given past either end of its run range is held to that end (the bloom by DishWorld.set_bloom).
 ## Z  resize (a dish's grid and bodies): growing a 3 mm dish of 200 founders (20 steps run) to 4.5 mm keeps every
 ##    record byte for byte and the field's total (sum x spacing², the waiting deposits folded in) to within 1e-6 of itself, and the
 ##    diffusion's passes become max(2, 2 ceil(k_total / 0.4)) of the new spacing; shrinking it to 1.5 mm removes exactly the bups whose
@@ -142,6 +143,24 @@ func _set_params() -> void:
 	var spec := DishSpec.from_dict(cy.gather(ry).spec)
 	TestUtil.show(spec.feed_density == 5.0 and spec.upkeep_factor == 1.3 and spec.limit == 400 and spec.flags == x.dish_flags(), "P gather keeps the new settings")
 	TestUtil.show(cx.overflow() == 0 and cy.overflow() == 0, "P no overflow")
+	var past: Array[String] = []
+	for key: String in StartConditions.SETTINGS:
+		if not StartConditions.SETTINGS[key]["live"]:
+			continue
+		var range: Array = StartConditions.SETTINGS[key]["run"]
+		var param := "limit" if key == "bup_limit" else key
+		for given: Array in [[range[0] - 1000, range[0]], [range[1] + 1000, range[1]]]:
+			var held: Variant
+			if key == "bloom_density":
+				var world := DishWorld.new()
+				world.set_bloom(given[0])
+				held = world.bloom_density
+			else:
+				cz.set_params(rz, {param: given[0]})
+				held = cz.spec_of(rz).get(param)
+			if held != given[1]:
+				past.append("%s given %s holds %s" % [param, given[0], held])
+	TestUtil.show(past.is_empty(), "P set_params holds every live setting to its run range%s" % ("" if past.is_empty() else " (%s)" % [past]))
 	for c: SimCore in [cx, cy, cz, cw]:
 		c.release()
 

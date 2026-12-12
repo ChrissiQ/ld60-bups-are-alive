@@ -777,7 +777,7 @@ func _setting_tests() -> void:
 	var goal_dish := TestUtil.dish_from(self, null)
 	var goal_spec := _spec()
 	var fresh := StartConditions.new()
-	# (the dish's property under each table key; two are named differently until the names are one)
+	# (the dish's property for a table key it holds under another name)
 	var dish_prop := {"dish_radius": "radius", "nutrient_resolution": "resolution"}
 	var differs := []
 	for key: String in StartConditions.SETTINGS:
