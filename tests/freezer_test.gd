@@ -45,7 +45,8 @@ extends SceneTree
 ##    its bups. A pipette after the load (before the unfreeze) makes a dish numbered past the frozen dish's.
 ##  - Saved again, still frozen, after the load: `frozen_at` is the first one plus gap and the blob's world block is as first saved. Loaded in a world
 ##    whose clock is behind (a new program run: 5,000 s or so back, a negative gap) and unfrozen, the dish has the first world block still, its history
-##    origin moved by both gaps, and the pad counted from the first `frozen_at` plus both gaps.
+##    origin moved by both gaps, and the pad counted from the first `frozen_at` plus both gaps. A thaw the memory budget refuses, with the save
+##    asked before the screen has seen the refusal (the entry still says thawing): the dish is in the save as frozen, not lost between the two lists.
 ##  - The question after a pipette holds the game until a button answers; Freeze is an answer, and play goes on.
 
 const SCRATCH := "user://freezer_test_save.json"
@@ -262,6 +263,7 @@ func _run() -> void:
 	await process_frame
 	await _slow_freeze(chosen)
 	await _save(fake)
+	await _refused_thaw()
 	TestUtil.finish(self, "FREEZER TESTS OK")
 
 
@@ -450,6 +452,40 @@ func _save(fake: FakeWorld) -> void:
 	var unshifted_back := clampi(DishHistory.boundary_of(unfrozen_at) - DishHistory.boundary_of(frozen_at_first), 0, DishHistory.LEN)
 	TestUtil.check(handed != null and padded_back > unshifted_back and (handed.host["history"]["history"]["pop"] as Array).size() == samples_before + padded_back, "its history is padded from the freeze moment on the newest clock (%d samples, %d before, %d padded, not %d)" % [(handed.host["history"]["history"]["pop"] as Array).size() if handed != null else -1, samples_before, padded_back, unshifted_back])
 
+	m.queue_free()
+	await process_frame
+	SaveGame.delete(SCRATCH)
+
+
+## A thaw the memory budget refuses, with the save asked before the screen has seen the refusal: the dish is in the save as frozen, not lost
+## between the two lists (its entry still says thawing until the refusal arrives).
+func _refused_thaw() -> void:
+	SaveGame.delete(SCRATCH)
+	Session.mode = Session.Mode.GOALS
+	Session.load_requested = false
+	var fake := FakeWorld.new()
+	root.get_node("SimService").use_backend(fake)
+	var m: Node = load(Scenes.GAME).instantiate()
+	m.save_path = SCRATCH
+	root.add_child(m)
+	m.toolbar.set_paused(false)
+	for i in 30:
+		await process_frame
+	var second: Dish = m.add_dish(TestUtil.small_start())
+	for i in 3:
+		await process_frame
+	m.freeze_dish(second)
+	for i in 3:
+		await process_frame  # (the freeze answers: the entry has its blob)
+	var entry: Dictionary = m.freezer_shelf.entries[0]
+	var world_number: int = entry["number"]
+	fake.refuse_next(SimCommand.KIND_THAW)
+	m.thaw(entry)
+	m.save_game()  # (no frame between: the refusal has not come, and the entry still says thawing)
+	var saved := SaveGame.read(SCRATCH)
+	var frozen: Array = saved.get("frozen", [])
+	var frozen_blob: DishBlob = DishCodec.read_blob(frozen[0]["dish"]) if frozen.size() == 1 else null
+	TestUtil.check(frozen_blob != null and frozen_blob.number() == world_number and saved.get("dishes", []).size() == 1, "a thaw the memory budget refuses, with the save asked before the screen has seen it, leaves the dish in the save as frozen")
 	m.queue_free()
 	await process_frame
 	SaveGame.delete(SCRATCH)

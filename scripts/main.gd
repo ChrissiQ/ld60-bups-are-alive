@@ -460,9 +460,9 @@ func _write_save(blobs: Variant) -> void:
 	var frozen := []
 	for entry: Dictionary in freezer_shelf.entries:
 		var reply: SimReply = entry.get("reply")
-		var blob: DishBlob = reply.value() if reply != null and not entry.get("thawing", false) else null  # (a dish being unfrozen runs already, and is saved as running)
+		var blob: DishBlob = reply.value() if reply != null else null
 		if blob == null or taken.has(int(entry["number"])):
-			continue
+			continue  # (a dish being unfrozen runs already and is saved as running; one the simulation refused its thaw has no running blob, and its entry is saved as frozen)
 		blob.host.merge(entry["host"], true)
 		var shown: Texture2D = entry["picture"]
 		frozen.append(SaveGame.frozen_entry(entry["label"], float(entry["data"]["time"]), _frozen_at(entry, blob), entry["bups"], shown.get_image() if shown != null else null, blob))
