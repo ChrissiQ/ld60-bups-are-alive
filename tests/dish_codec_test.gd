@@ -6,7 +6,8 @@ extends SceneTree
 ## - Round trip: a blob with records, device blocks, clouds, husks, a world, history, watch list and lineage bytes, written, put through JSON text
 ##   and read back, is the same blob: every block byte for byte, the spec and the world as dictionaries (equal and equal in hash), the
 ##   host's history keys, watch list (order kept), lineage bytes and nutrients_placed [derived: the blocks are bytes and the spec and
-##   world are binary variants, so nothing is rounded]. The lineage bytes imported into an empty LineageStore give the family tree the
+##   world are binary variants, so nothing is rounded]. Every key `Dish.host_part()` gives a dish comes back from a round trip with its value.
+##   The lineage bytes imported into an empty LineageStore give the family tree the
 ##   source store exported: the same record count, the same `info` for every id [derived: import_bytes inserts every id of an export].
 ## - Malformed blobs refused: a dict that is of another format, lacks a block, has a block that does not decompress to its size or of the wrong size for
 ##   its part (a record, the dish's state, a grid, a slot, the lineage), a spec out of range in its radius, a world with a missing or
@@ -18,9 +19,11 @@ extends SceneTree
 ## - Save in a format this reader does not know: a dictionary with "cells", "lineage" as a block and "moved_out" is refused, as is a file
 ##   of version 2: SaveGame.read gives {} for it.
 ## - Save layout: a save of two running dishes (the second in the main view), a frozen one with a 4 x 4 picture, the clock and the numbering reads back as it was written
-##   (SaveGame.read, the picture's size, the label pairs as a dictionary), and is refused when any part is missing or of the wrong kind: no dishes, the main
+##   (SaveGame.read, the picture's size, the label pairs as a dictionary), the frozen dish's shelf entry holds every key of the blob's host as its own copy of it, and
+##   the save is refused when any part is missing or of the wrong kind: no dishes, the main
 ##   dish out of range or negative, no frozen list, a frozen dish with no time or freeze moment or a picture that is not a block, a dish of another format, an entry with no label,
-##   a pair of labels of three numbers, no world time, a clock that is text, goals that are a list; and a save of version 3 (the one-dish layout).
+##   a pair of labels of three numbers, a clock that is text, goals that are a list; and a save of version 3 (the one-dish layout).
+## - Atomic write: a write with a folder at the temporary file's path fails and leaves the old save as it was, and a successful save leaves no temporary file behind.
 ## - Save file round trip: a tracker at index 2 holding 1234.5678 seconds, and a dish, written with SaveGame.write to a scratch file and read back: the
 ##   tracker's index is 2 and its held time within 0.001 of 1234.5678, and the dish blob reads back equal to the one written.
 
@@ -36,11 +39,13 @@ func _init() -> void:
 	var written := DishCodec.write_blob(original)
 	var parsed: Variant = JSON.parse_string(JSON.stringify(written))
 	_round_trip(original, parsed, source["store"])
+	_host_part_round_trips(original)
 	_refusals(written)
 	_safe_values(original)
 	_old_formats(written)
 	_goal_tracker_through_a_save(original)
 	_save_layout(original)
+	_atomic_write(original)
 	SaveGame.delete(SCRATCH)
 	TestUtil.finish(self, "DISH CODEC TEST OK")
 
@@ -154,6 +159,38 @@ func _round_trip(original: DishBlob, parsed: Variant, store: LineageStore) -> vo
 	TestUtil.check(same, "every merged record has the figures of the source store's")
 	for id in back.host["watched"]:
 		TestUtil.check(fresh.holds(id) > 0, "the watched bup %d is held after the merge" % id)
+
+
+## Every key Dish.host_part() gives a dish comes back from a round trip, with its value (DishCodec names the host's keys in
+## write_blob and read_blob; this catches the two drifting apart).
+func _host_part_round_trips(original: DishBlob) -> void:
+	var dish := Dish.new()
+	var stats := {"count": 5, "harm": 0.1, "mutator": 1.0, "donor": 0.2, "key": 0.0, "generation": 2.0}
+	for gene in Genome.GENES:
+		stats[gene] = 0.5
+	dish.history.record(DishHistory.INTERVAL, stats)
+	var part := dish.host_part()
+	dish.free()
+	var blob := DishBlob.new()
+	blob.version = original.version
+	blob.spec = original.spec
+	blob.dstate = original.dstate
+	blob.records = original.records
+	blob.conc = original.conc
+	blob.conc2 = original.conc2
+	blob.dplo = original.dplo
+	blob.dphi = original.dphi
+	blob.clouds = original.clouds
+	blob.husks = original.husks
+	blob.world = original.world
+	blob.host = part.merged({"lineage": original.host["lineage"]})
+	var parsed: Variant = JSON.parse_string(JSON.stringify(DishCodec.write_blob(blob)))
+	var back := DishCodec.read_blob(parsed)
+	TestUtil.check(back != null, "a blob whose host is a dish's host_part() round-trips")
+	if back == null:
+		return
+	for key: String in part:
+		TestUtil.check(back.host.has(key) and back.host[key] == part[key], "the round trip keeps the host's %s key and its value" % key)
 
 
 ## Lineage bytes as LineageStore.export_dish writes them: `records` records (ids 1 on, the rest 0), a name for each of the first of them
@@ -279,7 +316,8 @@ func _old_formats(written: Dictionary) -> void:
 func _save_layout(original: DishBlob) -> void:
 	var picture := Image.create_empty(4, 4, false, Image.FORMAT_RGBA8)
 	picture.fill(Color8(64, 128, 192))
-	var good := SaveGame.make([SaveGame.dish_entry(1, original), SaveGame.dish_entry(2, original)], 1, [SaveGame.frozen_entry(3, 12.5, 77.25, 5, picture, original)], 100.0, 40.0, 4, 3, {NUMBER: 1, 9: 2}, {"index": 1, "held": 0.0})
+	var frozen_shelf := {"label": 3, "data": {"time": 12.5}, "frozen_at": 77.25, "bups": 5, "picture": ImageTexture.create_from_image(picture)}
+	var good := SaveGame.make([SaveGame.dish_entry(1, original), SaveGame.dish_entry(2, original)], 1, [SaveGame.frozen_entry(frozen_shelf, original, 0.0)], 40.0, 4, 3, {NUMBER: 1, 9: 2}, {"index": 1, "held": 0.0})
 	TestUtil.check(SaveGame.write(good, SCRATCH), "a save of two running dishes and a frozen one is written")
 	var saved := SaveGame.read(SCRATCH)
 	TestUtil.check(not saved.is_empty() and saved["dishes"].size() == 2 and int(saved["main"]) == 1 and saved["frozen"].size() == 1, "...and read back with its dishes, its main dish and its frozen dish")
@@ -288,8 +326,15 @@ func _save_layout(original: DishBlob) -> void:
 	var shown := SaveGame.picture_of(saved["frozen"][0])
 	TestUtil.check(shown != null and shown.get_size() == Vector2i(4, 4) and shown.get_pixel(1, 1) == Color8(64, 128, 192), "the frozen dish's picture comes back as it was")
 	TestUtil.check(SaveGame.label_of(saved) == {NUMBER: 1, 9: 2} and int(saved["next_dish_number"]) == 4 and int(saved["labels_given"]) == 3 and float(saved["clock"]) == 40.0, "the numbering and the clock come back")
-	TestUtil.check(float(saved["frozen"][0]["time"]) == 12.5 and float(saved["frozen"][0]["frozen_at"]) == 77.25, "the frozen dish's game-clock time and the world time it was frozen at come back")
-	TestUtil.check(SaveGame.picture_of(SaveGame.frozen_entry(3, 0.0, 0.0, 0, null, original)) == null, "a frozen dish with no picture has none")
+	TestUtil.check(float(saved["frozen"][0]["time"]) == 12.5 and float(saved["frozen"][0]["frozen_at"]) == 77.25, "the frozen dish's game-clock time and its freeze moment on the game's clock come back")
+	TestUtil.check(SaveGame.picture_of(SaveGame.frozen_entry({"label": 3, "data": {"time": 0.0}, "bups": 0, "picture": null}, original, 0.0)) == null, "a frozen dish with no picture has none")
+	var frozen_blob := DishCodec.read_blob(saved["frozen"][0]["dish"])
+	var shelf := SaveGame.shelf_entry(saved["frozen"][0], frozen_blob)
+	TestUtil.check(shelf["host"] == frozen_blob.host, "the frozen dish's shelf entry holds every key of the blob's host")
+	shelf["host"]["history"] = {}
+	TestUtil.check(frozen_blob.host.has("history"), "the shelf entry's host is its own dictionary: writing to it leaves the blob's")
+	TestUtil.check(int(shelf["number"]) == frozen_blob.number() and int(shelf["label"]) == 3 and float(shelf["data"]["time"]) == 12.5 and float(shelf["frozen_at"]) == 77.25 and int(shelf["bups"]) == 5, "the shelf entry's number, label, time, freeze moment and count come from the save")
+	TestUtil.check(shelf["picture"] != null and shelf["reply"] != null and shelf["reply"].value() == frozen_blob, "the shelf entry's picture and reply hold the dish")
 	var broken := {
 		"no dishes": func(s: Dictionary) -> void: s["dishes"] = [],
 		"dishes of no kind": func(s: Dictionary) -> void: s["dishes"] = "x",
@@ -308,7 +353,6 @@ func _save_layout(original: DishBlob) -> void:
 		"an entry with no dish": func(s: Dictionary) -> void: s["dishes"][1].erase("dish"),
 		"a pair of labels of three numbers": func(s: Dictionary) -> void: s["label_of"][0].append(1),
 		"labels of no kind": func(s: Dictionary) -> void: s["label_of"] = {},
-		"no world time": func(s: Dictionary) -> void: s.erase("world_time"),
 		"a clock that is text": func(s: Dictionary) -> void: s["clock"] = "40",
 		"no next dish number": func(s: Dictionary) -> void: s.erase("next_dish_number"),
 		"goals that are a list": func(s: Dictionary) -> void: s["goals"] = [],
@@ -322,6 +366,22 @@ func _save_layout(original: DishBlob) -> void:
 	file.store_string(JSON.stringify(old))
 	file.close()
 	TestUtil.check(SaveGame.read(SCRATCH).is_empty(), "refused: a save file of version 3, whose layout holds one dish")
+
+
+## A save is written to a temporary file beside it and renamed over it: a write that fails (a folder at the temporary file's path) leaves the old save as it was, and a
+## successful one leaves no temporary file behind.
+func _atomic_write(original: DishBlob) -> void:
+	var good := SaveGame.make([SaveGame.dish_entry(1, original)], 0, [], 0.0, 2, 1, {NUMBER: 1}, {})
+	TestUtil.check(SaveGame.write(good, SCRATCH), "a save is written")
+	var before := FileAccess.get_file_as_string(SCRATCH)
+	var tmp := SCRATCH + ".tmp"
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(tmp))
+	var better := SaveGame.make([SaveGame.dish_entry(1, original)], 0, [], 1.0, 2, 1, {NUMBER: 1}, {})
+	TestUtil.check(not SaveGame.write(better, SCRATCH), "a write with a folder at the temporary file's path fails")
+	TestUtil.check(FileAccess.get_file_as_string(SCRATCH) == before, "...and the old save is as it was")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp))
+	TestUtil.check(SaveGame.write(good, SCRATCH), "a save is written again")
+	TestUtil.check(not FileAccess.file_exists(tmp), "...and no temporary file is left behind")
 
 
 # ---- save file round trip ----------------------------------------------------------------------------------------------------------------

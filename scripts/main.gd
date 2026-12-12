@@ -289,10 +289,10 @@ static func _carry_by(blob: DishBlob, gap: float) -> void:
 		saved["history_origin"] = float(saved["history_origin"]) + gap
 
 
-## The world time a freezer entry was frozen at, on this program's world clock: the `frozen_at` of an entry a load put on the shelf, else the world time its
-## blob was taken at (a dish frozen in this run).
-static func _frozen_at(entry: Dictionary, blob: DishBlob) -> float:
-	return float(entry.get("frozen_at", blob.world["time"]))
+## The world time a freezer entry was frozen at, on this program's world clock: the entry's `frozen_at` (on the game's clock) plus the game's beginning,
+## else the world time its blob was taken at (a dish frozen in this run).
+func _frozen_at(entry: Dictionary, blob: DishBlob) -> float:
+	return game_began + float(entry.get("frozen_at", float(blob.world["time"]) - game_began))
 
 
 ## Puts back the game a save holds (`SaveGame`): every running dish, the main view on the one that was in it, the frozen dishes on the freezer's shelf, the
@@ -309,7 +309,6 @@ func _load_game(data: Dictionary) -> bool:
 	for blob: DishBlob in running + frozen:
 		floor_number = maxi(floor_number, blob.number() + 1)
 	var now := world_time()
-	var gap := now - float(data["world_time"])
 	_begin_game(now - float(data["clock"]), floor_number)  # (the world's numbers go on past every dish of the game, the frozen ones too, which are in no world)
 	_next_dish_number = floor_number
 	_labels_given = int(data["labels_given"])
@@ -323,22 +322,7 @@ func _load_game(data: Dictionary) -> bool:
 		if d.row >= 0:
 			_asked_rows[d.row] = d
 	for k in frozen.size():
-		var saved: Dictionary = data["frozen"][k]
-		var blob := frozen[k]
-		_carry_by(blob, gap)  # (its world block stays as saved: an unfreeze moves what was due on from the blob's own time, as without a save)
-		var reply := SimReply.new()
-		reply.complete(blob)
-		var picture := SaveGame.picture_of(saved)
-		freezer_shelf.add({
-			"number": blob.number(),
-			"label": int(saved["label"]),
-			"data": {"time": float(saved["time"])},
-			"frozen_at": float(saved["frozen_at"]) + gap,  # (the world time it was frozen at, on this clock)
-			"host": {"history": blob.host["history"], "watched": blob.host["watched"], "nutrients_placed": blob.host["nutrients_placed"]},
-			"bups": int(saved["bups"]),
-			"picture": ImageTexture.create_from_image(picture) if picture != null else null,
-			"reply": reply,
-		})
+		freezer_shelf.add(SaveGame.shelf_entry(data["frozen"][k], frozen[k]))  # (the frozen blob is left exactly as saved: its history origin moves at the thaw, not here)
 	tracker.from_dict(data["goals"])
 	stage_input.fit_camera()
 	return true
@@ -440,7 +424,7 @@ func save_game(now := true) -> void:
 func _write_save(blobs: Variant) -> void:
 	var running := []
 	var main_at := 0
-	var world_saved := 0.0
+	var clock_saved := 0.0  # (the game's clock at the save: the first saved running blob's world time less the game's)
 	var taken := {}
 	var by_number := {}  # (the running dishes by their world number, so each blob finds its dish once)
 	for d: Dish in dishes:
@@ -452,8 +436,9 @@ func _write_save(blobs: Variant) -> void:
 		blob.host.merge(d.host_part(), true)
 		if d == dish:
 			main_at = running.size()
+		if running.is_empty():
+			clock_saved = float(blob.world.get("time", 0.0)) - game_began
 		running.append(SaveGame.dish_entry(_dish_numbers[d], blob))
-		world_saved = maxf(world_saved, float(blob.world.get("time", 0.0)))
 		taken[blob.number()] = true
 	if running.is_empty():
 		return
@@ -464,9 +449,8 @@ func _write_save(blobs: Variant) -> void:
 		if blob == null or taken.has(int(entry["number"])):
 			continue  # (a dish being unfrozen runs already and is saved as running; one the simulation refused its thaw has no running blob, and its entry is saved as frozen)
 		blob.host.merge(entry["host"], true)
-		var shown: Texture2D = entry["picture"]
-		frozen.append(SaveGame.frozen_entry(entry["label"], float(entry["data"]["time"]), _frozen_at(entry, blob), entry["bups"], shown.get_image() if shown != null else null, blob))
-	SaveGame.write(SaveGame.make(running, main_at, frozen, world_saved, world_saved - game_began, _next_dish_number, _labels_given, _label_of, tracker.to_dict()), save_path)
+		frozen.append(SaveGame.frozen_entry(entry, blob, game_began))
+	SaveGame.write(SaveGame.make(running, main_at, frozen, clock_saved, _next_dish_number, _labels_given, _label_of, tracker.to_dict()), save_path)
 
 
 func _notification(what: int) -> void:
@@ -1132,8 +1116,10 @@ func thaw(entry: Dictionary) -> void:
 		return
 	blob.host.merge(entry["host"], true)
 	var now := world_time()
+	var frozen_world := _frozen_at(entry, blob)
 	var history: Dictionary = (entry["host"]["history"] as Dictionary).duplicate(true)
-	DishHistory.pad(history, _frozen_at(entry, blob), now)  # (the graph's time axis stays the world's)
+	DishHistory.pad(history, frozen_world, now)  # (the graph's time axis stays the world's)
+	history["history_origin"] = float(history.get("history_origin", 0.0)) + (frozen_world - float(blob.world.get("time", frozen_world)))  # (a blob a load left as saved has its history origin on the clock it was saved on: it moves to this one at the thaw, by the world time the dish was frozen at less the blob's own time)
 	blob.host["history"] = history
 	var d := _put_back(blob, entry["label"])  # (not struck: a new dish under its number would put founders' records under the frozen dish's own ids)
 	if d == null:

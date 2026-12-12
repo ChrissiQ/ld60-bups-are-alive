@@ -35,18 +35,18 @@ extends SceneTree
 ##    the dish card's freeze and trash buttons are hidden; experiment 2 opens only the nutrient tools; the last experiment's banner names what is new and
 ##    everything opens. A game with no bup alive is not saved, and asks the world for nothing.
 ##  - Its save, written to a scratch file with two running dishes (the second in the main view) and a frozen one that has the highest world number and whose freeze has not answered when the save is asked, has the
-##    keys clock, dishes, frozen, goals, label_of, labels_given, main, next_dish_number, version and world_time. Loaded 5,000 s of world time later, the
+##    keys clock, dishes, frozen, goals, label_of, labels_given, main, next_dish_number and version. Loaded 5,000 s of world time later, the
 ##    game's clock carries on from what it was (|shown - saved| < 1e-6 s); both running dishes are back with their world numbers, labels and bups and the
 ##    saved main dish is in view; the frozen dish is on the shelf with its number, label, count and the game-clock time it was frozen at; unfrozen, it is
 ##    handed to the world with the world block it was frozen with, exactly (the blob's own time, its plankton's and bloom's times: DishWorld.load_blob moves
-##    them from there, as for a freeze and an unfreeze without a save; the world's clock moved by gap = the world time at the load less the saved one, 5,000 s
-##    and more), its history origin moved by gap, and its history padded by the samples from the world time it was frozen at plus gap to the unfreeze (the
-##    save's `frozen_at`, which the freeze's own blob time is: the plankton and the bloom are given it a time away from 0), and it runs under its label with
-##    its bups. A pipette after the load (before the unfreeze) makes a dish numbered past the frozen dish's.
-##  - Saved again, still frozen, after the load: `frozen_at` is the first one plus gap and the blob's world block is as first saved. Loaded in a world
-##    whose clock is behind (a new program run: 5,000 s or so back, a negative gap) and unfrozen, the dish has the first world block still, its history
-##    origin moved by both gaps, and the pad counted from the first `frozen_at` plus both gaps. A thaw the memory budget refuses, with the save
-##    asked before the screen has seen the refusal (the entry still says thawing): the dish is in the save as frozen, not lost between the two lists.
+##    them from there, as for a freeze and an unfreeze without a save; the world's clock moved by gap = the world time at the load less the one at the save, 5,000 s
+##    and more), its history origin moved by gap, and its history padded by the samples from the freeze moment on the game's clock (`frozen_at`) plus the game's
+##    beginning, to the unfreeze, and it runs under its label with its bups. A pipette after the load (before the unfreeze) makes a dish numbered past the frozen dish's.
+##  - Saved again, still frozen, after the load: `frozen_at` is the same on the game's clock and the blob's world block and history origin are as first saved (a load
+##    leaves a frozen blob as it was). Loaded in a world whose clock is behind (a new program run: 5,000 s or so back, a negative gap) and unfrozen, the dish has the
+##    first world block still, its history origin moved by both gaps, and the pad counted from the freeze moment on the game's clock plus both gaps. A thaw the
+##    memory budget refuses, with the save asked before the screen has seen the refusal (the entry still says thawing): the dish is in the save as frozen, not lost
+##    between the two lists.
 ##  - The question after a pipette holds the game until a button answers; Freeze is an answer, and play goes on.
 
 const SCRATCH := "user://freezer_test_save.json"
@@ -346,6 +346,8 @@ func _save(fake: FakeWorld) -> void:
 	TestUtil.check(m.dishes.size() == 2 and m.freezer_shelf.entries.size() == 1 and n_third > n_first and n_third > n_second, "two dishes run and one is frozen, the frozen one with the highest number")
 	TestUtil.check(FreezerShelf.is_freezing(entry), "the frozen dish's freeze has not answered when the save is asked")
 	var shown: float = m.world_time() - m.game_began
+	var world_at_save: float = m.world_time()
+	var game_began_first: float = m.game_began
 	m.save_game()
 	fake.reply_frames = 1
 	var frozen_blob: DishBlob = (entry["reply"] as SimReply).value()
@@ -353,11 +355,11 @@ func _save(fake: FakeWorld) -> void:
 	var written: Variant = JSON.parse_string(FileAccess.get_file_as_string(SCRATCH))
 	var keys: Array = (written as Dictionary).keys() if written is Dictionary else []
 	keys.sort()
-	TestUtil.check(keys == ["clock", "dishes", "frozen", "goals", "label_of", "labels_given", "main", "next_dish_number", "version", "world_time"], "a save holds the dishes, the frozen dishes, the clock, the numbering and the goals (%s)" % [keys])
+	TestUtil.check(keys == ["clock", "dishes", "frozen", "goals", "label_of", "labels_given", "main", "next_dish_number", "version"], "a save holds the dishes, the frozen dishes, the clock, the numbering and the goals (%s)" % [keys])
 	var saved := SaveGame.read(SCRATCH)
 	TestUtil.check(not saved.is_empty() and saved["dishes"].size() == 2 and saved["frozen"].size() == 1 and int(saved["label_of"].size()) == 3, "it holds both running dishes, the frozen one (its freeze answered by the time the save did) and the three labels")
 	TestUtil.check(frozen_blob != null and not frozen_blob.world["plankton"].is_empty() and frozen_blob.world["bloom_density"] > 0.0 and frozen_world_time > 1000.0, "the frozen dish's world block has a plankton and a bloom due, at a time that is not 0")
-	TestUtil.check(saved.get("frozen", []).size() == 1 and absf(float(saved["frozen"][0]["frozen_at"]) - frozen_world_time) < 1e-6, "its save has the world time the dish was frozen at, on the clock it was saved on (%s, the blob's time %.3f)" % [saved["frozen"][0].get("frozen_at"), frozen_world_time])
+	TestUtil.check(saved.get("frozen", []).size() == 1 and absf(float(saved["frozen"][0]["frozen_at"]) - (frozen_world_time - game_began_first)) < 1e-6, "its save has the moment the dish was frozen at, on the game's clock (%s, the blob's time %.3f less the game's %.3f)" % [saved["frozen"][0].get("frozen_at"), frozen_world_time, game_began_first])
 	TestUtil.check(saved.get("frozen", []).size() == 1 and (SaveGame.picture_of(saved["frozen"][0]) == null) == (entry["picture"] == null), "the frozen dish's picture is in it when the shelf has one")
 	m.queue_free()
 	await process_frame
@@ -370,7 +372,7 @@ func _save(fake: FakeWorld) -> void:
 	m.save_path = SCRATCH
 	root.add_child(m)
 	var carried: float = m.world_time() - m.game_began
-	var gap: float = m.world_time() - float(saved["world_time"])
+	var gap: float = m.world_time() - world_at_save
 	TestUtil.check(gap > 4999.0, "the world's clock has moved on since the save (%.1f s)" % gap)
 	TestUtil.check(absf(carried - shown) < 1e-6 and shown > 0.0, "the game's clock carries on from the save (%.3f, saved at %.3f), not from the world's (%.1f)" % [carried, shown, m.world_time()])
 	for i in 4:
@@ -396,14 +398,16 @@ func _save(fake: FakeWorld) -> void:
 	var made: Dish = m.dish
 	TestUtil.check(made.number > most_number and m.dishes.size() == 3, "a pipette after the load takes a world number past every saved dish's (%d, the highest saved %d)" % [made.number, most_number])
 
-	# Saved again with the dish still frozen: its freeze moment is on this clock, its blob's world block as first saved.
-	var frozen_at_first := frozen_world_time + gap
+	# Saved again with the dish still frozen: the freeze moment is the same on the game's clock, its blob's world block and history origin as first saved (a load leaves a frozen blob as it was).
+	var frozen_at_first := frozen_world_time + gap  # (the freeze moment on the clock this load's world is on: the pad's control below)
+	var frozen_at_game := frozen_world_time - game_began_first  # (the freeze moment on the game's clock, the same in every save)
+	var world_at_second_save: float = m.world_time()
 	m.save_game()
 	var saved_again := SaveGame.read(SCRATCH)
 	var again_blob: DishBlob = DishCodec.read_blob(saved_again["frozen"][0]["dish"]) if not saved_again.is_empty() and saved_again["frozen"].size() == 1 else null
-	TestUtil.check(again_blob != null and absf(float(saved_again["frozen"][0]["frozen_at"]) - frozen_at_first) < 1e-6, "a second save writes the freeze moment on the new clock (%s, expected %.3f)" % [saved_again["frozen"][0].get("frozen_at") if again_blob != null else "none", frozen_at_first])
+	TestUtil.check(again_blob != null and absf(float(saved_again["frozen"][0]["frozen_at"]) - frozen_at_game) < 1e-6, "a second save writes the same freeze moment on the game's clock (%s, expected %.3f)" % [saved_again["frozen"][0].get("frozen_at") if again_blob != null else "none", frozen_at_game])
 	TestUtil.check(again_blob != null and again_blob.world == frozen_blob.world, "...and the blob's world block as first saved")
-	TestUtil.check(again_blob != null and absf(float(again_blob.host["history"]["history_origin"]) - (origin_before + gap)) < 1e-6, "...and the history origin on the new clock")
+	TestUtil.check(again_blob != null and absf(float(again_blob.host["history"]["history_origin"]) - origin_before) < 1e-6, "...and the history origin as first saved")
 
 	# The unfreeze hands the world the blob as it was frozen: the simulation moves what was due on from the blob's own time (DishWorld.load_blob), as for a freeze and
 	# an unfreeze without a save. The history goes level from the moment it was frozen at, on this clock, to now.
@@ -430,7 +434,7 @@ func _save(fake: FakeWorld) -> void:
 	m = load(Scenes.GAME).instantiate()
 	m.save_path = SCRATCH
 	root.add_child(m)
-	var gap_back: float = m.world_time() - float(saved_again["world_time"])
+	var gap_back: float = m.world_time() - world_at_second_save
 	TestUtil.check(gap_back < -4000.0, "the new world's clock is behind the save's (%.1f s)" % gap_back)
 	m.toolbar.set_paused(false)
 	m.sim_speed = 600.0
@@ -438,8 +442,8 @@ func _save(fake: FakeWorld) -> void:
 		await process_frame
 	m.sim_speed = 1.0
 	var back_entry: Dictionary = m.freezer_shelf.entries[0] if m.freezer_shelf.entries.size() == 1 else {}
-	var frozen_at_back := frozen_at_first + gap_back
-	TestUtil.check(not back_entry.is_empty() and absf(float(back_entry["frozen_at"]) - frozen_at_back) < 1e-6 and m.world_time() > frozen_at_back + 200.0, "the loaded dish's freeze moment is on the new clock, and the world has gone on since (%.1f, now %.1f)" % [frozen_at_back, m.world_time()])
+	var frozen_world_back := frozen_at_first + gap_back  # (the freeze moment on this world's clock)
+	TestUtil.check(not back_entry.is_empty() and absf(float(back_entry["frozen_at"]) - frozen_at_game) < 1e-6 and m.world_time() > frozen_world_back + 200.0, "the loaded dish's freeze moment is on the game's clock, and the world has gone on since (%.1f, now %.1f)" % [frozen_world_back, m.world_time()])
 	unfrozen_at = m.world_time()
 	m.thaw(back_entry)
 	for i in 4:
@@ -448,7 +452,7 @@ func _save(fake: FakeWorld) -> void:
 	handed = thaws[-1]["args"]["blob"] if not thaws.is_empty() else null
 	TestUtil.check(handed != null and handed.world == frozen_blob.world, "loaded in a world whose clock is behind, the dish is still handed over with the world block it was frozen with")
 	TestUtil.check(handed != null and absf(float(handed.host["history"]["history_origin"]) - (origin_before + gap + gap_back)) < 1e-6, "its history origin is moved by both gaps")
-	var padded_back := clampi(DishHistory.boundary_of(unfrozen_at) - DishHistory.boundary_of(frozen_at_back), 0, DishHistory.LEN)
+	var padded_back := clampi(DishHistory.boundary_of(unfrozen_at) - DishHistory.boundary_of(frozen_world_back), 0, DishHistory.LEN)
 	var unshifted_back := clampi(DishHistory.boundary_of(unfrozen_at) - DishHistory.boundary_of(frozen_at_first), 0, DishHistory.LEN)
 	TestUtil.check(handed != null and padded_back > unshifted_back and (handed.host["history"]["history"]["pop"] as Array).size() == samples_before + padded_back, "its history is padded from the freeze moment on the newest clock (%d samples, %d before, %d padded, not %d)" % [(handed.host["history"]["history"]["pop"] as Array).size() if handed != null else -1, samples_before, padded_back, unshifted_back])
 

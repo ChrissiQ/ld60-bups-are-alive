@@ -4,28 +4,42 @@ extends RefCounted
 ## - `version`;
 ## - `dishes`: the running dishes in the order of the tabs, each a `dish_entry` ({label: the number it is shown by, dish: a dish blob as `DishCodec.write_blob`
 ##   makes it, which carries the dish's family records, history and watch list}); `main`: the index in `dishes` of the dish in the main view;
-## - `frozen`: the freezer's dishes in its order, each a `frozen_entry` ({label, time: when it was frozen on the game's clock, frozen_at: the world time it was frozen at, on the clock the save was made on, bups, picture: the shelf row's PNG as
+## - `frozen`: the freezer's dishes in its order, each a `frozen_entry` ({label, time: when it was frozen on the game's clock, frozen_at: the world time its blob was taken at, on the game's clock, bups, picture: the shelf row's PNG as
 ##   `DishCodec.pack_bytes` makes it, dish: its blob});
-## - `world_time`: the world's clock the dishes were saved at, and `clock`: the game's clock then (the world's less the world time the game began at);
+## - `clock`: the game's clock the dishes were saved at (the world's less the world time the game began at);
 ## - the numbering of the game's dishes: `next_dish_number` (the world number the next dish takes), `labels_given` (the shown numbers handed out so far) and `label_of`
 ##   (pairs of a dish's world number and the number it was shown by, for every dish the game has had);
 ## - `goals` (`GoalTracker.to_dict`).
 ## A save holds one running dish and no frozen one until the player has used the pipette. The functions take a path so that a test can use a scratch file.
 
 const PATH := "user://save.json"
-const VERSION := 4  ## a save of another version is taken for no save at all (it is never read, and the next one overwrites it)
+const VERSION := 5  ## a save of another version is taken for no save at all (it is never read, and the next one overwrites it)
 
 
 static func has_save(path := PATH) -> bool:
 	return not read(path).is_empty()
 
 
+## Writes `data` to `path` whole: to a temporary file beside it, closed, and renamed over `path` only once every write has succeeded (so a
+## failed write leaves the old save as it was). False, with a warning and the temporary file gone, when any step fails.
 static func write(data: Dictionary, path := PATH) -> bool:
-	var file := FileAccess.open(path, FileAccess.WRITE)
+	var tmp := path + ".tmp"
+	var file := FileAccess.open(tmp, FileAccess.WRITE)
 	if file == null:
 		push_warning("Could not write save: %s" % error_string(FileAccess.get_open_error()))
 		return false
 	file.store_string(JSON.stringify(data.merged({"version": VERSION})))  # without altering the caller's dictionary
+	var err := file.get_error()
+	file.close()
+	if err != OK:
+		push_warning("Could not write save: %s" % error_string(err))
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp))
+		return false
+	err = DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp), ProjectSettings.globalize_path(path))
+	if err != OK:
+		push_warning("Could not write save: %s" % error_string(err))
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp))
+		return false
 	return true
 
 
@@ -34,11 +48,34 @@ static func dish_entry(label: int, blob: DishBlob) -> Dictionary:
 	return {"label": label, "dish": DishCodec.write_blob(blob)}
 
 
-## A frozen dish's part of a save: `picture` is its shelf row's image (null: none), `time` when it was frozen on the game's clock, `frozen_at` the world time it
-## was frozen at (on the clock of the world being saved).
-static func frozen_entry(label: int, time: float, frozen_at: float, bups: int, picture: Image, blob: DishBlob) -> Dictionary:
-	var png := picture.save_png_to_buffer() if picture != null else PackedByteArray()
-	return {"label": label, "time": time, "frozen_at": frozen_at, "bups": bups, "picture": DishCodec.pack_bytes(png), "dish": DishCodec.write_blob(blob)}
+## A frozen dish's part of a save, from its freezer shelf entry and its blob: `time` when it was frozen on the game's clock, `frozen_at` the world
+## time its blob was taken at, on the game's clock (the entry's, else the blob's world time less the game's), `bups` its count, `picture` its shelf
+## row's image.
+static func frozen_entry(entry: Dictionary, blob: DishBlob, game_began: float) -> Dictionary:
+	var picture: Texture2D = entry.get("picture")
+	var png := picture.get_image().save_png_to_buffer() if picture != null else PackedByteArray()
+	var frozen_at: float = float(entry.get("frozen_at", float(blob.world.get("time", 0.0)) - game_began))
+	return {"label": int(entry["label"]), "time": float(entry["data"]["time"]), "frozen_at": frozen_at, "bups": int(entry["bups"]),
+			"picture": DishCodec.pack_bytes(png), "dish": DishCodec.write_blob(blob)}
+
+
+## The freezer shelf entry of a save's frozen entry and the blob it holds: the dish's world number, its label, the time it was frozen on the game's
+## clock and its `frozen_at` (as saved, on the game's clock), its count, its picture, its host (a shallow copy of the blob's, its own dictionary, so
+## a thaw writing the padded history into the blob's host leaves the entry's as it was) and a reply that holds the blob.
+static func shelf_entry(saved: Dictionary, blob: DishBlob) -> Dictionary:
+	var picture := picture_of(saved)
+	var reply := SimReply.new()
+	reply.complete(blob)
+	return {
+		"number": blob.number(),
+		"label": int(saved["label"]),
+		"data": {"time": float(saved["time"])},
+		"frozen_at": float(saved["frozen_at"]),
+		"host": blob.host.duplicate(),
+		"bups": int(saved["bups"]),
+		"picture": ImageTexture.create_from_image(picture) if picture != null else null,
+		"reply": reply,
+	}
 
 
 ## The image of a `frozen_entry` (null: it had none, or it is not a picture).
@@ -50,13 +87,14 @@ static func picture_of(entry: Dictionary) -> Image:
 	return image if image.load_png_from_buffer(bytes) == OK else null
 
 
-## A save of the parts a game has: `running` (`dish_entry`s) with `main` the index of the one in view, `frozen` (`frozen_entry`s), the world's clock and the game's, the game's
-## numbering (`label_of`: world number -> the number it was shown by) and its goals.
-static func make(running: Array, main: int, frozen: Array, world_time: float, clock: float, next_dish_number: int, labels_given: int, label_of: Dictionary, goals: Dictionary) -> Dictionary:
+## A save of the parts a game has: `running` (`dish_entry`s) with `main` the index of the one in view, `frozen` (`frozen_entry`s), the game's clock
+## (`clock`: the world's less the world time the game began at), the game's numbering (`label_of`: world number -> the number it was shown by) and its
+## goals.
+static func make(running: Array, main: int, frozen: Array, clock: float, next_dish_number: int, labels_given: int, label_of: Dictionary, goals: Dictionary) -> Dictionary:
 	var pairs := []
 	for world_number: int in label_of:
 		pairs.append([world_number, label_of[world_number]])
-	return {"dishes": running, "main": main, "frozen": frozen, "world_time": world_time, "clock": clock, "next_dish_number": next_dish_number,
+	return {"dishes": running, "main": main, "frozen": frozen, "clock": clock, "next_dish_number": next_dish_number,
 			"labels_given": labels_given, "label_of": pairs, "goals": goals}
 
 
@@ -87,7 +125,7 @@ static func delete(path := PATH) -> void:
 static func _shaped(save: Dictionary) -> bool:
 	if not (save.get("goals") is Dictionary):
 		return false
-	for key: String in ["main", "world_time", "clock", "next_dish_number", "labels_given"]:
+	for key: String in ["main", "clock", "next_dish_number", "labels_given"]:
 		if not Validate.is_number(save.get(key)):
 			return false
 	var running: Variant = save.get("dishes")
