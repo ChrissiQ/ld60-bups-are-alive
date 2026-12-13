@@ -745,12 +745,12 @@ func _empty_last_dish() -> void:
 	m = TestUtil.goal_game(self, SCRATCH, true)
 	await process_frame
 	var several_loaded: Dish = m.dish
-	TestUtil.check(m.dishes.size() == 1 and m.dishes.has(several_loaded) and m.freezer_shelf.entries.size() == 1, "the loaded game has the empty dish in view and the frozen one on the shelf")
-	TestUtil.check(m._left_empty == several_loaded and not m.holds.has(&"end") and not m.end_dialog.visible and m._extinct_queue.is_empty(), "the empty dish is the last one, not extinct again, with no end of the game")
+	TestUtil.check(m.dishes.size() == 1 and m.dishes.has(several_loaded) and m.freezer_shelf.entries.size() == 1, "after several dead dishes, the loaded game has the empty dish in view and the frozen one on the shelf")
+	TestUtil.check(m._left_empty == several_loaded and not m.holds.has(&"end") and not m.end_dialog.visible and m._extinct_queue.is_empty(), "after several dead dishes, the empty dish is the last one, not extinct again, with no end of the game")
 	m.thaw(m.freezer_shelf.entries[0])
 	for i in 5:
 		await process_frame  # (the unfrozen dish comes back under its own number)
-	TestUtil.check(m.dishes.size() == 1 and m.dish != several_loaded and m.dishes.has(m.dish), "the unfrozen dish takes the empty dish's place")
+	TestUtil.check(m.dishes.size() == 1 and m.dish != several_loaded and m.dishes.has(m.dish), "after several dead dishes, the unfrozen dish takes the empty dish's place")
 	m.queue_free()
 	await process_frame
 
