@@ -2,9 +2,9 @@ extends Node2D
 
 const BANNER_SECONDS := 7.0
 const BANNER_BRIEF_SECONDS := 1.5  ## how long a short banner stays up
-const PIPETTE_PULSE_SECONDS := 0.5  ## the pipette button's fade each way while the timer holds the game
-const PIPETTE_PULSE_LOW := 0.35  ## the opacity it fades to
-const PIPETTE_STILL_ALPHA := 0.5  ## its opacity under reduced motion (lit, not pulsing)
+const PULSE_SECONDS := 0.5  ## a fade each way of the pipette's button while the timer holds the game, and the banner's fade back in when it blinks
+const PULSE_LOW := 0.35  ## the opacity they fade to or from
+const PIPETTE_STILL_ALPHA := 0.5  ## the pipette button's opacity under reduced motion (lit, not pulsing)
 const TUTORIAL_ZOOM := 6.0  ## how close the tutorial brings the camera to a bup it asks the player to click
 const TUTORIAL_BUP_PIXELS := 18.0  ## the lit square round that bup is this far out on each side
 const MAX_DISHES := 999  ## the most dishes running at once, and the highest number a dish is shown by: an interface choice (three digits), not the world's limit (GpuLayout.D_MAX rows)
@@ -75,7 +75,7 @@ var _labels_given := 0  ## the shown numbers handed out so far this game: one by
 var _label_of := {}  ## world number -> the number it was shown by, for every dish of this game (a bup that moved to a dish since gone names it so)
 var game_began := 0.0  ## the world time this game began at: the world's clock runs from the start of the program, so what the screen shows is the time since
 var _world_last := -1.0  ## the world's time at the last frame (-1: none yet)
-var holds: PlayHolds  ## what holds the game besides the player: the pipette's timer (&"pipette"), the question about the old dish (&"old_dish"), the tour (&"tour"), the end of the game (&"end"), and quietly the wait for the simulation's answer to a pipette, an unfreeze or a save (&"sim_reply"; a freeze holds nothing: its row in the freezer says it is under way)
+var holds: PlayHolds  ## what holds the game besides the player: the pipette's timer (&"pipette"), the question about the old dish (&"old_dish"), the tour (&"tour"), the last dish left empty (&"empty"), the end of the game (&"end"), and quietly the wait for the simulation's answer to a pipette, an unfreeze or a save (&"sim_reply"; a freeze holds nothing: its row in the freezer says it is under way)
 var _pipette_hours := 0.0  ## the pipette timer: the game pauses for the pipette every this many simulated hours (0: off)
 var _pipette_clock := 0.0  ## simulated seconds since the last pause for the pipette
 var _pipette_pulse: Tween
@@ -97,7 +97,8 @@ var _by_row := {}  ## world row -> the running dish in it (`_dish_in_row`)
 var _by_row_count := -1  ## how many dishes ran when `_by_row` was made
 var _to_record: Array = []  ## parked dishes holding history samples not yet recorded, oldest first (`_record_parked_history`; untyped: one may be freed meanwhile)
 var _save_pending: SimReply = null  ## a save waiting for the simulation's dishes (the goal's: the quit save waits for them instead)
-var _left_empty: Dish = null  ## the last running dish, died out while dishes are frozen: the next unfrozen dish takes its place
+var _left_empty: Dish = null  ## the last running dish, empty while dishes are frozen: the game cannot be played until an unfrozen dish takes its place (`_leave_empty`)
+var _banner_flash: Tween
 var _vitals_full_width := 0.0  ## the width the top bar's readout keeps in one row: its longest possible text with the playback speed at its end (see _measure_readouts)
 var _vitals_short_width := 0.0  ## and with the speed in the second row
 var _speed_width := 0.0  ## the width the speed readout keeps in the second row: its longest possible text
@@ -157,6 +158,7 @@ func _ready() -> void:
 		sim_speed = multiplier
 		achieved_speed = multiplier)
 	toolbar.pause_toggled.connect(_set_paused)
+	toolbar.resume_refused.connect(_on_resume_refused)
 	end_dialog.confirmed.connect(_start_again)
 	end_dialog.get_cancel_button().pressed.connect(_quit_to_menu)  # (only the button leaves: the window's cross and Escape do not, so the choice is always a deliberate one)
 	end_dialog.visibility_changed.connect(func() -> void:
@@ -296,7 +298,7 @@ func _frozen_at(entry: Dictionary, blob: DishBlob) -> float:
 
 ## Puts back the game a save holds (`SaveGame`): every running dish, the main view on the one that was in it, the frozen dishes on the freezer's shelf, the
 ## game's clock and numbering and the goals. The scene's own dish takes the one that was in the main view. A save whose running dish has no bups and that holds a
-## frozen dish is put back as the empty last dish (`_left_empty`), the state the game is in after the player resumes past "died out". False, with nothing changed,
+## frozen dish is put back as the empty last dish (`_leave_empty`). False, with nothing changed,
 ## when a dish of the save cannot be read, or when it holds an empty running dish and nothing frozen (the game never writes such a save, and nothing would end it).
 func _load_game(data: Dictionary) -> bool:
 	var running: Array[DishBlob] = []
@@ -332,7 +334,7 @@ func _load_game(data: Dictionary) -> bool:
 		if d.row >= 0:
 			_asked_rows[d.row] = d
 	if not has_bups and main_dish != null:
-		_left_empty = main_dish  # (the empty last dish: the next unfrozen dish takes its place, with no pause, banner or end of the game)
+		_leave_empty(main_dish)
 	for k in frozen.size():
 		freezer_shelf.add(SaveGame.shelf_entry(data["frozen"][k], frozen[k]))  # (its history origin moves at the thaw, not here)
 	tracker.from_dict(data["goals"])
@@ -523,7 +525,10 @@ func _process(delta: float) -> void:
 	_show_memory_warning()
 	_banner_left = maxf(0.0, _banner_left - delta)
 	if _banner_left == 0.0:
-		banner.text = ""
+		if _left_empty != null:
+			_show_left_empty()
+		else:
+			banner.text = ""
 	stage_input.update_pointer()
 	_tutorial_look()
 	_update_info_panel()
@@ -820,8 +825,7 @@ func _thawed(row: int) -> void:
 	if _left_empty != null and dishes.has(_left_empty) and dishes.has(d):
 		set_main_dish(d)
 		_remove_dish(_left_empty)
-		_show_banner("", 0.0)
-	_left_empty = null
+	_release_empty()
 	_sync_reply_hold()
 
 
@@ -867,8 +871,8 @@ func _begin_pipette_wait() -> void:
 		button.modulate.a = PIPETTE_STILL_ALPHA
 		return
 	_pipette_pulse = create_tween().set_loops()
-	_pipette_pulse.tween_property(button, "modulate:a", PIPETTE_PULSE_LOW, PIPETTE_PULSE_SECONDS).set_trans(Tween.TRANS_SINE)
-	_pipette_pulse.tween_property(button, "modulate:a", 1.0, PIPETTE_PULSE_SECONDS).set_trans(Tween.TRANS_SINE)
+	_pipette_pulse.tween_property(button, "modulate:a", PULSE_LOW, PULSE_SECONDS).set_trans(Tween.TRANS_SINE)
+	_pipette_pulse.tween_property(button, "modulate:a", 1.0, PULSE_SECONDS).set_trans(Tween.TRANS_SINE)
 
 
 func _end_pipette_wait(resume: bool) -> void:
@@ -1314,10 +1318,10 @@ func _click(world: Vector2) -> void:
 
 
 ## The memory warning (PoolLimits.warning_state) as the banner while it holds, kept up a moment at a time; it never replaces a banner
-## about something else (the player's action, a goal), which comes first and leaves it to return.
+## about something else (the player's action, a goal, the last dish left empty), which comes first and leaves it to return.
 func _show_memory_warning() -> void:
 	var state := PoolLimits.warning_state(WorldClient.shared().latest().timing)
-	if state == "":
+	if state == "" or _left_empty != null:
 		return
 	var text := Strings.t("banner.memory_stalled" if state == PoolLimits.WARN_STALLED else "banner.memory_near")
 	var ours := banner.text == Strings.t("banner.memory_stalled") or banner.text == Strings.t("banner.memory_near")
@@ -1363,15 +1367,15 @@ func _announce_extinct() -> void:
 		set_main_dish(d)
 	toolbar.set_paused(true)
 	if dishes.size() == 1:
-		_settle_last_dish()  # (the last dish: the game is over if the freezer is empty, else it waits as `_left_empty` for an unfreeze)
+		_settle_last_dish()
 		if _left_empty == d:
-			_show_banner(Strings.t("hud.banner_extinct_frozen", [_dish_numbers[d]]), 1e9)
+			_show_left_empty()  # (over whatever banner was up)
 		return
 	_show_banner(Strings.t("hud.banner_dish_extinct", [_dish_numbers[d]]), 1e9)
 
 
 ## Settles a game whose running dishes are all empty (a snapshot has shown each with no bups): the dish in view stays as the last one, any other goes, and
-## the game is over if the freezer is empty, else the last one waits as `_left_empty` for the next unfrozen dish to take its place. It waits while a thaw
+## the game is over if the freezer is empty, else the last one waits for an unfrozen dish to take its place (`_leave_empty`). It does nothing while a thaw
 ## or a pipette is under way (either can bring bups), and while one of several dishes that died out is still to be retired (`_retire_extinct`). Called once
 ## a frame, so whatever emptied the last dish or the freezer is seen, and by `_announce_extinct`, whose banner follows the outcome.
 func _settle_last_dish() -> void:
@@ -1386,16 +1390,52 @@ func _settle_last_dish() -> void:
 			_remove_dish(d)
 	if freezer_shelf.entries.is_empty():
 		_game_over()
-	else:
-		_left_empty = dish
+	elif _left_empty != dish:
+		_leave_empty(dish)
+
+
+## `d` is the last running dish and empty, with dishes frozen: there is nothing to play, so the game stays paused until an unfrozen dish has taken its place
+## (`_thawed`) or the game is over. The screen says so: the banner stays (`_show_left_empty`) and the speed buttons are off.
+func _leave_empty(d: Dish) -> void:
+	_left_empty = d
+	_extinct_queue.clear()
+	_view_before_extinct = null
+	holds.hold(&"empty")
+	toolbar.set_speeds_locked(Strings.t("toolbar.speed_locked_reason"))
+
+
+## Play can go on, if anything else lets it; the game stays paused until the player resumes it.
+func _release_empty() -> void:
+	_left_empty = null
+	holds.release(&"empty", PlayHolds.Then.STAY)
+	toolbar.set_speeds_locked("")
+
+
+## The banner while the last dish is left empty. Another banner can replace it for its time.
+func _show_left_empty() -> void:
+	_show_banner(Strings.t("hud.banner_extinct_frozen", [_dish_numbers[_left_empty]]), 0.0)
+
+
+## A key asked for play, which the empty last dish does not allow: the banner that says why is brought back if another is up, and blinks.
+func _on_resume_refused() -> void:
+	if _left_empty == null:
+		return
+	_show_left_empty()
+	if UserSettings.reduce_motion:
+		return
+	if _banner_flash != null:
+		_banner_flash.kill()
+	banner.modulate.a = PULSE_LOW
+	_banner_flash = create_tween()
+	_banner_flash.tween_property(banner, "modulate:a", 1.0, PULSE_SECONDS).set_trans(Tween.TRANS_SINE)
 
 
 ## The game is over: the last dish has no bups and nothing is frozen. Only starting again or quitting to the menu go on. It also lets go of
-## `_left_empty`, so the dish `_start_again` reuses is not taken for the last one by the next unfreeze.
+## `_left_empty`: `_start_again` uses the same dish.
 func _game_over() -> void:
 	_extinct_queue.clear()
 	_view_before_extinct = null
-	_left_empty = null
+	_release_empty()
 	holds.hold(&"end")
 	pause_ring.visible = false  # (the game is over, not paused: the dialog says what happened)
 	end_dialog.dialog_text = Strings.t("hud.end_text") + "\n" + Strings.t("hud.end_survived", [SimClock.format(dish.time - game_began)])
@@ -1404,12 +1444,7 @@ func _game_over() -> void:
 
 ## Play was resumed after a dish went extinct: it is deleted as though it had never been, and the view goes to its neighbour.
 func _retire_extinct() -> void:
-	if _extinct_queue.is_empty() or holds.has(&"end"):
-		return
-	if dishes.size() < 2:  # (the last running dish died out while others are frozen: it stays, empty, until one is unfrozen)
-		_extinct_queue.clear()
-		_view_before_extinct = null
-		_show_banner("", 0.0)
+	if _extinct_queue.is_empty() or holds.has(&"end") or dishes.size() < 2:  # (the last running dish is `_settle_last_dish`'s)
 		return
 	var d: Dish = _extinct_queue.pop_front()
 	if d == dish and _view_before_extinct != null and dishes.has(_view_before_extinct) and _view_before_extinct != d and not _extinct_queue.has(_view_before_extinct):

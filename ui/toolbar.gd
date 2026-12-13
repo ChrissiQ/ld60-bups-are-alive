@@ -10,6 +10,7 @@ signal zoom_in_requested
 signal zoom_out_requested
 signal speed_selected(multiplier: float)
 signal pause_toggled(paused: bool)
+signal resume_refused  ## a key asked for play while `resume_locked`
 
 @onready var select_button: Button = %SelectButton
 @onready var pan_button: Button = %PanButton
@@ -66,9 +67,14 @@ func _exit_tree() -> void:
 	KeyBindings.unlisten(_apply_keys)
 
 
+## The buttons that play, slowest first.
+func _speed_buttons() -> Array[Button]:
+	return [speed_1_button, speed_100_button, speed_1000_button, speed_ultra_button]
+
+
 ## While paused, the speed that play would go back to is outlined (so Space has a visible answer); while playing, the lit one says it.
 func _mark_resume() -> void:
-	for button: Button in [speed_1_button, speed_100_button, speed_1000_button, speed_ultra_button]:
+	for button in _speed_buttons():
 		button.theme_type_variation = &"ToolButtonArmed" if pause_button.button_pressed and button == _last_play else &"ToolButton"
 
 
@@ -87,7 +93,10 @@ func set_paused(paused: bool) -> void:
 
 
 func _shortcut_input(event: InputEvent) -> void:
-	if KeyBindings.matches("pause", event):
+	var pause_key := KeyBindings.matches("pause", event)
+	if resume_locked and (pause_key or _speed_buttons().any(func(button: Button) -> bool: return KeyBindings.matches(button.get_meta("action"), event))):
+		resume_refused.emit()
+	if pause_key:
 		set_paused(not pause_button.button_pressed)
 		get_viewport().set_input_as_handled()
 
@@ -95,8 +104,9 @@ func _shortcut_input(event: InputEvent) -> void:
 ## The next slower (-1) or faster (+1) speed: from a pause it goes to the slowest or fastest, at the ends it stays.
 func step_speed(direction: int) -> void:
 	if resume_locked:
+		resume_refused.emit()
 		return
-	var speeds := [speed_1_button, speed_100_button, speed_1000_button, speed_ultra_button]
+	var speeds := _speed_buttons()
 	var at := speeds.find(_last_play) if not pause_button.button_pressed else (-1 if direction > 0 else speeds.size())
 	speeds[clampi(at + direction, 0, speeds.size() - 1)].button_pressed = true
 
@@ -122,6 +132,18 @@ func select_tool(tool: Tool) -> void:
 ## tool the toolbar falls back to Select, so the screen is never left holding a tool it can't use.
 func set_tool_locked(tool: Tool, locked: bool, reason := "") -> void:
 	var button: Button = _tool_buttons[tool]
+	_set_locked(button, locked, reason)
+	if locked and button.button_pressed:
+		select_tool(Tool.SELECT)
+
+
+## Greys out the speed buttons, which say why, or gives them back (`reason` ""). What keeps the game from playing is `resume_locked`.
+func set_speeds_locked(reason: String) -> void:
+	for button in _speed_buttons():
+		_set_locked(button, reason != "", reason)
+
+
+func _set_locked(button: Button, locked: bool, reason: String) -> void:
 	button.disabled = locked
 	var base := button.get_meta("tooltip", button.tooltip_text) as String
 	button.set_meta("tooltip", base)
@@ -130,8 +152,6 @@ func set_tool_locked(tool: Tool, locked: bool, reason := "") -> void:
 	else:
 		button.remove_meta("lock_reason")
 	button.tooltip_text = Strings.t("toolbar.locked", [base, reason]) if locked and reason != "" else base
-	if locked and button.button_pressed:
-		select_tool(Tool.SELECT)
 
 
 func _setup_tool(button: Button, tool: Tool, group: ButtonGroup, description: String, action: String) -> void:

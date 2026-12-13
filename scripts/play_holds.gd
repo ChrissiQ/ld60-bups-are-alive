@@ -1,7 +1,7 @@
 class_name PlayHolds
 extends RefCounted
-## The reasons the game is held that Space does not lift: the pipette's timer, the question about the old dish, the tour, the end of the
-## game. Each is a named hold: it pauses the game, may lock the toolbar so that only the screen resumes play (`locked`), and remembers
+## The reasons the game is held that Space does not lift: the pipette's timer, the question about the old dish, the tour, the last
+## dish left empty, the end of the game. Each is a named hold: it pauses the game, may lock the toolbar so that only the screen resumes play (`locked`), and remembers
 ## whether the game was already paused when it began, which is what `release` can give back. The toolbar's `resume_locked` is written here
 ## and nowhere else.
 ##

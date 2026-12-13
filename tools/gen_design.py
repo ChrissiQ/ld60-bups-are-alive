@@ -232,9 +232,10 @@ def component_size_section():
 
 def motion_section():
     tl, ts = gd("ui/tutorial.gd", "PULSE_LOW"), gd("ui/tutorial.gd", "PULSE_SECONDS")
-    pl, ps, pa = (gd("scripts/main.gd", n) for n in ("PIPETTE_PULSE_LOW", "PIPETTE_PULSE_SECONDS", "PIPETTE_STILL_ALPHA"))
+    pl, ps, pa = (gd("scripts/main.gd", n) for n in ("PULSE_LOW", "PULSE_SECONDS", "PIPETTE_STILL_ALPHA"))
     pulses = [("Tutorial outline", "1 to %s" % num(tl), secs(ts), "Stops, held at 1"),
-              ("Pipette button, while the timer holds the game", "1 to %s" % num(pl), secs(ps), "Stops, held at %s" % num(pa))]
+              ("Pipette button, while the timer holds the game", "1 to %s" % num(pl), secs(ps), "Stops, held at %s" % num(pa)),
+              ("Banner, when a key cannot resume play", "%s to 1, once" % num(pl), secs(ps), "Does not blink")]
     times = [("Divisions number flash", secs(gd("ui/inspector.gd", "FLASH_MSEC") / 1000)),
              ("Banner on screen", secs(gd("scripts/main.gd", "BANNER_BRIEF_SECONDS")) + "; a completed goal's, " + secs(gd("scripts/main.gd", "BANNER_SECONDS"))),
              ("Readout rewrite at high speed, at most every", secs(gd("ui/readout.gd", "LIVE_TEXT_MSEC") / 1000)),

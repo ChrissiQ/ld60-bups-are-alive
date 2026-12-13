@@ -197,7 +197,7 @@ The quiet hold (`PlayHolds.hold_quietly`, `&"sim_reply"`) remains for a pipette'
 
 - The last running dish can be neither frozen nor trashed.
 - At `MAX_DISHES` (999, the interface's three digits; the world's own limit is `GpuLayout.D_MAX` rows) running, a dish cannot be thawed. Frozen dishes do not count.
-- When the game ends and when it stays: "Extinction" in [simulation.md](simulation.md).
+- When the game ends, and when it cannot be played: "Extinction" in [simulation.md](simulation.md). While it cannot be played, the screen says why: the extinction banner stays and comes back after any other, the speed buttons are off with the reason in their tips, and a key that would play it makes the banner blink (`Main._on_resume_refused`).
 
 **The shelf.** The Freezer section lists the frozen dishes (`ui/freezer_shelf.gd`): a row each with its picture, "Dish N: M bups", and Unfreeze, Info and Trash icon buttons. Info opens a details line under the row, since a frozen dish is saved data and not a live `Dish` the dish card could show; a dish still freezing shows its status there instead. Trash asks first. The Freezer section, the dish card's freeze and trash buttons and the pipette are hidden or locked in a goal game until `Main._all_unlocked`. A goal game's save keeps the shelf (`SaveGame`'s layout). `tests/freezer_test.gd` covers it.
 
