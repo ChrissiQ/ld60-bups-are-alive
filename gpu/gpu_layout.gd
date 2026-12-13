@@ -114,7 +114,7 @@ const ST_DONORS := 9  ## a uint: the donors
 const ST_KEY := 10  ## the bups with the acetate key
 const ST_GENERATION := 11  ## the dish's generation (DS_GENERATION), as a float: not a sum
 const ST_MASS := 12  ## the sum of the bups' masses (13-15 are 0)
-const STATS_SUMS := 12  ## the sums `stats1` makes for each group of 256 bups (SPART): count, the genes, harm, mutations, mutator, key, divisions, donors, mass
+const STATS_SUMS := 12  ## the sums `pool_stats1` makes for each group of 256 bups (SPART): count, the genes, harm, mutations, mutator, key, divisions, donors, mass
 
 # ---- the pooled world: ids, blocks, the dish tables, the payload ---------------------------------------------------------
 # The bup record above is the pool's record too: it has no dish word. A bup's dish is the segment it occupies (BLKDISH, DS_START).

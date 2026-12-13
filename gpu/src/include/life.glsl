@@ -91,7 +91,7 @@ void life_slot(uint i, uint d, uint l) {
 				drift(hue, sat, val, s);
 			}
 		}
-		// The mutation rate itself changes in jumps (see `mutate`): a new mutator allele sets it to one of three folds, an antimutator halves it.
+		// The mutation rate itself changes in jumps: a new mutator allele sets it to one of three folds, an antimutator halves it.
 		float mutator = rate, allele = u01(s);
 		if (allele < P[P_MUTATOR_RATE]) {
 			float pick = u01(s);
