@@ -1,4 +1,4 @@
-// The eraser on dish row `pcs.pa` a disc at (pcs.pb, pcs.pc) of radius ERASE's x and strength its y takes from each cell inside the dish whose centre
+// The eraser on dish row `pcs.pa` a disc at (pcs.pb, pcs.pc) of radius EDA[0] and strength EDA[1] takes from each cell inside the dish whose centre
 // lies within it, and from each of the dish's clouds whose centre does, the share strength x (1 - d / radius).
 #pragma buffers WORLD SQUAREDISH DISHP INSIDE CONC EDA
 layout(local_size_x = 64) in;

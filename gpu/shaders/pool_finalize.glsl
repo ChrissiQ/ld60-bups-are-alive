@@ -86,7 +86,7 @@ const uint WD_SLOTS = 0u;
 
 #define FLAG(d, f) ((DPU(d, DP_FLAGS) & (1u << (f))) != 0u)
 
-const float CAP_SIGMAS = 4.0;  // (as `finalize`)
+const float CAP_SIGMAS = 4.0;
 shared uint sh_size[256], sh_births[256], sh_deaths[256], sh_tb[256], sh_td[256];
 void main() {
 	if (gl_WorkGroupID.x != 0u) return;

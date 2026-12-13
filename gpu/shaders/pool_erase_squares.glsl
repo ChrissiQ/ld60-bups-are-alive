@@ -26,7 +26,7 @@ const uint NO_DISH = 4294967295u;
 const uint WD_LEDGER = 10u;
 const uint WD_SLOTS = 0u;
 const uint WD_SQUARES = 5u;
-// The eraser on dish row `pcs.pa` a disc at (pcs.pb, pcs.pc) of radius ERASE's x and strength its y takes from each cell inside the dish whose centre
+// The eraser on dish row `pcs.pa` a disc at (pcs.pb, pcs.pc) of radius EDA[0] and strength EDA[1] takes from each cell inside the dish whose centre
 // lies within it, and from each of the dish's clouds whose centre does, the share strength x (1 - d / radius).
 // What the pooled world's kernels share. A kernel over the pool is written as a function of one item and ends with the loop that calls it, which is
 // its `main`: every thread takes the items gid, gid + the grid's threads, ... up to a bound read on the device, so a kernel is dispatched with a

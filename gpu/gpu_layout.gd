@@ -1,14 +1,14 @@
 class_name GpuLayout
 extends RefCounted
-## The word layouts of the GPU path, in one place: the bup record, the family events, the counters (CNT, PCNT), the stats samples,
+## The word layouts of the GPU path, in one place: the bup record, the family events, the dish tables, the stats samples,
 ## the slots of P, and the sizes of the buffers they live in. Every word is a 32-bit word. tools/kernel_sources.gd
 ## declares the names a kernel uses at the top of its GLSL (an int constant here as `const uint NAME = value;`, a slot of P as
-## `const int P_<NAME> = slot;`), so the kernels, the host's pool code and the tools all read these. What belongs here: int constants (every one becomes a GLSL name), P_SLOTS, the record's one float marker (NO_PICTURE) and
-## its genes' names (GENE_NAMES), and the static helpers that read and write a record's words; none of it may refer to another class.
+## `const int P_<NAME> = slot;`), so the kernels, the host's pool code and the tools all read these. What belongs here: int
+## constants (every one becomes a GLSL name), P_SLOTS, the record's one float marker (NO_PICTURE) and its genes' names (GENE_NAMES), and the static helpers that read and write a record's words; none of it may refer to another class.
 
 # ---- the bup record (BUPS, BUPS2, CHILD; an exported state) ------------------------------------------------------------------
 const RECORD_WORDS := 32
-const RECORD_VEC4 := 8  ## the record in 16-byte pieces (RECORD_WORDS / 4): `compact` and `copy` move records as uvec4
+const RECORD_VEC4 := 8  ## the record in 16-byte pieces (RECORD_WORDS / 4): `pool_compact` and `pool_pip_scatter` move records as uvec4
 const R_ID_LO := 0  ## the id's low 32 bits (uint bits; ids are read through the uint views)
 const R_X := 1  ## where it is (µm from the dish's centre)
 const R_Y := 2
@@ -32,7 +32,7 @@ const R_MUTATIONS := 19  ## a whole number as a float
 const R_DIVISIONS := 20  ## a whole number as a float
 const R_ID_HI := 21  ## the id's high 32 bits (uint bits)
 const R_PX := 22  ## where it was in the last picture (>= 1e30: none; a newborn 3e38); in a picture's tracked answers (`pool_track_picture`), its place in the picture before
-const R_PY := 23  ## (a bup that died of starvation or chance has -2 here from `life` until `copy`, for `death_clouds` and `events`)
+const R_PY := 23  ## (a bup that died of starvation or chance has -2 here from `pool_life` until `pool_compact`, for the clouds of the dead and `pool_events`)
 const R_FAST := 24  ## the fine step's chemotaxis memory (a step as short as `fine_step` follows each run and tumble): the signal read lately (below 0: none read yet)
 const R_SLOW := 25  ## ... and over a longer memory
 const R_NOISE := 26  ## its receptor noise
@@ -88,24 +88,6 @@ const MAX_STEPS_PER_BATCH := 1024  ## the steps of one batch (EVR: four ints a s
 const EV_PUFFS_CAPACITY := 65536  ## the clouds the dish's own world can send in one batch (EVP)
 const EV_SQUARES_CAPACITY := 1048576  ## the deposits on squares it can send in one batch (EVSQ, EVSA)
 
-# ---- the counters (CNT, PCNT) ---------------------------------------------------------------------------------------------------------
-const CNT_BUPS := 0  ## the bups now
-const CNT_SURVIVORS := 1  ## the bups kept by this step's `life`
-const CNT_NEXT_COUNT := 3  ## the bups after this step (survivors and newborns, up to the capacity)
-const CNT_NEXT_ID_LO := 4  ## the next id's low and high words
-const CNT_STEP := 5  ## the step number (for the random streams)
-const CNT_NEXT_ID_HI := 6
-const CNT_SEED := 7  ## the dish's seed
-const CNT_BIRTHS := 8  ## births this batch
-const CNT_DEATHS := 9  ## deaths this batch
-const CNT_BIRTHS_LOST := 10  ## births that found no event slot, since the load
-const CNT_DEATHS_LOST := 11  ## deaths that found no event slot, since the load
-const CNT_GROWTH := 12  ## what the trim at the limit expects the next step to add (see `finalize`)
-const CNT_TRIMMED := 13  ## bups trimmed so far this step (`life` adds, `finalize` reads and clears)
-const CNT_DONOR_REACH := 14  ## the largest donor's half length this step, as float bits (`conj_insert`), for how far a recipient looks
-const CNT_DONORS := 15  ## the donors of the step (`conj_insert`)
-const PCNT_SLOTS := 0  ## cloud slots in use
-
 # ---- what a frame asks for and edits ----------------------------------------------------------------------------------------------------
 const FRACTIONS := 4  ## the shares a dish's questions ask at most (FRQ: a counter each)
 const TRACKED := 8
@@ -116,7 +98,6 @@ const PROBES_MOST := 64  ## the points a set of probes answers (SPQ: x, y, speed
 const ANSWER_SETS := 8
 const PICTURES_MOST := 6  ## the most bup pictures an iteration publishes (one after each of that many evenly spaced steps, the last always among them: SimCore.run); PICN holds the count of each
 const TRACK_SETS := ANSWER_SETS + PICTURES_MOST - 1  ## TQ and TR's sets: ANSWER_SETS, then one for each bup picture before an iteration's last (its tracked bups as that picture has them)
-const MAX_ERASE := 64  ## eraser discs in one frame (ERASE: x, y, radius, strength each)
 
 # ---- the stats samples (STATS; uint words, floats by their bits) ------------------------------------------------------------------------
 const STATS_WORDS := 16
@@ -255,7 +236,7 @@ const WD_HUSK_DUE := 19  ## HUSK_DUE_BUCKETS words: bucket b counts the pieces t
 const HUSK_DUE_BUCKETS := 6
 const WD_WORDS := WD_HUSK_DUE + HUSK_DUE_BUCKETS
 
-## The payload textures (a bup's picture, written sim-side after `finalize`): PAYLOAD (RGBA32UI, PAYLOAD_TEX_WIDTH wide) and the ids
+## The payload textures (a bup's picture, written sim-side after `pool_finalize`): PAYLOAD (RGBA32UI, PAYLOAD_TEX_WIDTH wide) and the ids
 ## texture (RGBA32UI: the id, IDT_LO and IDT_HI, and where the bup was in the dish's picture before, IDS_PREV_X and IDS_PREV_Y). The
 ## simulation's buffers hold the ids (IDTEX, IDT_WORDS a texel) and the places before (PREVXY, PV_WORDS a texel) apart.
 const PL_WORDS := 4

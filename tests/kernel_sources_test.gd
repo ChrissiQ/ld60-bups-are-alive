@@ -5,7 +5,7 @@ extends SceneTree
 
 const KernelSources := preload("res://tools/kernel_sources.gd")
 const ROOT := "user://kernel_sources_test"
-const HEAD := "#pragma buffers P CNT\nlayout(local_size_x = 64) in;\n"
+const HEAD := "#pragma buffers P WORLD\nlayout(local_size_x = 64) in;\n"
 
 var _folders := 0
 
@@ -43,10 +43,10 @@ func _check_kernel_text() -> void:
 	var read := _read({"field/a.glsl": "// What it does, beside R_MASS.\n" + HEAD + "\nvoid main() { P[P_DELTA] = float(D_MAX); }\n"})
 	TestUtil.check(read["errors"].is_empty() and read["kernels"].keys() == ["a"], "a kernel is named by its file (%s)" % [read])
 	var expected := KernelSources.GENERATED % "field/a.glsl" + "#[compute]\n#version 450\nlayout(local_size_x = 64) in;\n" + KernelSources.PUSH_CONSTANT
-	expected += "layout(set = 0, binding = 0, std430) buffer B_P { float P[]; };\nlayout(set = 0, binding = 1, std430) buffer B_CNT { uint CNT[]; };\n"
+	expected += "layout(set = 0, binding = 0, std430) buffer B_P { float P[]; };\nlayout(set = 0, binding = 1, std430) buffer B_WORLD { uint WORLD[]; };\n"
 	expected += "const uint D_MAX = %du;\nconst int P_DELTA = %d;\n" % [GpuLayout.D_MAX, GpuLayout.p_slot("delta")]
 	expected += "// What it does, beside R_MASS.\n\nvoid main() { P[P_DELTA] = float(D_MAX); }\n"
-	TestUtil.check(read["kernels"]["a"] == {"source": expected, "buffers": ["P", "CNT"], "local_size": 64}, "the shader file holds the header, the buffers in their order, the shared names its code uses and the code (%s)" % [read["kernels"]["a"]])
+	TestUtil.check(read["kernels"]["a"] == {"source": expected, "buffers": ["P", "WORLD"], "local_size": 64}, "the shader file holds the header, the buffers in their order, the shared names its code uses and the code (%s)" % [read["kernels"]["a"]])
 
 
 func _check_includes() -> void:
@@ -58,7 +58,7 @@ func _check_includes() -> void:
 	TestUtil.check(read["errors"].is_empty() and read["kernels"].size() == 2, "includes: no errors and the two kernels (%s)" % [read])
 	var a: String = read["kernels"]["a"]["source"]
 	TestUtil.check(a.ends_with("int one;\nint two;\nint a;\n") and a.count("int one;") == 1, "a file is taken once, where it is first included (%s)" % a)
-	TestUtil.check(read["kernels"]["b"]["source"].ends_with("#define B\nint one;\nint two;\nint a;\n") and read["kernels"]["b"]["buffers"] == ["P", "CNT"], "a kernel that includes another has its code and its buffers (%s)" % [read["kernels"]["b"]])
+	TestUtil.check(read["kernels"]["b"]["source"].ends_with("#define B\nint one;\nint two;\nint a;\n") and read["kernels"]["b"]["buffers"] == ["P", "WORLD"], "a kernel that includes another has its code and its buffers (%s)" % [read["kernels"]["b"]])
 
 
 func _check_local_size() -> void:

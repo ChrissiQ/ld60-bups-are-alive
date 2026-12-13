@@ -11,4 +11,4 @@ extends RefCounted
 
 const THUMB_TILE := 64  ## a dish's thumbnail tile: THUMB_TILE x THUMB_TILE texels
 const THUMB_ATLAS := 2048  ## the atlas's width and height in texels: THUMB_ATLAS / THUMB_TILE tiles a row, so D_MAX tiles fill it
-const FAINT_UNIT := 4096.0  ## the clouds' concentration in a cell of the main view is summed at FAINT_UNIT x 2^30 to the unit (`pool_faint`)
+const FAINT_UNIT := 4096.0  ## the clouds' concentration in a cell of the main view is summed at FAINT_UNIT x 2^30 to the unit (`pool_view_faint`)

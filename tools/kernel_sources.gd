@@ -3,7 +3,7 @@ extends RefCounted
 ## tools/gen_gpu_shaders.gd, which writes them to gpu/shaders/.
 ##
 ## gpu/src/<folder>/<kernel>.glsl is one kernel, named by its file; gpu/src/include/ holds what kernels share. A kernel's file says
-##   #pragma buffers P CNT BUPS      the buffers it binds, in the order of their bindings (their types: GpuKernels.TYPES)
+##   #pragma buffers P WORLD BUPS    the buffers it binds, in the order of their bindings (their types: GpuKernels.TYPES)
 ##   layout(local_size_x = 64) in;   the threads of a group, as a number or one of the shared names
 ##   #include "include/pool.glsl"    the files whose text goes there, as paths from gpu/src/; a file is taken once, at its first #include
 ## and then the code. It may #include another kernel, whose buffers and group it then has. The version, the push constant (`pcs`), the

@@ -13,8 +13,8 @@ extends RefCounted
 const TYPES := {
 	"P": "float", "BUPS": "float", "BUPS2": "float", "CHILD": "float", "WANT": "float", "SQUAREOF": "int", "CONC": "float", "EFF": "float",
 	"OWNER": "int", "INSIDE": "int", "DLO": "uint", "DHI": "uint", "RLO": "uint", "RHI": "uint", "ALO": "uint", "AHI": "uint",
-	"SCALE": "float", "TABLE": "float", "WGT": "float", "CNT": "uint", "SURV": "uint", "KID": "uint", "EXCS": "uint", "EXCK": "uint",
-	"PUFF": "float", "PUFF2": "float", "PUFF_V": "vec4", "PUFF2_V": "vec4", "PCNT": "uint", "PDLO": "uint", "PDHI": "uint", "PSCALE": "float",
+	"SCALE": "float", "TABLE": "float", "WGT": "float", "SURV": "uint", "KID": "uint", "EXCS": "uint", "EXCK": "uint",
+	"PUFF": "float", "PUFF2": "float", "PUFF_V": "vec4", "PUFF2_V": "vec4", "PDLO": "uint", "PDHI": "uint", "PSCALE": "float",
 	"BINC": "uint", "BINS": "uint", "BCUR": "uint", "BMARK": "uint", "BMARK2": "uint", "BINDISH": "uint", "ENT": "uint", "ENTD": "vec4", "EVR": "int", "EVP": "float", "EVSQ": "int", "EVSA": "float",
 	"PQ": "float", "PR": "float", "DPLO": "uint", "DPHI": "uint", "WANTC": "float", "PAL": "uint", "PEXC": "uint",
 	# acetate, the second nutrient: its grid (and the copy diffusion needs), the bups' wants and the places they take from, the per-cell sums of what is wanted and let go (2^30 to the unit, two words each) and the share of the want each cell can give
@@ -26,9 +26,8 @@ const TYPES := {
 	# pattern that a float-typed move may flush, so ids are read through the uint views and records are moved whole through the
 	# uvec4 views (16 bytes at a time, so that neighbouring threads touch neighbouring memory). Never copy a record as floats.
 	"BUPS_U": "uint", "CHILD_U": "uint", "BUPS_V4U": "uvec4", "BUPS2_V4U": "uvec4", "CHILD_V4U": "uvec4",
-	# The game's side (scripts/sim/): the family events of a batch (EVB births, EVD deaths), the answers (OUT: stats samples, as uint
-	# words; floats by their bits), the stats' partial sums (SPART) and the eraser's discs (ERASE).
-	"EVB": "uint", "EVD": "uint", "OUT": "uint", "SPART": "float", "ERASE": "vec4",
+	# The game's side (scripts/sim/): the family events of a batch (EVB births, EVD deaths) and the stats' partial sums (SPART).
+	"EVB": "uint", "EVD": "uint", "SPART": "float",
 	# The pooled world (gpu/gpu_layout.gd, "the pooled world"): the world's totals (WORLD, WD_*), the dish tables (DISHP: DP_* words, floats
 	# by their bits; DSTATE: DS_* words), the dish row of each block of BLK_SLOTS slots for the records in BUPS (BLKDISH) and in BUPS2
 	# (BLKDISH2), the dish row of each field cell (SQUAREDISH), and the pipette's scratch (PIPDST).
@@ -69,12 +68,12 @@ const PING_PONG := {
 	"clouds": [["PUFF", "PUFF2"]],
 }
 
-# The layouts of P, the bup records (BUPS, BUPS2, CHILD), CNT, PCNT, the family events (EVB, EVD) and the stats samples (OUT) are in gpu/gpu_layout.gd
-# (GpuLayout): a kernel uses their names (P[P_DELTA], BUPS[b + R_MASS], CNT[CNT_BUPS], ...), which the generator declares in its
-# shader file. The bup record is the layout of an exported state, the events those of the family store. The entries of P that depend on the step's length or on the
-# batch's plan (the "batch" kind there, and the diffusion's k in the push constant) are set for every batch.
+# The layouts of P, the bup records (BUPS, BUPS2, CHILD), the family events (EVB, EVD), the dish tables and the stats samples (STATS) are in
+# gpu/gpu_layout.gd (GpuLayout): a kernel uses their names (P[P_DELTA], BUPS[b + R_MASS], WORLD[WD_SLOTS], ...), which the generator declares
+# in its shader file. The bup record is the layout of an exported state, the events those of the family store. The entries of P that depend on
+# the step's length or on the batch's plan (the "batch" kind there, and the diffusion's k in the push constant) are set for every batch.
 # PUFF: 8 floats each: x, y, mass, variance, cut, alive, reach^2, sigma.
-# EVB / EVD: EVENT_SETS sets of P_EVENT_CAPACITY events each (a batch writes set `pcs.pb` of `events`).
+# EVB / EVD: EVENT_SETS sets of P_EVENT_CAPACITY events each (a batch writes set `pcs.pb` in `pool_events`).
 
 ## The frame's questions have room for this many fractions (as scripts/dish.gd reads it: the dish keeps no more fractions asked).
 const FRACTIONS := GpuLayout.FRACTIONS
