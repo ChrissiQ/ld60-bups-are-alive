@@ -23,7 +23,7 @@ extends SceneTree
 ##   the save is refused when any part is missing or of the wrong kind: no dishes, the main
 ##   dish out of range or negative, no frozen list, a frozen dish with no time or freeze moment or a picture that is not a block, a dish of another format, an entry with no label,
 ##   a pair of labels of three numbers, a clock that is text, goals that are a list; and a save of version 3 (the one-dish layout).
-## - Atomic write: a write with a folder at the temporary file's path fails and leaves the old save as it was, and a successful save leaves no temporary file behind.
+## - Atomic write: a write that fails keeps the last save, a file cut short is told by its length, and a save left only in the temporary file is read (`_atomic_write`).
 ## - Save file round trip: a tracker at index 2 holding 1234.5678 seconds, and a dish, written with SaveGame.write to a scratch file and read back: the
 ##   tracker's index is 2 and its held time within 0.001 of 1234.5678, and the dish blob reads back equal to the one written.
 
@@ -369,7 +369,9 @@ func _save_layout(original: DishBlob) -> void:
 
 
 ## A save is written to a temporary file beside it and renamed over it: a write that fails (a folder at the temporary file's path) leaves the old save as it was, and a
-## successful one leaves no temporary file behind.
+## successful one leaves no temporary file behind. A file cut short is told by its length. When the rename fails and no save is at the path (a folder there), the
+## temporary file is kept, a further write that fails leaves it, and it is read as the save; a write that succeeds puts the new save at the path, and a delete
+## takes both. A temporary file that is cut short is no save.
 func _atomic_write(original: DishBlob) -> void:
 	var good := SaveGame.make([SaveGame.dish_entry(1, original)], 0, [], 0.0, 2, 1, {NUMBER: 1}, {})
 	TestUtil.check(SaveGame.write(good, SCRATCH), "a save is written")
@@ -382,6 +384,35 @@ func _atomic_write(original: DishBlob) -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp))
 	TestUtil.check(SaveGame.write(good, SCRATCH), "a save is written again")
 	TestUtil.check(not FileAccess.file_exists(tmp), "...and no temporary file is left behind")
+
+	# The length tells a file cut short from a whole one.
+	var whole := FileAccess.get_file_as_bytes(SCRATCH)
+	TestUtil.check(SaveGame._is_whole(SCRATCH, whole.size()), "a file that holds every byte is whole")
+	_store(tmp, whole.slice(0, whole.size() - 1))
+	TestUtil.check(not SaveGame._is_whole(tmp, whole.size()), "a file one byte short is not whole")
+
+	# The rename fails with no save at the path: the temporary file is the only save.
+	SaveGame.delete(SCRATCH)
+	TestUtil.check(not FileAccess.file_exists(SCRATCH) and not FileAccess.file_exists(tmp), "a delete takes the save and the temporary file")
+	var at := ProjectSettings.globalize_path(SCRATCH)
+	DirAccess.make_dir_recursive_absolute(at)
+	TestUtil.check(not SaveGame.write(good, SCRATCH), "a write whose rename fails (a folder at the save's path) fails")
+	TestUtil.check(FileAccess.get_file_as_bytes(tmp) == whole, "...and keeps the temporary file, the only save there is")
+	TestUtil.check(not SaveGame.write(better, SCRATCH), "a further write fails too")
+	TestUtil.check(FileAccess.get_file_as_bytes(tmp) == whole, "...and leaves the only save as it was")
+	DirAccess.remove_absolute(at)
+	TestUtil.check(SaveGame.has_save(SCRATCH) and SaveGame.read(SCRATCH)["clock"] == 0.0, "with no file at the save's path the temporary file is read as the save")
+	TestUtil.check(SaveGame.write(better, SCRATCH) and SaveGame.read(SCRATCH)["clock"] == 1.0 and not FileAccess.file_exists(tmp), "the next write puts the new save at its path, with no temporary file left")
+	SaveGame.delete(SCRATCH)
+	_store(tmp, whole.slice(0, whole.size() / 2))
+	TestUtil.check(not SaveGame.has_save(SCRATCH), "a temporary file cut short is no save")
+	SaveGame.delete(SCRATCH)
+
+
+func _store(path: String, bytes: PackedByteArray) -> void:
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_buffer(bytes)
+	file.close()
 
 
 # ---- save file round trip ----------------------------------------------------------------------------------------------------------------

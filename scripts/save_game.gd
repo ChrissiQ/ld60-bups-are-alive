@@ -20,27 +20,53 @@ static func has_save(path := PATH) -> bool:
 	return not read(path).is_empty()
 
 
-## Writes `data` to `path` whole: to a temporary file beside it, closed, and renamed over `path` only once every write has succeeded (so a
-## failed write leaves the old save as it was). False, with a warning and the temporary file gone, when any step fails.
+## Writes `data` to `path` whole: to the temporary file beside it (`_tmp`), closed, and renamed over `path` only once the file holds every byte. False,
+## with a warning, when any step fails, and the last save is kept: at `path`, or in the temporary file when `path` is gone. Windows takes the old file away
+## before it puts the new one in its place (DirAccess.rename), so a rename that fails or is cut short can leave the temporary file as the only save.
 static func write(data: Dictionary, path := PATH) -> bool:
-	var tmp := path + ".tmp"
+	var tmp := _tmp(path)
+	if not FileAccess.file_exists(path) and FileAccess.file_exists(tmp) and not _rename(tmp, path):
+		return false  # (the temporary file is the only save, and writing would begin by emptying it)
 	var file := FileAccess.open(tmp, FileAccess.WRITE)
 	if file == null:
 		push_warning("Could not write save: %s" % error_string(FileAccess.get_open_error()))
 		return false
-	file.store_string(JSON.stringify(data.merged({"version": VERSION})))  # without altering the caller's dictionary
-	var err := file.get_error()
+	var bytes := JSON.stringify(data.merged({"version": VERSION})).to_utf8_buffer()  # without altering the caller's dictionary
+	file.store_buffer(bytes)
 	file.close()
-	if err != OK:
-		push_warning("Could not write save: %s" % error_string(err))
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp))
+	if not _is_whole(tmp, bytes.size()):
+		push_warning("Could not write save: the file was cut short")
+		_remove(tmp)
 		return false
-	err = DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp), ProjectSettings.globalize_path(path))
-	if err != OK:
-		push_warning("Could not write save: %s" % error_string(err))
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp))
+	if not _rename(tmp, path):
+		if FileAccess.file_exists(path):
+			_remove(tmp)
 		return false
 	return true
+
+
+## The temporary file a save at `path` is written to first.
+static func _tmp(path: String) -> String:
+	return path + ".tmp"
+
+
+## Whether the closed file at `path` holds `length` bytes. What is still buffered reaches the disk as the file closes, and FileAccess reports no error
+## when that fails (a full disk), so only the file's length tells.
+static func _is_whole(path: String, length: int) -> bool:
+	var file := FileAccess.open(path, FileAccess.READ)
+	return file != null and file.get_length() == length
+
+
+static func _rename(from: String, to: String) -> bool:
+	var err := DirAccess.rename_absolute(ProjectSettings.globalize_path(from), ProjectSettings.globalize_path(to))
+	if err != OK:
+		push_warning("Could not write save: %s" % error_string(err))
+	return err == OK
+
+
+static func _remove(path: String) -> void:
+	if FileAccess.file_exists(path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
 
 ## A running dish's part of a save.
@@ -106,19 +132,22 @@ static func label_of(save: Dictionary) -> Dictionary:
 	return labels
 
 
-## Returns {} when there is no usable save.
+## Returns {} when there is no usable save. With no file at `path`, the temporary one is read: it is the save when a rename left only it (`write`).
 static func read(path := PATH) -> Dictionary:
 	if not FileAccess.file_exists(path):
-		return {}
+		path = _tmp(path)
+		if not FileAccess.file_exists(path):
+			return {}
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if not (parsed is Dictionary) or parsed.get("version") != VERSION:
 		return {}
 	return parsed if _shaped(parsed) else {}
 
 
+## Deletes the save, the temporary file too (`read` would take it for the save).
 static func delete(path := PATH) -> void:
-	if FileAccess.file_exists(path):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	_remove(path)
+	_remove(_tmp(path))
 
 
 ## Whether a save has every part of the layout, of the right kind (a dish blob only by its format: `DishCodec.read_blob` checks the blob itself).
