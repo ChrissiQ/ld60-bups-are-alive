@@ -207,7 +207,7 @@ func _run() -> void:
 	for i in 10:
 		await process_frame
 	TestUtil.check(m.dishes == [emptied] and not m.holds.has(&"end"), "the last running dish dying out with dishes frozen stays where it is")
-	await _cannot_play(m, "the last running dish died out")
+	await _cannot_play(fake, m, "the last running dish died out")
 	m.thaw(m.freezer_shelf.entries[0])
 	for i in 3:
 		await process_frame
@@ -228,8 +228,8 @@ func _run() -> void:
 
 
 ## The last dish is empty and a dish is frozen: the game is paused, nothing the player can press plays it, its clock stands still, and the screen says why:
-## the banner, which comes back after another one, the speed buttons, which are off, and the freezer's section, open and scrolled into view.
-func _cannot_play(m: Node, when: String) -> void:
+## the banner, which comes back after another one and gives way to no memory warning, the speed buttons, which are off, and the freezer's section, open and scrolled into view.
+func _cannot_play(fake: FakeWorld, m: Node, when: String) -> void:
 	var why := Strings.t("hud.banner_extinct_frozen", [m._dish_numbers[m.dish]])
 	TestUtil.check(m.paused and m.pause_ring.visible and m.toolbar.resume_locked, "%s: the game is paused and locked" % when)
 	TestUtil.check(m.banner.text == why and m.banner.theme_type_variation == &"Banner", "%s: the banner says to unfreeze a dish (%s)" % [when, m.banner.text])
@@ -254,6 +254,17 @@ func _cannot_play(m: Node, when: String) -> void:
 	for i in 3:
 		await process_frame
 	TestUtil.check(m.banner.text == why, "%s: the banner comes back once another has had its time" % when)
+	fake.need_fraction = 0.95  # (graphics memory is nearly full, so its warning is due)
+	for i in 3:
+		await process_frame
+	TestUtil.check(m.banner.text == why, "%s: the memory warning does not replace the banner" % when)
+	fake.need_fraction = 0.0
+	var motion := UserSettings.reduce_motion_choice
+	UserSettings.reduce_motion_choice = "on"
+	m.banner.modulate.a = 1.0
+	m.toolbar.resume_refused.emit()
+	TestUtil.check(m.banner.modulate.a == 1.0, "%s: with reduced motion the banner does not blink" % when)
+	UserSettings.reduce_motion_choice = motion
 	TestUtil.check(m.world_time() == clock, "%s: the clock stands still" % when)
 
 
@@ -773,7 +784,7 @@ func _empty_last_dish() -> void:
 	for i in 5:
 		await process_frame  # (a snapshot shows the empty dish with no bups)
 	TestUtil.check(m.dish == empty_loaded and not m.holds.has(&"end") and not m.end_dialog.visible and m._extinct_queue.is_empty(), "the empty dish is still not extinct again and the game goes on once a snapshot has shown it")
-	await _cannot_play(m, "loaded with the last dish empty")
+	await _cannot_play(fake, m, "loaded with the last dish empty")
 	if not m.freezer_shelf.entries.is_empty():
 		m.thaw(m.freezer_shelf.entries[0])
 	for i in 5:
