@@ -16,17 +16,12 @@ static func available() -> bool:
 	if rd == null:
 		return false
 	rd.free()
-	var defs := {}
-	var all := GpuKernels.all()
-	for kname: String in all:
-		if kname.begins_with("pool_") or kname == "ev_deposits":
-			defs[kname] = all[kname]
 	_warm.clear()
-	for kname: String in defs:
+	for kname: String in ShaderSet.simulation_kernels():
 		var path := ShaderSet.SHADER_DIR.path_join(kname + ".glsl")
 		if ResourceLoader.exists(path):
 			_warm.append(load(path))
-	return ShaderSet.imported(defs).errors.is_empty()
+	return ShaderSet.imported(ShaderSet.simulation_kernels()).errors.is_empty()
 
 
 func can_simulate() -> bool:

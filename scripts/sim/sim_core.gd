@@ -1,7 +1,7 @@
 class_name SimCore
 extends RefCounted
 ## The pooled GPU world: every running dish's bups, fields, clouds and husks in one set of buffers on one local
-## RenderingDevice, stepped together by the pooled kernels (gpu/kernels*.gd, `pool_*`). Synchronous, threadless and deterministic: a
+## RenderingDevice, stepped together by the pooled kernels (gpu/src/, `pool_*`). Synchronous, threadless and deterministic: a
 ## caller (the sim thread, a test, a tool) adds dishes, runs iterations and reads results; nothing here waits on anything but the
 ## device's own sync. A dish's run does not depend on what else is in the pool.
 ##
@@ -149,22 +149,18 @@ class CoreDish:
 	var seed32 := 0
 
 
-## `p_limits` null: PoolLimits' defaults. `from_source` (or the limits') compiles the kernels from GpuKernels.all() on the device. `device`
+## `p_limits` null: PoolLimits' defaults. `from_source` (or the limits') compiles the kernels from their GLSL (gpu/shaders/) on the device. `device`
 ## null: a local device of the core's own, made on this thread (a local device is used only on the thread that made it).
 func _init(p_limits: PoolLimits = null, from_source := false, device: RenderingDevice = null) -> void:
 	limits = p_limits if p_limits != null else PoolLimits.new()
 	rd = device if device != null else RenderingServer.create_local_rendering_device()
 	_own_device = device == null
 	assert(rd != null, "SimCore: no local rendering device (run with a window)")
-	var defs := {}
-	var all := GpuKernels.all()
-	for kname: String in all:
-		if kname.begins_with("pool_") or kname == "ev_deposits":
-			defs[kname] = all[kname]
-	var shaders := ShaderSet.from_source(defs) if (from_source or limits.from_source) else ShaderSet.imported(defs)
+	var names := ShaderSet.simulation_kernels()
+	var shaders := ShaderSet.from_source(names) if (from_source or limits.from_source) else ShaderSet.imported(names)
 	_made = shaders.create(rd)
 	errors.append_array(shaders.errors)
-	for kname: String in defs:
+	for kname: String in names:
 		if not _made.has(kname) and not errors.any(func(e: String) -> bool: return e.begins_with(kname)):
 			errors.append("%s: not made" % kname)
 	_consts = SimConstants.build()
@@ -2917,7 +2913,7 @@ func retired_await_publish() -> bool:
 	return false
 
 
-## A copy kernel with image bindings: its storage buffers by name, its images from `images`; `pc` and `pd` its third and fourth push constants.
+## A copy kernel with image bindings: its storage buffers by name, its images from `images` (the GLSL's name -> texture); `pc` and `pd` its third and fourth push constants.
 func _copy(cl: int, kname: String, images: Dictionary, width: int, texels: int, pc := 0.0, pd := 0.0) -> void:
 	var k: Dictionary = _made[kname]
 	var uniforms: Array[RDUniform] = []
@@ -2928,7 +2924,7 @@ func _copy(cl: int, kname: String, images: Dictionary, width: int, texels: int, 
 		u.binding = b
 		u.add_id(arena.buf(names[b]))
 		uniforms.append(u)
-	var bindings: Dictionary = GpuKernelsCore.IMAGE_BINDINGS[kname]
+	var bindings: Dictionary = GpuKernelTable.KERNELS[kname]["images"]
 	for b: int in bindings:
 		var u := RDUniform.new()
 		u.uniform_type = RenderingDevice.UNIFORM_TYPE_IMAGE
@@ -3074,7 +3070,7 @@ func _disp(cl: int, kname: String, groups: int, pa := 0.0, pb := 0.0, pc := 0.0,
 	rd.compute_list_add_barrier(cl)
 
 
-## A grid scan (GpuKernels.add_grid_scan) over about `elements` elements.
+## A grid scan (gpu/src/include/scan_chunks.glsl) over about `elements` elements.
 func _scan(cl: int, prefix: String, elements: int) -> void:
 	var g := GpuKernels.scan_groups(elements)
 	_disp(cl, prefix + "_chunks", g)

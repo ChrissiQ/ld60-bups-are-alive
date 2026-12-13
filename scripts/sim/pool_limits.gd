@@ -35,7 +35,7 @@ var watch: MemoryWatch  ## keeps `memory_budget_bytes` in step with the free mem
 const PAYLOAD_ROWS := 64  ## rows of PAYLOAD_TEX_WIDTH texels (131,072 bups) the payload's textures and buffers are made with at least, a dish's limit permitting
 var payload_rows := PAYLOAD_ROWS  ## rows of PAYLOAD_TEX_WIDTH texels the payload textures start with
 var frame_queue_size := 2  ## the main device's frames in flight: a texture is written again only after this many frames and one more
-var from_source := false  ## compile the kernels from GpuKernels.all() on the device instead of loading the imported SPIR-V (tools)
+var from_source := false  ## compile the kernels from their GLSL (gpu/shaders/) on the device instead of loading the imported SPIR-V (tools)
 
 
 ## The limits with `frame_queue_size` read from the project's settings and the budget from what the machine reports (the main thread calls

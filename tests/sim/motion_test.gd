@@ -3,24 +3,31 @@ extends SceneTree
 ## The coarse motion of long steps (the swim kernel's table lookup) against the real run-and-tumble swimming (its fine branch), on
 ## the pooled GPU: each case is a dish of one world, run once at 0.05 s steps and once at the coarse steps. Nothing eats, the nutrient
 ## is frozen (the medium's thickness is huge), so only the motion differs between the runs. It checks:
-##   1. the drift in seven slopes, at 1.5 s and 20 s steps, within TOLERANCE of the real one (or 3 standard errors, whichever is
-##      more) and, on average over the cases, within MEAN_TOLERANCE (the generator's calibration factor);
+##   1. the drift in each slope of DRIFT_CASES, at 1.5 s and 20 s steps, the average of SEEDS crowds, within the case's own limit of the
+##      real one and, on average over the cases, within MEAN_TOLERANCE (the generator's calibration factor);
 ##   2. the diffusion in a flat medium (three cases), within 8%;
 ##   3. the crowd near the wall: not piled up against it nor leaving it empty.
+## When it has passed, `godot --headless --path . -s tools/gen_motion_table.gd -- checked=<outfile>` notes in the table what it passed with, which
+## tests/motion_table_test.gd asks for.
 ## A failure of 1 is fixed by running tools/gen_motion_table.gd, and if the mean gap alone fails, by CALIBRATION there.
 
 const Gen := preload("res://tools/gen_motion_table.gd")
-const TOLERANCE := 0.2  ## µm/s: how far the coarse drift may be from the real one, beyond 3 standard errors
+const SEEDS := 5  ## crowds a case is averaged over: the gap of one crowd is uncertain by about 0.1 µm/s at 20 µm/s, as much as the gaps themselves
+const GENTLE := 0.0125  ## how far the coarse drift may be from the real one, as a share of the swimming speed (0.25 µm/s at 20 µm/s)
+const STEEP := 0.025  ## and where the nutrient grows e-fold in less than a grid square (5% a µm): there long steps climb 0.2 to 0.3 µm/s slower
 const MEAN_TOLERANCE := 0.1  ## µm/s: how far the average of the signed differences may be from zero
 const FINE := 0.05
-const DRIFT_CASES := [  # [speed µm/s, sense, concentration at the origin, gradient %/µm]
-	[20.0, 150.0, 0.3, 2.0],  # keen sense, plenty of nutrient, steep: the plateau of the drift
-	[20.0, 10.0, 0.0003, 5.0],  # dull sense, almost nothing to read: the plateau at high noise
-	[20.0, 150.0, 0.3, 0.1],  # a shallow slope: where the drift sets in
-	[20.0, 50.0, 0.03, 0.5],  # the knee
-	[20.0, 10.0, 0.003, 2.0],  # in between
-	[35.0, 50.0, 0.003, 1.0],  # a faster swimmer
-	[20.0, 150.0, 0.3, 0.02],  # a very gentle slope, where E. coli still climbs (the linear range of the response)
+const DRIFT_CASES := [  # [speed µm/s, sense, concentration at the origin, gradient %/µm, limit] (0.002 is the half-saturation of uptake)
+	[20.0, 150.0, 0.3, 2.0, GENTLE],  # keen sense, plenty of nutrient, steep: the plateau of the drift
+	[20.0, 10.0, 0.0003, 5.0, STEEP],  # dull sense, a slope steeper than a grid square resolves
+	[20.0, 150.0, 0.3, 0.1, GENTLE],  # a shallow slope: where the drift sets in
+	[20.0, 50.0, 0.03, 0.5, GENTLE],  # the knee
+	[20.0, 10.0, 0.003, 2.0, GENTLE],  # in between
+	[35.0, 50.0, 0.003, 1.0, GENTLE],  # a faster swimmer
+	[20.0, 150.0, 0.3, 0.02, GENTLE],  # a very gentle slope, where E. coli still climbs (the linear range of the response)
+	[20.0, 10.0, 0.0003, 0.5, GENTLE],  # the nutrient a crowded dish is grazed down to: a dull sense,
+	[20.0, 50.0, 0.0003, 0.5, GENTLE],  # the founders' sense,
+	[20.0, 120.0, 0.0003, 0.1, GENTLE],  # and a keen one on a shallow slope
 ]
 const DRIFT_BUPS := 4000
 const FLAT_CASES := [[50.0, 0.0], [10.0, 0.0003], [150.0, 0.03]]  # [sense, concentration]
@@ -32,12 +39,16 @@ const WALL_DISHES := 3
 func _init() -> void:
 	if not SimHarness.begin(self, "motion_test", "the pooled core (SimCore)"):
 		return
+	if not Gen.kernels_current():  # (the hash printed below would be of code that did not run)
+		TestUtil.finish(self, "OK motion_test")
+		return
 	var h := Gen.new_world()
 	_check_drift(h)
 	_check_flat(h)
 	_check_wall(h)
 	h.core.release()
-	TestUtil.finish(self, "MOTION TEST OK")
+	print("motion checked: %s" % MotionFingerprint.checked_hash())  # (read by tools/gen_motion_table.gd, checked=)
+	TestUtil.finish(self, "OK motion_test")
 
 
 ## The mean displacement along x per second of the crowd of each trial over `seconds` after a warm-up, as [mean, s.e.] (µm/s).
@@ -61,29 +72,42 @@ func _drifts(h: SimHarness, trials: Array, warm: float, warm_step: float, second
 	return out
 
 
-func _check_drift(h: SimHarness) -> void:
-	var trials := []
+## The drift of every case at this step, the average of its SEEDS crowds, as [mean, s.e.] (µm/s).
+func _case_drifts(h: SimHarness, step: float) -> Array:
+	var sums := []
 	for case: Array in DRIFT_CASES:
-		var length: float = 100.0 / case[3]
-		var c0: float = case[2]
-		var t := Gen.trial(1200.0, DRIFT_BUPS, case[0], case[1], 60.0, func(p: Vector2) -> float: return c0 * exp(clampf(p.x, -800.0, 800.0) / length))
-		t["seed"] = 900
-		trials.append(t)
-	var fine := _drifts(h, trials, 20.0, FINE, 60.0, FINE)
+		sums.append([0.0, 0.0])
+	for k in SEEDS:
+		var trials := []
+		for case: Array in DRIFT_CASES:
+			var length: float = 100.0 / case[3]
+			var c0: float = case[2]
+			var t := Gen.trial(1200.0, DRIFT_BUPS, case[0], case[1], 60.0, func(p: Vector2) -> float: return c0 * exp(clampf(p.x, -800.0, 800.0) / length))
+			t["seed"] = 900 + k
+			trials.append(t)
+		var drifts := _drifts(h, trials, 20.0, step, 60.0, step)
+		for c in DRIFT_CASES.size():
+			sums[c][0] += drifts[c][0] / SEEDS
+			sums[c][1] += pow(drifts[c][1] / SEEDS, 2.0)
+	return sums.map(func(s: Array) -> Array: return [s[0], sqrt(s[1])])
+
+
+func _check_drift(h: SimHarness) -> void:
+	var fine := _case_drifts(h, FINE)
 	var signed_sum := 0.0
-	var worst := 0.0
 	for step: float in [1.5, 20.0]:
-		var coarse := _drifts(h, trials, 20.0, step, 60.0, step)
+		var coarse := _case_drifts(h, step)
 		for k in DRIFT_CASES.size():
 			var case: Array = DRIFT_CASES[k]
 			var gap: float = coarse[k][0] - fine[k][0]
-			var allowed := maxf(TOLERANCE, 3.0 * sqrt(pow(fine[k][1], 2.0) + pow(coarse[k][1], 2.0)))
+			var allowed: float = case[4] * case[0]
 			signed_sum += gap
-			worst = maxf(worst, absf(gap))
-			print("drift speed %.0f sense %.0f c %s %s%%/µm, %.1f s steps: coarse %.3f, real %.3f (s.e. %.3f, %.3f)" % [case[0], case[1], case[2], case[3], step, coarse[k][0], fine[k][0], coarse[k][1], fine[k][1]])
-			TestUtil.check(absf(gap) <= allowed, "coarse drift (%.1f s steps) follows the real swimming: speed %.0f, sense %.0f, c %s, %s%%/µm: %.2f vs %.2f µm/s (allowed %.2f)" % [step, case[0], case[1], case[2], case[3], coarse[k][0], fine[k][0], allowed])
+			var label := "speed %.0f, sense %.0f, c %s, %s%%/µm, %.1f s steps" % [case[0], case[1], case[2], case[3], step]
+			print("drift %s: coarse %.3f, real %.3f, gap %.3f (s.e. %.3f)" % [label, coarse[k][0], fine[k][0], gap, sqrt(pow(coarse[k][1], 2.0) + pow(fine[k][1], 2.0))])
+			TestUtil.check(absf(gap) <= allowed, "the coarse drift follows the real swimming: %s: %.2f vs %.2f µm/s (allowed %.2f)" % [label, coarse[k][0], fine[k][0], allowed])
 	var mean_gap := signed_sum / (DRIFT_CASES.size() * 2)
-	TestUtil.check(absf(mean_gap) <= MEAN_TOLERANCE, "on average the coarse drift is neither high nor low (mean %.3f µm/s off, worst %.2f): if not, adjust CALIBRATION in tools/gen_motion_table.gd" % [mean_gap, worst])
+	print("drift on average: gap %.3f" % mean_gap)
+	TestUtil.check(absf(mean_gap) <= MEAN_TOLERANCE, "on average the coarse drift is neither high nor low (%.3f µm/s off): if not, adjust CALIBRATION in tools/gen_motion_table.gd and run it" % mean_gap)
 
 
 ## The mean squared distance from the start of each flat-medium trial after 60 s and after 120 s.

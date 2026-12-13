@@ -1,7 +1,7 @@
 class_name ViewRenderer
 extends RefCounted
 ## The main device's side of the pooled world's picture: it takes the textures the simulation publishes on its own
-## device, draws the main-view dish's bups from the payload (`view_build`: gpu/kernels_view.gd) into a MultiMesh's buffer with no copy
+## device, draws the main-view dish's bups from the payload (`view_build`: gpu/src/view/) into a MultiMesh's buffer with no copy
 ## through the CPU, answers the pointer's questions on the payload, and gives the canvas the nutrient haze, the steering map and
 ## the thumbnails' atlas as textures. Main thread only (its device calls go through RenderingServer.call_on_render_thread, which runs
 ## them at once in this project, where the render thread is the main thread); `take_bound` may be called from any thread.
@@ -43,7 +43,7 @@ extends RefCounted
 ##
 ## Between pictures: `draw_frame` is given the share of the way from the picture before to the one shown (WorldClient.shown_share), and
 ## every bup is drawn, picked and looked up that share of the way from its place before (the ids texture's) to its place in the payload
-## (GpuKernelsView.place_at), so a crowd moves on every frame and not only when a picture comes.
+## (`place_at`, gpu/src/include/view.glsl), so a crowd moves on every frame and not only when a picture comes.
 
 const KINDS := ["payload", "ids", "haze", "steer", "thumbs"]
 const PICTURE_KINDS := ["haze", "steer", "thumbs"]  ## RGBA8 pictures the canvas draws
@@ -76,6 +76,7 @@ void fragment() {
 }
 """
 const KERNELS := ["view_count", "view_sums", "view_scatter", "view_tail", "view_pick", "view_pick2", "view_answer"]
+const IMAGE_KINDS := {"PAYTEX": "payload", "IDTEX": "ids"}  ## an image's name in the kernels -> the kind of the shared texture bound there (`_imports`); DENTEX is the density picture
 const MIN_SLOTS := 256  ## the fewest bups the picture has room for
 const NONE := 0xFFFFFFFF
 const UNRESOLVED := -2  ## an answer's "id" for a bup whose id the payload did not carry (`answer`)
@@ -88,7 +89,7 @@ var profile := {}  ## on a local device with `profiling`: kernel name -> µs of 
 var profiling := false
 
 ## Density mode: the bups under their least footprint are not drawn as instances but
-## added into per-pixel sums (GpuKernelsView.K_DENSITY_SPLAT), resolved into a picture (`density_texture`, each pixel the colour of one
+## added into per-pixel sums (gpu/src/view/density_splat.glsl), resolved into a picture (`density_texture`, each pixel the colour of one
 ## bup that covers it, the winner) that a quad the size of the camera's rectangle shows over the dish; a bup at or over its least
 ## footprint is drawn as a capsule, so there is no jump where a bup crosses. Set with `set_density`: the game's main view turns it on
 ## (DishDrawing._ensure_view); a view made for a tool or a test has it off, which draws every bup as a capsule.
@@ -134,10 +135,7 @@ var _handed := false  ## the payload came as bytes with no ids: the bups looked 
 var _ho := {}  ## the CPU handover's payload texture and the ids' beside it (which holds the places before and no ids): {rows, bases, views, stages (the buffers the payload's bytes and the places before go into), set}
 var _ho_generation := 0
 var _copy_made := {}  ## the copy kernel (staging buffers into the payload's and the ids' textures), made with the first payload handed over
-static var _copy_defs := {}
 static var _live: Array = []  ## WeakRefs of the renderers made on the main device (the ones that import the simulation's textures), for `let_go_all`
-static var _defs := {}  ## KERNELS' definitions (GpuKernels.all's), taken by the first view made
-static var _den_defs := {}  ## GpuKernelsView.DENSITY_KERNELS' definitions, taken by the first view that switches density mode on
 
 
 ## `device`: a local device to run on instead of the main one (tools: `build` there is submitted and waited for).
@@ -151,8 +149,7 @@ func _init(limits_frame_queue := 2, device: RenderingDevice = null) -> void:
 	if not _local:
 		_live = _live.filter(func(r: WeakRef) -> bool: return r.get_ref() != null)
 		_live.append(weakref(self))
-	_take_defs()
-	var shaders := ShaderSet.imported(_defs)
+	var shaders := ShaderSet.imported(KERNELS)
 	_on_device(func() -> void: _made = shaders.create(rd))
 	errors.append_array(shaders.errors)
 	for kname: String in KERNELS:
@@ -169,25 +166,11 @@ func can_draw() -> bool:
 
 ## Density mode on or off. The density kernels are made the first time it is
 ## switched on; if they do not build, `density_ready` stays false and the capsule drawing goes on whatever the switch says.
-## The view's and the density mode's kernel definitions, taken once a run and together (GpuKernels.all writes every kernel's text, about
-## 17 ms [measured, M1 Pro]: not once a dish, and not once for each of the two sets).
-static func _take_defs() -> void:
-	if not _defs.is_empty():
-		return
-	var all := GpuKernels.all()
-	for kname: String in KERNELS:
-		_defs[kname] = all[kname]
-	for kname: String in GpuKernelsView.DENSITY_KERNELS:
-		_den_defs[kname] = all[kname]
-	_copy_defs["pool_copy_handed"] = all["pool_copy_handed"]
-
-
 func set_density(on: bool) -> void:
 	density = on
 	if not on or rd == null or not _den_made.is_empty():
 		return
-	_take_defs()
-	var shaders := ShaderSet.imported(_den_defs)
+	var shaders := ShaderSet.imported(GpuKernelsView.DENSITY_KERNELS)
 	_on_device(func() -> void: _den_made = shaders.create(rd))
 	errors.append_array(shaders.errors)
 	if _den_made.size() != GpuKernelsView.DENSITY_KERNELS.size():
@@ -548,8 +531,7 @@ func _hand_payload(info: PayloadInfo) -> void:
 	var texels := info.bytes.size() / GpuLayout.PAYLOAD_BYTES
 	var rows := maxi(1, (texels + w - 1) / w)
 	if _copy_made.is_empty():
-		_take_defs()
-		var shaders := ShaderSet.imported(_copy_defs)
+		var shaders := ShaderSet.imported(["pool_copy_handed"])
 		_copy_made = shaders.create(rd)
 		errors.append_array(shaders.errors)
 	if _copy_made.is_empty():
@@ -828,12 +810,12 @@ func _set_of(kname: String, index: int) -> RID:
 		u.binding = b
 		u.add_id(_inst if names[b] == "INST" else (_den_buf if names[b] == "DEN" else _bufs[names[b]]))
 		uniforms.append(u)
-	var images: Dictionary = GpuKernelsView.IMAGE_BINDINGS.get(kname, {})
+	var images: Dictionary = GpuKernelTable.KERNELS[kname]["images"]
 	for b: int in images:
 		var u := RDUniform.new()
 		u.uniform_type = RenderingDevice.UNIFORM_TYPE_IMAGE
 		u.binding = b
-		u.add_id(_den_tex if images[b] == "density" else _imports[images[b]]["rids"][index])
+		u.add_id(_den_tex if images[b] == "DENTEX" else _imports[IMAGE_KINDS[images[b]]]["rids"][index])
 		uniforms.append(u)
 	s = rd.uniform_set_create(uniforms, k["shader"], 0)
 	_sets[key] = s

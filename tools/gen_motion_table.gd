@@ -10,9 +10,17 @@ extends SceneTree
 ## 2. Combine (headless: no GPU). Averages every partial in the folder, fits the weak-gradient region (see _fit) and writes the table:
 ##   godot --headless --path . -s tools/gen_motion_table.gd -- combine=<folder> [out=<path> calibration=<x>]
 ##
+## 3. Check. After a combine, or a change to the code that reads the nutrient or the table (MotionFingerprint.READS), run
+## tests/sim/motion_test.gd (windowed). When it has passed, this notes in the table what it passed with (headless):
+##   godot --headless --path . -s tools/gen_motion_table.gd -- checked=<the test's output file>
+##
+## An edit of the swimming's text that does not change its compiled code (a renamed variable, text moved) makes the table's code hash stale but not
+## the table. Record the compiled kernels before the edit (tools/compiled_kernels.gd); after it, generate, import and give the table the new hash:
+##   godot --headless --path . -s tools/gen_motion_table.gd -- stamp=<the recording>
+## It refuses a recording made while the table was stale, and one whose compiled swimming is not the present one.
+##
 ## Run it whenever tests/motion_table_test.gd says the table is stale, which it does when a
-## constant of the real swimming (SimConstants.MOTION_INPUTS) or the kernel that makes it (MotionFingerprint: the text of
-## GpuKernelsField.K_SWIM) changes: the partials record the hashes they were measured from and a combine refuses stale ones.
+## constant of the real swimming (SimConstants.MOTION_INPUTS) or its code (MotionFingerprint.CODE) changes: the partials record the hashes they were measured from and a combine refuses stale ones.
 ## `out=` writes somewhere else than OUT (to compare with the committed table); the combine prints how many cells of the new
 ## drift lie within 2 standard errors of the table it was started from, and the standard error of the average.
 ## Nothing else needs doing: the table is read by the simulation from SimConstants.build().
@@ -37,7 +45,9 @@ extends SceneTree
 ## constants rather than measured (see _flat_diffusion): in a flat medium nothing sets a heading, and the measurement
 ## has nothing to climb.
 
+const CompiledKernels := preload("res://tools/compiled_kernels.gd")
 const OUT := "res://scripts/model/motion_table.gd"
+const SWIMMERS := ["pool_swim", "pool_swim_all", "pool_swim_demand", "pool_swim_demand_all"]  ## the kernels that move the bups
 const V := 20.0  ## µm/s: the swimmers' speed (the table is per unit of speed: this only has to be one the run can measure)
 const C0 := 10000.0  ## the concentration at the ramp's centre; far above any detection floor, so the floor does not matter
 const RADIUS := 1200.0  ## µm: wide enough that no wall is in reach
@@ -85,6 +95,8 @@ func _init() -> void:
 	var seeds := []
 	var dir := "user://motion_table_runs"
 	var combine := ""
+	var stamp := ""
+	var checked := ""
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("out="):
 			_out = a.substr(4)
@@ -94,14 +106,29 @@ func _init() -> void:
 			dir = a.substr(4)
 		elif a.begins_with("combine="):
 			combine = a.substr(8)
+		elif a.begins_with("stamp="):
+			stamp = a.substr(6)
+		elif a.begins_with("checked="):
+			checked = a.substr(8)
 		elif a.begins_with("seeds="):
 			seeds = _parse_seeds(a.substr(6))
+	if stamp != "":
+		_stamp(stamp)
+		TestUtil.finish(self, "gen_motion_table stamp OK")
+		return
+	if checked != "":
+		_note_checked(checked)
+		TestUtil.finish(self, "gen_motion_table checked OK")
+		return
 	if combine != "":
 		_combine(combine)
 		TestUtil.finish(self, "gen_motion_table combine OK")
 		return
 	if seeds.is_empty():
 		TestUtil.check(false, "gen_motion_table: give seeds=<first>-<last> (measure) or combine=<folder>")
+		TestUtil.finish(self, "gen_motion_table OK")
+		return
+	if not kernels_current():
 		TestUtil.finish(self, "gen_motion_table OK")
 		return
 	var h := new_world()
@@ -121,6 +148,82 @@ func _init() -> void:
 		_write_partial(path, seed_value, rows)
 		print("seed %d measured and written to %s (%d s in all)" % [seed_value, path, (Time.get_ticks_msec() - started) / 1000])
 	TestUtil.finish(self, "gen_motion_table OK")
+
+
+## Whether the kernels that run are those of gpu/src/ as it is now; each reason why not is a failure. The hashes of MotionFingerprint are of the
+## sources, so what ran is noted under them only while this holds.
+static func kernels_current() -> bool:
+	var problems := CompiledKernels.stale(CompiledKernels.KernelSources.read())
+	for line: String in problems:
+		TestUtil.check(false, line)
+	return problems.is_empty()
+
+
+## Gives the table the code hash of the swimming's text as it is now, if the recording in `path` shows that the compiled code is the one the table was measured from.
+func _stamp(path: String) -> void:
+	if not kernels_current():
+		return
+	var compiled := {}
+	for kernel_name: String in SWIMMERS:
+		compiled[kernel_name] = CompiledKernels.compiled_hash(kernel_name)
+	var recording: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	var refusal := stamp_problem(recording if recording is Dictionary else {}, MotionTable.CODE_HASH, MotionFingerprint.constants_current(), compiled)
+	if MotionFingerprint.code_hash() == "":
+		refusal = "the swimming's sources cannot be read"
+	TestUtil.check(refusal == "", "gen_motion_table: %s: %s" % [path, refusal])
+	if TestUtil.failures.is_empty():
+		_set_constant("CODE_HASH", MotionFingerprint.code_hash())
+
+
+## Why `recording` (of tools/compiled_kernels.gd) does not show that a table with the code hash `table_hash` still holds for the swimming kernels
+## whose compiled code is now `compiled` (kernel -> hash), or "". `constants_current`: the table's other hash is the present one.
+static func stamp_problem(recording: Dictionary, table_hash: String, constants_current: bool, compiled: Dictionary) -> String:
+	if not recording.has_all(["code_hash", "kernels"]):
+		return "not a recording of tools/compiled_kernels.gd"
+	if not constants_current:
+		return "the constants of the swimming have changed: measure the table again"
+	if recording["code_hash"] != table_hash:
+		return "recorded when the table was not that of the swimming's code"
+	for kernel_name: String in SWIMMERS:
+		if not compiled.has(kernel_name) or recording["kernels"].get(kernel_name) != compiled[kernel_name]:
+			return "the compiled code of %s is not the recorded one: measure the table again" % kernel_name
+	return ""
+
+
+## Writes into the table that tests/sim/motion_test.gd passed with the code and the table as they are now, if the test's output in `path` says so.
+func _note_checked(path: String) -> void:
+	var now := MotionFingerprint.checked_hash()
+	var problem := checked_problem(FileAccess.get_file_as_string(path), now)
+	TestUtil.check(problem == "", "gen_motion_table: %s: %s" % [path, problem])
+	if problem == "":
+		_set_constant("CHECKED_HASH", now)
+
+
+## Why the output of a run of tests/sim/motion_test.gd does not show that the coarse motion with the hash `now` follows the real one (or "").
+static func checked_problem(output: String, now: String) -> String:
+	var lines := output.replace("\r", "").split("\n")
+	if not "OK motion_test" in lines:
+		return "no line 'OK motion_test': the test did not pass"
+	if now == "" or not "motion checked: %s" % now in lines:
+		return "the test ran with another table or other code than these: run it again"
+	return ""
+
+
+## Writes `value` as the String constant `name` of the table's script.
+func _set_constant(name: String, value: String) -> void:
+	var text := with_constant(FileAccess.get_file_as_string(_out), name, value)
+	var file := FileAccess.open(_out, FileAccess.WRITE)
+	file.store_string(text)
+	file.close()
+
+
+## The text of a script with the value of its String constant `name` replaced.
+static func with_constant(text: String, name: String, value: String) -> String:
+	var lines := text.split("\n")
+	for i in lines.size():
+		if lines[i].begins_with("const %s := " % name):
+			lines[i] = "const %s := \"%s\"" % [name, value]
+	return "\n".join(lines)
 
 
 ## "a-b" (both included) or "a,b,c".
@@ -511,6 +614,8 @@ func _write(mean: Dictionary, sem: Dictionary, provenance: String, s_measured: A
 	text += "## high s and low eps are measured and kept.\n"
 	text += "## Row-major: the value for S_AXIS[i] and E_AXIS[j] is at index i * E_AXIS.size() + j.\n"
 	text += "const CONSTANTS_HASH := \"%s\"\nconst CODE_HASH := \"%s\"\n" % [MotionFingerprint.constants_hash(), MotionFingerprint.code_hash()]
+	text += "## What tests/sim/motion_test.gd last passed with (MotionFingerprint.checked_hash), or \"\" for a table it has not passed with yet.\n"
+	text += "const CHECKED_HASH := \"\"\n"
 	text += _array("S_AXIS", s_axis) + _array("E_AXIS", e_axis) + _array("DRIFT", _flatten(drift))
 	text += "## Per speed squared.\n" + _array("D_ALONG", _flatten(along)) + _array("D_ACROSS", _flatten(across))
 	text += "## The diffusion with no slope at all (the s = 0 row), per speed squared, at each E_AXIS.\n" + _array("D_FLAT", flat)

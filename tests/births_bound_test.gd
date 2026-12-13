@@ -57,27 +57,25 @@ func _series() -> void:
 
 
 func _kernel_text() -> void:
-	var all: Dictionary = GpuKernels.all()
-	var life := _flat(all, ["pool_life", "pool_ac_conj_life"])
+	var life := _flat(["pool_life", "pool_ac_conj_life"])
 	TestUtil.check(life.contains("mass >= birth + add_mass"), "a bup divides when its mass is at least its birth mass plus add_mass")
 	TestUtil.check(life.contains("add_mass = P[P_ADD_MASS_FACTOR] * BUPS[b + R_SIZE] * BUPS[b + R_SIZE]"), "add_mass is ADD_MASS_FACTOR x size^2")
-	var swim := _flat(all, ["pool_swim"])
+	var swim := _flat(["pool_swim"])
 	var grow_expr := "float grow = min(P[P_GROWTH_RATE] * metab * mass * delta * (donor > 0.5 ? 1.0 - P[P_DONOR_COST] : 1.0) * max(0.2, 1.0 - P[P_REACH_COST] * raised) * (((rl >> 8) & 3) == 2 ? 1.0 - P[P_KEY_COST] : 1.0),"
 	TestUtil.check(swim.contains(grow_expr), "a bup's growth in a step is the expression the bound is derived from")
 	TestUtil.check(swim.contains("mass += grow;"), "mass grows only by `grow` in the swim kernel")
 	# the places a bup's mass is written: the swim kernel (growth, starvation), division (a share each) and a daughter's birth
 	var writers := 0
-	for name: String in all:
-		var src: String = all[name]["source"]
+	for name: String in GpuKernelTable.KERNELS:
+		var src := ShaderSet.text(name)
 		for line in src.split("\n"):
 			if line.contains("R_MASS] =") and not line.contains("R_MASS] ==") and not line.contains("CHILD[") and not line.contains("BUPS[b + R_MASS] = mass;"):
 				writers += 1
 	TestUtil.check(writers == 0, "no kernel writes a bup's mass but by assigning the local `mass` back, or a daughter's (%d other writers)" % writers)
 
 
-func _flat(all: Dictionary, names: Array) -> String:
+func _flat(names: Array) -> String:
 	var out := ""
 	for n: String in names:
-		if all.has(n):
-			out += (all[n]["source"] as String).replace("\n", " ").replace("\t", " ")
+		out += ShaderSet.text(n).replace("\n", " ").replace("\t", " ")
 	return out

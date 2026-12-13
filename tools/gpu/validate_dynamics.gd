@@ -8,7 +8,7 @@ extends SceneTree
 ## length in seconds, a number or a fraction ("100/60": the game's step at x100 and 60 frames a second; default 20). An hour must be a
 ## whole number of steps. Prints one SAMPLE line per sim-hour: mode scenario seed hour pop speed sense metabolism size harm energy nutrient,
 ## then OVERFLOWS and "VALIDATE DYNAMICS OK".
-##   GPU_FROM_SOURCE=1 compiles the kernels from GpuKernels.all() at run time instead of using the imported shaders. NO_BUPS=1 runs the
+##   GPU_FROM_SOURCE=1 compiles the kernels from gpu/shaders/*.glsl at run time instead of using the imported shaders (after an edit: the generator, no import). NO_BUPS=1 runs the
 ##   dish without bups (what goes into the field: feed, bursts, sources).
 ##
 ## Expected values [derived]: scenario B for 6 hours at seed 1 prints six SAMPLE lines (hours 1-6) whose

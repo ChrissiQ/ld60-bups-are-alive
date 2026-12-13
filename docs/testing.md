@@ -61,6 +61,17 @@ Helpers for the windowed tests in `tests/sim/` are `sim_harness.gd`, `scenario.g
 - **The `vulkan-llvmpipe` set is recorded in CI**, on the pinned software driver (see "The tests on a software GPU"), never by hand: another machine's Mesa gives other bits.
 - **What a set checks.** A set checks a refactor against the code it was recorded from. A change that alters behaviour on purpose changes every set, and each is recorded again, on its own kind of device.
 
+### Compiled kernels
+
+`tools/compiled_kernels.gd` shows, with no GPU, whether an edit changed the compiled code of any compute kernel. It covers every kernel, where the goldens cover the ones a run uses, so it is the first check for an edit that should change nothing: record before it, then generate, import and compare.
+
+```
+godot --headless --path . -s tools/compiled_kernels.gd -- record=<file>
+godot --headless --path . -s tools/compiled_kernels.gd -- compare=<file>
+```
+
+It prints each kernel that differs, then `COMPILED KERNELS OK` or `COMPILED KERNELS DIFFER`; `COMPILED KERNELS NOT READ` names kernels that are still to be generated or imported. What it leaves out and what it cannot see are in its header. A difference is not yet a changed result: an unused constant is one too. `goldens_test` judges that.
+
 ### Ad hoc checks
 
 The checks in `tools/gpu/` (`game_check.gd`, `mem_check.gd`, `dishes_check.gd` and others) are not exported. On macOS run:
@@ -83,9 +94,9 @@ A window that is not managed is kept as it was started for the run's first 10 s 
 
 `.github/workflows/sim-tests.yml` runs these on a hosted Linux runner with no GPU, on the software Vulkan driver (lavapipe) under a virtual display (`xvfb-run`), by hand or as a job of the release:
 
-`isolation_test`, `permutation_test`, `field_padding_test`, `continuation_test`, `conjugation_isolation_test`, `medium_isolation_test`, `near_lists_test`, `invariants_test`, `stats_test`, `faint_view_test`, `picture_steps_test`, `places_before_test`, `stale_read_test`, `size_growth_test`, `husk_room_test`, `core_test`, `fused_test`, `goldens_test`.
+`isolation_test`, `permutation_test`, `field_padding_test`, `continuation_test`, `conjugation_isolation_test`, `medium_isolation_test`, `near_lists_test`, `invariants_test`, `stats_test`, `faint_view_test`, `picture_steps_test`, `places_before_test`, `stale_read_test`, `size_growth_test`, `husk_room_test`, `core_test`, `fused_test`, `motion_test`, `goldens_test`.
 
-- **No values recorded on another machine** (`goldens_test` apart, below). These tests need none: they compare runs made on the one device, or count. `conjugation_isolation_test` also expects a dish's donors to grow in number; `invariants_test` and `stats_test` hold sums to tolerances that were not measured on this driver; `faint_view_test` compares the nutrient picture with a sum it works out itself; `size_growth_test` holds a ratio of doubling times to a bound set between two spreads measured on Apple Silicon, not on this driver; `husk_room_test` counts husks and cloud slots; `core_test` compares runs on the one device and counts and sizes it works out itself; `fused_test` compares the fused passes with the lone kernels on the one device.
+- **No values recorded on another machine** (`goldens_test` apart, below). These tests need none: they compare runs made on the one device, or count. `conjugation_isolation_test` also expects a dish's donors to grow in number; `invariants_test` and `stats_test` hold sums to tolerances that were not measured on this driver; `faint_view_test` compares the nutrient picture with a sum it works out itself; `size_growth_test` holds a ratio of doubling times to a bound set between two spreads measured on Apple Silicon, not on this driver; `husk_room_test` counts husks and cloud slots; `core_test` compares runs on the one device and counts and sizes it works out itself; `fused_test` compares the fused passes with the lone kernels on the one device. `motion_test` is the one that reads figures measured elsewhere, the motion table's: it compares the long steps that use them with the real swimming on this device, within limits several standard errors wide.
 - **`goldens_test` and the pinned driver.** It checks against the `vulkan-llvmpipe` set. The runner image, the Mesa and LLVM packages and llvmpipe's vector width are pinned at the top of `sim-tests.yml` ([why](adr/0005-goldens-are-compared-exactly-against-a-set-for-each-kind-of-device.md)), and the workflow checks that it got them.
 - **Recording the set.** Dispatch `sim-tests` from the Actions tab with `record_goldens` ticked: it runs `goldens_test.gd -- record` instead of the tests and uploads the files as the artifact `goldens-vulkan-llvmpipe`. Download it, put the files into `tools/gpu/golden/vulkan-llvmpipe/`, commit. Dispatch twice and compare the two artifacts byte for byte first: if runs on different runners differ, the CPU still reaches the bits and the set cannot be checked there. A new driver pin (a new `MESA_VERSION`, `LLVM_VERSION` or runner image) makes the set stale: record it again.
 - **The build.** The workflow builds the Linux debug `LineageStore` itself (at `GODOT_CPP_COMMIT`) and first dispatches one trivial kernel in an empty project (`tools/ci/compute_probe.gd`, `tools/ci/probe_project/`). A failure there is the runner's, not the game's.

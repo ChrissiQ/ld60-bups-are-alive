@@ -226,7 +226,7 @@ When it pays, the lists cover only the squares near bups.
 **When the marks pay.** Only while a dish pool has few bups to a cloud and few squares to a cloud slot (`SimCore._marks_pay`: record slots under 2 a cloud slot, squares at most 100 a cloud slot, from the last read-back). Otherwise the step lists every square:
 
 - `pool_bin_clear` writes the mark of every square, and the three marking passes and `pool_bin_misses` do not run.
-- The readers (`pool_swim`, `pool_demand`, `pool_swim_demand`, `pool_apply`, `pool_apply_count`) run as their `_all` clones, made in `GpuKernels.all()` with `LISTED_ALL` defined, which have no code for an unlisted square.
+- The readers (`pool_swim`, `pool_demand`, `pool_swim_demand`, `pool_apply`, `pool_apply_count`) run as their `_all` variants, the same code with `LISTED_ALL` defined, which have no code for an unlisted square.
 
 The marking passes cost a pass over every square, and the reader's fallback code costs it a few percent where a bup always stands on a listed square. At 1.7M bups, or at 100 dishes of 10,000, that is more than the lists save (measured on Apple Silicon, Metal: 3.2 against 2.0 ms a step at 22,000 bups with the marks, 40 ms either way at 1.7M bups).
 
@@ -369,7 +369,7 @@ Every bup is drawn part of the way from its place in the picture before to its p
 
 **The ids texture** (RGBA32UI) carries each bup's id and place before (`GpuLayout.IDS_*`). On the byte path the places before are handed over with the payload (8 bytes a bup) and `pool_copy_handed` writes them into the main device's own ids texture, which holds no ids. A tracked bup's answer in a picture (`pool_track_picture`) carries its place before in `R_PX` and `R_PY`, and `PayloadInfo.places_before` holds them.
 
-**The share of the way** comes from the playout (`WorldClient.shown_share`: where its clock is between the picture before's simulated time and the shown one's; 1 while paused). `DishDrawing.share` gives it to the view (`ViewRenderer.draw_frame`), whose kernels draw, pick and look up every bup there (`GpuKernelsView.place_at`). The rings and the camera's follow take the same place (`DishDrawing.view_ring`), so a followed bup stays in the middle. A frame between pictures builds the view again (the instances, and the density picture when on); a held picture builds nothing.
+**The share of the way** comes from the playout (`WorldClient.shown_share`: where its clock is between the picture before's simulated time and the shown one's; 1 while paused). `DishDrawing.share` gives it to the view (`ViewRenderer.draw_frame`), whose kernels draw, pick and look up every bup there (`place_at`). The rings and the camera's follow take the same place (`DishDrawing.view_ring`), so a followed bup stays in the middle. A frame between pictures builds the view again (the instances, and the density picture when on); a held picture builds nothing.
 
 Tests: `tests/sim/between_pictures_test.gd` (paced as on a 60 Hz display) and `tests/sim/slide_test.gd` (at the played settings, 2 million bups at x10,000 with 20 s steps: drawing does not stall or jump, the density picture and the capsules change on every frame between two pictures, and the bups whose place before differs from their place are the ones that moved).
 
@@ -397,7 +397,7 @@ A bup shorter on screen than `Bup.MIN_VISIBLE_LENGTH_PX` is not a capsule. Those
 
 ## Biology in the kernels
 
-The model is the kernels (`gpu/kernels_life.gd` and its neighbours); the constants it uses are in `scripts/model/biology.gd` and `Genome`.
+The model is the kernels (`gpu/src/life/` and its neighbours); the constants it uses are in `scripts/model/biology.gd` and `Genome`.
 
 ### Nutrient intake
 
@@ -459,7 +459,7 @@ The nutrient grid's squares across come from `StartConditions.nutrient_resolutio
 
 ## The nutrient field
 
-The field pass is fused. `pool_fdiff` (`gpu/kernels_field.gd`) does the feed and the diffusion of glucose and acetate in 16x16 shared-memory tiles with a halo of 3, in rounds of at most 3 iterations. The count of rounds is odd, so the result always lands in `EFF` and `CONC2B`. The fixed `TILES` buffer, built by `SimCore._sync_tiles`, lists the tiles with the dishes that need the most rounds first.
+The field pass is fused. `pool_fdiff` (`gpu/src/field/pool_fdiff.glsl`) does the feed and the diffusion of glucose and acetate in 16x16 shared-memory tiles with a halo of 3, in rounds of at most 3 iterations. The count of rounds is odd, so the result always lands in `EFF` and `CONC2B`. The fixed `TILES` buffer, built by `SimCore._sync_tiles`, lists the tiles with the dishes that need the most rounds first.
 
 - `pool_dep_land` copies `EFF` to `CONC` with the deposits added. `pool_clear` is out of the step (`pool_squares` zeroes the owner squares' sums).
 - `pool_snapshot` copies `CONC` into `EFF`, the grid swimming and demand read; `pool_grad` then packs each square's concentration with its central differences in x and y into `EFF4` (a vec4 a cell; a neighbour with no owner is left out, one-sided, so the dish's wall gives no gradient), so swimming and the probes read the field and its gradient in four vector taps and no divisions.
@@ -476,22 +476,31 @@ At 999 such dishes this gave a frame p95 of 8.7 ms against 12.7 in one submit, a
 
 ### The kernels
 
-Every kernel is GLSL text with its buffer list, written by concern together with its registration:
+Every kernel is a GLSL file, `gpu/src/<folder>/<kernel>.glsl`, and `gpu/src/include/` holds what kernels share:
 
-| File (`gpu/`) | Kernels |
+| Folder (`gpu/src/`) | Kernels |
 |---|---|
-| `kernels_field.gd` | The nutrient field: feed, diffusion of nutrient and acetate, swimming, the bups' demand on grid squares and clouds, the grid squares' shares, what each bup takes and lets go. |
-| `kernels_life.gd` | Bup lives: conjugation, division, death and mutation, the scans that place kept bups and newborns, the trim at the limit. |
-| `kernels_clouds.gd` | Plankton clouds: the clouds and deposits a dish's world sends, spreading, going to the grid, lists by place, slot compaction, clouds of the dead. |
-| `kernels_husks.gd` | Husks: what a death or a plankton leaves, and the slow leak. |
-| `kernels_game.gd` | The game's side: family events, stats, questions and answers, the eraser, the field's copy. |
-| `kernels_draw.gd` | The kernels that write the bups' MultiMesh on the GPU. |
-| `kernels_core.gd` | Host operations of `SimCore`: clearing a row, edits, ids, copies into the shared textures. |
-| `kernels_view.gd` | The `view_*` kernels of the main device. |
+| `field/` | The nutrient field: feed, diffusion of nutrient and acetate, swimming, the bups' demand on grid squares and clouds, the grid squares' shares, what each bup takes and lets go. |
+| `life/` | Bup lives: conjugation, division, death and mutation, the scans that place kept bups and newborns, the trim at the limit. |
+| `clouds/` | Plankton clouds: the clouds and deposits a dish's world sends, spreading, going to the grid, lists by place, slot compaction, clouds of the dead. |
+| `husks/` | Husks: what a death or a plankton leaves, and the slow leak. |
+| `game/` | The game's side: family events and stats. |
+| `draw/` | The main view's payload, haze and steering pictures, and the dishes' thumbnails. |
+| `core/` | Host operations of `SimCore`: clearing a row, edits, ids, copies into the shared textures. |
+| `view/` | The `view_*` and `density_*` kernels of the main device. |
 
-Each file has a `register(out)`. `gpu/kernels.gd` (`GpuKernels`) is how a kernel is made (`add`, the buffer types, the shared header and functions, the scans), and `GpuKernels.all()` gives them all. `tools/gen_gpu_shaders.gd` writes `gpu/shaders/<kernel>.glsl` from them. `gpu/shader_set.gd` (`ShaderSet`) loads the imported shaders, or compiles the text from `GpuKernels.all()` at run time for tools.
+A kernel's file starts with what it does, then:
 
-The game runs the `pool_*` kernels (and `ev_deposits`, and `view_*` on the main device). The GLSL text of a kernel that is not registered (`K_LIFE`, `K_EVENTS`, `K_STATS1`, `K_SWIM`...) is the template the pooled kernels are made from (`GpuKernelsLife.swapped`, `pool_life_slot`). The motion table's hash of `K_SWIM` therefore covers text the game runs only through `pool_swim`.
+- `#pragma buffers P WORLD BUPS`: the buffers it binds, in the order of their bindings. Their types are in `GpuKernels.TYPES`.
+- `layout(local_size_x = 64) in;`: the threads of a group, as a number or a name the host shares (below, [Layouts](#layouts)).
+- `#include "include/pool.glsl"`: the shared files, as paths from `gpu/src/`. Each is taken once. `pool.glsl` has the loops over the pooled world and the dish tables' macros. A kernel that does what another does with one difference defines a macro and includes it: `pool_swim_all.glsl` is `#define LISTED_ALL` and `#include "field/pool_swim.glsl"`.
+- The code, which ends with `main` or one of `pool.glsl`'s loops.
+
+`tools/gen_gpu_shaders.gd` joins the files (`tools/kernel_sources.gd`), adds the declarations of the buffers and of the shared names the code uses, and writes `gpu/shaders/<kernel>.glsl`, which the game imports, and `gpu/kernel_table.gd` (`GpuKernelTable`): each kernel's buffers, group size and images, which is all the game reads about a kernel besides its compiled code. `gpu/shader_set.gd` (`ShaderSet`) loads the imported shaders, or compiles `gpu/shaders/*.glsl` at run time for tools (`GPU_FROM_SOURCE=1` in `fused_test` and `validate_dynamics.gd`: after an edit that still needs the generator, but no import). Why the files are joined by a tool of the project: [ADR 0006](adr/0006-kernels-are-glsl-files-joined-by-the-generator.md).
+
+What the host shares with the kernels of a folder (constants, the order of a step's kernels, how a buffer is laid out) is in `gpu/kernels_<folder>.gd`; what it shares with all of them in `gpu/kernels.gd` (`GpuKernels`).
+
+The game runs the `pool_*` kernels (and `ev_deposits`, and `view_*` and `density_*` on the main device). The motion table's code hash covers `include/swim.glsl` and `include/random.glsl`, which every kernel that moves the bups includes ([The motion table](build-and-release.md#the-motion-table)).
 
 After editing a kernel, regenerate the shaders and import ([Generated files](build-and-release.md#generated-files)). The importer reports success even when a shader fails to compile; `tests/gpu_shaders_test.gd` reads the errors and fails on stale files.
 
@@ -506,7 +515,7 @@ Every word of the bup record (the 64-bit id as two uint words, `R_ID_LO` and `R_
 | `dish` | Set for each dish. |
 | `batch` | Set for each iteration. |
 
-`GpuKernels.add` declares the names a kernel uses at its top, so the GLSL and the host code read names, never numbers. A new record word, counter or slot goes in `GpuLayout`. Records move through the integer views, never as floats (`scripts/sim/record_codec.gd` is the host's codec). `tests/sim_layout_test.gd` (headless) checks the table. The C++ lineage store reads the family events through `native/src/gpu_layout.h`, which `tools/gen_native_layout.gd` writes from `GpuLayout` ([Generated files](build-and-release.md#generated-files)): a word the store reads is added to that generator's lists, never typed in the C++.
+The generator declares the names a kernel uses at the top of its shader file, so the GLSL and the host code read names, never numbers: those of `GpuLayout` and the number constants of the `gpu/kernels_*.gd` files (`CONSTANT_SCRIPTS` in `tools/kernel_sources.gd`), each name in one of them only. An int is a `uint` in the GLSL, so a kernel that needs it signed writes `int(NAME)`; a slot of P is a signed `int`. A new record word, counter or slot goes in `GpuLayout`. Records move through the integer views, never as floats (`scripts/sim/record_codec.gd` is the host's codec). `tests/sim_layout_test.gd` (headless) checks the table. The C++ lineage store reads the family events through `native/src/gpu_layout.h`, which `tools/gen_native_layout.gd` writes from `GpuLayout` ([Generated files](build-and-release.md#generated-files)): a word the store reads is added to that generator's lists, never typed in the C++.
 
 ### A dispatch runs whole workgroups
 
@@ -552,4 +561,4 @@ The folders are the code's layers ([AGENTS.md](../AGENTS.md#conventions-the-test
 | `PoolLimits`, `MachineMemory`, `MemoryWatch` | `scripts/sim/` | The memory budget. |
 | `MemoryMode` | `scripts/memory_mode.gd` | The game's low-memory mode. |
 | `LineageStore`, `GpuMemory` | `native/src/` | The only C++. |
-| `GpuLayout`, `GpuKernels`, `ShaderSet` | `gpu/` | Layouts, kernel construction, the shader set. |
+| `GpuLayout`, `GpuKernels`, `GpuKernelTable`, `ShaderSet` | `gpu/` | Layouts, the buffers' types, what each kernel binds, the shader set. |

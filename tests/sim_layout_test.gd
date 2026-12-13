@@ -10,8 +10,10 @@ extends SceneTree
 ##  - WORLD: 25 words, 20 named (the totals the kernels bound their loops by are uints there, not floats in P; the husk-due buckets are the six words from WD_HUSK_DUE); payload: 4 words = 16 B, id texture 2 words = 8 B, colour bytes inside the fourth word above its spare low byte;
 ##  - STATS per dish: 16 words x (1 + 16) = 272 words;
 ##  - D_MAX 1,024 rows: DISHP + DSTATE = 1,024 x 256 B = 256 KB;
+##  - the numbers the host and the kernels share reach the GLSL one way, each name with one meaning;
 ##  - no kernel reads a dish table by a number, and no layout name is also a kernel's buffer name.
 
+const KernelSources := preload("res://tools/kernel_sources.gd")
 const L := preload("res://gpu/gpu_layout.gd")
 
 
@@ -27,6 +29,7 @@ func _init() -> void:
 	_dstate()
 	_payload()
 	_sizes()
+	_shared_names()
 	_kernels(constants)
 	TestUtil.finish(self, "SIM LAYOUT TEST OK")
 
@@ -110,16 +113,28 @@ func _sizes() -> void:
 	TestUtil.check(L.PIPDST_WORDS == 1, "PIPDST is one uint a slot")
 
 
+## The names the host shares with the GLSL: an int is a uint there, a float keeps its point, a name two scripts have is told, and a kernel
+## declares the names its code uses, not those its comments mention.
+func _shared_names() -> void:
+	var made := KernelSources.declarations([{"A": 3, "B": 20.0, "TEXT": "x"}, {"A": 4, "C": -0.5}])
+	TestUtil.check(made["names"] == {"A": "const uint A = 4u;", "B": "const float B = 20.0;", "C": "const float C = -0.5;"}, "the numbers are declared, an int as a uint and a float as a float (%s)" % [made["names"]])
+	TestUtil.check(made["twice"] == ["A"], "a name in two scripts is told")
+	TestUtil.check(KernelSources.names_used("x = D_MAX; // R_MASS\ny = P[P_DELTA] + NOT_SHARED;") == ["D_MAX", "P_DELTA"], "a kernel's shared names are those in its code, sorted")
+	var maps := []
+	for path: String in KernelSources.CONSTANT_SCRIPTS:
+		maps.append((load(path) as Script).get_script_constant_map())
+	TestUtil.check(KernelSources.declarations(maps)["twice"].is_empty(), "no shared name is in two scripts: %s" % [KernelSources.declarations(maps)["twice"]])
+
+
 ## No kernel reads a dish table with a number in its index, and no layout name is a kernel's buffer name (it would be declared twice).
 func _kernels(constants: Dictionary) -> void:
 	var numbered := RegEx.create_from_string("\\b(DISHP|DSTATE|WORLD|BLKDISH|PIPDST)(_[AB])?\\[[^\\]]*\\b\\d+u?\\b")
-	var all := GpuKernels.all()
 	var buffers := {}
-	for kernel_name: String in all:
-		var source: String = all[kernel_name]["source"]
+	for kernel_name: String in GpuKernelTable.KERNELS:
+		var source := ShaderSet.text(kernel_name)
 		var raw := numbered.search(source)
 		TestUtil.check(raw == null, "kernel %s: %s reads a dish table by a number (use gpu/gpu_layout.gd's names)" % [kernel_name, raw.get_string() if raw != null else ""])
-		for b: String in all[kernel_name]["buffers"]:
+		for b: String in GpuKernelTable.KERNELS[kernel_name]["buffers"]:
 			buffers[b] = true
 	for name: String in constants:
 		if constants[name] is int:

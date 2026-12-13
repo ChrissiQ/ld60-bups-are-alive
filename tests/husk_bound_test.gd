@@ -14,6 +14,8 @@ extends SceneTree
 ##  - the guards: the kernels' text holds the expressions the model copies, so a change to the thresholds or the aging fails here and the
 ##    bound has to be derived again.
 
+const KernelSources := preload("res://tools/kernel_sources.gd")
+
 
 func _init() -> void:
 	_quarters()
@@ -143,20 +145,19 @@ func _buckets(husks: Array) -> PackedInt64Array:
 
 
 func _kernel_text() -> void:
-	var all: Dictionary = GpuKernels.all()
-	var age := _flat(all, "pool_husk_age")
-	var due := _flat(all, "pool_husk_due")
-	TestUtil.check(age.contains("float age = HUSK[o + 3u] + P[P_DELTA];") and age.contains("while (n < HUSK_PIECES && age >= (float(n) + 0.5) * quarter) n++;"), "a husk ages by the step and lets a piece go at (pieces + 1/2) quarters")
+	var age := _flat("pool_husk_age")
+	var due := _flat("pool_husk_due")
+	TestUtil.check(age.contains("float age = HUSK[o + 3u] + P[P_DELTA];") and age.contains("while (n < int(HUSK_PIECES) && age >= (float(n) + 0.5) * quarter) n++;"), "a husk ages by the step and lets a piece go at (pieces + 1/2) quarters")
 	TestUtil.check(age.contains("float quarter = HUSK_SECONDS / 4.0;"), "the quarter is a quarter of HUSK_SECONDS")
 	TestUtil.check(due.contains("float t = (float(n) + 0.5) * (HUSK_SECONDS / 4.0) - HUSK[o + 3u];"), "the count takes the seconds to the next threshold from the same expression")
 	TestUtil.check(due.contains("if (t <= edge + 1.0) { atomicAdd(WORLD[WD_HUSK_DUE + b], 1u); return; }") and due.contains("edge *= 2.0;"), "the count's buckets double from MAX_STEP with a second of slack")
-	TestUtil.check(due.contains("float edge = %s;" % str(Governor.MAX_STEP)), "the first bucket's edge is MAX_STEP")
-	TestUtil.check(due.contains("uint(HUSK_PIECES - n)"), "a husk behind puts every piece it has left in the first bucket")
-	var spawn := _flat(all, "pool_husk_spawn")
+	TestUtil.check(due.contains("float edge = MAX_STEP;") and KernelSources.shared_names()["MAX_STEP"] == "const float MAX_STEP = %s;" % str(Governor.MAX_STEP), "the first bucket's edge is MAX_STEP")
+	TestUtil.check(due.contains("uint(int(HUSK_PIECES) - n)"), "a husk behind puts every piece it has left in the first bucket")
+	var spawn := _flat("pool_husk_spawn")
 	TestUtil.check(spawn.contains("HUSK[o + 3u] = 0.0; HUSK[o + 4u] = 0.0;"), "a death's husk starts with age 0 and no piece let go")
 	var writers := 0
-	for name: String in all:
-		for line in (all[name]["source"] as String).split("\n"):
+	for name: String in GpuKernelTable.KERNELS:
+		for line in ShaderSet.text(name).split("\n"):
 			if line.contains("HUSK[o + 3u] =") and not line.contains("HUSK[o + 3u] = age;") and not line.contains("HUSK[o + 3u] = 0.0;"):
 				writers += 1
 			if line.contains("HUSK[o + 3] =") and not line.contains("HUSK[o + 3] = 0.0;"):
@@ -164,5 +165,5 @@ func _kernel_text() -> void:
 	TestUtil.check(writers == 0, "no kernel writes a husk's age but the aging and a start at 0 (%d other writers)" % writers)
 
 
-func _flat(all: Dictionary, name: String) -> String:
-	return (all[name]["source"] as String).replace("\n", " ").replace("\t", " ")
+func _flat(name: String) -> String:
+	return ShaderSet.text(name).replace("\n", " ").replace("\t", " ")

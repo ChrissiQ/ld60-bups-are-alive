@@ -6,7 +6,7 @@ extends SceneTree
 const SOURCES := "res://docs/sources.md"
 const DIRS := ["res://scripts", "res://gpu", "res://ui", "res://text", "res://tools", "res://tests", "res://docs"]
 const ROOT_FILES := ["res://AGENTS.md", "res://CONTRIBUTING.md", "res://README.md"]
-const EXTS := ["gd", "cfg", "md", "txt"]
+const EXTS := ["gd", "glsl", "cfg", "md", "txt"]
 
 
 func _init() -> void:

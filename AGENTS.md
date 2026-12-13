@@ -38,7 +38,7 @@ Some docs are long: list the headings (`grep -n '^#' <doc>`) and read only the s
 
 ## Hard rules
 
-- **Never edit a generated file** — `scenes/menu_theme.tres`, `docs/design-system.html`, `gpu/shaders/*.glsl`, `native/src/gpu_layout.h`, `scripts/model/motion_table.gd`. Edit its source and run the generator; the sources, commands and stale checks are in [docs/build-and-release.md#generated-files](docs/build-and-release.md#generated-files).
+- **Never edit a generated file** — `scenes/menu_theme.tres`, `docs/design-system.html`, `gpu/shaders/*.glsl`, `gpu/kernel_table.gd`, `native/src/gpu_layout.h`, `scripts/model/motion_table.gd`. Edit its source and run the generator; the sources, commands and stale checks are in [docs/build-and-release.md#generated-files](docs/build-and-release.md#generated-files).
 - **Saves are not stable.** The game is unreleased: write no code that reads old save formats, and give old saves no weight in a design or review. Tests use scratch paths, never the real `save.json` or `free_settings.json` in the user data folder. Tolerance of corrupt or odd values stays (it is tested).
 
 ## Conventions the tests enforce
