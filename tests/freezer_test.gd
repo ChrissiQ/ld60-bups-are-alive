@@ -3,7 +3,7 @@ extends SceneTree
 ## The freezer, on the game screen over FakeWorld (a small world kept on the main thread: SimService.use_backend):
 ## a dish is frozen (the simulation takes it out of the world whole, and answers a frame later), thawed under its own number at the world's
 ## time, or trashed; a freeze that the family tree's worker is slow to answer (the interface goes on: nothing is held, the row says freezing);
-## the question after a pipette; the sections of the tray; the save, which has no freezer.
+## the question after a pipette; the sections of the tray; the save, which holds every running and frozen dish.
 ##
 ## Expected values [derived from the rules in main.gd and FakeWorld; the fake's clock starts at 3,661 s and
 ## each frame stands for 1/60 s of real time, times the speed]:
@@ -37,7 +37,7 @@ extends SceneTree
 ##    snapshot that shows its dish. After such an end, starting again and then freezing and unfreezing a dish leaves the new game's first dish there.
 ##  - A goal game's mechanics are closed until its last experiment is complete: the pipette is locked (with a reason of its own), the freezer section and
 ##    the dish card's freeze and trash buttons are hidden; experiment 2 opens only the nutrient tools; the last experiment's banner names what is new and
-##    everything opens. A game with no bup alive is not saved, and asks the world for nothing.
+##    everything opens. A game with no bup alive and nothing frozen is not saved, and asks the world for nothing.
 ##  - Its save, written to a scratch file with two running dishes (the second in the main view) and a frozen one that has the highest world number and whose freeze has not answered when the save is asked, has the
 ##    keys clock, dishes, frozen, goals, label_of, labels_given, main, next_dish_number and version. Loaded 5,000 s of world time later, the
 ##    game's clock carries on from what it was (|shown - saved| < 1e-6 s); both running dishes are back with their world numbers, labels and bups and the
@@ -51,6 +51,11 @@ extends SceneTree
 ##    first world block still, its history origin moved by both gaps, and the pad counted from the freeze moment on the game's clock plus both gaps. A thaw the
 ##    memory budget refuses, with the save asked before the screen has seen the refusal (the entry still says thawing): the dish is in the save as frozen, not lost
 ##    between the two lists.
+##  - The empty last dish in a save: the last running dish dies out with a dish frozen, the game is left and loaded, and the load has the frozen dish on the shelf
+##    and the empty dish in view, with no end of the game and not extinct again; the unfrozen dish takes its place. The same with several running dishes, all dead
+##    and not yet retired: one empty running dish is saved, not the dead ones. After such a load, trashing the frozen dish ends the game. With nothing frozen,
+##    nothing is written and the old save stays. A save made by hand with an empty running dish and nothing frozen is refused and deleted, and the load starts a
+##    new game.
 ##  - The question after a pipette holds the game until a button answers; Freeze is an answer, and play goes on.
 
 const SCRATCH := "user://freezer_test_save.json"
@@ -269,6 +274,7 @@ func _run() -> void:
 	await _save(fake)
 	await _refused_thaw()
 	await _game_ends()
+	await _empty_last_dish()
 	TestUtil.finish(self, "FREEZER TESTS OK")
 
 
@@ -660,6 +666,181 @@ func _game_ends() -> void:
 	for i in 5:
 		await process_frame
 	TestUtil.check(m.dishes.has(first_again) and first_again.population() > 0 and m.dishes.size() == 2, "after starting again, freezing and unfreezing a dish leaves the new first dish there")
+	m.queue_free()
+	await process_frame
+
+
+## The empty last dish in a save: the last running dish dies out with a dish frozen, the game is left, and the load has the frozen dish on the shelf
+## and the empty dish in view, with no end dialog and not extinct again; the unfrozen dish then takes its place. The same with several running dishes,
+## all dead and not yet retired. After such a load, trashing the frozen dish ends the game. With nothing frozen, nothing is written and the old save
+## stays. A save made by hand with an empty dish and nothing frozen is refused.
+func _empty_last_dish() -> void:
+	SaveGame.delete(SCRATCH)
+	Session.mode = Session.Mode.GOALS
+	Session.load_requested = false
+	var chosen := TestUtil.small_start()
+	chosen.bups = 40
+	chosen.nutrient_density = 40
+
+	# The last running dish dies out with a dish frozen; the game is left and loaded.
+	var fake := FakeWorld.new()
+	root.get_node("SimService").use_backend(fake)
+	var m: Node = load(Scenes.GAME).instantiate()
+	m.save_path = SCRATCH
+	root.add_child(m)
+	m.toolbar.set_paused(false)
+	var a: Dish = m.dish
+	var b: Dish = m.add_dish(chosen)
+	await process_frame
+	m.freeze_dish(b)
+	for i in 3:
+		await process_frame  # (the freeze answers: the entry has its blob)
+	TestUtil.check(m.freezer_shelf.entries.size() == 1 and m.dishes.size() == 1, "the dish is frozen and one dish runs")
+	fake.kill(a.row)
+	for i in 5:
+		await process_frame  # (a has died out: the last dish, empty, waiting for the freezer)
+	TestUtil.check(m._left_empty == a and not m.holds.has(&"end"), "the last dish dying out with a dish frozen waits")
+	m.save_game()  # (the game is left: it is saved with the empty dish and the frozen one)
+	var saved := SaveGame.read(SCRATCH)
+	TestUtil.check(not saved.is_empty() and saved["dishes"].size() == 1 and saved["frozen"].size() == 1, "the save holds the empty running dish and the frozen one")
+	m.queue_free()
+	await process_frame
+
+	# Loaded: the frozen dish is on the shelf, the empty dish in view, no end of the game, and it is not extinct again.
+	fake = FakeWorld.new()
+	root.get_node("SimService").use_backend(fake)
+	Session.load_requested = true
+	m = load(Scenes.GAME).instantiate()
+	m.save_path = SCRATCH
+	root.add_child(m)
+	await process_frame
+	var empty_loaded: Dish = m.dish
+	TestUtil.check(m.dishes.size() == 1 and m.freezer_shelf.entries.size() == 1, "the loaded game has the empty dish and the frozen one on the shelf")
+	TestUtil.check(m._left_empty == empty_loaded and not m.holds.has(&"end") and not m.end_dialog.visible and m._extinct_queue.is_empty(), "the empty dish is the last one, not extinct again, with no end of the game")
+	if not m.freezer_shelf.entries.is_empty():
+		m.thaw(m.freezer_shelf.entries[0])
+	for i in 5:
+		await process_frame  # (the unfrozen dish comes back under its own number)
+	TestUtil.check(m.dishes.size() == 1 and m.dish != empty_loaded and m.dishes.has(m.dish), "the unfrozen dish takes the empty dish's place")
+	m.queue_free()
+	await process_frame
+
+	# The same with several running dishes, all dead and not yet retired: one empty dish is saved, not all of them.
+	fake = FakeWorld.new()
+	root.get_node("SimService").use_backend(fake)
+	Session.load_requested = false
+	m = load(Scenes.GAME).instantiate()
+	m.save_path = SCRATCH
+	root.add_child(m)
+	m.toolbar.set_paused(false)
+	a = m.dish
+	b = m.add_dish(chosen)
+	var c: Dish = m.add_dish(chosen)
+	await process_frame
+	m.freeze_dish(c)
+	for i in 3:
+		await process_frame
+	fake.kill(a.row)
+	fake.kill(b.row)
+	for i in 5:
+		await process_frame
+	TestUtil.check(m._extinct_queue.size() == 2 and m.freezer_shelf.entries.size() == 1, "two dishes are dead and wait to be retired, and one is frozen")
+	m.save_game()
+	saved = SaveGame.read(SCRATCH)
+	TestUtil.check(not saved.is_empty() and saved["dishes"].size() == 1 and saved["frozen"].size() == 1, "the save holds one empty running dish, not the dead ones, and the frozen one")
+	m.queue_free()
+	await process_frame
+
+	# After such a load, trashing the frozen dish ends the game.
+	fake = FakeWorld.new()
+	root.get_node("SimService").use_backend(fake)
+	Session.load_requested = false
+	m = load(Scenes.GAME).instantiate()
+	m.save_path = SCRATCH
+	root.add_child(m)
+	m.toolbar.set_paused(false)
+	a = m.dish
+	b = m.add_dish(chosen)
+	await process_frame
+	m.freeze_dish(b)
+	for i in 3:
+		await process_frame
+	fake.kill(a.row)
+	for i in 5:
+		await process_frame
+	m.save_game()
+	m.queue_free()
+	await process_frame
+	fake = FakeWorld.new()
+	root.get_node("SimService").use_backend(fake)
+	Session.load_requested = true
+	m = load(Scenes.GAME).instantiate()
+	m.save_path = SCRATCH
+	root.add_child(m)
+	for i in 5:
+		await process_frame  # (a snapshot shows the empty dish with no bups)
+	TestUtil.check(m.dishes.size() == 1 and m.freezer_shelf.entries.size() == 1, "the loaded game has the empty dish and the frozen one")
+	if not m.freezer_shelf.entries.is_empty():
+		m._trash_frozen(m.freezer_shelf.entries[0])
+	for i in 2:
+		await process_frame
+	TestUtil.check(m.holds.has(&"end") and m.end_dialog.visible, "trashing the frozen dish after such a load ends the game")
+	m.queue_free()
+	await process_frame
+
+	# With nothing frozen, nothing is written and the old save stays.
+	fake = FakeWorld.new()
+	root.get_node("SimService").use_backend(fake)
+	Session.load_requested = false
+	m = load(Scenes.GAME).instantiate()
+	m.save_path = SCRATCH
+	root.add_child(m)
+	m.toolbar.set_paused(false)
+	a = m.dish
+	for i in 3:
+		await process_frame
+	m.save_game()
+	var old_save := FileAccess.get_file_as_string(SCRATCH)
+	TestUtil.check(not old_save.is_empty(), "a game with a living dish is saved")
+	fake.kill(a.row)
+	for i in 5:
+		await process_frame
+	m.save_game()
+	TestUtil.check(FileAccess.get_file_as_string(SCRATCH) == old_save, "with nothing frozen, nothing is written and the old save stays")
+	m.queue_free()
+	await process_frame
+
+	# A save made by hand with an empty running dish and nothing frozen is refused: the load returns false and the save is deleted.
+	fake = FakeWorld.new()
+	root.get_node("SimService").use_backend(fake)
+	Session.load_requested = false
+	m = load(Scenes.GAME).instantiate()
+	m.save_path = SCRATCH
+	root.add_child(m)
+	m.toolbar.set_paused(false)
+	a = m.dish
+	await process_frame
+	m.save_game()
+	var hand := SaveGame.read(SCRATCH)
+	TestUtil.check(not hand.is_empty() and hand["dishes"].size() == 1, "a game with a living dish is saved for the hand-made save")
+	var blob: Dictionary = hand["dishes"][0]["dish"]
+	var records: PackedByteArray = DishCodec.unpack_bytes(blob["records"])
+	records.resize(0)
+	blob["records"] = DishCodec.pack_bytes(records)
+	var dstate: PackedByteArray = DishCodec.unpack_bytes(blob["dstate"])
+	dstate.encode_u32(GpuLayout.DS_COUNT * 4, 0)
+	blob["dstate"] = DishCodec.pack_bytes(dstate)
+	hand["frozen"] = []
+	SaveGame.write(hand, SCRATCH)
+	m.queue_free()
+	await process_frame
+	Session.load_requested = true
+	m = load(Scenes.GAME).instantiate()
+	m.save_path = SCRATCH
+	root.add_child(m)
+	await process_frame
+	TestUtil.check(SaveGame.read(SCRATCH).is_empty(), "a save with an empty running dish and nothing frozen is refused and deleted")
+	TestUtil.check(m.dishes.size() == 1 and m.dish.population() > 0, "the refused load starts a new game")
 	m.queue_free()
 	await process_frame
 
