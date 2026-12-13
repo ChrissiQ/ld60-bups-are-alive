@@ -12,7 +12,7 @@ All three hold:
 
 Here that is typically a mechanism chosen for realism over a simpler one, a cost accepted or refused for speed at x10,000, a place where realism is scaled for play, a boundary (what runs on the GPU and what on the host), or an alternative that keeps being suggested.
 
-Check every change against these tests. One that meets them gets its ADR in the same change, written without asking: a change the maintainer asked for is a decision made. A choice not yet made (a proposal, options still open) gets none and stays an issue or a discussion.
+Check every change against these tests. One that meets them gets its ADR in the same change. A choice not yet made (a proposal, options still open) gets none and stays an issue or a discussion.
 
 Some things have a home already and get no ADR: a rule with its reason in `AGENTS.md` or a doc, a constant's value (its code comment), a fact from published work (`docs/sources.md`, cited where it is used).
 

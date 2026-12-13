@@ -30,22 +30,16 @@ Some docs are long: list the headings (`grep -n '^#' <doc>`) and read only the s
 | [docs/sources.md](docs/sources.md) | Before researching or citing published work. |
 | [docs/adr/README.md](docs/adr/README.md) | Recording or changing a decision (an ADR). |
 
-## Every change
+## What a change includes
 
-Part of the change, done without asking:
-
-- **Docs.** Rewrite every doc, comment, test header, encyclopedia entry and `GLOSSARY.md` term the change makes untrue. One source per rule and value: delete a restatement rather than update it. Write for any reader, in the present tense: no person, machine, session, plan or history. A replaced choice stays only where it stops a repeat (an ADR's Considered options).
-- **Decisions.** If the change meets the three tests in [docs/adr/README.md](docs/adr/README.md#when-a-decision-gets-one), write its ADR or rewrite the one it changes.
-- **Knowledge.** What the game does, why, and the figures that show it go in the repo, never only in an agent's notes.
-- **Tests and CI.** Add or update the test for changed behaviour. A new convention gets a test; check that it can fail. A new or renamed simulation test that fits the software-GPU list ([testing.md](docs/testing.md#the-tests-on-a-software-gpu)) goes there and in `.github/workflows/sim-tests.yml`.
-- **Clean up** what you started or made: temporary files, output outside the test folders, worktrees, branches, processes, scheduled tasks.
-- **Report** what was not verified (tests not run, platforms not tried), and whether the C++ changed (`build-native.yml` builds the other platforms' libraries). Pushing and running workflows are the maintainer's.
+- **An ADR, when it makes a decision** that is hard to reverse, surprising without its context, and a real trade-off between alternatives. All three must hold; [docs/adr/README.md](docs/adr/README.md#when-a-decision-gets-one) explains them, with typical cases and what gets no ADR. A change to a decision that has an ADR rewrites that ADR.
+- **Its docs.** Every doc, comment, test header, encyclopedia entry and `GLOSSARY.md` term it makes untrue is rewritten. They describe the game as it is now, and each rule or value is stated in one place.
+- **Its tests.** Changed behaviour has a test, and so does a new convention. A new or renamed simulation test that fits the software-GPU list ([testing.md](docs/testing.md#the-tests-on-a-software-gpu)) goes there and in `.github/workflows/sim-tests.yml`.
 
 ## Hard rules
 
 - **Never edit a generated file** — `scenes/menu_theme.tres`, `docs/design-system.html`, `gpu/shaders/*.glsl`, `native/src/gpu_layout.h`, `scripts/model/motion_table.gd`. Edit its source and run the generator; the sources, commands and stale checks are in [docs/build-and-release.md#generated-files](docs/build-and-release.md#generated-files).
-- **Saves are not stable.** The game is unreleased: write no code that reads old save formats, and give old saves no weight in a design or review. Never edit, back up or report on the real `save.json` or `free_settings.json` in the user data folder. Tests use scratch paths. Tolerance of corrupt or odd values stays (it is tested).
-- **Commit messages** are one short line in the present tense, third person ("Fixes source selection"), with no body and no attribution trailer.
+- **Saves are not stable.** The game is unreleased: write no code that reads old save formats, and give old saves no weight in a design or review. Tests use scratch paths, never the real `save.json` or `free_settings.json` in the user data folder. Tolerance of corrupt or odd values stays (it is tested).
 
 ## Conventions the tests enforce
 
