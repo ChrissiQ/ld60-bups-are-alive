@@ -13,6 +13,7 @@ const SCRATCH := "user://freezer_test_save.json"
 
 
 func _initialize() -> void:
+	root.size = Vector2i(1280, 720)  # (too short for the whole tray: the freezer's section has to be scrolled to)
 	_run()
 
 
@@ -200,6 +201,7 @@ func _run() -> void:
 
 	# The last running dish dies out while dishes are frozen: it stays, empty, and the game stays paused, until one is thawed, which takes its place.
 	var emptied: Dish = m.dish
+	m.freezer_section.open = false
 	m.toolbar.set_paused(false)
 	fake.kill(emptied.row)
 	for i in 10:
@@ -226,13 +228,18 @@ func _run() -> void:
 
 
 ## The last dish is empty and a dish is frozen: the game is paused, nothing the player can press plays it, its clock stands still, and the screen says why:
-## the banner, which comes back after another one, and the speed buttons, which are off.
+## the banner, which comes back after another one, the speed buttons, which are off, and the freezer's section, open and scrolled into view.
 func _cannot_play(m: Node, when: String) -> void:
 	var why := Strings.t("hud.banner_extinct_frozen", [m._dish_numbers[m.dish]])
 	TestUtil.check(m.paused and m.pause_ring.visible and m.toolbar.resume_locked, "%s: the game is paused and locked" % when)
 	TestUtil.check(m.banner.text == why and m.banner.theme_type_variation == &"Banner", "%s: the banner says to unfreeze a dish (%s)" % [when, m.banner.text])
 	var speeds: Array[Button] = [m.toolbar.speed_1_button, m.toolbar.speed_100_button, m.toolbar.speed_1000_button, m.toolbar.speed_ultra_button]
 	TestUtil.check(speeds.all(func(b: Button) -> bool: return b.disabled and b.tooltip_text.contains(Strings.t("toolbar.speed_locked_reason"))), "%s: the speed buttons are off and say why" % when)
+	TestUtil.check(_freezer_in_view(m), "%s: the freezer's section is open and in view" % when)
+	m.side.scroll_vertical = 0
+	await process_frame
+	TestUtil.check(not _freezer_in_view(m), "%s: the window is too short to show the section without scrolling" % when)
+	m.freezer_section.open = false
 	var clock: float = m.world_time()
 	for action: String in ["pause", "speed_1", "speed_4", "slower", "faster"]:
 		m._show_banner("another banner", 1000.0)
@@ -242,11 +249,16 @@ func _cannot_play(m: Node, when: String) -> void:
 			await process_frame
 		TestUtil.check(m.paused and m.toolbar.is_paused(), "%s: the key for %s does not play it" % [when, action])
 		TestUtil.check(m.banner.text == why and m.banner.modulate.a < 1.0, "%s: the key for %s brings the banner back, and it blinks" % [when, action])
+	TestUtil.check(_freezer_in_view(m), "%s: the keys bring the freezer's section back" % when)
 	m._show_banner("another banner", 0.001)
 	for i in 3:
 		await process_frame
 	TestUtil.check(m.banner.text == why, "%s: the banner comes back once another has had its time" % when)
 	TestUtil.check(m.world_time() == clock, "%s: the clock stands still" % when)
+
+
+func _freezer_in_view(m: Node) -> bool:
+	return m.freezer_section.is_visible_in_tree() and m.freezer_section.open and m.side.get_global_rect().grow(1.0).encloses(m.freezer_section.get_global_rect())
 
 
 ## The game that could not be played can be again: still paused, with nothing on the screen against playing, and a key plays it.
@@ -731,6 +743,8 @@ func _empty_last_dish() -> void:
 	# The last running dish dies out with a dish frozen; the game is left and loaded.
 	var fake := TestUtil.use_fake_world(self)
 	var m: Node = TestUtil.goal_game(self, SCRATCH)
+	m.tracker.index = m.tracker.goals.size()  # (every mechanic is open, the freezer among them)
+	m._sync_unlocks()
 	m.toolbar.set_paused(false)
 	var a: Dish = m.dish
 	var b: Dish = m.add_dish(chosen)

@@ -1221,10 +1221,11 @@ func _in_tray(item: Control) -> Rect2:
 	return item.get_global_rect()
 
 
-## The tour's graph step: the graph's section is open and in view.
-func _tutorial_show_graph() -> void:
-	graph_section.open = true
-	side.ensure_control_visible.call_deferred(graph_section)
+## Opens a section of the tray and scrolls it into view.
+func _show_section(section: TraySection) -> void:
+	section.open = true
+	await get_tree().process_frame  # (the tray is laid out with it open by then)
+	side.ensure_control_visible(section)
 
 
 ## What the graph's controls show follows the graph (they are one choice whichever way it is made), and what depends on how many dishes run.
@@ -1395,13 +1396,14 @@ func _settle_last_dish() -> void:
 
 
 ## `d` is the last running dish and empty, with dishes frozen: there is nothing to play, so the game stays paused until an unfrozen dish has taken its place
-## (`_thawed`) or the game is over. The screen says so: the banner stays (`_show_left_empty`) and the speed buttons are off.
+## (`_thawed`) or the game is over. The screen says so: the banner stays (`_show_left_empty`), the speed buttons are off and the freezer's section is in view.
 func _leave_empty(d: Dish) -> void:
 	_left_empty = d
 	_extinct_queue.clear()
 	_view_before_extinct = null
 	holds.hold(&"empty")
 	toolbar.set_speeds_locked(Strings.t("toolbar.speed_locked_reason"))
+	_show_section(freezer_section)
 
 
 ## Play can go on, if anything else lets it; the game stays paused until the player resumes it.
@@ -1416,11 +1418,13 @@ func _show_left_empty() -> void:
 	_show_banner(Strings.t("hud.banner_extinct_frozen", [_dish_numbers[_left_empty]]), 0.0)
 
 
-## A key asked for play, which the empty last dish does not allow: the banner that says why is brought back if another is up, and blinks.
+## A key asked for play, which the empty last dish does not allow: the banner that says why is brought back if another is up, and blinks, and the freezer's
+## section is scrolled back into view.
 func _on_resume_refused() -> void:
 	if _left_empty == null:
 		return
 	_show_left_empty()
+	_show_section(freezer_section)
 	if UserSettings.reduce_motion:
 		return
 	if _banner_flash != null:
@@ -1544,7 +1548,7 @@ func _start_tutorial() -> void:
 	steps.append(_tour("dish", func() -> Rect2: return dish.get_global_transform_with_canvas() * Rect2(-dish.radius, -dish.radius, 2.0 * dish.radius, 2.0 * dish.radius)))
 	steps.append(_tour("readout", func() -> Rect2: return vitals.get_global_rect().grow(8.0)))
 	steps.append(_tour("rates", func() -> Rect2: return _in_tray(inspector.dish_card), Callable(), Callable(), "tutorial.rates_locked"))
-	steps.append(_tour("graph", func() -> Rect2: return _in_tray(graph_section), Callable(), _tutorial_show_graph))
+	steps.append(_tour("graph", func() -> Rect2: return _in_tray(graph_section), Callable(), _show_section.bind(graph_section)))
 	steps.append(_tour("tools", func() -> Rect2: return toolbar.select_button.get_global_rect().merge(toolbar.plankton_button.get_global_rect()), Callable(), Callable(), "tutorial.tools_locked"))
 	steps.append(_tour("tray", func() -> Rect2: return tool_options.get_global_rect()))
 	steps.append(_tour("sections", func() -> Rect2: return _in_tray(graph_section), Callable(), Callable(), "tutorial.sections_locked"))
