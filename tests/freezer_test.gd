@@ -433,9 +433,11 @@ func _refused_thaw() -> void:
 
 ## The end of the game: it comes whenever the freezer is empty and no running dish has bups, however it came to that — the last running dish
 ## dying out and the only frozen dish trashed (its freeze answered or still freezing), a freeze the simulation could not do, the last living dish
-## trashed while a dead one waits, a dish frozen with no bups unfrozen as the last one. Each ends with the end dialog up and the `end` hold on.
+## trashed while a dead one waits, a dish frozen with no bups unfrozen as the last one, the only frozen dish trashed while a pipette in the empty last dish
+## is unanswered, the last living dish retired beside one or two unfrozen empty ones. Each ends with the end dialog up and the `end` hold on.
 ## The game does not end while another dish is frozen, while a living dish runs, or between an unfreeze and the snapshot that shows its dish.
-## After such an end, starting again and then freezing and unfreezing a dish leaves the new game's first dish there.
+## A refused unfreeze that leaves one empty dish has it wait for the next unfreeze. After such an end, starting again and then freezing and unfreezing a
+## dish leaves the new game's first dish there.
 func _game_ends() -> void:
 	var chosen := TestUtil.small_start()
 	chosen.bups = 40
@@ -551,6 +553,87 @@ func _game_ends() -> void:
 	for i in 5:
 		await process_frame  # (the snapshot shows the thawed dish, with no bups)
 	TestUtil.check(m.holds.has(&"end") and m.end_dialog.visible, "a dish frozen with no bups, unfrozen as the last one, ends the game")
+	m.queue_free()
+	await process_frame
+
+	# The only frozen dish is trashed while a pipette in the empty last dish is unanswered.
+	fake = TestUtil.use_fake_world(self)
+	m = TestUtil.game_screen(self, chosen)
+	await process_frame
+	m.toolbar.set_paused(false)
+	a = m.dish
+	b = m.add_dish(chosen)
+	await process_frame
+	m.freeze_dish(b)
+	for i in 3:
+		await process_frame
+	fake.kill(a.row)
+	for i in 5:
+		await process_frame
+	m.pipette(a.position, 50.0)
+	m._trash_frozen(m.freezer_shelf.entries[0])
+	TestUtil.check(not m._pipette_pending.is_empty() and not m.holds.has(&"end"), "the game does not end while a pipette is unanswered")
+	for i in 5:
+		await process_frame  # (the pipette answers: it moved nothing)
+	TestUtil.check(m.holds.has(&"end") and m.end_dialog.visible, "the last frozen dish trashed before a pipette answers ends the game")
+	m.queue_free()
+	await process_frame
+
+	# The last living dish dies out beside unfrozen empty ones (one, then two), and is retired.
+	for empties: int in [1, 2]:
+		fake = TestUtil.use_fake_world(self)
+		m = TestUtil.game_screen(self, chosen)
+		await process_frame
+		m.toolbar.set_paused(false)
+		a = m.dish
+		for i in empties:
+			b = m.add_dish(chosen)
+			await process_frame
+			fake.kill(b.row)
+			m.freeze_dish(b)  # (no frame between: it is frozen with no bups, and is never called extinct)
+			for k in 3:
+				await process_frame
+		for entry: Dictionary in m.freezer_shelf.entries.duplicate():
+			m.thaw(entry)
+			for k in 4:
+				await process_frame
+		TestUtil.check(m.dishes.size() == 1 + empties and m.freezer_shelf.entries.is_empty() and not m.holds.has(&"end"), "%d empty dishes run beside a living one, and the game goes on" % empties)
+		fake.kill(a.row)
+		for i in 5:
+			await process_frame
+		TestUtil.check(m._extinct_queue.size() == 1 and m.dishes.size() == 1 + empties and not m.holds.has(&"end"), "the dish that died out beside %d empty ones waits to be retired" % empties)
+		m.toolbar.set_paused(false)
+		for i in 3:
+			await process_frame
+		TestUtil.check(m.holds.has(&"end") and m.end_dialog.visible and m.dishes.size() == 1, "retiring the last living dish beside %d unfrozen empty ones ends the game, with one dish left" % empties)
+		m.queue_free()
+		await process_frame
+
+	# An unfreeze is refused after the last living dish was trashed: the dead dish left is the last one, and the next unfrozen dish takes its place.
+	fake = TestUtil.use_fake_world(self)
+	m = TestUtil.game_screen(self, chosen)
+	await process_frame
+	m.toolbar.set_paused(false)
+	a = m.dish
+	b = m.add_dish(chosen)
+	var c: Dish = m.add_dish(chosen)
+	await process_frame
+	m.freeze_dish(c)
+	for i in 3:
+		await process_frame
+	fake.kill(a.row)
+	for i in 5:
+		await process_frame
+	fake.refuse_next(SimCommand.KIND_THAW)
+	m.thaw(m.freezer_shelf.entries[0])
+	m.trash_dish(b)
+	for i in 5:
+		await process_frame
+	TestUtil.check(m.dishes.size() == 1 and m.dish == a and m._left_empty == a and m.freezer_shelf.entries.size() == 1 and not m.holds.has(&"end"), "a refused unfreeze that leaves one empty dish has it wait for the next one")
+	m.thaw(m.freezer_shelf.entries[0])
+	for i in 5:
+		await process_frame
+	TestUtil.check(m.dishes.size() == 1 and m.dish.population() == 40, "and the next unfrozen dish takes its place")
 	m.queue_free()
 	await process_frame
 
@@ -725,7 +808,8 @@ func _empty_last_dish() -> void:
 	m.queue_free()
 	await process_frame
 	m = TestUtil.goal_game(self, SCRATCH, true)
-	await process_frame
+	for i in 2:
+		await process_frame  # (the dish in view has its count once its snapshot handler has run)
 	TestUtil.check(SaveGame.read(SCRATCH).is_empty(), "a save with an empty running dish and nothing frozen is refused and deleted")
 	TestUtil.check(m.dishes.size() == 1 and m.dish.population() > 0, "the refused load starts a new game")
 	m.queue_free()

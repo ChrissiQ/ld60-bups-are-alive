@@ -769,10 +769,9 @@ static func cap_for(dish_radius: float) -> int:
 
 # --- The bups --------------------------------------------------------------------------------
 
-## What the newest snapshot says of the dish (null until one has it): the world's newest snapshot for this dish's row, looked up each call and
-## kept in `_state`, so a dish a snapshot has just shown is not missed before its own snapshot handler runs (a thaw's dish, for one).
+## What the newest snapshot says of the dish (null until one has it): taken from each snapshot while in view, looked up while parked.
 func _now() -> DishState:
-	if world != null and row >= 0:
+	if _parked and world != null and row >= 0:
 		var ds: DishState = world.latest().dishes.get(row)
 		if is_mine(ds):
 			_state = ds
