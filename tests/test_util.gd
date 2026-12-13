@@ -70,6 +70,17 @@ static func game_screen(tree: SceneTree, start: StartConditions) -> Node:
 	return screen
 
 
+## The game screen of a goal game, added to the tree, with its save at `path` — set before the screen enters the tree, so its _ready reads it;
+## `load_save` asks for that save in _ready. Goal mode strikes its first dish with the defaults.
+static func goal_game(tree: SceneTree, path: String, load_save := false) -> Node:
+	Session.mode = Session.Mode.GOALS
+	Session.load_requested = load_save
+	var screen: Node = load(Scenes.GAME).instantiate()
+	screen.save_path = path
+	tree.root.add_child(screen)
+	return screen
+
+
 ## A dish struck with `start`, added to the tree first; `seed_value` seeds it when it is not negative.
 static func dish_from(tree: SceneTree, start: StartConditions, seed_value := -1) -> Dish:
 	var d := Dish.new()
@@ -88,11 +99,6 @@ static func units(dish: Dish) -> float:
 ## The nutrient in a dish as a density, in units per mm² (what the player chooses), from the total in the field.
 static func density(dish: Dish) -> float:
 	return units(dish) / (PI * pow(dish.radius / StartConditions.UM_PER_MM, 2))
-
-
-## A dish's save, as it comes back from a file.
-static func saved(dish: Dish) -> Dictionary:
-	return JSON.parse_string(JSON.stringify(dish.to_dict()))
 
 
 ## A save of one running dish and nothing else, as `SaveGame.make` makes it: what a test or a tool writes when it needs a save file.

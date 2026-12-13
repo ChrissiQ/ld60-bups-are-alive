@@ -105,8 +105,7 @@ func _run() -> void:
 
 ## The game screen over FakeWorld (which keeps no numbering or clock of its own for a game: only the order of what Main sends is read).
 func _game_starts() -> void:
-	var fake := FakeWorld.new()
-	root.get_node("SimService").use_backend(fake)
+	var fake := TestUtil.use_fake_world(self)
 	var m: Node = TestUtil.game_screen(self, TestUtil.small_start())
 	await process_frame
 	await process_frame
