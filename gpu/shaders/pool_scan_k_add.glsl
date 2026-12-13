@@ -6,18 +6,11 @@ layout(push_constant) uniform PC { float pa; float pb; float pc; float pd; } pcs
 layout(set = 0, binding = 0, std430) buffer B_WORLD { uint WORLD[]; };
 layout(set = 0, binding = 1, std430) buffer B_EXCK { uint EXCK[]; };
 layout(set = 0, binding = 2, std430) buffer B_GOFF { uint GOFF[]; };
-const uint CNT_BUPS = 0u;
-const int P_SQUARES = 1;
-const uint RECORD_WORDS = 32u;
 const uint WD_SLOTS = 0u;
 
 uint hash(uint x) { x ^= x >> 16; x *= 0x7feb352dU; x ^= x >> 15; x *= 0x846ca68bU; x ^= x >> 16; return x; }
 float u01(inout uint s) { s = hash(s + 0x9e3779b9U); return (float(s >> 8) + 0.5) / 16777216.0; }
 float gauss(inout uint s) { float a = u01(s); float b = u01(s); return sqrt(-2.0 * log(a)) * cos(6.2831853 * b); }
-
-#define BUP_THREAD uint i = gl_GlobalInvocationID.x; if (i >= CNT[CNT_BUPS]) return;
-#define BUP_RECORD_THREAD BUP_THREAD uint b = i * RECORD_WORDS;
-#define SQUARE_THREAD uint i = gl_GlobalInvocationID.x; if (i >= uint(P[P_SQUARES] * P[P_SQUARES])) return;
 
 void main() {
 	uint S = (WORLD[WD_SLOTS]), G = gl_NumWorkGroups.x, g = gl_WorkGroupID.x;

@@ -20,8 +20,12 @@ layout(set = 0, binding = 13, std430) buffer B_DNEXT { uint DNEXT[]; };
 const uint BIRTH_WORDS = 16u;
 const uint BLK_SHIFT = 8u;
 const uint BLK_SLOTS = 256u;
-const uint CNT_BUPS = 0u;
 const uint DEATH_WORDS = 14u;
+const uint DN_BIRTH_BASE = 4u;
+const uint DN_DEATH_BASE = 5u;
+const uint DN_KID_BASE = 3u;
+const uint DN_SURV_BASE = 2u;
+const uint DN_WORDS = 8u;
 const uint DP_FIELD_BASE = 0u;
 const uint DP_FLAGS = 12u;
 const uint DP_NUMBER = 18u;
@@ -76,7 +80,6 @@ const uint EV_STEP_MASK = 8191u;
 const uint NO_DISH = 4294967295u;
 const int P_DEATH_GIVE = 8;
 const int P_EVENT_CAPACITY = 78;
-const int P_SQUARES = 1;
 const uint RECORD_WORDS = 32u;
 const uint R_BIRTH_MASS = 7u;
 const uint R_DIVISIONS = 20u;
@@ -108,10 +111,6 @@ uint hash(uint x) { x ^= x >> 16; x *= 0x7feb352dU; x ^= x >> 15; x *= 0x846ca68
 float u01(inout uint s) { s = hash(s + 0x9e3779b9U); return (float(s >> 8) + 0.5) / 16777216.0; }
 float gauss(inout uint s) { float a = u01(s); float b = u01(s); return sqrt(-2.0 * log(a)) * cos(6.2831853 * b); }
 
-#define BUP_THREAD uint i = gl_GlobalInvocationID.x; if (i >= CNT[CNT_BUPS]) return;
-#define BUP_RECORD_THREAD BUP_THREAD uint b = i * RECORD_WORDS;
-#define SQUARE_THREAD uint i = gl_GlobalInvocationID.x; if (i >= uint(P[P_SQUARES] * P[P_SQUARES])) return;
-
 #define DS(d, w) DSTATE[(d) * DS_WORDS + (w)]
 #define DPU(d, w) DISHP[(d) * DP_WORDS + (w)]
 #define DPF(d, w) uintBitsToFloat(DISHP[(d) * DP_WORDS + (w)])
@@ -124,16 +123,6 @@ float gauss(inout uint s) { float a = u01(s); float b = u01(s); return sqrt(-2.0
 #define BLOCK_LOOP(F) void main() { uint nb_ = (WORLD[WD_SLOTS] + BLK_SLOTS - 1u) >> BLK_SHIFT; for (uint k_ = gl_WorkGroupID.x; k_ < nb_; k_ += gl_NumWorkGroups.x) { F(k_, BLKDISH[k_]); barrier(); } }
 #define SQUARE_LOOP(F, BOUND) void main() { uint n_ = (BOUND); for (uint c_ = gl_GlobalInvocationID.x; c_ < n_; c_ += GRID_STRIDE) { uint d_ = SQUAREDISH[c_]; if (d_ == NO_DISH) continue; uint l_ = c_ - DPU(d_, DP_FIELD_BASE), m_ = DPU(d_, DP_SQUARES); if (l_ < m_ * m_) F(c_, d_, l_); } }
 #define LEDGER(d, t, amount) { if (WORLD[WD_LEDGER] != 0u) { float rest_ = (amount); uint lo_ = (d) * DS_WORDS + DS_LEDGER + 2u * (t), hi_ = lo_ + 1u; while (rest_ > 0.0) { float part_ = min(rest_, 4000.0); rest_ -= part_; uint q_ = uint(part_ * 1048576.0 + 0.5); uint old_ = atomicAdd(DSTATE[lo_], q_); if (old_ + q_ < old_) atomicAdd(DSTATE[hi_], 1u); } } }
-const uint DN_WORDS = 8u;
-const uint DN_START = 0u;
-const uint DN_SIZE = 1u;
-const uint DN_SURV_BASE = 2u;
-const uint DN_KID_BASE = 3u;
-const uint DN_BIRTH_BASE = 4u;
-const uint DN_DEATH_BASE = 5u;
-const uint DN_TOTAL_WORD = 8192u;
-const uint CONJ_MIN_BUCKETS = 65536u;
-const uint POOL_ROWS_PER_THREAD = 4u;
 #define DN(d, w) DNEXT[(d) * DN_WORDS + (w)]
 #define FLAG(d, f) ((DPU(d, DP_FLAGS) & (1u << (f))) != 0u)
 

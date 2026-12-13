@@ -17,14 +17,14 @@ extends RefCounted
 ## (the pieces due now, a husk's), HEXC (their exclusive scan), HAL (alive marks), HKEEP (kept before a husk), HSUM and HOFF (scan scratch).
 ## The husk slots' number is a physical capacity the host gives (WORLD[WD_HUSK_CAPACITY]).
 
-const HUSK_PIECES := 12
+const HUSK_PIECES := 12  ## the pieces a husk lets its nutrient go in (a uint in the kernels: int(HUSK_PIECES) beside a signed number)
+const HUSK_SECONDS := Biology.HUSK_SECONDS
+const MAX_STEP := Governor.MAX_STEP
 
 const HUSK_FUNCS := """
-const float HUSK_SECONDS = %s;
-const int HUSK_PIECES = %d;
 float husk_share(int k) {
 	float share = exp(-0.25 * float(k)) - exp(-0.25 * float(k + 1));
-	return k == HUSK_PIECES - 1 ? share + exp(-0.25 * float(HUSK_PIECES)) : share;
+	return k == int(HUSK_PIECES) - 1 ? share + exp(-0.25 * float(HUSK_PIECES)) : share;
 }
 """
 
@@ -36,7 +36,7 @@ void f(uint k) {
 	float quarter = HUSK_SECONDS / 4.0;
 	float age = HUSK[o + 3u] + P[P_DELTA];
 	int n = int(HUSK[o + 4u]), was = n;
-	while (n < HUSK_PIECES && age >= (float(n) + 0.5) * quarter) n++;
+	while (n < int(HUSK_PIECES) && age >= (float(n) + 0.5) * quarter) n++;
 	HUSK[o + 3u] = age; HUSK[o + 4u] = float(n);
 	HDUE[k] = uint(n - was);
 }
@@ -52,10 +52,10 @@ const K_DUE := """
 void f(uint k) {
 	uint o = k * 8u;
 	int n = int(HUSK[o + 4u]);
-	if (HUSK[o + 6u] < 0.5 || n >= HUSK_PIECES) return;
+	if (HUSK[o + 6u] < 0.5 || n >= int(HUSK_PIECES)) return;
 	float t = (float(n) + 0.5) * (HUSK_SECONDS / 4.0) - HUSK[o + 3u];
-	if (t <= 0.0) { atomicAdd(WORLD[WD_HUSK_DUE], uint(HUSK_PIECES - n)); return; }
-	float edge = %s;
+	if (t <= 0.0) { atomicAdd(WORLD[WD_HUSK_DUE], uint(int(HUSK_PIECES) - n)); return; }
+	float edge = MAX_STEP;
 	for (uint b = 0u; b < HUSK_DUE_BUCKETS; b++) {
 		if (t <= edge + 1.0) { atomicAdd(WORLD[WD_HUSK_DUE + b], 1u); return; }
 		edge *= 2.0;
@@ -147,7 +147,7 @@ BUP_LOOP(f)
 const K_MARK := """
 void f(uint k) {
 	uint o = k * 8u;
-	bool live = HUSK[o + 6u] > 0.5 && int(HUSK[o + 4u]) < HUSK_PIECES;
+	bool live = HUSK[o + 6u] > 0.5 && int(HUSK[o + 4u]) < int(HUSK_PIECES);
 	HAL[k] = live ? 1u : 0u;
 	if (!live) HUSK[o + 6u] = 0.0;
 }
@@ -184,7 +184,7 @@ void main() {
 const K_VIEW := """
 void f(uint k) {
 	uint o = k * 8u;
-	if (HUSK[o + 6u] < 0.5 || int(HUSK[o + 4u]) >= HUSK_PIECES || floatBitsToUint(HUSK[o + 5u]) - PUFF_ROW_BASE != uint(pcs.pa)) return;
+	if (HUSK[o + 6u] < 0.5 || int(HUSK[o + 4u]) >= int(HUSK_PIECES) || floatBitsToUint(HUSK[o + 5u]) - PUFF_ROW_BASE != uint(pcs.pa)) return;
 	uint q = atomicAdd(HVC[0], 1u) * 8u;
 	HUSK2[q] = 1.0; HUSK2[q + 1u] = 0.0; HUSK2[q + 2u] = 0.0; HUSK2[q + 3u] = HUSK[o];
 	HUSK2[q + 4u] = 0.0; HUSK2[q + 5u] = 1.0; HUSK2[q + 6u] = 0.0; HUSK2[q + 7u] = HUSK[o + 1u];
@@ -200,7 +200,7 @@ const NEAR_FUNCS := """
 uint place_of(uint q) { return uint(pcs.pc) * HUSK_QUERIES + q; }
 bool husk_of(uint k, out uint o) {
 	o = k * 8u;
-	return HUSK[o + 6u] >= 0.5 && int(HUSK[o + 4u]) < HUSK_PIECES && floatBitsToUint(HUSK[o + 5u]) - PUFF_ROW_BASE == uint(pcs.pa);
+	return HUSK[o + 6u] >= 0.5 && int(HUSK[o + 4u]) < int(HUSK_PIECES) && floatBitsToUint(HUSK[o + 5u]) - PUFF_ROW_BASE == uint(pcs.pa);
 }
 bool within(uint o, uint q, out uint bits) {
 	uint p = place_of(q);
@@ -244,7 +244,7 @@ void main() {
 const K_LIVE := """
 void f(uint k) {
 	uint o = k * 8u;
-	if (HUSK[o + 6u] < 0.5 || int(HUSK[o + 4u]) >= HUSK_PIECES) return;
+	if (HUSK[o + 6u] < 0.5 || int(HUSK[o + 4u]) >= int(HUSK_PIECES)) return;
 	uint d = floatBitsToUint(HUSK[o + 5u]) - PUFF_ROW_BASE;
 	if (DS(d, DS_STEP) % 16u == 15u) atomicAdd(CLIVE[D_MAX + d], 1u);
 }
@@ -255,23 +255,22 @@ GRID_LOOP(f, WORLD[WD_HUSK_SLOTS])
 static func register(out: Dictionary) -> void:
 	var types := {"HUSK": "float", "HUSK2": "float", "HDUE": "uint", "HEXC": "uint", "HAL": "uint", "HKEEP": "uint", "CBASE": "uint", "CLIVE": "uint",
 		"HVC": "uint", "HNQ": "float", "HNR": "uint"}
-	var funcs: String = HUSK_FUNCS % [str(Biology.HUSK_SECONDS), HUSK_PIECES]
 	var fixed := GpuKernels.FIXED_FUNCS
 	var dep := GpuKernelsClouds.POOL_DEP_FUNCS
 	var world := ["P", "WORLD", "DSTATE", "DISHP"]
-	GpuKernels.add(out, "pool_husk_age", K_AGE, ["P", "WORLD", "HUSK", "HDUE"], funcs, 64, types)
-	GpuKernels.add(out, "pool_husk_due", K_DUE % str(Governor.MAX_STEP), ["WORLD", "HUSK"], funcs, 64, types)
+	GpuKernels.add(out, "pool_husk_age", K_AGE, ["P", "WORLD", "HUSK", "HDUE"], HUSK_FUNCS, 64, types)
+	GpuKernels.add(out, "pool_husk_due", K_DUE, ["WORLD", "HUSK"], HUSK_FUNCS, 64, types)
 	GpuKernels.add_grid_scan(out, "pool_hl", "HDUE", "HEXC", "HSUM", "HOFF", "WORLD[WD_HUSK_SLOTS]", ["WORLD"])
-	GpuKernels.add(out, "pool_husk_leak", K_LEAK, world + ["HUSK", "HDUE", "HEXC", "PUFF", "INSIDE", "DPLO", "DPHI"], funcs + fixed + dep, 64, types)
+	GpuKernels.add(out, "pool_husk_leak", K_LEAK, world + ["HUSK", "HDUE", "HEXC", "PUFF", "INSIDE", "DPLO", "DPHI"], HUSK_FUNCS + fixed + dep, 64, types)
 	GpuKernels.add(out, "pool_husk_leak_count", K_LEAK_COUNT, ["WORLD", "HDUE", "HEXC"], "", 64, types)
 	GpuKernels.add(out, "pool_husk_spawn", K_SPAWN, world + ["BLKDISH", "BUPS", "SURV", "EXCS", "HUSK", "CBASE", "INSIDE", "DPLO", "DPHI"], fixed + dep + GpuKernelsClouds.DEATH_FUNCS, 64, types)
-	GpuKernels.add(out, "pool_husk_mark", K_MARK, ["P", "WORLD", "HUSK", "HAL"], funcs, 64, types)
+	GpuKernels.add(out, "pool_husk_mark", K_MARK, ["P", "WORLD", "HUSK", "HAL"], HUSK_FUNCS, 64, types)
 	GpuKernels.add_grid_scan(out, "pool_hc", "HAL", "HKEEP", "HSUM", "HOFF", "WORLD[WD_HUSK_SLOTS]", ["WORLD"])
 	GpuKernels.add(out, "pool_husk_compact", K_COMPACT, ["WORLD", "HUSK", "HUSK2", "HAL", "HKEEP"], "", 64, types)
 	GpuKernels.add(out, "pool_husk_copy", K_COPY.replace("kept_count()", "(WORLD[WD_HUSK_SLOTS] > 0u ? HKEEP[WORLD[WD_HUSK_SLOTS] - 1u] + HAL[WORLD[WD_HUSK_SLOTS] - 1u] : 0u)"), ["WORLD", "HUSK", "HUSK2", "HAL", "HKEEP"], "", 64, types)
 	GpuKernels.add(out, "pool_husk_set_count", K_SET_COUNT, ["WORLD", "HAL", "HKEEP"], "", 64, types)
-	GpuKernels.add(out, "pool_husk_live", K_LIVE, ["WORLD", "DSTATE", "HUSK", "CLIVE"], funcs, 64, types)
-	GpuKernels.add(out, "pool_husk_view", K_VIEW, ["WORLD", "HUSK", "HUSK2", "HVC"], funcs, 64, types)
-	GpuKernels.add(out, "pool_husk_near", K_NEAR, ["WORLD", "HUSK", "HNQ", "HNR"], funcs + NEAR_FUNCS, 64, types)
-	GpuKernels.add(out, "pool_husk_near2", K_NEAR2, ["WORLD", "HUSK", "HNQ", "HNR"], funcs + NEAR_FUNCS, 64, types)
+	GpuKernels.add(out, "pool_husk_live", K_LIVE, ["WORLD", "DSTATE", "HUSK", "CLIVE"], HUSK_FUNCS, 64, types)
+	GpuKernels.add(out, "pool_husk_view", K_VIEW, ["WORLD", "HUSK", "HUSK2", "HVC"], HUSK_FUNCS, 64, types)
+	GpuKernels.add(out, "pool_husk_near", K_NEAR, ["WORLD", "HUSK", "HNQ", "HNR"], HUSK_FUNCS + NEAR_FUNCS, 64, types)
+	GpuKernels.add(out, "pool_husk_near2", K_NEAR2, ["WORLD", "HUSK", "HNQ", "HNR"], HUSK_FUNCS + NEAR_FUNCS, 64, types)
 	GpuKernels.add(out, "pool_husk_near3", K_NEAR3, ["HUSK", "HNR"], "", 64, types)

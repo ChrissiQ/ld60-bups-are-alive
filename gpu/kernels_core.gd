@@ -192,7 +192,6 @@ const IMAGE_BINDINGS := {
 
 
 static func register(out: Dictionary) -> void:
-	var dn := GpuKernelsLife.dn_funcs()
 	var t := {"EDC": "int", "EDA": "float", "HUSK": "float", "PIX": "uint"}
 	GpuKernels.add(out, "pool_row_clear", K_ROW_CLEAR, ["WORLD", "PUFF", "HUSK"], "", 64, t)
 	GpuKernels.add(out, "pool_edit_squares", K_EDIT_SQUARES, ["CONC", "EDC", "EDA"], "", 64, t)
@@ -205,7 +204,7 @@ static func register(out: Dictionary) -> void:
 	GpuKernels.add(out, "pool_track_picture", K_TRACK.replace("BEFORE", TRACK_BEFORE), ["DSTATE", "BUPS_U", "TQ", "TR", "PREVXY"], "", 64,
 		{"TQ": "uint", "TR": "uint", "PREVXY": "uint"})
 	GpuKernels.add(out, "pool_track_points", K_TRACK_POINTS, ["P", "TQ", "TR", "SPQ"], "", 64, {"TQ": "uint", "TR": "uint", "SPQ": "float"})
-	GpuKernels.add(out, "pool_slot_check", K_SLOT_CHECK, ["WORLD", "DNEXT", "DSTATE"], dn, 64, GpuKernelsLife.POOL_TYPES)
+	GpuKernels.add(out, "pool_slot_check", K_SLOT_CHECK, ["WORLD", "DNEXT", "DSTATE"], GpuKernelsLife.DN_FUNC, 64, GpuKernelsLife.POOL_TYPES)
 	GpuKernels.add(out, "pool_copy_payload", K_COPY_PAYLOAD, ["DSTATE", "PAYLOAD", "IDTEX", "PREVXY"], "", 64, GpuKernelsDraw.POOL_DRAW_TYPES)
 	GpuKernels.add(out, "pool_copy_handed", K_COPY_HANDED, ["PAYLOAD", "PREVXY"], "", 64, GpuKernelsDraw.POOL_DRAW_TYPES)
 	GpuKernels.add(out, "pool_copy_rgba8", K_COPY_RGBA8, ["PIX"], "", 64, t)

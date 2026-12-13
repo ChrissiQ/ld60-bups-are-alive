@@ -319,8 +319,8 @@ static func tiles_across(n: int) -> int:
 
 
 const K_POOL_FDIFF := """
-#define TW FIELD_TILE_N
-#define HL FIELD_HALO_N
+#define TW int(FIELD_TILE)
+#define HL int(FIELD_HALO)
 #define SW (TW + 2 * HL)
 #define SN (SW * SW)
 shared float sg[2 * SN];
@@ -344,7 +344,7 @@ void main() {
 	bool ac = ((DPU(d, DP_FLAGS) >> DPF_ACETATE) & 1u) != 0u;
 	bool odd = (r & 1u) != 0u;
 	uint lid = gl_LocalInvocationID.x;
-	for (uint i = lid; i < uint(SN); i += FIELD_GROUP_N) {
+	for (uint i = lid; i < uint(SN); i += FIELD_GROUP) {
 		int gx = x0 + int(i) % SW - HL, gy = y0 + int(i) / SW - HL;
 		float g = 0.0, a = 0.0;
 		uint s = 0u;
@@ -366,7 +366,7 @@ void main() {
 	uint p = 0u;
 	for (uint it = 0u; it < m; it++) {
 		uint so = p * uint(SN), dso = (1u - p) * uint(SN);
-		for (uint i = lid; i < uint(SN); i += FIELD_GROUP_N) {
+		for (uint i = lid; i < uint(SN); i += FIELD_GROUP) {
 			int lx = int(i) % SW, ly = int(i) / SW;
 			int gx = x0 + lx - HL, gy = y0 + ly - HL;
 			float v = sg[so + i], va = sa[so + i];
@@ -385,7 +385,7 @@ void main() {
 		barrier();
 		p = 1u - p;
 	}
-	for (uint o = lid; o < uint(TW * TW); o += FIELD_GROUP_N) {
+	for (uint o = lid; o < uint(TW * TW); o += FIELD_GROUP) {
 		int gx = x0 + int(o) % TW, gy = y0 + int(o) / TW;
 		if (gx < n && gy < n) {
 			uint c = base + uint(gy * n + gx);
@@ -691,8 +691,7 @@ static func register(out: Dictionary) -> void:
 	GpuKernels.add(out, "pool_ac_apply", K_POOL_AC_APPLY, bup_b + ["BUPS", "WANT2", "SQUARE2", "SCALE2"])
 	GpuKernels.add(out, "pool_dep_land", K_POOL_DEP_LAND, square_b + ["EFF", "CONC", "DPLO", "DPHI"], fixed)
 	GpuKernels.add(out, "pool_land_copy", K_POOL_LAND_COPY, square_b + ["CONC", "EFF", "CONC2", "CONC2B"])
-	var fdiff := K_POOL_FDIFF.replace("FIELD_TILE_N", str(FIELD_TILE)).replace("FIELD_HALO_N", str(FIELD_HALO)).replace("FIELD_GROUP_N", str(FIELD_GROUP) + "u")
-	GpuKernels.add(out, "pool_fdiff", fdiff, ["DISHP", "TILES", "INSIDE", "CONC", "EFF", "WGT", "CONC2", "CONC2B"], "", FIELD_GROUP)
+	GpuKernels.add(out, "pool_fdiff", K_POOL_FDIFF, ["DISHP", "TILES", "INSIDE", "CONC", "EFF", "WGT", "CONC2", "CONC2B"], "", FIELD_GROUP)
 	var no_skip := ""
 	var ac_skip := "if (((DPU(d, DP_FLAGS) >> DPF_ACETATE) & 1u) == 0u) return;"
 	for pass_kind in [["pool_diffuse_a", "CONC", "EFF", no_skip], ["pool_diffuse_b", "EFF", "CONC", no_skip], ["pool_diffuse2_a", "CONC2", "CONC2B", ac_skip], ["pool_diffuse2_b", "CONC2B", "CONC2", ac_skip]]:

@@ -10,6 +10,7 @@ extends SceneTree
 ##  - WORLD: 25 words, 20 named (the totals the kernels bound their loops by are uints there, not floats in P; the husk-due buckets are the six words from WD_HUSK_DUE); payload: 4 words = 16 B, id texture 2 words = 8 B, colour bytes inside the fourth word above its spare low byte;
 ##  - STATS per dish: 16 words x (1 + 16) = 272 words;
 ##  - D_MAX 1,024 rows: DISHP + DSTATE = 1,024 x 256 B = 256 KB;
+##  - the numbers the host and the kernels share reach the GLSL one way, each name with one meaning;
 ##  - no kernel reads a dish table by a number, and no layout name is also a kernel's buffer name.
 
 const L := preload("res://gpu/gpu_layout.gd")
@@ -27,6 +28,7 @@ func _init() -> void:
 	_dstate()
 	_payload()
 	_sizes()
+	_shared_names()
 	_kernels(constants)
 	TestUtil.finish(self, "SIM LAYOUT TEST OK")
 
@@ -108,6 +110,19 @@ func _sizes() -> void:
 	TestUtil.check(L.STATS_DISH_WORDS == 272 and L.STATS_ITER_SAMPLES == 16, "a dish's STATS row is 17 samples of 16 words")
 	TestUtil.check(L.D_MAX == 1024 and L.BLK_SLOTS == 1 << L.BLK_SHIFT and L.BLK_SLOTS == 256 and L.NO_DISH == 0xFFFFFFFF, "D_MAX, the block size and the no-dish value")
 	TestUtil.check(L.PIPDST_WORDS == 1, "PIPDST is one uint a slot")
+
+
+## The names the host shares with the GLSL: an int is a uint there, a float keeps its point, a name two scripts have is told, and a kernel
+## declares the names its code uses, not those its comments mention.
+func _shared_names() -> void:
+	var made := GpuKernels.declarations([{"A": 3, "B": 20.0, "TEXT": "x"}, {"A": 4, "C": -0.5}])
+	TestUtil.check(made["names"] == {"A": "const uint A = 4u;", "B": "const float B = 20.0;", "C": "const float C = -0.5;"}, "the numbers are declared, an int as a uint and a float as a float (%s)" % [made["names"]])
+	TestUtil.check(made["twice"] == ["A"], "a name in two scripts is told")
+	TestUtil.check(GpuKernels.names_used("x = D_MAX; // R_MASS\ny = P[P_DELTA] + NOT_SHARED;") == ["D_MAX", "P_DELTA"], "a kernel's shared names are those in its code, sorted")
+	var maps := []
+	for path: String in GpuKernels.CONSTANT_SCRIPTS:
+		maps.append((load(path) as Script).get_script_constant_map())
+	TestUtil.check(GpuKernels.declarations(maps)["twice"].is_empty(), "no shared name is in two scripts: %s" % [GpuKernels.declarations(maps)["twice"]])
 
 
 ## No kernel reads a dish table with a number in its index, and no layout name is a kernel's buffer name (it would be declared twice).

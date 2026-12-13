@@ -71,14 +71,6 @@ float u01(inout uint s) { s = hash(s + 0x9e3779b9U); return (float(s >> 8) + 0.5
 float gauss(inout uint s) { float a = u01(s); float b = u01(s); return sqrt(-2.0 * log(a)) * cos(6.2831853 * b); }
 """
 
-## The first lines of a kernel with a thread for each bup (BUP_THREAD: its index `i`, and the threads past the count do nothing;
-## BUP_RECORD_THREAD: and `b`, its record's first word) and of a kernel with a thread for each cell of the grid (SQUARE_THREAD: `i`).
-const THREAD_FUNCS := """
-#define BUP_THREAD uint i = gl_GlobalInvocationID.x; if (i >= CNT[CNT_BUPS]) return;
-#define BUP_RECORD_THREAD BUP_THREAD uint b = i * RECORD_WORDS;
-#define SQUARE_THREAD uint i = gl_GlobalInvocationID.x; if (i >= uint(P[P_SQUARES] * P[P_SQUARES])) return;
-"""
-
 ## The pooled world's kernels. A kernel over the pool is written as a function of one item and ends with the loop that calls it, which
 ## is its `main`: every thread takes the items gid, gid + the grid's threads, ... up to a bound read on the device, so a kernel is
 ## dispatched with a fixed number of groups whatever the counts (GpuKernels.bup_groups) and pays nothing for empty slots. A `return` in
@@ -240,8 +232,8 @@ static func all() -> Dictionary:
 
 
 ## One kernel: the header with its local size, a declaration for each buffer (binding = position in `buffer_names`; its element type
-## from TYPES here, the simulation's buffers, or from `types` for buffers of the caller's own), the names of gpu/gpu_layout.gd the code
-## uses (`layout_names`), FUNCS, POOL_FUNCS when the kernel uses one of its macros, `extra`, then the code.
+## from TYPES here, the simulation's buffers, or from `types` for buffers of the caller's own), the shared names the code uses
+## (`layout_names`), FUNCS, POOL_FUNCS when the kernel uses one of its macros, `extra`, then the code.
 static func add(out: Dictionary, kernel_name: String, body: String, buffer_names: Array, extra := "", local := 64, types := {}) -> void:
 	assert(not out.has(kernel_name), "kernel %s is defined twice" % kernel_name)
 	var src := HEAD.replace("local_size_x = 64", "local_size_x = " + str(local))
@@ -254,16 +246,9 @@ static func add(out: Dictionary, kernel_name: String, body: String, buffer_names
 		for b: String in POOL_MACRO_BUFFERS[macro]:
 			assert(buffer_names.has(b), "kernel %s uses %s, which reads %s: bind it" % [kernel_name, macro, b])
 	assert(not pool.has("BLOCK_LOOP") or local == GpuLayout.BLK_SLOTS, "kernel %s uses BLOCK_LOOP: its groups must be %d threads" % [kernel_name, GpuLayout.BLK_SLOTS])
-	var code := FUNCS + THREAD_FUNCS + (POOL_FUNCS if not pool.is_empty() else "") + extra + body
-	var names := layout_names()
-	var used := {}
-	for m in _words().search_all(code):
-		if names.has(m.get_string()):
-			used[m.get_string()] = true
-	var declared: Array = used.keys()
-	declared.sort()
-	for name: String in declared:
-		src += names[name] + "\n"
+	var code := FUNCS + (POOL_FUNCS if not pool.is_empty() else "") + extra + body
+	for name: String in names_used(code):
+		src += layout_names()[name] + "\n"
 	src += code
 	out[kernel_name] = {"source": GENERATED + "#[compute]\n" + src, "buffers": buffer_names, "local_size": local}
 
@@ -272,19 +257,65 @@ static var _layout_names := {}
 static var _word_regex: RegEx = null
 
 
-## Every name gpu/gpu_layout.gd gives the GLSL -> its declaration: each int constant as `const uint NAME = value;`, each slot of P as
-## `const int P_<NAME> = slot;`.
+## The scripts whose number constants a kernel can use by name, beside the slots of P.
+const CONSTANT_SCRIPTS := ["res://gpu/gpu_layout.gd", "res://gpu/kernels_clouds.gd", "res://gpu/kernels_draw.gd", "res://gpu/kernels_field.gd",
+	"res://gpu/kernels_husks.gd", "res://gpu/kernels_life.gd", "res://gpu/kernels_view.gd"]
+
+
+## Every name the host shares with the GLSL -> its declaration: the number constants of CONSTANT_SCRIPTS (see `declarations`), and each slot
+## of P as `const int P_<NAME> = slot;`.
 static func layout_names() -> Dictionary:
 	if _layout_names.is_empty():
-		var constants: Dictionary = (load("res://gpu/gpu_layout.gd") as Script).get_script_constant_map()
-		for name: String in constants:
-			if constants[name] is int:
-				_layout_names[name] = "const uint %s = %du;" % [name, constants[name]]
+		var slots := {}
 		for slot_name: String in GpuLayout.P_SLOTS:
-			var glsl := "P_" + slot_name.to_upper()
-			assert(not _layout_names.has(glsl), "GpuLayout: %s is both a constant and a slot of P" % glsl)
-			_layout_names[glsl] = "const int %s = %d;" % [glsl, GpuLayout.p_slot(slot_name)]
+			slots["P_" + slot_name.to_upper()] = GpuLayout.p_slot(slot_name)
+		var maps := []
+		for path: String in CONSTANT_SCRIPTS:
+			maps.append((load(path) as Script).get_script_constant_map())
+		var made := declarations(maps)
+		assert(made["twice"].is_empty(), "a name the kernels use has two meanings: %s" % [made["twice"]])
+		_layout_names = made["names"]
+		for glsl: String in slots:
+			assert(not _layout_names.has(glsl), "%s is both a constant and a slot of P" % glsl)
+			_layout_names[glsl] = "const int %s = %d;" % [glsl, slots[glsl]]
 	return _layout_names
+
+
+## The GLSL declarations of the number constants in `maps` (each a script's constants, name -> value), as {"names": name -> declaration,
+## "twice": the names more than one map has}. An int is `const uint NAME = value;`, so a kernel that needs a signed one writes int(NAME); a
+## float is `const float NAME = value;`. Other constants are left out.
+static func declarations(maps: Array) -> Dictionary:
+	var names := {}
+	var twice := []
+	for map: Dictionary in maps:
+		for name: String in map:
+			var value: Variant = map[name]
+			if not (value is int or value is float):
+				continue
+			if names.has(name):
+				twice.append(name)
+			names[name] = "const uint %s = %du;" % [name, value] if value is int else "const float %s = %s;" % [name, str(value)]
+	return {"names": names, "twice": twice}
+
+
+## The shared names (`layout_names`) that the GLSL `text` uses, sorted; a name only in a comment is not one.
+static func names_used(text: String) -> Array:
+	var used := {}
+	for m in _words().search_all(without_comments(text)):
+		if layout_names().has(m.get_string()):
+			used[m.get_string()] = true
+	var sorted := used.keys()
+	sorted.sort()
+	return sorted
+
+
+## `text` with what follows `//` in each line left out (the kernels have no other comments).
+static func without_comments(text: String) -> String:
+	var lines := []
+	for line in text.split("\n"):
+		var comment := line.find("//")
+		lines.append(line if comment < 0 else line.substr(0, comment))
+	return "\n".join(lines)
 
 
 static func _words() -> RegEx:

@@ -13,7 +13,6 @@ layout(set = 0, binding = 6, std430) buffer B_CONC2 { float CONC2[]; };
 layout(set = 0, binding = 7, std430) buffer B_CONC2B { float CONC2B[]; };
 const uint BLK_SHIFT = 8u;
 const uint BLK_SLOTS = 256u;
-const uint CNT_BUPS = 0u;
 const uint DPF_ACETATE = 6u;
 const uint DP_FEED = 8u;
 const uint DP_FIELD_BASE = 0u;
@@ -28,19 +27,16 @@ const uint DS_SEED = 7u;
 const uint DS_START = 0u;
 const uint DS_STEP = 8u;
 const uint DS_WORDS = 36u;
+const uint FIELD_GROUP = 256u;
+const uint FIELD_HALO = 3u;
+const uint FIELD_TILE = 16u;
 const uint NO_DISH = 4294967295u;
-const int P_SQUARES = 1;
-const uint RECORD_WORDS = 32u;
 const uint WD_LEDGER = 10u;
 const uint WD_SLOTS = 0u;
 
 uint hash(uint x) { x ^= x >> 16; x *= 0x7feb352dU; x ^= x >> 15; x *= 0x846ca68bU; x ^= x >> 16; return x; }
 float u01(inout uint s) { s = hash(s + 0x9e3779b9U); return (float(s >> 8) + 0.5) / 16777216.0; }
 float gauss(inout uint s) { float a = u01(s); float b = u01(s); return sqrt(-2.0 * log(a)) * cos(6.2831853 * b); }
-
-#define BUP_THREAD uint i = gl_GlobalInvocationID.x; if (i >= CNT[CNT_BUPS]) return;
-#define BUP_RECORD_THREAD BUP_THREAD uint b = i * RECORD_WORDS;
-#define SQUARE_THREAD uint i = gl_GlobalInvocationID.x; if (i >= uint(P[P_SQUARES] * P[P_SQUARES])) return;
 
 #define DS(d, w) DSTATE[(d) * DS_WORDS + (w)]
 #define DPU(d, w) DISHP[(d) * DP_WORDS + (w)]
@@ -55,8 +51,8 @@ float gauss(inout uint s) { float a = u01(s); float b = u01(s); return sqrt(-2.0
 #define SQUARE_LOOP(F, BOUND) void main() { uint n_ = (BOUND); for (uint c_ = gl_GlobalInvocationID.x; c_ < n_; c_ += GRID_STRIDE) { uint d_ = SQUAREDISH[c_]; if (d_ == NO_DISH) continue; uint l_ = c_ - DPU(d_, DP_FIELD_BASE), m_ = DPU(d_, DP_SQUARES); if (l_ < m_ * m_) F(c_, d_, l_); } }
 #define LEDGER(d, t, amount) { if (WORLD[WD_LEDGER] != 0u) { float rest_ = (amount); uint lo_ = (d) * DS_WORDS + DS_LEDGER + 2u * (t), hi_ = lo_ + 1u; while (rest_ > 0.0) { float part_ = min(rest_, 4000.0); rest_ -= part_; uint q_ = uint(part_ * 1048576.0 + 0.5); uint old_ = atomicAdd(DSTATE[lo_], q_); if (old_ + q_ < old_) atomicAdd(DSTATE[hi_], 1u); } } }
 
-#define TW 16
-#define HL 3
+#define TW int(FIELD_TILE)
+#define HL int(FIELD_HALO)
 #define SW (TW + 2 * HL)
 #define SN (SW * SW)
 shared float sg[2 * SN];
@@ -80,7 +76,7 @@ void main() {
 	bool ac = ((DPU(d, DP_FLAGS) >> DPF_ACETATE) & 1u) != 0u;
 	bool odd = (r & 1u) != 0u;
 	uint lid = gl_LocalInvocationID.x;
-	for (uint i = lid; i < uint(SN); i += 256u) {
+	for (uint i = lid; i < uint(SN); i += FIELD_GROUP) {
 		int gx = x0 + int(i) % SW - HL, gy = y0 + int(i) / SW - HL;
 		float g = 0.0, a = 0.0;
 		uint s = 0u;
@@ -102,7 +98,7 @@ void main() {
 	uint p = 0u;
 	for (uint it = 0u; it < m; it++) {
 		uint so = p * uint(SN), dso = (1u - p) * uint(SN);
-		for (uint i = lid; i < uint(SN); i += 256u) {
+		for (uint i = lid; i < uint(SN); i += FIELD_GROUP) {
 			int lx = int(i) % SW, ly = int(i) / SW;
 			int gx = x0 + lx - HL, gy = y0 + ly - HL;
 			float v = sg[so + i], va = sa[so + i];
@@ -121,7 +117,7 @@ void main() {
 		barrier();
 		p = 1u - p;
 	}
-	for (uint o = lid; o < uint(TW * TW); o += 256u) {
+	for (uint o = lid; o < uint(TW * TW); o += FIELD_GROUP) {
 		int gx = x0 + int(o) % TW, gy = y0 + int(o) / TW;
 		if (gx < n && gy < n) {
 			uint c = base + uint(gy * n + gx);

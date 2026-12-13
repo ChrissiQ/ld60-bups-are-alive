@@ -39,11 +39,7 @@ static func code_current(source: String = GpuKernelsField.K_SWIM) -> bool:
 
 ## `source` with the comments taken out and all spacing squeezed to nothing.
 static func _squeezed(source: String) -> String:
-	var lines := []
-	for line in source.split("\n"):
-		var comment := line.find("//")
-		lines.append(line if comment < 0 else line.substr(0, comment))
-	var text := "".join(lines)
-	for blank in [" ", "\t", "\r"]:
+	var text := GpuKernels.without_comments(source)
+	for blank in [" ", "\t", "\r", "\n"]:
 		text = text.replace(blank, "")
 	return text

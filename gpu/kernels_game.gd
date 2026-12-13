@@ -1,7 +1,6 @@
 class_name GpuKernelsGame
 extends RefCounted
-## The game's side (see gpu/kernels.gd for how a kernel is made and registered): the family events, the stats, the frame's questions
-## and answers, the eraser and the field's copy. The words of the frame's questions (QIN) and answers (OUT) are in gpu/gpu_layout.gd.
+## The game's side (see gpu/kernels.gd for how a kernel is made and registered): the family events and the stats.
 
 ## The family events of a step (after `finalize`, before `compact`, which places the newborns: the same rule), one thread per bup, into
 ## event set `pcs.pb`, the step's place in the batch `pcs.pa`: each kept newborn is a birth at CNT_BIRTHS + its place among the newborns,
@@ -97,39 +96,6 @@ void main() {
 }
 """
 
-## The eraser: each disc of ERASE (x, y, radius, strength; `pcs.pa` of them, in order) takes from the grid squares
-## inside the dish whose centres lie within it, and from the clouds whose centres do, the share strength * (1 - d / radius).
-const K_ERASE_SQUARES := """
-void main() {
-	uint i = gl_GlobalInvocationID.x; int n = int(P[P_SQUARES]);
-	if (i >= uint(n * n) || INSIDE[i] == 0) return;
-	float cx = (float(int(i) % n) + 0.5) * P[P_SPACING] - P[P_ORIGIN], cy = (float(int(i) / n) + 0.5) * P[P_SPACING] - P[P_ORIGIN];
-	float c = CONC[i];
-	for (int e = 0; e < int(pcs.pa); e++) {
-		vec4 d = ERASE[e];
-		float dist = sqrt((cx - d.x) * (cx - d.x) + (cy - d.y) * (cy - d.y));
-		if (dist < d.z) c -= c * d.w * (1.0 - dist / d.z);
-	}
-	CONC[i] = c;
-}
-"""
-
-const K_ERASE_PUFFS := """
-void main() {
-	uint k = gl_GlobalInvocationID.x; if (k >= PCNT[PCNT_SLOTS]) return;
-	uint o = k * 8u;
-	if (PUFF[o + 5u] < 0.5) return;
-	float m = PUFF[o + 2u];
-	for (int e = 0; e < int(pcs.pa); e++) {
-		vec4 d = ERASE[e];
-		float dist = sqrt((PUFF[o] - d.x) * (PUFF[o] - d.x) + (PUFF[o + 1u] - d.y) * (PUFF[o + 1u] - d.y));
-		if (dist < d.z) m -= m * d.w * (1.0 - dist / d.z);
-	}
-	PUFF[o + 2u] = m;
-}
-"""
-
-
 # ---- the pooled world (see gpu/kernels_life.gd, "the pooled world", for the step's order and DNEXT) -----------------------------------
 
 ## Before a batch: every dish's births, deaths and moves of the batch start from 0 (before a retarget pass, which counts its moves).
@@ -181,7 +147,7 @@ static func pool_stats2() -> String:
 
 ## Adds these kernels to `out` (see GpuKernels.all()).
 static func register(out: Dictionary) -> void:
-	var dn := GpuKernelsLife.dn_funcs() + GpuKernelsLife.FLAG_FUNC
+	var dn := GpuKernelsLife.DN_FUNC + GpuKernelsLife.FLAG_FUNC
 	GpuKernels.add(out, "pool_ev_begin", K_POOL_EV_BEGIN, ["DSTATE"])
 	GpuKernels.add(out, "pool_events", pool_events(), ["P", "BUPS_U", "CHILD_U", "SURV", "KID", "EXCS", "EXCK", "EVB", "EVD", "WORLD", "BLKDISH", "DSTATE", "DISHP", "DNEXT"], dn, 64, GpuKernelsLife.POOL_TYPES)
 	GpuKernels.add(out, "pool_stats1", pool_stats1(), ["BUPS", "SPART", "WORLD", "BLKDISH", "DSTATE"], "", 256)

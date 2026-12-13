@@ -236,20 +236,18 @@ GRID_LOOP(f, D_MAX * THUMB_TILE * THUMB_TILE)
 
 
 static func _register_pool(out: Dictionary) -> void:
-	var tile := "const uint THUMB_TILE = %du;\nconst uint THUMB_ATLAS = %du;\n" % [THUMB_TILE, THUMB_ATLAS]
 	var view_buffers := ["DISHP", "OWNER", "INSIDE", "VIEW"]
 	assert(GpuLayout.D_MAX == (THUMB_ATLAS / THUMB_TILE) * (THUMB_ATLAS / THUMB_TILE), "the atlas holds one tile a dish row")
 	GpuKernels.add(out, "pool_payload", K_POOL_PAYLOAD, ["P", "DSTATE", "BUPS", "BUPS_U", "PAYLOAD", "IDTEX", "PICN", "PREVXY", "SLOTHEAD"], "", 64, POOL_DRAW_TYPES)
-	var faint := "const float FAINT_UNIT = %.1f;\n" % FAINT_UNIT + GpuKernels.FIXED_FUNCS
 	GpuKernels.add(out, "pool_view_faint_clear", K_POOL_VIEW_FAINT_CLEAR, ["DISHP", "FAINTLO", "FAINTHI"], "", 64, POOL_DRAW_TYPES)
-	GpuKernels.add(out, "pool_view_faint", K_POOL_VIEW_FAINT, ["WORLD", "DISHP", "PUFF", "PDLO", "PDHI", "PSCALE", "INSIDE", "FAINTLO", "FAINTHI"], faint, 64, POOL_DRAW_TYPES)
-	GpuKernels.add(out, "pool_view", K_POOL_VIEW, ["DISHP", "CONC", "INSIDE", "VIEW", "FAINTLO", "FAINTHI"], faint, 64, POOL_DRAW_TYPES)
+	GpuKernels.add(out, "pool_view_faint", K_POOL_VIEW_FAINT, ["WORLD", "DISHP", "PUFF", "PDLO", "PDHI", "PSCALE", "INSIDE", "FAINTLO", "FAINTHI"], GpuKernels.FIXED_FUNCS, 64, POOL_DRAW_TYPES)
+	GpuKernels.add(out, "pool_view", K_POOL_VIEW, ["DISHP", "CONC", "INSIDE", "VIEW", "FAINTLO", "FAINTHI"], GpuKernels.FIXED_FUNCS, 64, POOL_DRAW_TYPES)
 	GpuKernels.add(out, "pool_haze", K_POOL_HAZE, ["DISHP", "VIEW", "HAZEPIX"], "", 64, POOL_DRAW_TYPES)
 	GpuKernels.add(out, "pool_steer_map", K_POOL_STEER_MAP, ["P", "TABLE", "DISHP", "OWNER", "INSIDE", "VIEW", "VQ", "STEERPIX"],
 		GpuKernelsField.LOOKUP_FUNCS + GpuKernelsClouds.POOL_STEER_FUNCS, 64, POOL_DRAW_TYPES)
-	GpuKernels.add(out, "pool_thumb_clear", K_POOL_THUMB_CLEAR, ["THUMBN", "THUMBMAX"], tile, 64, POOL_DRAW_TYPES)
-	GpuKernels.add(out, "pool_thumb_splat", K_POOL_THUMB_SPLAT, ["WORLD", "BLKDISH", "DSTATE", "DISHP", "BUPS", "THUMBN", "THUMBMAX"], tile, 64, POOL_DRAW_TYPES)
-	GpuKernels.add(out, "pool_thumb_resolve", K_POOL_THUMB_RESOLVE, ["THUMBN", "THUMBMAX", "THUMBS"], tile, 64, POOL_DRAW_TYPES)
+	GpuKernels.add(out, "pool_thumb_clear", K_POOL_THUMB_CLEAR, ["THUMBN", "THUMBMAX"], "", 64, POOL_DRAW_TYPES)
+	GpuKernels.add(out, "pool_thumb_splat", K_POOL_THUMB_SPLAT, ["WORLD", "BLKDISH", "DSTATE", "DISHP", "BUPS", "THUMBN", "THUMBMAX"], "", 64, POOL_DRAW_TYPES)
+	GpuKernels.add(out, "pool_thumb_resolve", K_POOL_THUMB_RESOLVE, ["THUMBN", "THUMBMAX", "THUMBS"], "", 64, POOL_DRAW_TYPES)
 
 
 ## Adds the drawing's kernels to `out` (see GpuKernels.all()).

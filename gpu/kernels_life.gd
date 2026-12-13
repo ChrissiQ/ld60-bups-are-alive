@@ -132,36 +132,6 @@ void main() {
 }
 """
 
-const K_COMPACT := """
-// One thread per 16 bytes (a bup is RECORD_VEC4 of them): a kept bup is copied to its new place, a newborn written after the kept ones, with
-// its id (the next id plus the number of newborns before it: 64 bits in words R_ID_LO and R_ID_HI, with the carry).
-void main() {
-	// (a dispatch of more groups than one dimension allows (65,535 on some drivers: Direct3D 12) is a grid: the thread's number counts rows too)
-	uint t = gl_GlobalInvocationID.x + gl_GlobalInvocationID.y * (gl_NumWorkGroups.x * 64u);
-	uint i = t / RECORD_VEC4, part = t % RECORD_VEC4;
-	if (i >= CNT[CNT_BUPS]) return;
-	uint c = uint(P[P_CAPACITY]);
-	if (SURV[i] == 1u) BUPS2_V4U[EXCS[i] * RECORD_VEC4 + part] = BUPS_V4U[i * RECORD_VEC4 + part];
-	if (KID[i] == 1u) {
-		uint slot = CNT[CNT_SURVIVORS] + EXCK[i];
-		if (slot < c) {
-			uvec4 v = CHILD_V4U[i * RECORD_VEC4 + part];
-			uint lo = CNT[CNT_NEXT_ID_LO] + EXCK[i];
-			if (part == R_ID_LO / 4u) v[R_ID_LO % 4u] = lo;
-			if (part == R_ID_HI / 4u) v[R_ID_HI % 4u] = CNT[CNT_NEXT_ID_HI] + (lo < CNT[CNT_NEXT_ID_LO] ? 1u : 0u);
-			BUPS2_V4U[slot * RECORD_VEC4 + part] = v;
-		}
-	}
-}
-"""
-
-const K_COPY := """
-void main() {
-	uint t = gl_GlobalInvocationID.x + gl_GlobalInvocationID.y * (gl_NumWorkGroups.x * 64u); if (t >= CNT[CNT_NEXT_COUNT] * RECORD_VEC4) return;  // (a grid of groups when one row is not enough: see compact)
-	BUPS_V4U[t] = BUPS2_V4U[t];
-}
-"""
-
 ## Conjugation. The donors (R_DONOR) go into a hashed table of the 20 µm cells they stand in, four slots a cell, and the
 ## largest donor's half length is kept (CNT_DONOR_REACH); then each bup that is not a donor looks in the cells round it as far as a donor can be and still touch
 ## it (its own half length, the largest donor's and contact_um: 3 x 3 cells or fewer for the usual sizes) for a donor it touches (centres no farther apart than the
@@ -221,17 +191,8 @@ static func conj_buckets(slots: int) -> int:
 	return maxi(CONJ_MIN_BUCKETS, p >> 2)
 
 
-## The GLSL of the DNEXT names and its lookup DN(d, word) (a kernel that uses DN binds DNEXT).
-static func dn_funcs() -> String:
-	var names := {
-		"DN_WORDS": DN_WORDS, "DN_START": DN_START, "DN_SIZE": DN_SIZE, "DN_SURV_BASE": DN_SURV_BASE, "DN_KID_BASE": DN_KID_BASE,
-		"DN_BIRTH_BASE": DN_BIRTH_BASE, "DN_DEATH_BASE": DN_DEATH_BASE,
-		"DN_TOTAL_WORD": DN_TOTAL_WORD, "CONJ_MIN_BUCKETS": CONJ_MIN_BUCKETS, "POOL_ROWS_PER_THREAD": POOL_ROWS_PER_THREAD,
-	}
-	var text := ""
-	for name: String in names:
-		text += "const uint %s = %du;\n" % [name, names[name]]
-	return text + "#define DN(d, w) DNEXT[(d) * DN_WORDS + (w)]\n"
+## DN(d, word): word DN_* of dish row d in DNEXT (a kernel that uses it binds DNEXT).
+const DN_FUNC := "#define DN(d, w) DNEXT[(d) * DN_WORDS + (w)]\n"
 
 
 ## FLAG(d, f): flag f (a DPF_* bit) of dish row d (a kernel that uses it binds DISHP).
@@ -631,12 +592,12 @@ static func register(out: Dictionary) -> void:
 ## The pooled world's kernels (see "the pooled world" above).
 static func _register_pool(out: Dictionary) -> void:
 	assert(GpuLayout.R_X / 4 == GpuLayout.R_Y / 4 and GpuLayout.D_MAX % 256 == 0, "pool_pip_scatter shifts x and y in one piece; pool_finalize splits the rows over 256 threads")
-	var dn := dn_funcs()
+	var dn := DN_FUNC
 	var conj := CONJ_FUNCS + dn + "#define CONJ_BUCKETS (%s)\n" % CONJ_BUCKETS_EXPR + POOL_CONJ_FUNCS
 	var t := POOL_TYPES
 	GpuKernels.add(out, "pool_conj_clear", K_POOL_CONJ_CLEAR, ["WORLD", "DSTATE", "DCNT", "DBIT"], dn + "#define CONJ_BUCKETS (%s)\n" % CONJ_BUCKETS_EXPR, 64, t)
 	GpuKernels.add(out, "pool_conj_count", K_POOL_CONJ_COUNT, ["P", "BUPS", "WORLD", "BLKDISH", "DSTATE", "CBKT", "DCNT", "DBIT"], conj, 64, t)
-	GpuKernels.add_grid_scan(out, "pool_conj_scan", "DCNT", "DOFF", "GSUM", "GOFF", CONJ_BUCKETS_EXPR.replace("CONJ_MIN_BUCKETS", "%du" % CONJ_MIN_BUCKETS), ["WORLD"])
+	GpuKernels.add_grid_scan(out, "pool_conj_scan", "DCNT", "DOFF", "GSUM", "GOFF", CONJ_BUCKETS_EXPR, ["WORLD"])
 	GpuKernels.add(out, "pool_conj_scatter", K_POOL_CONJ_SCATTER, ["WORLD", "BLKDISH", "DSTATE", "CBKT", "DOFF", "DLIST"], conj, 64, t)
 	GpuKernels.add(out, "pool_conj_apply", K_POOL_CONJ_APPLY, ["P", "BUPS", "WORLD", "BLKDISH", "DSTATE", "DCNT", "DOFF", "DLIST", "DBIT"], conj, 64, t)
 	GpuKernels.add(out, "pool_apply_count", pool_apply_count(), ["P", "WORLD", "BLKDISH", "DSTATE", "DISHP", "BUPS", "EFF4", "WANT", "WANTC", "SQUAREOF", "SCALE", "ENTD", "BINS", "BINC", "BMARK", "PUFF", "PSCALE", "OWNER", "CONC", "CONC2B", "WANT2", "SQUARE2", "AWLO", "AWHI", "ADLO", "ADHI", "CLOUDC", "CBKT", "DCNT", "DBIT"],

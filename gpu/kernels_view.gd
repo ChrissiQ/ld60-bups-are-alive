@@ -333,20 +333,6 @@ GRID_LOOP(f, VP[VW_DEN_W] * VP[VW_DEN_H])
 """
 
 
-## The names the kernels share, as GLSL constants.
-static func declarations() -> String:
-	var text := ""
-	var constants: Dictionary = (load("res://gpu/kernels_view.gd") as Script).get_script_constant_map()
-	var names: Array[String] = []
-	for key: StringName in constants.keys():
-		names.append(String(key))
-	names.sort()
-	for name: String in names:
-		if (name.begins_with("VW_") or name.begins_with("VO_") or name == "FINDS" or name in ["DENSITY_ALPHA_SCALE", "DENSITY_WORDS"]) and constants[name] is int:
-			text += "const uint %s = %du;\n" % [name, constants[name]]
-	return text
-
-
 ## A kernel's image declarations at the bindings IMAGE_BINDINGS gives it.
 static func _images(kernel_name: String) -> String:
 	var text := ""
@@ -364,19 +350,18 @@ static func _images(kernel_name: String) -> String:
 
 
 static func register(out: Dictionary) -> void:
-	var head := declarations()
 	var add := func(kernel_name: String, body: String, buffers: Array) -> void:
-		GpuKernels.add(out, kernel_name, body, buffers, head + _images(kernel_name) + (VIEW_FUNCS if IMAGE_BINDINGS.has(kernel_name) else ""), 64, TYPES)
-	var build := head + _images("view_count") + VIEW_FUNCS + BUILD_FUNCS
+		GpuKernels.add(out, kernel_name, body, buffers, _images(kernel_name) + (VIEW_FUNCS if IMAGE_BINDINGS.has(kernel_name) else ""), 64, TYPES)
+	var build := _images("view_count") + VIEW_FUNCS + BUILD_FUNCS
 	GpuKernels.add(out, "view_count", K_COUNT, ["P", "VP", "VCOUNT"], build, 256, TYPES)
 	# (the grid scan's second level of gpu/kernels.gd, over the groups' counts)
 	GpuKernels.add(out, "view_sums", GpuKernels._fill(GpuKernels.K_GSCAN_SUMS, {"SUMS": "VCOUNT", "OFFS": "VOFFS"}), ["VCOUNT", "VOFFS"], "", 256, TYPES)
-	GpuKernels.add(out, "view_scatter", K_SCATTER, ["P", "VP", "VOFFS", "INST"], head + _images("view_scatter") + VIEW_FUNCS + BUILD_FUNCS, 256, TYPES)
-	GpuKernels.add(out, "view_tail", K_TAIL, ["VP", "VCOUNT", "VOFFS", "INST", "VOUT"], head, 64, TYPES)
+	GpuKernels.add(out, "view_scatter", K_SCATTER, ["P", "VP", "VOFFS", "INST"], _images("view_scatter") + VIEW_FUNCS + BUILD_FUNCS, 256, TYPES)
+	GpuKernels.add(out, "view_tail", K_TAIL, ["VP", "VCOUNT", "VOFFS", "INST", "VOUT"], "", 64, TYPES)
 	add.call("view_pick", K_PICK, ["P", "VP", "VPD", "VOUT"])
-	GpuKernels.add(out, "view_pick2", K_PICK2, ["VP", "VPD", "VOUT"], head, 64, TYPES)
+	GpuKernels.add(out, "view_pick2", K_PICK2, ["VP", "VPD", "VOUT"], "", 64, TYPES)
 	add.call("view_answer", K_ANSWER, ["VP", "VOUT"])
-	var density := head + _images("density_splat") + VIEW_FUNCS + "bool small_at(float length, float pixel) { return length < P[P_MIN_LENGTH_PX] * pixel; }\n"
-	GpuKernels.add(out, "density_clear", K_DENSITY_CLEAR, ["VP", "DEN", "VOUT"], head, 64, TYPES)
+	var density := _images("density_splat") + VIEW_FUNCS + "bool small_at(float length, float pixel) { return length < P[P_MIN_LENGTH_PX] * pixel; }\n"
+	GpuKernels.add(out, "density_clear", K_DENSITY_CLEAR, ["VP", "DEN", "VOUT"], "", 64, TYPES)
 	GpuKernels.add(out, "density_splat", K_DENSITY_SPLAT, ["P", "VP", "DEN", "VOUT"], density, 64, TYPES)
-	GpuKernels.add(out, "density_resolve", K_DENSITY_RESOLVE, ["VP", "DEN"], head + _images("density_resolve"), 64, TYPES)
+	GpuKernels.add(out, "density_resolve", K_DENSITY_RESOLVE, ["VP", "DEN"], _images("density_resolve"), 64, TYPES)

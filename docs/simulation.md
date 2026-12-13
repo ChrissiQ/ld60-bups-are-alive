@@ -484,7 +484,7 @@ Every kernel is GLSL text with its buffer list, written by concern together with
 | `kernels_life.gd` | Bup lives: conjugation, division, death and mutation, the scans that place kept bups and newborns, the trim at the limit. |
 | `kernels_clouds.gd` | Plankton clouds: the clouds and deposits a dish's world sends, spreading, going to the grid, lists by place, slot compaction, clouds of the dead. |
 | `kernels_husks.gd` | Husks: what a death or a plankton leaves, and the slow leak. |
-| `kernels_game.gd` | The game's side: family events, stats, questions and answers, the eraser, the field's copy. |
+| `kernels_game.gd` | The game's side: family events and stats. |
 | `kernels_draw.gd` | The kernels that write the bups' MultiMesh on the GPU. |
 | `kernels_core.gd` | Host operations of `SimCore`: clearing a row, edits, ids, copies into the shared textures. |
 | `kernels_view.gd` | The `view_*` kernels of the main device. |
@@ -506,7 +506,7 @@ Every word of the bup record (the 64-bit id as two uint words, `R_ID_LO` and `R_
 | `dish` | Set for each dish. |
 | `batch` | Set for each iteration. |
 
-`GpuKernels.add` declares the names a kernel uses at its top, so the GLSL and the host code read names, never numbers. A new record word, counter or slot goes in `GpuLayout`. Records move through the integer views, never as floats (`scripts/sim/record_codec.gd` is the host's codec). `tests/sim_layout_test.gd` (headless) checks the table. The C++ lineage store reads the family events through `native/src/gpu_layout.h`, which `tools/gen_native_layout.gd` writes from `GpuLayout` ([Generated files](build-and-release.md#generated-files)): a word the store reads is added to that generator's lists, never typed in the C++.
+`GpuKernels.add` declares the names a kernel uses at its top, so the GLSL and the host code read names, never numbers: those of `GpuLayout` and the number constants of the `gpu/kernels_*.gd` files (`GpuKernels.CONSTANT_SCRIPTS`), each name in one of them only. An int is a `uint` in the GLSL, so a kernel that needs it signed writes `int(NAME)`; a slot of P is a signed `int`. A new record word, counter or slot goes in `GpuLayout`. Records move through the integer views, never as floats (`scripts/sim/record_codec.gd` is the host's codec). `tests/sim_layout_test.gd` (headless) checks the table. The C++ lineage store reads the family events through `native/src/gpu_layout.h`, which `tools/gen_native_layout.gd` writes from `GpuLayout` ([Generated files](build-and-release.md#generated-files)): a word the store reads is added to that generator's lists, never typed in the C++.
 
 ### A dispatch runs whole workgroups
 

@@ -18,7 +18,6 @@ layout(set = 0, binding = 11, std430) buffer B_BMARK { uint BMARK[]; };
 layout(set = 0, binding = 12, std430) buffer B_PUFF { float PUFF[]; };
 const uint BLK_SHIFT = 8u;
 const uint BLK_SLOTS = 256u;
-const uint CNT_BUPS = 0u;
 const uint DPF_STATIONARY = 0u;
 const uint DP_BINS_ACROSS = 6u;
 const uint DP_BIN_BASE = 5u;
@@ -70,7 +69,6 @@ const int P_REFERENCE_SENSE = 12;
 const int P_REFERENCE_SIZE = 13;
 const int P_ROTATIONAL_DIFFUSION = 115;
 const int P_SENSE_UPKEEP = 18;
-const int P_SQUARES = 1;
 const int P_STARVE_COST = 86;
 const int P_TUMBLE_BASE = 109;
 const int P_TUMBLE_SECONDS = 112;
@@ -100,10 +98,6 @@ const uint WD_SLOTS = 0u;
 uint hash(uint x) { x ^= x >> 16; x *= 0x7feb352dU; x ^= x >> 15; x *= 0x846ca68bU; x ^= x >> 16; return x; }
 float u01(inout uint s) { s = hash(s + 0x9e3779b9U); return (float(s >> 8) + 0.5) / 16777216.0; }
 float gauss(inout uint s) { float a = u01(s); float b = u01(s); return sqrt(-2.0 * log(a)) * cos(6.2831853 * b); }
-
-#define BUP_THREAD uint i = gl_GlobalInvocationID.x; if (i >= CNT[CNT_BUPS]) return;
-#define BUP_RECORD_THREAD BUP_THREAD uint b = i * RECORD_WORDS;
-#define SQUARE_THREAD uint i = gl_GlobalInvocationID.x; if (i >= uint(P[P_SQUARES] * P[P_SQUARES])) return;
 
 #define DS(d, w) DSTATE[(d) * DS_WORDS + (w)]
 #define DPU(d, w) DISHP[(d) * DP_WORDS + (w)]

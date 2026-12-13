@@ -14,7 +14,8 @@ layout(set = 0, binding = 7, std430) buffer B_DLIST { uint DLIST[]; };
 layout(set = 0, binding = 8, std430) buffer B_DBIT { uint DBIT[]; };
 const uint BLK_SHIFT = 8u;
 const uint BLK_SLOTS = 256u;
-const uint CNT_BUPS = 0u;
+const uint CONJ_MIN_BUCKETS = 65536u;
+const uint DN_WORDS = 8u;
 const uint DP_FIELD_BASE = 0u;
 const uint DP_SQUARES = 1u;
 const uint DP_WORDS = 32u;
@@ -31,7 +32,6 @@ const int P_CONJ_CHANCE = 94;
 const int P_CONJ_CONTINUE = 95;
 const int P_CONTACT_UM = 93;
 const int P_MASS_UM = 14;
-const int P_SQUARES = 1;
 const uint RECORD_WORDS = 32u;
 const uint R_DONOR = 14u;
 const uint R_MASS = 6u;
@@ -45,10 +45,6 @@ const uint WD_SLOTS = 0u;
 uint hash(uint x) { x ^= x >> 16; x *= 0x7feb352dU; x ^= x >> 15; x *= 0x846ca68bU; x ^= x >> 16; return x; }
 float u01(inout uint s) { s = hash(s + 0x9e3779b9U); return (float(s >> 8) + 0.5) / 16777216.0; }
 float gauss(inout uint s) { float a = u01(s); float b = u01(s); return sqrt(-2.0 * log(a)) * cos(6.2831853 * b); }
-
-#define BUP_THREAD uint i = gl_GlobalInvocationID.x; if (i >= CNT[CNT_BUPS]) return;
-#define BUP_RECORD_THREAD BUP_THREAD uint b = i * RECORD_WORDS;
-#define SQUARE_THREAD uint i = gl_GlobalInvocationID.x; if (i >= uint(P[P_SQUARES] * P[P_SQUARES])) return;
 
 #define DS(d, w) DSTATE[(d) * DS_WORDS + (w)]
 #define DPU(d, w) DISHP[(d) * DP_WORDS + (w)]
@@ -67,16 +63,6 @@ const uint DMASK = 65535u;
 const float DSQUARE = 20.0;
 uint dhash(int cx, int cy) { return hash(uint(cx) * 73856093u ^ uint(cy) * 19349663u) & DMASK; }
 float keyed01(uint a, uint b, uint c) { uint h = hash(hash(hash(a ^ 0x9E3779B9u) + b * 0x85EBCA6Bu) ^ (c * 0xC2B2AE35u)); return (float(h >> 8) + 0.5) / 16777216.0; }
-const uint DN_WORDS = 8u;
-const uint DN_START = 0u;
-const uint DN_SIZE = 1u;
-const uint DN_SURV_BASE = 2u;
-const uint DN_KID_BASE = 3u;
-const uint DN_BIRTH_BASE = 4u;
-const uint DN_DEATH_BASE = 5u;
-const uint DN_TOTAL_WORD = 8192u;
-const uint CONJ_MIN_BUCKETS = 65536u;
-const uint POOL_ROWS_PER_THREAD = 4u;
 #define DN(d, w) DNEXT[(d) * DN_WORDS + (w)]
 #define CONJ_BUCKETS (max(CONJ_MIN_BUCKETS, (2u << uint(findMSB(max(WORLD[WD_SLOTS], 2u) - 1u))) >> 2u))
 
