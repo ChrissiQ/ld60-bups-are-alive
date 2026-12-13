@@ -769,9 +769,10 @@ static func cap_for(dish_radius: float) -> int:
 
 # --- The bups --------------------------------------------------------------------------------
 
-## What the newest snapshot says of the dish (null until one has it): taken from each snapshot while in view, looked up while parked.
+## What the newest snapshot says of the dish (null until one has it): the world's newest snapshot for this dish's row, looked up each call and
+## kept in `_state`, so a dish a snapshot has just shown is not missed before its own snapshot handler runs (a thaw's dish, for one).
 func _now() -> DishState:
-	if _parked and world != null and row >= 0:
+	if world != null and row >= 0:
 		var ds: DishState = world.latest().dishes.get(row)
 		if is_mine(ds):
 			_state = ds
@@ -788,6 +789,12 @@ func is_mine(ds: DishState) -> bool:
 func population() -> int:
 	var ds := _now()
 	return ds.count if ds != null else 0
+
+
+## Whether the newest snapshot has shown the dish and it holds no bups. A dish no snapshot has shown yet counts 0 bups too, and is not empty.
+func is_empty() -> bool:
+	var ds := _now()
+	return ds != null and ds.count == 0
 
 
 ## Whether `id` is alive in this dish (its family record is alive and its home is this dish).

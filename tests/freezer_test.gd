@@ -31,6 +31,10 @@ extends SceneTree
 ##    let go.
 ##  - The last running dish dying out with dishes frozen pauses on it and stays, empty, after resuming; an unfreeze takes its place
 ##    and comes into view; that one dying out is noticed.
+##  - The game ends when the freezer is empty and no running dish has bups, however it came to that: the last dish dying out and the only frozen dish
+##    trashed (its freeze answered or still freezing), a freeze that answers nothing, the last living dish trashed while a dead one waits, a dish frozen
+##    with no bups unfrozen as the last one. It does not end while another dish is frozen, while a living dish runs, or between an unfreeze and the
+##    snapshot that shows its dish. After such an end, starting again and then freezing and unfreezing a dish leaves the new game's first dish there.
 ##  - A goal game's mechanics are closed until its last experiment is complete: the pipette is locked (with a reason of its own), the freezer section and
 ##    the dish card's freeze and trash buttons are hidden; experiment 2 opens only the nutrient tools; the last experiment's banner names what is new and
 ##    everything opens. A game with no bup alive is not saved, and asks the world for nothing.
@@ -264,6 +268,7 @@ func _run() -> void:
 	await _slow_freeze(chosen)
 	await _save(fake)
 	await _refused_thaw()
+	await _game_ends()
 	TestUtil.finish(self, "FREEZER TESTS OK")
 
 
@@ -493,6 +498,170 @@ func _refused_thaw() -> void:
 	m.queue_free()
 	await process_frame
 	SaveGame.delete(SCRATCH)
+
+
+## The end of the game: it comes whenever the freezer is empty and no running dish has bups, however it came to that — the last running dish
+## dying out and the only frozen dish trashed (its freeze answered or still freezing), a freeze the simulation could not do, the last living dish
+## trashed while a dead one waits, a dish frozen with no bups unfrozen as the last one. Each ends with the end dialog up and the `end` hold on.
+## The game does not end while another dish is frozen, while a living dish runs, or between an unfreeze and the snapshot that shows its dish.
+## After such an end, starting again and then freezing and unfreezing a dish leaves the new game's first dish there.
+func _game_ends() -> void:
+	var chosen := TestUtil.small_start()
+	chosen.bups = 40
+	chosen.nutrient_density = 40
+
+	# The last running dish dies out and the only frozen dish is trashed, its freeze answered.
+	var fake := FakeWorld.new()
+	root.get_node("SimService").use_backend(fake)
+	var m: Node = TestUtil.game_screen(self, chosen)
+	await process_frame
+	m.toolbar.set_paused(false)
+	var a: Dish = m.dish
+	var b: Dish = m.add_dish(chosen)
+	await process_frame
+	TestUtil.check(not m.holds.has(&"end"), "the game does not end while a living dish runs")
+	m.freeze_dish(b)
+	for i in 3:
+		await process_frame  # (the freeze answers: the entry has its blob)
+	var frozen: Dictionary = m.freezer_shelf.entries[0]
+	fake.kill(a.row)
+	for i in 5:
+		await process_frame
+	TestUtil.check(m._left_empty == a and not m.holds.has(&"end") and not m.end_dialog.visible, "the last dish dying out with a dish frozen waits, and the game does not end while another dish is frozen")
+	m._trash_frozen(frozen)
+	for i in 2:
+		await process_frame
+	TestUtil.check(m.holds.has(&"end") and m.end_dialog.visible and m._left_empty == null, "trashing the only frozen dish ends the game")
+	m.queue_free()
+	await process_frame
+
+	# The same, with the frozen dish's freeze still unanswered (the family tree's worker held).
+	fake = FakeWorld.new()
+	root.get_node("SimService").use_backend(fake)
+	m = TestUtil.game_screen(self, chosen)
+	await process_frame
+	m.toolbar.set_paused(false)
+	a = m.dish
+	b = m.add_dish(chosen)
+	await process_frame
+	fake.hold_worker = true
+	m.freeze_dish(b)
+	for i in 3:
+		await process_frame  # (the freeze has not answered: the worker is held)
+	frozen = m.freezer_shelf.entries[0]
+	TestUtil.check(FreezerShelf.is_freezing(frozen), "the dish is still freezing")
+	fake.kill(a.row)
+	for i in 5:
+		await process_frame
+	TestUtil.check(m._left_empty == a and not m.holds.has(&"end"), "the last dish dying out with a dish still freezing waits")
+	m._trash_frozen(frozen)
+	for i in 2:
+		await process_frame
+	TestUtil.check(m.holds.has(&"end") and m.end_dialog.visible, "trashing a dish still freezing ends the game")
+	m.queue_free()
+	await process_frame
+
+	# A freeze that answers nothing while the last dish is empty: the entry leaves the freezer, and the game ends.
+	fake = FakeWorld.new()
+	root.get_node("SimService").use_backend(fake)
+	m = TestUtil.game_screen(self, chosen)
+	await process_frame
+	m.toolbar.set_paused(false)
+	a = m.dish
+	b = m.add_dish(chosen)
+	await process_frame
+	fake.kill(a.row)
+	for i in 5:
+		await process_frame  # (a has died out and waits, with b still running)
+	TestUtil.check(m._extinct_queue.has(a) and m.dishes.size() == 2 and not m.holds.has(&"end"), "a dish dying out with another running waits, and the game does not end")
+	fake.refuse_next(SimCommand.KIND_FREEZE)
+	m.freeze_dish(b)
+	for i in 3:
+		await process_frame  # (the freeze answers nothing: the entry leaves the freezer)
+	TestUtil.check(m.freezer_shelf.entries.is_empty() and m.holds.has(&"end") and m.end_dialog.visible, "a freeze that answers nothing while the last dish is empty ends the game")
+	m.queue_free()
+	await process_frame
+
+	# The last living dish is trashed while a dead one waits to be retired.
+	fake = FakeWorld.new()
+	root.get_node("SimService").use_backend(fake)
+	m = TestUtil.game_screen(self, chosen)
+	await process_frame
+	m.toolbar.set_paused(false)
+	a = m.dish
+	b = m.add_dish(chosen)
+	await process_frame
+	fake.kill(a.row)
+	for i in 5:
+		await process_frame  # (a has died out and waits, with b still running)
+	TestUtil.check(m._extinct_queue.has(a) and m.dishes.size() == 2 and not m.holds.has(&"end"), "a dead dish waits to be retired, and the game does not end")
+	m.trash_dish(b)
+	for i in 2:
+		await process_frame
+	TestUtil.check(m.holds.has(&"end") and m.end_dialog.visible, "trashing the last living dish while a dead one waits ends the game")
+	m.queue_free()
+	await process_frame
+
+	# A dish frozen with no bups is unfrozen as the last one: it is not called extinct, but it is empty, and the game ends.
+	fake = FakeWorld.new()
+	root.get_node("SimService").use_backend(fake)
+	m = TestUtil.game_screen(self, chosen)
+	await process_frame
+	m.toolbar.set_paused(false)
+	a = m.dish
+	b = m.add_dish(chosen)
+	await process_frame
+	fake.kill(b.row)
+	m.freeze_dish(b)  # (no frame between: b is frozen with no bups, before any snapshot has shown it extinct)
+	for i in 3:
+		await process_frame  # (the freeze answers: the entry has its blob, with no bups)
+	frozen = m.freezer_shelf.entries[0]
+	fake.kill(a.row)
+	for i in 5:
+		await process_frame  # (a has died out: the last dish, empty, waiting for the freezer)
+	TestUtil.check(m._left_empty == a and not m.holds.has(&"end"), "the last dish dying out with a dish frozen waits")
+	m.thaw(frozen)
+	TestUtil.check(not m.holds.has(&"end"), "the game does not end between an unfreeze and the snapshot that shows its dish")
+	for i in 5:
+		await process_frame  # (the snapshot shows the thawed dish, with no bups)
+	TestUtil.check(m.holds.has(&"end") and m.end_dialog.visible, "a dish frozen with no bups, unfrozen as the last one, ends the game")
+	m.queue_free()
+	await process_frame
+
+	# After such an end, starting again and then freezing and unfreezing a dish leaves the new game's first dish there.
+	fake = FakeWorld.new()
+	root.get_node("SimService").use_backend(fake)
+	m = TestUtil.game_screen(self, chosen)
+	await process_frame
+	m.toolbar.set_paused(false)
+	a = m.dish
+	b = m.add_dish(chosen)
+	await process_frame
+	fake.kill(a.row)
+	for i in 5:
+		await process_frame
+	m.trash_dish(b)
+	for i in 2:
+		await process_frame
+	TestUtil.check(m.holds.has(&"end"), "the game is over")
+	m.end_dialog.confirmed.emit()  # (start again)
+	for i in 3:
+		await process_frame
+	m.toolbar.set_paused(false)
+	var first_again: Dish = m.dish
+	TestUtil.check(not m.holds.has(&"end") and m.dishes.size() == 1 and m.dish == first_again and first_again.population() > 0, "starting again gives a new first dish with bups")
+	var second_again: Dish = m.add_dish(chosen)
+	await process_frame
+	m.freeze_dish(second_again)
+	for i in 3:
+		await process_frame
+	var frozen_again: Dictionary = m.freezer_shelf.entries[0]
+	m.thaw(frozen_again)
+	for i in 5:
+		await process_frame
+	TestUtil.check(m.dishes.has(first_again) and first_again.population() > 0 and m.dishes.size() == 2, "after starting again, freezing and unfreezing a dish leaves the new first dish there")
+	m.queue_free()
+	await process_frame
 
 
 ## A freeze the family tree's worker is slow to answer (FakeWorld.hold_worker): nothing is held, the row says freezing, a second freeze, a pipette

@@ -10,7 +10,7 @@ extends SimBackend
 ## as their one simulation double.
 ##
 ## A reply completes `reply_frames` set_times after its command (the simulation's come after its next iteration); a save's at once (the quit
-## save waits for it). `refuse_next(kind)` refuses the next add, unfreeze, pipette or resize as the memory budget does;
+## save waits for it). `refuse_next(kind)` refuses the next add, freeze, unfreeze, pipette or resize as the memory budget does;
 ## `refusing_iteration` stands the world still with a reason, as a refused iteration does. `hold_worker` keeps the family tree's work (a
 ## freeze's export and release, a trash's release, a discard, a dish's founders, a thaw's import, a pipette's retarget, the births `add_bups`
 ## makes) waiting in order, as the simulation's lineage worker does when it is behind, until `release_worker`; a freeze's reply comes after
@@ -115,8 +115,8 @@ func shutdown() -> void:
 	_pending.clear()
 
 
-## The next command of `kind` (SimCommand.KIND_ADD_DISH, KIND_THAW, KIND_PIPETTE or KIND_RESIZE) is refused, as the memory budget refuses
-## one (a refused resize leaves the dish as it was).
+## The next command of `kind` (SimCommand.KIND_ADD_DISH, KIND_FREEZE, KIND_THAW, KIND_PIPETTE or KIND_RESIZE) is refused, as the memory budget
+## refuses one (a refused resize leaves the dish as it was; a refused freeze loses the dish).
 func refuse_next(kind: StringName) -> void:
 	_refuse[kind] = true
 
@@ -416,10 +416,15 @@ func _blob(row: int, with_lineage := true) -> DishBlob:
 	return blob
 
 
-## The dish leaves the world at once; its lineage is exported and released, and the reply completes, once the worker gets to it.
+## The dish leaves the world at once; its lineage is exported and released, and the reply completes, once the worker gets to it. A refused freeze
+## answers with nothing and the dish is lost: it leaves the world as a freeze takes it out, and the screen drops its freezer entry.
 func _freeze(row: int, reply: SimReply) -> void:
 	if not _dishes.has(row):
 		_answer(reply, null, "no such dish")
+		return
+	if _refuse.erase(SimCommand.KIND_FREEZE):
+		_remove(row)
+		_answer(reply, null, "past the memory budget")
 		return
 	var blob := _blob(row, false)
 	var number: int = _dishes[row]["number"]

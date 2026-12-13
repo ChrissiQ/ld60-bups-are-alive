@@ -699,6 +699,7 @@ static func _waits(entry: Dictionary) -> bool:
 ## with nothing) leaves the freezer; a save is written.
 func _finish_replies() -> void:
 	var answered := false
+	var a_freeze_answered_nothing := false
 	for entry: Dictionary in _freezing.duplicate():
 		if _waits(entry):
 			continue
@@ -706,12 +707,15 @@ func _finish_replies() -> void:
 		answered = true
 		if (entry["reply"] as SimReply).value() == null:
 			freezer_shelf.remove(entry)
+			a_freeze_answered_nothing = true
 	if answered:
 		freezer_shelf.refresh()
 	if _save_pending != null and _save_pending.is_done():
 		_write_save(_save_pending.value())
 		_save_pending = null
 	_sync_reply_hold()
+	if a_freeze_answered_nothing:
+		_settle_last_dish()  # (the freezer may now be empty: the last dish may end the game)
 
 
 ## The newest snapshot: an added or unfrozen dish it shows is in the world for good (an unfrozen one leaves the freezer then, and takes the
@@ -782,6 +786,7 @@ func _thawed(row: int) -> void:
 		_show_banner("", 0.0)
 	_left_empty = null
 	_sync_reply_hold()
+	_settle_last_dish()  # (the thawed dish may be the last one, and one frozen with no bups ends the game once its snapshot shows it)
 
 
 ## The simulation refused a dish this screen added or unfroze: there was no room for it in the graphics memory (with MAX_DISHES rows far
@@ -1059,6 +1064,7 @@ func freeze_dish(d: Dish) -> void:
 	freezer_shelf.add(entry)
 	_remove_dish(d)
 	_show_banner(Strings.t("hud.banner_frozen", [label]), BANNER_BRIEF_SECONDS)
+	_settle_last_dish()  # (the dish frozen may have been the last living one: an empty one left waits as `_left_empty`)
 
 
 ## Asks before a frozen dish is trashed.
@@ -1079,6 +1085,7 @@ func _trash_frozen(entry: Dictionary) -> void:
 	freezer_shelf.remove(entry)
 	WorldClient.shared().discard_frozen(int(entry["number"]))
 	_show_banner(Strings.t("hud.banner_trashed", [entry["label"]]), BANNER_BRIEF_SECONDS)
+	_settle_last_dish()  # (the freezer may now be empty: the last dish may end the game)
 
 
 ## Asks before the dish in the main view is trashed (it cannot be got back).
@@ -1099,6 +1106,7 @@ func trash_dish(d: Dish) -> void:
 	var number: int = _dish_numbers[d]
 	_remove_dish(d)
 	_show_banner(Strings.t("hud.banner_trashed", [number]), BANNER_BRIEF_SECONDS)
+	_settle_last_dish()  # (the dish trashed may have been the last living one: a dead one left may now be the last)
 
 
 ## A frozen dish runs again, as one of the running dishes, from the world's time on (the time it was frozen is not simulated: the simulation moves its
@@ -1320,19 +1328,39 @@ func _announce_extinct() -> void:
 			_view_before_extinct = dish
 		set_main_dish(d)
 	toolbar.set_paused(true)
-	if dishes.size() == 1 and not freezer_shelf.entries.is_empty():
-		_left_empty = d
-		_show_banner(Strings.t("hud.banner_extinct_frozen", [_dish_numbers[d]]), 1e9)
-		return
 	if dishes.size() == 1:
-		_extinct_queue.clear()
-		_view_before_extinct = null
-		holds.hold(&"end")
-		pause_ring.visible = false  # (the game is over, not paused: the dialog says what happened)
-		end_dialog.dialog_text = Strings.t("hud.end_text") + "\n" + Strings.t("hud.end_survived", [SimClock.format(dish.time - game_began)])
-		end_dialog.popup_centered()
+		_settle_last_dish()  # (the last dish: the game is over if the freezer is empty, else it waits as `_left_empty` for an unfreeze)
+		if _left_empty == d:
+			_show_banner(Strings.t("hud.banner_extinct_frozen", [_dish_numbers[d]]), 1e9)
 		return
 	_show_banner(Strings.t("hud.banner_dish_extinct", [_dish_numbers[d]]), 1e9)
+
+
+## Settles the last dish: when one dish runs and a snapshot has shown it with no bups, and no thaw or pipette is under way and the game has not
+## ended, the game is over if the freezer is empty, else the dish waits as `_left_empty` for the next unfrozen dish to take its place. Called
+## wherever the last dish or the last frozen entry can change.
+func _settle_last_dish() -> void:
+	if dishes.size() != 1 or holds.has(&"end") or not _thawing.is_empty() or not _pipette_pending.is_empty():
+		return
+	var d := dishes[0]
+	if not d.is_empty():  # (a snapshot has shown it with no bups; a dish no snapshot has shown yet counts 0 too, and is not empty)
+		return
+	if freezer_shelf.entries.is_empty():
+		_game_over()
+	else:
+		_left_empty = d
+
+
+## The game is over: the last dish has no bups and nothing is frozen. Only starting again or quitting to the menu go on. It also lets go of
+## `_left_empty`, so the dish `_start_again` reuses is not taken for the last one by the next unfreeze.
+func _game_over() -> void:
+	_extinct_queue.clear()
+	_view_before_extinct = null
+	_left_empty = null
+	holds.hold(&"end")
+	pause_ring.visible = false  # (the game is over, not paused: the dialog says what happened)
+	end_dialog.dialog_text = Strings.t("hud.end_text") + "\n" + Strings.t("hud.end_survived", [SimClock.format(dish.time - game_began)])
+	end_dialog.popup_centered()
 
 
 ## Play was resumed after a dish went extinct: it is deleted as though it had never been, and the view goes to its neighbour.
