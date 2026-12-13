@@ -1346,7 +1346,7 @@ func _on_goal_completed(goal: Goal) -> void:
 
 
 ## A dish has no bups left. The game pauses on that dish and says so; resuming goes on without it (the dish before it, or the next when it was the first, comes
-## into view and the extinct one is deleted). When it was the last dish the game is over: only starting again or quitting to the menu go on.
+## into view and the extinct one is deleted). When it was the last running dish, `_settle_last_dish` says whether the game is over.
 func _on_dish_extinct(d: Dish) -> void:
 	if holds.has(&"end") or not dishes.has(d) or _extinct_queue.has(d):
 		return
