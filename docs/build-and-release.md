@@ -10,7 +10,7 @@ A generated file is never edited: edit its source and run the generator from the
 |---|---|---|---|
 | `scenes/menu_theme.tres` | `design/tokens.json`, `tools/gen_theme.py` | `python3 tools/gen_theme.py`, then `godot --headless --path . --import` | `design_tokens_test` |
 | `docs/design-system.html` | `design/tokens.json`, `tools/gen_design.py` | `python3 tools/gen_design.py` | `design_tokens_test` |
-| `gpu/shaders/*.glsl`, `gpu/kernel_table.gd` | `gpu/kernels*.gd` | `godot --headless --path . -s tools/gen_gpu_shaders.gd`, then `--import` | `gpu_shaders_test` |
+| `gpu/shaders/*.glsl`, `gpu/kernel_table.gd` | `gpu/src/`, `gpu/gpu_layout.gd`, `gpu/kernels*.gd` | `godot --headless --path . -s tools/gen_gpu_shaders.gd`, then `--import` | `gpu_shaders_test` |
 | `native/src/gpu_layout.h` | `gpu/gpu_layout.gd`, `tools/gen_native_layout.gd` | `godot --headless --path . -s tools/gen_native_layout.gd`, then rebuild the [native library](#native-code) | `native_layout_test` |
 | `scripts/model/motion_table.gd` | `tools/gen_motion_table.gd` | [The motion table](#the-motion-table) | `motion_table_test` |
 
@@ -40,7 +40,7 @@ The table is the average of many runs, one seed each: about 40 s a seed on Apple
 
 The header of the generator has the commands, and the table's own header says how it was made. The measuring runs are windowed and use the GPU for hours in all (see [testing.md](testing.md#windowed-runs)).
 
-A new constant in `SimConstants.build()` must be classified in `MOTION_INPUTS` or `OTHER_CONSTANTS`. The table's hash of `K_SWIM` covers text the game runs through `pool_swim` (see [simulation.md](simulation.md#the-kernels)).
+A new constant in `SimConstants.build()` must be classified in `MOTION_INPUTS` or `OTHER_CONSTANTS`. The table's other hash covers the swimming's source files (`MotionFingerprint.CODE`). An edit of them that leaves the compiled swimming as it was needs no measuring: the generator's `stamp=<recording>` gives the table the new hash, on a recording of `tools/compiled_kernels.gd` ([testing.md](testing.md#compiled-kernels)) made before the edit.
 
 ## Export
 

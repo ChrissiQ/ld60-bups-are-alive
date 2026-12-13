@@ -11,7 +11,7 @@ extends SceneTree
 ## WorldClient's header), so M holds through them. The hold is no set_time once the run has gone on RUN_FRAMES frames; a publish that still comes during the checks (a command the dish
 ## sends may start a pass) changes the picture under them, so the run and the checks are made again, up to ATTEMPTS times.
 ##
-## Expected values [derived from GpuKernelsView.place_at: a bup is drawn at was (1 - t) + here t, here exactly at t = 1]:
+## Expected values [derived from `place_at`, gpu/src/include/view.glsl: a bup is drawn at was (1 - t) + here t, here exactly at t = 1]:
 ## M  The picture held has bups that moved from their places before (at x300 a picture follows the one before by seconds of simulated
 ##    time, in which a swimming bup goes tens of µm or more): at least half of them by more than 1 µm.
 ## D  At shares 0, 0.5 and 1 every bup's instance is at its place before, halfway, and its place, within 1e-3 µm (float rounding of

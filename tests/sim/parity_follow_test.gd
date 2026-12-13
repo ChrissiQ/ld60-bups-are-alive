@@ -113,6 +113,6 @@ func _drawn_at(dish: Dish, id: int) -> Variant:
 	return null
 
 
-## `t` of the way from `was` to `here`, as the view's kernels draw it (GpuKernelsView.place_at).
+## `t` of the way from `was` to `here`, as the view's kernels draw it (`place_at`, gpu/src/include/view.glsl).
 static func _between(was: Vector2, here: Vector2, t: float) -> Vector2:
 	return here if t >= 1.0 else was * (1.0 - t) + here * t

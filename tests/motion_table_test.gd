@@ -3,8 +3,9 @@ extends SceneTree
 ## The motion of fast playback (long steps, the coarse model) is read from a table measured from the real run-and-tumble
 ## swimming (scripts/model/motion_table.gd, made by tools/gen_motion_table.gd). This keeps the two from drifting apart:
 ##   1. every constant handed to the simulation is classed as a motion input or not, so a new one gets a decision;
-##   2. the table carries hashes of what it was measured from (the constants, and the text of the swimming kernel,
-##      GpuKernelsField.K_SWIM) and they must match what is there now; a kernel whose text cannot be found never matches;
+##   2. the table carries hashes of what it was measured from (the constants, and the text of the swimming, MotionFingerprint.CODE) and
+##      they must match what is there now; code that cannot be read never matches; and the generator's `stamp=` gives a table the hash of a
+##      reworded text only on a recording that shows the same compiled code;
 ##   3. the table has the shape the lookup counts on.
 ## What a hash cannot catch (a change in how the model works that the kernel's text does not show) is checked on the GPU by
 ## tests/sim/motion_test.gd, which runs the coarse model against the real one and checks the generator's calibration factor.
@@ -19,6 +20,7 @@ const MAX_DECLINE := 0.01  ## the most a row may fall below the one before, as a
 func _init() -> void:
 	_check_constants_are_classed()
 	_check_table_is_current()
+	_check_stamp()
 	_check_table_shape()
 	_check_weak_gradient_fit()
 	TestUtil.finish(self, "MOTION TABLE TESTS OK")
@@ -44,10 +46,29 @@ func _check_constants_are_classed() -> void:
 
 func _check_table_is_current() -> void:
 	TestUtil.check(MotionFingerprint.constants_current(), "the motion table was measured from the constants of the swimming as they are now (%s)" % REGENERATE)
-	TestUtil.check(MotionFingerprint.code_hash() != "", "the swimming kernel's text can be read (GpuKernelsField.K_SWIM is not empty)")
-	TestUtil.check(MotionFingerprint.code_hash("") == "" and not MotionFingerprint.code_current(""), "a swimming kernel that is not there never matches the table")
-	TestUtil.check(MotionFingerprint.code_hash("// a comment\nx") == MotionFingerprint.code_hash("x") and MotionFingerprint.code_hash("x") != MotionFingerprint.code_hash("y"), "the kernel's hash ignores comments and spacing and sees code")
-	TestUtil.check(MotionFingerprint.code_current(), "the motion table was measured from the swimming kernel as it is now (%s)" % REGENERATE)
+	TestUtil.check(MotionFingerprint.code_hash() != "", "the swimming's sources can be read (%s)" % [MotionFingerprint.CODE])
+	TestUtil.check(MotionFingerprint.code_hash(["x", ""]) == "" and not MotionFingerprint.code_current(["x", ""]) and MotionFingerprint.texts(["res://no_such_file"]) == [""], "code that is not there never matches the table")
+	TestUtil.check(MotionFingerprint.code_hash(["// a comment\nx", "y"]) == MotionFingerprint.code_hash(["x", " y"]), "the code hash ignores comments and spacing")
+	TestUtil.check(MotionFingerprint.code_hash(["x", "y"]) != MotionFingerprint.code_hash(["z", "y"]) and MotionFingerprint.code_hash(["x", "y"]) != MotionFingerprint.code_hash(["x", "z"]), "the code hash sees the code of each file")
+	TestUtil.check(MotionFingerprint.CODE.any(func(path: String) -> bool: return path.ends_with("/swim.glsl")) and MotionFingerprint.CODE.any(func(path: String) -> bool: return path.ends_with("/random.glsl")), "the code hash covers the swim and its random numbers")
+	TestUtil.check(MotionFingerprint.code_current(), "the motion table was measured from the swimming's code as it is now (%s)" % REGENERATE)
+
+
+## When `stamp=` accepts a recording of the compiled kernels: the code hash and the compiled code are the table's, and the constants are.
+func _check_stamp() -> void:
+	var compiled := {}
+	for kernel_name: String in Gen.SWIMMERS:
+		compiled[kernel_name] = "hash of " + kernel_name
+	var good := {"code_hash": "h", "kernels": compiled}
+	TestUtil.check(Gen.stamp_problem(good, "h", true, compiled) == "", "a recording made with the table's code and the present compiled code is accepted")
+	TestUtil.check(Gen.stamp_problem({}, "h", true, compiled) != "", "a file that is no recording is refused")
+	TestUtil.check(Gen.stamp_problem(good, "g", true, compiled) != "", "a recording made with other code than the table's is refused")
+	TestUtil.check(Gen.stamp_problem(good, "h", false, compiled) != "", "a table measured from other constants is refused")
+	for kernel_name: String in Gen.SWIMMERS:
+		var other := compiled.duplicate()
+		other[kernel_name] = "another"
+		TestUtil.check(Gen.stamp_problem(good, "h", true, other) != "", "another compiled %s is refused" % kernel_name)
+	TestUtil.check(Gen.with_constant("const A := \"1\"\nconst AB := \"2\"\n", "A", "3") == "const A := \"3\"\nconst AB := \"2\"\n", "with_constant changes the named constant only")
 
 
 func _check_table_shape() -> void:

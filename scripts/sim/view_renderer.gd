@@ -1,7 +1,7 @@
 class_name ViewRenderer
 extends RefCounted
 ## The main device's side of the pooled world's picture: it takes the textures the simulation publishes on its own
-## device, draws the main-view dish's bups from the payload (`view_build`: gpu/kernels_view.gd) into a MultiMesh's buffer with no copy
+## device, draws the main-view dish's bups from the payload (`view_build`: gpu/src/view/) into a MultiMesh's buffer with no copy
 ## through the CPU, answers the pointer's questions on the payload, and gives the canvas the nutrient haze, the steering map and
 ## the thumbnails' atlas as textures. Main thread only (its device calls go through RenderingServer.call_on_render_thread, which runs
 ## them at once in this project, where the render thread is the main thread); `take_bound` may be called from any thread.
@@ -43,7 +43,7 @@ extends RefCounted
 ##
 ## Between pictures: `draw_frame` is given the share of the way from the picture before to the one shown (WorldClient.shown_share), and
 ## every bup is drawn, picked and looked up that share of the way from its place before (the ids texture's) to its place in the payload
-## (GpuKernelsView.place_at), so a crowd moves on every frame and not only when a picture comes.
+## (`place_at`, gpu/src/include/view.glsl), so a crowd moves on every frame and not only when a picture comes.
 
 const KINDS := ["payload", "ids", "haze", "steer", "thumbs"]
 const PICTURE_KINDS := ["haze", "steer", "thumbs"]  ## RGBA8 pictures the canvas draws
@@ -89,7 +89,7 @@ var profile := {}  ## on a local device with `profiling`: kernel name -> µs of 
 var profiling := false
 
 ## Density mode: the bups under their least footprint are not drawn as instances but
-## added into per-pixel sums (GpuKernelsView.K_DENSITY_SPLAT), resolved into a picture (`density_texture`, each pixel the colour of one
+## added into per-pixel sums (gpu/src/view/density_splat.glsl), resolved into a picture (`density_texture`, each pixel the colour of one
 ## bup that covers it, the winner) that a quad the size of the camera's rectangle shows over the dish; a bup at or over its least
 ## footprint is drawn as a capsule, so there is no jump where a bup crosses. Set with `set_density`: the game's main view turns it on
 ## (DishDrawing._ensure_view); a view made for a tool or a test has it off, which draws every bup as a capsule.

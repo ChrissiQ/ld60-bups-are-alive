@@ -2,7 +2,7 @@ class_name Genome
 extends RefCounted
 ## Heritable traits of one bup, as a plain dictionary (speed, sense, metabolism, size, hue, harm,
 ## mutations). Inherited clonally (no recombination) with mutation. The mutation itself runs in the
-## pooled GPU world (the `pool_life` kernel, gpu/kernels_life.gd); this file holds the numbers it uses and the helpers
+## pooled GPU world (the `pool_life` kernel, gpu/src/life/pool_life.glsl); this file holds the numbers it uses and the helpers
 ## that make and show genomes.
 ##
 ## Mutation follows the shape of real distributions of fitness effects (Eyre-Walker & Keightley

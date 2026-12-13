@@ -1,10 +1,11 @@
 extends SceneTree
-## Writes gpu/shaders/<kernel>.glsl for every kernel of GpuKernels.all() (gpu/kernels*.gd), and gpu/kernel_table.gd, what the game knows of
-## each kernel. Run it after editing a kernel, then import:
+## Writes gpu/shaders/<kernel>.glsl for every kernel of gpu/src/ (tools/kernel_sources.gd), and gpu/kernel_table.gd, what the game knows of
+## each kernel. When a source has an error it names it and writes nothing. Run it after editing a kernel, then import:
 ##   godot --headless --path . -s tools/gen_gpu_shaders.gd
 ##   godot --headless --path . --import
 ## tests/gpu_shaders_test.gd fails while the files differ from what this would write.
 
+const KernelSources := preload("res://tools/kernel_sources.gd")
 const DIR := "res://gpu/shaders"
 const TABLE := "res://gpu/kernel_table.gd"
 const TABLE_HEAD := """class_name GpuKernelTable
@@ -17,11 +18,17 @@ const KERNELS := {
 
 
 func _init() -> void:
+	var read := KernelSources.read()
+	if not read["errors"].is_empty():
+		for line: String in read["errors"]:
+			printerr("gpu/src/", line)
+		printerr("nothing written")
+		quit(1)
+		return
 	DirAccess.make_dir_recursive_absolute(DIR)
-	var all := GpuKernels.all()
 	var texts := {}
-	for kernel_name: String in all:
-		texts[kernel_name] = all[kernel_name]["source"]
+	for kernel_name: String in read["kernels"]:
+		texts[kernel_name] = read["kernels"][kernel_name]["source"]
 	var changed := 0
 	for kernel_name: String in texts:
 		changed += _write(DIR.path_join(kernel_name + ".glsl"), texts[kernel_name])

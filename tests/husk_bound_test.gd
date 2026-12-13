@@ -14,6 +14,8 @@ extends SceneTree
 ##  - the guards: the kernels' text holds the expressions the model copies, so a change to the thresholds or the aging fails here and the
 ##    bound has to be derived again.
 
+const KernelSources := preload("res://tools/kernel_sources.gd")
+
 
 func _init() -> void:
 	_quarters()
@@ -149,7 +151,7 @@ func _kernel_text() -> void:
 	TestUtil.check(age.contains("float quarter = HUSK_SECONDS / 4.0;"), "the quarter is a quarter of HUSK_SECONDS")
 	TestUtil.check(due.contains("float t = (float(n) + 0.5) * (HUSK_SECONDS / 4.0) - HUSK[o + 3u];"), "the count takes the seconds to the next threshold from the same expression")
 	TestUtil.check(due.contains("if (t <= edge + 1.0) { atomicAdd(WORLD[WD_HUSK_DUE + b], 1u); return; }") and due.contains("edge *= 2.0;"), "the count's buckets double from MAX_STEP with a second of slack")
-	TestUtil.check(due.contains("float edge = MAX_STEP;") and GpuKernels.layout_names()["MAX_STEP"] == "const float MAX_STEP = %s;" % str(Governor.MAX_STEP), "the first bucket's edge is MAX_STEP")
+	TestUtil.check(due.contains("float edge = MAX_STEP;") and KernelSources.shared_names()["MAX_STEP"] == "const float MAX_STEP = %s;" % str(Governor.MAX_STEP), "the first bucket's edge is MAX_STEP")
 	TestUtil.check(due.contains("uint(int(HUSK_PIECES) - n)"), "a husk behind puts every piece it has left in the first bucket")
 	var spawn := _flat("pool_husk_spawn")
 	TestUtil.check(spawn.contains("HUSK[o + 3u] = 0.0; HUSK[o + 4u] = 0.0;"), "a death's husk starts with age 0 and no piece let go")

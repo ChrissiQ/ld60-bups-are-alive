@@ -13,6 +13,7 @@ extends SceneTree
 ##  - the numbers the host and the kernels share reach the GLSL one way, each name with one meaning;
 ##  - no kernel reads a dish table by a number, and no layout name is also a kernel's buffer name.
 
+const KernelSources := preload("res://tools/kernel_sources.gd")
 const L := preload("res://gpu/gpu_layout.gd")
 
 
@@ -115,14 +116,14 @@ func _sizes() -> void:
 ## The names the host shares with the GLSL: an int is a uint there, a float keeps its point, a name two scripts have is told, and a kernel
 ## declares the names its code uses, not those its comments mention.
 func _shared_names() -> void:
-	var made := GpuKernels.declarations([{"A": 3, "B": 20.0, "TEXT": "x"}, {"A": 4, "C": -0.5}])
+	var made := KernelSources.declarations([{"A": 3, "B": 20.0, "TEXT": "x"}, {"A": 4, "C": -0.5}])
 	TestUtil.check(made["names"] == {"A": "const uint A = 4u;", "B": "const float B = 20.0;", "C": "const float C = -0.5;"}, "the numbers are declared, an int as a uint and a float as a float (%s)" % [made["names"]])
 	TestUtil.check(made["twice"] == ["A"], "a name in two scripts is told")
-	TestUtil.check(GpuKernels.names_used("x = D_MAX; // R_MASS\ny = P[P_DELTA] + NOT_SHARED;") == ["D_MAX", "P_DELTA"], "a kernel's shared names are those in its code, sorted")
+	TestUtil.check(KernelSources.names_used("x = D_MAX; // R_MASS\ny = P[P_DELTA] + NOT_SHARED;") == ["D_MAX", "P_DELTA"], "a kernel's shared names are those in its code, sorted")
 	var maps := []
-	for path: String in GpuKernels.CONSTANT_SCRIPTS:
+	for path: String in KernelSources.CONSTANT_SCRIPTS:
 		maps.append((load(path) as Script).get_script_constant_map())
-	TestUtil.check(GpuKernels.declarations(maps)["twice"].is_empty(), "no shared name is in two scripts: %s" % [GpuKernels.declarations(maps)["twice"]])
+	TestUtil.check(KernelSources.declarations(maps)["twice"].is_empty(), "no shared name is in two scripts: %s" % [KernelSources.declarations(maps)["twice"]])
 
 
 ## No kernel reads a dish table with a number in its index, and no layout name is a kernel's buffer name (it would be declared twice).

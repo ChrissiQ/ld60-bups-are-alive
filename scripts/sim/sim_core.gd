@@ -1,7 +1,7 @@
 class_name SimCore
 extends RefCounted
 ## The pooled GPU world: every running dish's bups, fields, clouds and husks in one set of buffers on one local
-## RenderingDevice, stepped together by the pooled kernels (gpu/kernels*.gd, `pool_*`). Synchronous, threadless and deterministic: a
+## RenderingDevice, stepped together by the pooled kernels (gpu/src/, `pool_*`). Synchronous, threadless and deterministic: a
 ## caller (the sim thread, a test, a tool) adds dishes, runs iterations and reads results; nothing here waits on anything but the
 ## device's own sync. A dish's run does not depend on what else is in the pool.
 ##
@@ -3070,7 +3070,7 @@ func _disp(cl: int, kname: String, groups: int, pa := 0.0, pb := 0.0, pc := 0.0,
 	rd.compute_list_add_barrier(cl)
 
 
-## A grid scan (GpuKernels.add_grid_scan) over about `elements` elements.
+## A grid scan (gpu/src/include/scan_chunks.glsl) over about `elements` elements.
 func _scan(cl: int, prefix: String, elements: int) -> void:
 	var g := GpuKernels.scan_groups(elements)
 	_disp(cl, prefix + "_chunks", g)

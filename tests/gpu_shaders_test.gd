@@ -1,23 +1,28 @@
 extends SceneTree
 ## Run: godot --headless --path . -s tests/gpu_shaders_test.gd
-## The GPU kernels are written in gpu/kernels*.gd (GpuKernels.all()), turned into gpu/shaders/<name>.glsl and gpu/kernel_table.gd by tools/gen_gpu_shaders.gd, and
-## imported (to SPIR-V) by the editor's importer. This checks, for every kernel, that the file exists and is what the generator would write now,
-## that it declares each of its buffers, and that it compiled: the importer reports success even when the shader has an error, so
-## the error is read from the imported resource. It also checks the table against the files, and its making on a small text.
+## The GPU kernels are written in gpu/src/ (tools/kernel_sources.gd says how), turned into gpu/shaders/<name>.glsl and gpu/kernel_table.gd by
+## tools/gen_gpu_shaders.gd, and imported (to SPIR-V) by the editor's importer. This checks that the sources have no error and, for every
+## kernel, that its shader file is what the generator would write now and that it compiled: the importer reports success even when the
+## shader has an error, so the error is read from the imported resource. It also checks the table against the files, and its making on a
+## small text. tests/kernel_sources_test.gd checks the reading of the sources.
 ## An edit of a kernel needs both steps (a headless -s run does not import):
 const REGENERATE := "stale: run  godot --headless --path . -s tools/gen_gpu_shaders.gd  and then  godot --headless --path . --import"
 
 const Generator := preload("res://tools/gen_gpu_shaders.gd")
+const KernelSources := preload("res://tools/kernel_sources.gd")
 
 
 func _init() -> void:
-	var all := GpuKernels.all()
-	TestUtil.check(not all.is_empty(), "GpuKernels.all() lists no kernels")
+	TestUtil.check(FileAccess.file_exists(KernelSources.FOLDER.path_join(".gdignore")), "gpu/src/ has its .gdignore: without it the editor imports the sources as shaders and an export holds them")
+	var read := KernelSources.read()
+	TestUtil.check(read["errors"].is_empty(), "the sources in gpu/src/ have errors: %s" % [read["errors"]])
+	var all: Dictionary = read["kernels"]
+	TestUtil.check(not all.is_empty(), "gpu/src/ holds no kernels")
 	for kernel_name: String in all:
 		_check_kernel(kernel_name, all[kernel_name])
 	for f in DirAccess.get_files_at("res://gpu/shaders"):
-		if f.get_extension() == "glsl":
-			TestUtil.check(all.has(f.get_basename()), "gpu/shaders/%s has no kernel in GpuKernels.all() (delete it and its .import)" % f)
+		if f.get_extension() == "glsl" and read["errors"].is_empty():  # (a source with an error is not among the kernels)
+			TestUtil.check(all.has(f.get_basename()), "gpu/shaders/%s has no source in gpu/src/ (delete it and its .import)" % f)
 	_check_table()
 	TestUtil.finish(self, "GPU SHADERS TEST OK")
 
@@ -45,10 +50,7 @@ func _check_kernel(kernel_name: String, def: Dictionary) -> void:
 		TestUtil.check(false, "%s: missing (%s)" % [path, REGENERATE])
 		return
 	var text := FileAccess.get_file_as_string(path)
-	TestUtil.check(text == def["source"], "%s: differs from what GpuKernels.all() generates (%s)" % [path, REGENERATE])
-	TestUtil.check(text.contains("#[compute]"), "%s: has no #[compute] line" % path)
-	for b: String in def["buffers"]:
-		TestUtil.check(text.contains("buffer B_%s " % b), "%s: does not declare buffer %s" % [path, b])
+	TestUtil.check(text == def["source"], "%s: differs from what its source gives (%s)" % [path, REGENERATE])
 	var file := load(path) as RDShaderFile
 	if file == null:
 		TestUtil.check(false, "%s: did not import as a RDShaderFile (%s)" % [path, REGENERATE])

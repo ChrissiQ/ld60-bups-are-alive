@@ -2,7 +2,7 @@ extends SceneTree
 ## Run: godot --headless --path . -s tests/record_codec_test.gd
 ## RecordCodec.info_from_record against the pooled world's record layout (gpu/gpu_layout.gd), headless.
 ## Expected values, each word read at the place the layout names (R_*) and each figure worked out here from
-## the game's constants (Bup, Biology) and the formulas the step kernel uses (gpu/kernels_field.gd `apply`: upkeep = scale x (base +
+## the game's constants (Bup, Biology) and the formulas the step kernel uses (gpu/src/include/swim.glsl: upkeep = scale x (base +
 ## per_mass x mass) + drag x speed² x size + sense_upkeep x sense, with size = sqrt(mass)) [derived]:
 ##  - records made as the world loads them (Scenario.founder_records with every flag on: donors, acetate keys, all founders' words) and
 ##    records made by hand with every word set to its own value (ids past 2^32, a raised ceiling word, a donor), 200 in all: the

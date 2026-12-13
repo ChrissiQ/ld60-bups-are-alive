@@ -1,7 +1,7 @@
 class_name GpuLayout
 extends RefCounted
 ## The word layouts of the GPU path, in one place: the bup record, the family events, the counters (CNT, PCNT), the stats samples,
-## the slots of P, and the sizes of the buffers they live in. Every word is a 32-bit word. GpuKernels.add()
+## the slots of P, and the sizes of the buffers they live in. Every word is a 32-bit word. tools/kernel_sources.gd
 ## declares the names a kernel uses at the top of its GLSL (an int constant here as `const uint NAME = value;`, a slot of P as
 ## `const int P_<NAME> = slot;`), so the kernels, the host's pool code and the tools all read these. What belongs here: int constants (every one becomes a GLSL name), P_SLOTS, the record's one float marker (NO_PICTURE) and
 ## its genes' names (GENE_NAMES), and the static helpers that read and write a record's words; none of it may refer to another class.
