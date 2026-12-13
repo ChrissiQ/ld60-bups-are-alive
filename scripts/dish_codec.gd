@@ -14,6 +14,11 @@ const SOURCE_NUMBERS := ["rate", "emitted", "em_mass", "em_age", "em_lived"]
 const SLOT_BYTES := 32  ## a cloud's or a husk's slot: eight words
 
 
+## Whether `d` is a dish blob of this format (a blob of another format is never read).
+static func has_format(d: Variant) -> bool:
+	return d is Dictionary and Validate.is_number(d.get("format")) and int(d["format"]) == FORMAT
+
+
 ## The save of a dish taken out of the world (`SimCore.gather`, with `blob.world` from `DishWorld.save()` and `blob.host` holding what the
 ## host keeps with the dish: `history` (what `DishHistory.write` returns, and what `DishHistory.read` takes), `watched` (the ids, in the host's order), `lineage` (the bytes
 ## of `LineageStore.export_dish`) and `nutrients_placed`). Every number the run continues from is written bit for bit: the device blocks
@@ -45,7 +50,7 @@ static func write_blob(blob: DishBlob) -> Dictionary:
 ## side; null if anything is missing, unreadable, of another format or of a size the dish cannot have. Values that are only out of
 ## range (the limit, the feeds, the upkeep, the medium) are made safe; a size or grid that does not fit the saved blocks is refused.
 static func read_blob(d: Dictionary) -> DishBlob:
-	if not Validate.is_number(d.get("format")) or int(d["format"]) != FORMAT:
+	if not has_format(d):
 		return null
 	var parts := {}
 	for key: String in ["meta", "dstate", "records", "conc", "conc2", "dplo", "dphi", "clouds", "husks", "lineage"]:

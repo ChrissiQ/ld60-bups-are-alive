@@ -4,6 +4,8 @@ extends SceneTree
 ## The simulation is a FakeWorld: what a dish or the game screen asks of it is read from its log, and the bups, sources and plankton it serves
 ## come back in the snapshots a frame or two later.
 
+const SCRATCH := "user://free_mode_test_save.json"  ## the free-mode screen's save path: free mode must not write anything here
+
 var fake: FakeWorld
 
 
@@ -673,9 +675,6 @@ func _initialize() -> void:
 
 	# --- Free mode scene: no goals, no saving, uses start conditions, same sim.
 	fake = TestUtil.use_fake_world(self)
-	var save_before := FileAccess.get_file_as_string(SaveGame.PATH) if FileAccess.file_exists(SaveGame.PATH) else ""
-	var had_save := FileAccess.file_exists(SaveGame.PATH)
-	var mtime_before := FileAccess.get_modified_time(SaveGame.PATH) if had_save else 0
 	var chosen := TestUtil.small_start()
 	chosen.bups = 150
 	chosen.nutrient_density = 40
@@ -683,7 +682,9 @@ func _initialize() -> void:
 	Session.free_start = chosen
 	Session.mode = Session.Mode.FREE
 	Session.load_requested = true  # must be ignored in free mode
+	SaveGame.delete(SCRATCH)
 	var m: Node = load(Scenes.GAME).instantiate()
+	m.save_path = SCRATCH  # set before the screen is in the tree
 	root.add_child(m)
 	await process_frame
 	TestUtil.check(m.free_mode, "main.free_mode")
@@ -722,13 +723,8 @@ func _initialize() -> void:
 	m._close_menu()
 	m.save_game()
 	m._on_goal_completed(m.tracker.goals[0])  # would normally save
-	var save_changed := FileAccess.file_exists(SaveGame.PATH) != had_save
-	if had_save and FileAccess.file_exists(SaveGame.PATH):
-		save_changed = save_changed or FileAccess.get_file_as_string(SaveGame.PATH) != save_before or FileAccess.get_modified_time(SaveGame.PATH) != mtime_before
-	TestUtil.check(not save_changed, "free mode must not write the save file")
-	if save_changed and had_save:  # restore the real save no matter what
-		var f := FileAccess.open(SaveGame.PATH, FileAccess.WRITE)
-		f.store_string(save_before)
+	TestUtil.check(not FileAccess.file_exists(SCRATCH), "free mode must not write the save file")
+	SaveGame.delete(SCRATCH)
 	m.queue_free()
 	await process_frame
 

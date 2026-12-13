@@ -1027,11 +1027,7 @@ func _initialize() -> void:
 	m.queue_free()
 	await process_frame
 	fake = TestUtil.use_fake_world(self)  # (a new game is a new world)
-	Session.mode = Session.Mode.GOALS
-	Session.load_requested = false
-	var g: Node = load(Scenes.GAME).instantiate()
-	g.save_path = SCRATCH  # set before the screen is in the tree, as freezer_test does
-	root.add_child(g)
+	var g: Node = TestUtil.goal_game(self, SCRATCH)
 	await _settle()
 	TestUtil.check(not g.paused and not g.pause_ring.visible, "goal mode starts running, no ring")
 	TestUtil.check(_exclusive(g.toolbar) and g.toolbar.speed_1_button.button_pressed, "goal mode start: only Play is lit")

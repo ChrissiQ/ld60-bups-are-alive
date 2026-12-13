@@ -790,6 +790,12 @@ func population() -> int:
 	return ds.count if ds != null else 0
 
 
+## Whether the newest snapshot has shown the dish and it holds no bups. A dish no snapshot has shown yet counts 0 bups too, and is not empty.
+func is_empty() -> bool:
+	var ds := _now()
+	return ds != null and ds.count == 0
+
+
 ## Whether `id` is alive in this dish (its family record is alive and its home is this dish).
 func has_bup(id: int) -> bool:
 	if id < 0:

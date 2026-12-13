@@ -112,7 +112,7 @@ func _notices() -> void:
 
 func _dishes() -> void:
 	MachineMemory.reported = _machine(4, 3)
-	root.get_node("SimService").use_backend(FakeWorld.new())
+	TestUtil.use_fake_world(self)
 	var chosen := TestUtil.small_start()
 	chosen.bups = 20
 	var m: Node = TestUtil.game_screen(self, chosen)

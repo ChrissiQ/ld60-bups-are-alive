@@ -2,8 +2,8 @@ class_name FreezerShelf
 extends VBoxContainer
 ## What is inside the tray's "Freezer" section: the buttons that freeze or trash the dish in view, a note while nothing is frozen, and a row for each frozen dish (its picture,
 ## its number and bups, and icon buttons to unfreeze it, show what is known of it or trash it). The section itself is a plain TraySection that holds this as its content. It keeps
-## the frozen dishes (`entries`, in the order they went in): {number (its world number), label (the number it is shown by), data ({time}: when it was frozen), picture (a
-## texture of its tile, or null), bups, reply (the freeze's SimReply: the dish is in the freezer for good once it has answered)}. A dish whose freeze has not answered
+## the frozen dishes (`entries`, in the order they went in): {number (its world number), label (the number it is shown by), data ({time}: when it was frozen), frozen_at (the moment it was frozen at, on the game's clock; an entry a load put on the shelf), host (what the host keeps with the dish: its history, watch list and nutrient dropped in), picture (a
+## texture of its tile, or null), bups, reply (the freeze's SimReply: the dish is in the freezer for good once it has answered), thawing (true while its thaw is under way)}. A dish whose freeze has not answered
 ## is shown as freezing: its details line says so, and unfreezing it and its info are off (trashing it is not). The screen does the
 ## freezing, thawing and trashing, and calls `refresh` when a freeze has answered; this only holds and shows.
 ##

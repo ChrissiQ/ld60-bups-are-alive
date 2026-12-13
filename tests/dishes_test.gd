@@ -52,8 +52,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	SimConstants.apply()
-	var fake := FakeWorld.new()
-	root.get_node("SimService").use_backend(fake)
+	var fake := TestUtil.use_fake_world(self)
 	var chosen := TestUtil.small_start()
 	chosen.bups = 40
 	chosen.nutrient_density = 40

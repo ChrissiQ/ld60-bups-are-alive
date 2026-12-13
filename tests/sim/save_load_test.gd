@@ -10,6 +10,9 @@ extends SceneTree
 ##   its canonical dump equals the one taken just before the save (CanonicalDump.diff == ""), a second save_all gives the same device
 ##   blocks (records, field, clouds, husks) and the same world (DishWorld.save), and the family tree answers for every living bup as it
 ##   did before (LineageStore.info equal, id by id).
+## - A dish with no bups (no founders), saved through DishCodec and SaveGame to a scratch file and read back, is loaded into the world again
+##   (SimCore.load_dish takes a count of 0): the snapshot has its row with a count of 0, and it is not extinct (a dish that never held a bup
+##   is not one that died out: SimThread's `had_bups`).
 
 const PATH := "user://save_load_test.json"
 const PARTS := ["records", "conc", "conc2", "dplo", "dphi", "clouds", "husks"]
@@ -102,7 +105,7 @@ func _run() -> void:
 	for id: int in ids:
 		infos[id] = store.info(id)
 	blob.host.merge({"history": DishHistory.new().write(), "watched": PackedInt64Array(), "nutrients_placed": 0})
-	TestUtil.show(SaveGame.write(SaveGame.single(blob, {}), PATH), "the save file is written")
+	TestUtil.show(SaveGame.write(TestUtil.single(blob, {}), PATH), "the save file is written")
 	var data := SaveGame.read(PATH)
 	var back := DishCodec.read_blob(data["dishes"][0]["dish"]) if not data.is_empty() else null
 	TestUtil.show(back != null, "the save file reads back")
@@ -145,4 +148,50 @@ func _run() -> void:
 						first_bad = "id %d '%s': %s before, %s after" % [id, k, infos[id][k], now.get(k)]
 						break
 	TestUtil.show(differing == 0, "the family tree answers for all %d living bups as before (%d differ) %s" % [ids.size(), differing, first_bad])
+	# A dish with no bups, saved and loaded, is in the world with no bups and is not extinct.
+	var empty_spec := DishSpec.new()
+	empty_spec.number = 2
+	empty_spec.radius = 600.0
+	empty_spec.seed = 8
+	empty_spec.patchiness = 0.0
+	empty_spec.nutrient_density = 32.0
+	empty_spec.bloom_density = 2.0
+	thread.submit(SimCommand.new(SimCommand.KIND_ADD_DISH, {"row": 1, "spec": empty_spec}))
+	_frames(thread, 5, true)
+	_settle(thread)
+	var both := _save(thread)
+	TestUtil.show(both.size() == 2, "save_all gives both dishes (%d)" % both.size())
+	var empty_blob: DishBlob = null
+	for b: DishBlob in both:
+		if b.number() == 2:
+			empty_blob = b
+	TestUtil.show(empty_blob != null and empty_blob.count() == 0, "the dish with no bups is gathered with none (%d)" % (empty_blob.count() if empty_blob != null else -1))
+	if empty_blob == null or empty_blob.count() != 0:
+		thread.stop()
+		return
+	empty_blob.host.merge({"history": DishHistory.new().write(), "watched": PackedInt64Array(), "nutrients_placed": 0})
+	TestUtil.show(SaveGame.write(TestUtil.single(empty_blob, {}), PATH), "the empty dish's save file is written")
+	var data2 := SaveGame.read(PATH)
+	var back2: DishBlob = DishCodec.read_blob(data2["dishes"][0]["dish"]) if not data2.is_empty() else null
+	TestUtil.show(back2 != null and back2.count() == 0, "the empty dish's save reads back with no bups")
+	if back2 == null:
+		thread.stop()
+		return
+	var seq_before := thread.worker.latest().seq if thread.worker.latest() != null else 0
+	thread.submit(SimCommand.new(SimCommand.KIND_REMOVE_DISH, {"row": 1}))
+	_frames(thread, 5, true)
+	_settle(thread)
+	thread.submit(SimCommand.new(SimCommand.KIND_THAW, {"row": 1, "blob": back2}))
+	_frames(thread, 5, true)
+	var snap: Snapshot = null
+	until = Time.get_ticks_msec() + 5000
+	while Time.get_ticks_msec() < until:
+		snap = thread.worker.latest()
+		if snap != null and snap.seq > seq_before and snap.dishes.has(1):
+			break
+		OS.delay_msec(5)
+	_settle(thread)
+	var ds: DishState = snap.dishes.get(1) if snap != null else null
+	TestUtil.show(ds != null and ds.count == 0, "the loaded empty dish is in the world with no bups (%s)" % (str(ds.count) if ds != null else "no row"))
+	TestUtil.show(ds != null and not ds.extinct, "the loaded empty dish is not extinct")
 	thread.stop()

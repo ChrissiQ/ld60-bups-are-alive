@@ -487,7 +487,7 @@ func _save(d: Dish) -> void:
 	if blob == null:
 		return
 	blob.host.merge(d.host_part(), true)
-	SaveGame.write(SaveGame.single(blob, main.tracker.to_dict()), SAVE_PATH)
+	SaveGame.write(TestUtil.single(blob, main.tracker.to_dict()), SAVE_PATH)
 	var data := SaveGame.read(SAVE_PATH)
 	var back: DishBlob = DishCodec.read_blob(data["dishes"][0]["dish"]) if not data.is_empty() else null
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
