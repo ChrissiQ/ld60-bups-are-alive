@@ -60,7 +60,7 @@ const LONGEST_CLOCK_HOURS := 999999  ## the top bar keeps room for the clock up 
 
 ## The two modes share everything (dish, evolution, HUD, controls). Free mode differs in
 ## exactly two ways: no goals, and no saving. Goal mode has the mechanics of several dishes (the pipette, the freezer, the dish's size and
-## bup limit) closed (`_all_unlocked`).
+## bup limit) locked until `_all_unlocked`.
 var free_mode := Session.mode == Session.Mode.FREE
 var save_path := SaveGame.PATH  ## where the game is saved and loaded from (a test sets a scratch file before the screen is in the tree)
 ## What a free game was struck from, kept as it began (the setup screens' choices change later; null in goal mode).
