@@ -7,6 +7,14 @@ import json, os
 PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "design", "tokens.json")
 EXT = "app.bups"
 
+def read_text(path):
+    """A file's text, read as UTF-8 whatever the platform's default encoding is; any line end is read as a newline."""
+    with open(path, encoding="utf-8") as f: return f.read()
+
+def write_text(path, text):
+    """Writes `text` as UTF-8 with LF line ends, whatever the platform's default encoding and line end are."""
+    with open(path, "w", encoding="utf-8", newline="\n") as f: f.write(text)
+
 def _ext(t): return t.get("$extensions", {}).get(EXT, {})
 
 def _lookup(root, ref):
@@ -30,7 +38,7 @@ def _tokens(group):
     return [(k, v) for k, v in group.items() if not k.startswith("$")]
 
 def load():
-    with open(PATH) as f: root = json.load(f)
+    root = json.loads(read_text(PATH))
     colors = []
     for key, g in _tokens(root["color"]):
         toks = []

@@ -16,11 +16,11 @@ SCALE_NEEDED = 2.0  # XAG 101: text must scale to 200% of that minimum
 
 def setting(name):
     """A number from scripts/user_settings.gd, so the page never repeats it."""
-    with open("scripts/user_settings.gd") as f: m = re.search(r"^const %s := ([0-9.]+)" % name, f.read(), re.M)
+    m = re.search(r"^const %s := ([0-9.]+)" % name, design_tokens.read_text("scripts/user_settings.gd"), re.M)
     return float(m.group(1))
 def gd(path, name):
     """A constant from a game script, so the page never repeats it: a number, or a tuple for a vector."""
-    with open(path) as f: m = re.search(r"^const %s := (.+?)(?:  ##.*)?$" % name, f.read(), re.M)
+    m = re.search(r"^const %s := (.+?)(?:  ##.*)?$" % name, design_tokens.read_text(path), re.M)
     v = [float(x) for x in re.findall(r"-?\d+(?:\.\d+)?", re.sub(r"^\w+\(", "(", m.group(1)))]
     return v[0] if len(v) == 1 else tuple(v)
 
@@ -156,7 +156,7 @@ def icon_uses():
     for folder in ("scenes", "ui"):
         for f in sorted(os.listdir(folder)):
             if not f.endswith(".tscn"): continue
-            t = open(os.path.join(folder, f)).read()
+            t = design_tokens.read_text(os.path.join(folder, f))
             ids = {m.group(2): m.group(1) for m in re.finditer(r'\[ext_resource[^\]]*path="res://icons/(\w+)\.svg" id="([^"]+)"', t)}
             for blk in re.split(r"\n(?=\[node)", t):
                 var = re.search(r'theme_type_variation = &?"(\w+)"', blk)
@@ -168,11 +168,10 @@ ICON_SPECIMEN_PX = 24  # one size for every specimen, so the page says nothing o
 
 def resting_colours():
     """theme variation -> the colour its icon has at rest, from the generated theme (Godot draws an icon white when the theme sets none)."""
-    with open("scenes/menu_theme.tres") as f:
-        return {m.group(1): tuple(round(float(x), 2) for x in m.group(2).split(",")) for m in re.finditer(r"^(\w+)/colors/icon_normal_color = Color\(([^)]*)\)", f.read(), re.M)}
+    return {m.group(1): tuple(round(float(x), 2) for x in m.group(2).split(",")) for m in re.finditer(r"^(\w+)/colors/icon_normal_color = Color\(([^)]*)\)", design_tokens.read_text("scenes/menu_theme.tres"), re.M)}
 
 def icon_svg(name, px, rgba):
-    svg = open("icons/%s.svg" % name).read().strip()
+    svg = design_tokens.read_text("icons/%s.svg" % name).strip()
     svg = re.sub(r' (?:width|height)="\d+"', "", svg, count=2)
     colour = "white" if rgba is None else "rgb(%d,%d,%d)" % tuple(round(x * 255) for x in rgba[:3])  # Godot draws an icon white when the theme sets no colour
     return svg.replace("#ffffff", "currentColor").replace("<svg ", '<svg class="glyph" style="width:%srem;height:%srem;color:%s" ' % (rem(px), rem(px), colour), 1)
@@ -560,6 +559,6 @@ OUT = "docs/design-system.html"
 
 if __name__ == "__main__":
     text = page()
-    if "--check" in sys.argv: sys.exit(0 if os.path.exists(OUT) and open(OUT).read() == text else 1)
+    if "--check" in sys.argv: sys.exit(0 if os.path.exists(OUT) and design_tokens.read_text(OUT) == text else 1)
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
-    open(OUT, "w").write(text)
+    design_tokens.write_text(OUT, text)

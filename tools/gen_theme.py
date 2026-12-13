@@ -364,5 +364,5 @@ T("HistoryGraph",styles={"pill":"graph_pill","pill_hover":"graph_pill_hover"},fo
 
 text=ext+"\n".join(subs)+"\n[resource]\n"+"\n".join(res)+"\n"
 if "--check" in sys.argv:  # exit 1 when scenes/menu_theme.tres is not what the tokens and variations here make
-    sys.exit(0 if open("scenes/menu_theme.tres").read()==text else 1)
-open("scenes/menu_theme.tres","w").write(text)
+    sys.exit(0 if design_tokens.read_text("scenes/menu_theme.tres")==text else 1)
+design_tokens.write_text("scenes/menu_theme.tres",text)
