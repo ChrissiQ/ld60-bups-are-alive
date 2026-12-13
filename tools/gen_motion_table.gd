@@ -128,6 +128,9 @@ func _init() -> void:
 		TestUtil.check(false, "gen_motion_table: give seeds=<first>-<last> (measure) or combine=<folder>")
 		TestUtil.finish(self, "gen_motion_table OK")
 		return
+	if not kernels_current():
+		TestUtil.finish(self, "gen_motion_table OK")
+		return
 	var h := new_world()
 	if h == null:
 		TestUtil.check(false, "gen_motion_table: needs a window and the pooled core")
@@ -147,15 +150,22 @@ func _init() -> void:
 	TestUtil.finish(self, "gen_motion_table OK")
 
 
+## Whether the kernels that run are those of gpu/src/ as it is now; each reason why not is a failure. The hashes of MotionFingerprint are of the
+## sources, so what ran is noted under them only while this holds.
+static func kernels_current() -> bool:
+	var problems := CompiledKernels.stale(CompiledKernels.KernelSources.read())
+	for line: String in problems:
+		TestUtil.check(false, line)
+	return problems.is_empty()
+
+
 ## Gives the table the code hash of the swimming's text as it is now, if the recording in `path` shows that the compiled code is the one the table was measured from.
 func _stamp(path: String) -> void:
+	if not kernels_current():
+		return
 	var compiled := {}
 	for kernel_name: String in SWIMMERS:
-		var shader := CompiledKernels.SHADER_DIR.path_join(kernel_name + ".glsl")
-		var problem := CompiledKernels.import_problem(shader)
-		TestUtil.check(problem == "", "gen_motion_table: %s: %s" % [shader, problem])
-		if problem == "":
-			compiled[kernel_name] = CompiledKernels.code_hash((load(shader) as RDShaderFile).get_spirv().bytecode_compute)
+		compiled[kernel_name] = CompiledKernels.compiled_hash(kernel_name)
 	var recording: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 	var refusal := stamp_problem(recording if recording is Dictionary else {}, MotionTable.CODE_HASH, MotionFingerprint.constants_current(), compiled)
 	if MotionFingerprint.code_hash() == "":

@@ -70,7 +70,7 @@ godot --headless --path . -s tools/compiled_kernels.gd -- record=<file>
 godot --headless --path . -s tools/compiled_kernels.gd -- compare=<file>
 ```
 
-It prints each kernel that differs, then `COMPILED KERNELS OK` or `COMPILED KERNELS DIFFER`. What it leaves out and what it cannot see are in its header. A difference is not yet a changed result: an unused constant is one too. `goldens_test` judges that.
+It prints each kernel that differs, then `COMPILED KERNELS OK` or `COMPILED KERNELS DIFFER`; `COMPILED KERNELS NOT READ` names kernels that are still to be generated or imported. What it leaves out and what it cannot see are in its header. A difference is not yet a changed result: an unused constant is one too. `goldens_test` judges that.
 
 ### Ad hoc checks
 

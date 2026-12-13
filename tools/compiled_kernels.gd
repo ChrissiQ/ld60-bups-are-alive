@@ -5,11 +5,14 @@ extends SceneTree
 ##   godot --headless --path . -s tools/compiled_kernels.gd -- compare=<file>
 ## Record before the edit; after it generate and import the kernels (tools/gen_gpu_shaders.gd, then --import) and compare. The hash leaves
 ## out names and comments, so renaming or moving text is no difference; the order of functions and an unused constant are. It cannot see
-## two buffers of one type swapped in a kernel's list of buffers.
+## two buffers of one type swapped in a kernel's list of buffers. It refuses (COMPILED KERNELS NOT READ) while a kernel is not generated or not
+## imported as its source in gpu/src/ is now (`stale`).
 ## A recording is JSON: the Godot version (another compiler gives other code), the hash of the swimming kernel's text
 ## (MotionFingerprint.code_hash, which is not compared), and each kernel's hash.
 
+const KernelSources := preload("res://tools/kernel_sources.gd")
 const SHADER_DIR := "res://gpu/shaders"
+const GENERATE := "run  godot --headless --path . -s tools/gen_gpu_shaders.gd , then --import"
 const IMPORT := "run  godot --headless --path . --import"
 ## What SPIR-V holds about the source: OpSourceContinued, OpSource, OpSourceExtension, OpName, OpMemberName, OpString, OpLine, OpNoLine, OpModuleProcessed.
 const DEBUG_OPS := [2, 3, 4, 5, 6, 7, 8, 317, 330]
@@ -27,20 +30,14 @@ func _init() -> void:
 	if (record == "") == (compare == ""):
 		_fail(["give record=<file> or compare=<file>"])
 		return
-	var now := {"godot": Engine.get_version_info()["string"], "code_hash": MotionFingerprint.code_hash(), "kernels": {}}
-	var problems := []
-	for f in DirAccess.get_files_at(SHADER_DIR):
-		if f.get_extension() != "glsl":
-			continue
-		var path := SHADER_DIR.path_join(f)
-		var problem := import_problem(path)
-		if problem == "":
-			now["kernels"][f.get_basename()] = code_hash((load(path) as RDShaderFile).get_spirv().bytecode_compute)
-		else:
-			problems.append("%s: %s" % [f, problem])
+	var read := KernelSources.read()
+	var problems := stale(read)
 	if not problems.is_empty():
 		_fail(problems)
 		return
+	var now := {"godot": Engine.get_version_info()["string"], "code_hash": MotionFingerprint.code_hash(), "kernels": {}}
+	for kernel_name: String in read["kernels"]:
+		now["kernels"][kernel_name] = compiled_hash(kernel_name)
 	if record != "":
 		var file := FileAccess.open(record, FileAccess.WRITE)
 		if file == null:
@@ -68,6 +65,32 @@ func _fail(problems: Array) -> void:
 		print("compiled_kernels: ", line)
 	print("COMPILED KERNELS NOT READ")
 	quit(1)
+
+
+## Why the kernels that run are not those that `read` (what KernelSources.read() gives) holds, a line for each reason: an error of the sources, a
+## shader file that is not what its source gives or has no source, an import that is not of that file. A check that notes a hash of the
+## sources, or of what they compile to, holds only while there is none.
+static func stale(read: Dictionary) -> Array:
+	var problems: Array = read["errors"].duplicate()
+	var kernels: Dictionary = read["kernels"]
+	for kernel_name: String in kernels:
+		var path := SHADER_DIR.path_join(kernel_name + ".glsl")
+		var problem := ""
+		if not FileAccess.file_exists(path) or FileAccess.get_file_as_string(path) != kernels[kernel_name]["source"]:
+			problem = "not what its source gives (%s)" % GENERATE
+		else:
+			problem = import_problem(path)
+		if problem != "":
+			problems.append("%s: %s" % [path, problem])
+	for f in DirAccess.get_files_at(SHADER_DIR):
+		if f.get_extension() == "glsl" and not kernels.has(f.get_basename()) and read["errors"].is_empty():  # (a source with an error is not among the kernels)
+			problems.append("%s: has no source in gpu/src/ (delete it and its .import)" % SHADER_DIR.path_join(f))
+	return problems
+
+
+## The hash of the compiled code of an imported kernel.
+static func compiled_hash(kernel_name: String) -> String:
+	return code_hash((load(SHADER_DIR.path_join(kernel_name + ".glsl")) as RDShaderFile).get_spirv().bytecode_compute)
 
 
 ## What is wrong with the import of the kernel file `path`, or "": the importer keeps the MD5 of the file it compiled.
