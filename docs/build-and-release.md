@@ -38,6 +38,8 @@ The table is the average of many runs, one seed each: about 40 s a seed on Apple
 - Measure with `seeds=<first>-<last> dir=<folder>`. Each run writes a partial file, so machines can share the work.
 - Combine with `combine=<folder>`.
 
+A new table, or a change to the code that reads the nutrient or the table (`MotionFingerprint.READS`), also needs `tests/sim/motion_test.gd` to pass (windowed, about ten minutes on a software GPU). `motion_table_test` fails until it has. Then run `tools/gen_motion_table.gd` headless with `checked=<the test's output file>`, which notes in the table what the test passed with.
+
 The header of the generator has the commands, and the table's own header says how it was made. The measuring runs are windowed and use the GPU for hours in all (see [testing.md](testing.md#windowed-runs)).
 
 A new constant in `SimConstants.build()` must be classified in `MOTION_INPUTS` or `OTHER_CONSTANTS`. The table's other hash covers the swimming's source files (`MotionFingerprint.CODE`). An edit of them that leaves the compiled swimming as it was needs no measuring: the generator's `stamp=<recording>` gives the table the new hash, on a recording of `tools/compiled_kernels.gd` ([testing.md](testing.md#compiled-kernels)) made before the edit.

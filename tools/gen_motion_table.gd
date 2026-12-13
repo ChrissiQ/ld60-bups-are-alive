@@ -10,6 +10,10 @@ extends SceneTree
 ## 2. Combine (headless: no GPU). Averages every partial in the folder, fits the weak-gradient region (see _fit) and writes the table:
 ##   godot --headless --path . -s tools/gen_motion_table.gd -- combine=<folder> [out=<path> calibration=<x>]
 ##
+## 3. Check. After a combine, or a change to the code that reads the nutrient or the table (MotionFingerprint.READS), run
+## tests/sim/motion_test.gd (windowed). When it has passed, this notes in the table what it passed with (headless):
+##   godot --headless --path . -s tools/gen_motion_table.gd -- checked=<the test's output file>
+##
 ## An edit of the swimming's text that does not change its compiled code (a renamed variable, text moved) makes the table's code hash stale but not
 ## the table. Record the compiled kernels before the edit (tools/compiled_kernels.gd); after it, generate, import and give the table the new hash:
 ##   godot --headless --path . -s tools/gen_motion_table.gd -- stamp=<the recording>
@@ -92,6 +96,7 @@ func _init() -> void:
 	var dir := "user://motion_table_runs"
 	var combine := ""
 	var stamp := ""
+	var checked := ""
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("out="):
 			_out = a.substr(4)
@@ -103,11 +108,17 @@ func _init() -> void:
 			combine = a.substr(8)
 		elif a.begins_with("stamp="):
 			stamp = a.substr(6)
+		elif a.begins_with("checked="):
+			checked = a.substr(8)
 		elif a.begins_with("seeds="):
 			seeds = _parse_seeds(a.substr(6))
 	if stamp != "":
 		_stamp(stamp)
 		TestUtil.finish(self, "gen_motion_table stamp OK")
+		return
+	if checked != "":
+		_note_checked(checked)
+		TestUtil.finish(self, "gen_motion_table checked OK")
 		return
 	if combine != "":
 		_combine(combine)
@@ -166,6 +177,25 @@ static func stamp_problem(recording: Dictionary, table_hash: String, constants_c
 	for kernel_name: String in SWIMMERS:
 		if not compiled.has(kernel_name) or recording["kernels"].get(kernel_name) != compiled[kernel_name]:
 			return "the compiled code of %s is not the recorded one: measure the table again" % kernel_name
+	return ""
+
+
+## Writes into the table that tests/sim/motion_test.gd passed with the code and the table as they are now, if the test's output in `path` says so.
+func _note_checked(path: String) -> void:
+	var now := MotionFingerprint.checked_hash()
+	var problem := checked_problem(FileAccess.get_file_as_string(path), now)
+	TestUtil.check(problem == "", "gen_motion_table: %s: %s" % [path, problem])
+	if problem == "":
+		_set_constant("CHECKED_HASH", now)
+
+
+## Why the output of a run of tests/sim/motion_test.gd does not show that the coarse motion with the hash `now` follows the real one (or "").
+static func checked_problem(output: String, now: String) -> String:
+	var lines := output.replace("\r", "").split("\n")
+	if not "OK motion_test" in lines:
+		return "no line 'OK motion_test': the test did not pass"
+	if now == "" or not "motion checked: %s" % now in lines:
+		return "the test ran with another table or other code than these: run it again"
 	return ""
 
 
@@ -574,6 +604,8 @@ func _write(mean: Dictionary, sem: Dictionary, provenance: String, s_measured: A
 	text += "## high s and low eps are measured and kept.\n"
 	text += "## Row-major: the value for S_AXIS[i] and E_AXIS[j] is at index i * E_AXIS.size() + j.\n"
 	text += "const CONSTANTS_HASH := \"%s\"\nconst CODE_HASH := \"%s\"\n" % [MotionFingerprint.constants_hash(), MotionFingerprint.code_hash()]
+	text += "## What tests/sim/motion_test.gd last passed with (MotionFingerprint.checked_hash), or \"\" for a table it has not passed with yet.\n"
+	text += "const CHECKED_HASH := \"\"\n"
 	text += _array("S_AXIS", s_axis) + _array("E_AXIS", e_axis) + _array("DRIFT", _flatten(drift))
 	text += "## Per speed squared.\n" + _array("D_ALONG", _flatten(along)) + _array("D_ACROSS", _flatten(across))
 	text += "## The diffusion with no slope at all (the s = 0 row), per speed squared, at each E_AXIS.\n" + _array("D_FLAT", flat)

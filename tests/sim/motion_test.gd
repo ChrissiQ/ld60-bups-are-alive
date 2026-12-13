@@ -7,6 +7,8 @@ extends SceneTree
 ##      real one and, on average over the cases, within MEAN_TOLERANCE (the generator's calibration factor);
 ##   2. the diffusion in a flat medium (three cases), within 8%;
 ##   3. the crowd near the wall: not piled up against it nor leaving it empty.
+## When it has passed, `godot --headless --path . -s tools/gen_motion_table.gd -- checked=<outfile>` notes in the table what it passed with, which
+## tests/motion_table_test.gd asks for.
 ## A failure of 1 is fixed by running tools/gen_motion_table.gd, and if the mean gap alone fails, by CALIBRATION there.
 
 const Gen := preload("res://tools/gen_motion_table.gd")
@@ -42,6 +44,7 @@ func _init() -> void:
 	_check_flat(h)
 	_check_wall(h)
 	h.core.release()
+	print("motion checked: %s" % MotionFingerprint.checked_hash())  # (read by tools/gen_motion_table.gd, checked=)
 	TestUtil.finish(self, "OK motion_test")
 
 

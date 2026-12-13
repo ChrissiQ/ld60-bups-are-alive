@@ -6,13 +6,16 @@ extends SceneTree
 ##   2. the table carries hashes of what it was measured from (the constants, and the text of the swimming, MotionFingerprint.CODE) and
 ##      they must match what is there now; code that cannot be read never matches; and the generator's `stamp=` gives a table the hash of a
 ##      reworded text only on a recording that shows the same compiled code;
-##   3. the table has the shape the lookup counts on.
+##   3. tests/sim/motion_test.gd has passed with this table and with the code that reads the nutrient and the table (MotionFingerprint.READS);
+##   4. the table has the shape the lookup counts on.
 ## What a hash cannot catch (a change in how the model works that the kernel's text does not show) is checked on the GPU by
 ## tests/sim/motion_test.gd, which runs the coarse model against the real one and checks the generator's calibration factor.
 ## A failure of 2 is fixed by running tools/gen_motion_table.gd (windowed, see its header) and committing the new table.
+## A failure of 3 is fixed by running that test and then tools/gen_motion_table.gd with checked=<the test's output file> (headless).
 
 const Gen := preload("res://tools/gen_motion_table.gd")
 const REGENERATE := "stale: run tools/gen_motion_table.gd (windowed: see its header)"
+const CHECK_AGAIN := "run tests/sim/motion_test.gd, windowed; when it passes, run tools/gen_motion_table.gd with checked=<the test's output file> (headless)"
 const RISING_S_MAX := 0.3  ## up to here the drift never falls with s; past it, at low eps, it declines from its peak (a measurement)
 const MAX_DECLINE := 0.01  ## the most a row may fall below the one before, as a share of speed
 
@@ -21,6 +24,7 @@ func _init() -> void:
 	_check_constants_are_classed()
 	_check_table_is_current()
 	_check_stamp()
+	_check_motion_was_checked()
 	_check_table_shape()
 	_check_weak_gradient_fit()
 	TestUtil.finish(self, "MOTION TABLE TESTS OK")
@@ -69,6 +73,19 @@ func _check_stamp() -> void:
 		other[kernel_name] = "another"
 		TestUtil.check(Gen.stamp_problem(good, "h", true, other) != "", "another compiled %s is refused" % kernel_name)
 	TestUtil.check(Gen.with_constant("const A := \"1\"\nconst AB := \"2\"\n", "A", "3") == "const A := \"3\"\nconst AB := \"2\"\n", "with_constant changes the named constant only")
+
+
+func _check_motion_was_checked() -> void:
+	var now := MotionFingerprint.checked_hash()
+	TestUtil.check(now != "", "the sources that bring the nutrient and the table to the swimmer can be read (%s)" % [MotionFingerprint.READS])
+	TestUtil.check(now == MotionTable.CHECKED_HASH, "the coarse motion was checked against the real one with this table and the code that reads the nutrient and the table as it is now (%s)" % CHECK_AGAIN)
+	TestUtil.check(MotionFingerprint.checked_hash(["a // b", "c"]) == MotionFingerprint.checked_hash(["a", " c"]), "the checked hash ignores comments and spacing")
+	TestUtil.check(MotionFingerprint.checked_hash(["a", "c"]) != MotionFingerprint.checked_hash(["a", "d"]), "the checked hash sees code")
+	TestUtil.check(MotionFingerprint.checked_hash(["a", ""]) == "", "a file that cannot be read gives no checked hash")
+	TestUtil.check(Gen.checked_problem("motion checked: h\nOK motion_test\n", "h") == "", "the output of a passed run of this code is accepted")
+	TestUtil.check(Gen.checked_problem("motion checked: h\nFAILED:\n", "h") != "", "the output of a failed run is refused")
+	TestUtil.check(Gen.checked_problem("motion checked: g\nOK motion_test\n", "h") != "", "the output of a run of other code is refused")
+	TestUtil.check(Gen.checked_problem("motion checked: \nOK motion_test\n", "") != "", "a run whose code could not be read is refused")
 
 
 func _check_table_shape() -> void:
