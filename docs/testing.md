@@ -61,6 +61,17 @@ Helpers for the windowed tests in `tests/sim/` are `sim_harness.gd`, `scenario.g
 - **The `vulkan-llvmpipe` set is recorded in CI**, on the pinned software driver (see "The tests on a software GPU"), never by hand: another machine's Mesa gives other bits.
 - **What a set checks.** A set checks a refactor against the code it was recorded from. A change that alters behaviour on purpose changes every set, and each is recorded again, on its own kind of device.
 
+### Compiled kernels
+
+`tools/compiled_kernels.gd` shows, with no GPU, whether an edit changed the compiled code of any compute kernel. It covers every kernel, where the goldens cover the ones a run uses, so it is the first check for an edit that should change nothing: record before it, then generate, import and compare.
+
+```
+godot --headless --path . -s tools/compiled_kernels.gd -- record=<file>
+godot --headless --path . -s tools/compiled_kernels.gd -- compare=<file>
+```
+
+It prints each kernel that differs, then `COMPILED KERNELS OK` or `COMPILED KERNELS DIFFER`. What it leaves out and what it cannot see are in its header. A difference is not yet a changed result: an unused constant is one too. `goldens_test` judges that.
+
 ### Ad hoc checks
 
 The checks in `tools/gpu/` (`game_check.gd`, `mem_check.gd`, `dishes_check.gd` and others) are not exported. On macOS run:
