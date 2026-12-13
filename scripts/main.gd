@@ -60,7 +60,7 @@ const LONGEST_CLOCK_HOURS := 999999  ## the top bar keeps room for the clock up 
 
 ## The two modes share everything (dish, evolution, HUD, controls). Free mode differs in
 ## exactly two ways: no goals, and no saving. Goal mode has the mechanics of several dishes (the pipette, the freezer, the dish's size and
-## bup limit) closed until every experiment is complete (`_all_unlocked`).
+## bup limit) closed (`_all_unlocked`).
 var free_mode := Session.mode == Session.Mode.FREE
 var save_path := SaveGame.PATH  ## where the game is saved and loaded from (a test sets a scratch file before the screen is in the tree)
 ## What a free game was struck from, kept as it began (the setup screens' choices change later; null in goal mode).
@@ -272,8 +272,8 @@ func _begin_dish() -> void:
 
 
 ## The game's clock begins at `world` (the world's time then): the readout, the graph with every dish together, the freezer and the family
-## tree's births and deaths count from it. The world is told before the game's first dish is asked for (WorldClient.begin_game: the
-## dishes' numbers start again too, at `first_number` when a loaded game's frozen dishes hold some).
+## tree's births and deaths count from it. The world is told before the game's first dish is asked for (WorldClient.begin_game: the dishes'
+## numbers start again too, from `first_number`).
 func _begin_game(world: float, first_number := 1) -> void:
 	game_began = world
 	graph.game_began = world
@@ -281,8 +281,7 @@ func _begin_game(world: float, first_number := 1) -> void:
 
 
 ## A save is read into a world whose clock is not the one it was saved on: the world time a dish's history began at goes with the world's clock (`gap`: how
-## far it has moved from the one the blob was saved on). The blob's world block stays as saved: `DishWorld.load_blob` moves the plankton's and the bloom's times on
-## from the blob's own time to the world's when the dish is put into the world.
+## far it has moved from the one the blob was saved on).
 static func _carry_by(blob: DishBlob, gap: float) -> void:
 	var saved: Variant = blob.host.get("history")
 	if saved is Dictionary and Validate.is_number(saved.get("history_origin")):
@@ -335,7 +334,7 @@ func _load_game(data: Dictionary) -> bool:
 	if not has_bups and main_dish != null:
 		_left_empty = main_dish  # (the empty last dish: the next unfrozen dish takes its place, with no pause, banner or end of the game)
 	for k in frozen.size():
-		freezer_shelf.add(SaveGame.shelf_entry(data["frozen"][k], frozen[k]))  # (the frozen blob is left exactly as saved: its history origin moves at the thaw, not here)
+		freezer_shelf.add(SaveGame.shelf_entry(data["frozen"][k], frozen[k]))  # (its history origin moves at the thaw, not here)
 	tracker.from_dict(data["goals"])
 	stage_input.fit_camera()
 	return true
@@ -1015,7 +1014,7 @@ func _running_held() -> int:
 	return dishes.size() + (0 if _pipette_pending.is_empty() else 1)
 
 
-## Whether low-memory mode allows no more running dishes (a goal game has one until every experiment is complete, and no limit to reach); the banner says why.
+## Whether low-memory mode allows no more running dishes (a goal game has one dish until `_all_unlocked`, and no limit to reach); the banner says why.
 func _running_full() -> bool:
 	return _all_unlocked() and _running_held() >= MemoryMode.max_dishes()
 
@@ -1150,9 +1149,10 @@ func trash_dish(d: Dish) -> void:
 	_settle_last_dish()  # (the dish trashed may have been the last living one: a dead one left may now be the last)
 
 
-## A frozen dish runs again, as one of the running dishes, from the world's time on (the time it was frozen is not simulated: the simulation moves its
-## plankton's and bloom's times on, and its history goes on level for the time it was away), under the number it had. Its entry leaves the freezer when a
-## snapshot shows it (`_thawed`), which does not wait for a freeze still under way; its bups' family records come when the family tree gets to them. Not
+## A frozen dish runs again, as one of the running dishes, from the world's time on (the time it was frozen is not simulated: the blob's world block stays
+## as saved, and the simulation moves its plankton's and bloom's times on from the blob's own time, and its history goes on level for the time it was away),
+## under the number it had. Its entry leaves the freezer when a snapshot shows it (`_thawed`), which does not wait for a freeze still under way;
+## its bups' family records come when the family tree gets to them. Not
 ## while its own freeze has not answered: its dish has no blob yet.
 func thaw(entry: Dictionary) -> void:
 	if not freezer_shelf.entries.has(entry) or entry.get("thawing", false):

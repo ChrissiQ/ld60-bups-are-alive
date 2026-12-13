@@ -6,9 +6,8 @@ extends SceneTree
 ## running and frozen dish; and the end of the game when the freezer is empty and no running dish has bups.
 ##
 ## Expected values are derived from the rules in main.gd and FakeWorld, not read off the result. The fake's clock starts at 3,661 s and each
-## frame stands for 1/60 s of real time, times the speed. A frozen blob is handed to the world as it was frozen (DishWorld.load_blob moves what
-## was due on from the blob's own time to the load's), and its history is padded from the freeze moment: a level sample for each multiple of
-## 120 s crossed, and a whole-run one for each multiple of 240 s.
+## frame stands for 1/60 s of real time, times the speed. A frozen blob is handed to the world as it was frozen, and its history is padded from
+## the freeze moment: a level sample for each multiple of 120 s crossed, and a whole-run one for each multiple of 240 s.
 
 const SCRATCH := "user://freezer_test_save.json"
 
@@ -229,7 +228,7 @@ func _run() -> void:
 	TestUtil.finish(self, "FREEZER TESTS OK")
 
 
-## A goal game's mechanics are closed until every experiment is complete; its save then holds every running and frozen dish, and a load puts them back:
+## A goal game's mechanics are closed (`Main._all_unlocked`); its save holds every running and frozen dish, and a load puts them back:
 ## the labels, the main dish, a freezer entry that unfreezes (as a freeze and unfreeze without a save would), the game's clock, and a numbering
 ## that goes on past every dish the game has had.
 func _save(fake: FakeWorld) -> void:

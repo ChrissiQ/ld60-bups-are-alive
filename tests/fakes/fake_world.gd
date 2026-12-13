@@ -268,7 +268,7 @@ func submit(cmd: SimCommand) -> void:
 				_dishes[int(a["row"])]["asked"] = Array(a["questions"].get("tracked", []))
 		SimCommand.KIND_SAVE_ALL:
 			var blobs := _save_all()
-			_store_op(func() -> void:  # (a save is answered by the family tree's worker, in order with the freezes asked before it: they have answered by then)
+			_store_op(func() -> void:  # (a save is answered by the family tree's worker, in order with the freezes asked before it)
 				_answer_pending()
 				cmd.reply.complete(blobs))
 		SimThread.KIND_BEGIN_GAME:

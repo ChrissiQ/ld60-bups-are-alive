@@ -2,7 +2,7 @@ extends SceneTree
 ## Run: godot --headless --path . -s tests/pause_menu_test.gd
 ## Checks the pause menu's record of how a free-mode dish started: the rows show the start conditions, the rows at their defaults are hidden, the GPU setting's
 ## row is never shown (hidden: the world always runs on the GPU), the quit button's words, and that the dish's settings (size, bup limit) show when
-## every mechanic is open (free mode, or a goal game with every experiment complete) and not before.
+## every mechanic is open (`Main._all_unlocked`) and not before.
 
 
 func _initialize() -> void:
@@ -49,7 +49,7 @@ func _initialize() -> void:
 	menu.open(dish, true, true, null)
 	TestUtil.check(not menu.initial_panel.visible, "free mode without a start has no record")
 
-	# The dish's settings follow whether every mechanic is open, not the mode: a goal game shows them once its experiments are all complete, and still has no record.
+	# The dish's settings follow whether every mechanic is open (`Main._all_unlocked`), not the mode, and a goal game still has no record.
 	menu.open(dish, false, false, null)
 	TestUtil.check(not menu.settings.visible and not menu.right.visible and not menu.divider.visible, "a goal game with an experiment left shows no dish settings")
 	menu.open(dish, false, true, null)

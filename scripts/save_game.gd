@@ -10,7 +10,7 @@ extends RefCounted
 ## - the numbering of the game's dishes: `next_dish_number` (the world number the next dish takes), `labels_given` (the shown numbers handed out so far) and `label_of`
 ##   (pairs of a dish's world number and the number it was shown by, for every dish the game has had);
 ## - `goals` (`GoalTracker.to_dict`).
-## A save holds one running dish and no frozen one until the player has used the pipette. The functions take a path so that a test can use a scratch file.
+## The functions take a path so that a test can use a scratch file.
 
 const PATH := "user://save.json"
 const VERSION := 5  ## a save of another version is taken for no save at all (it is never read, and the next one overwrites it)

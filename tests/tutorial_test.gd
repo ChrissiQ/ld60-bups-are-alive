@@ -2,7 +2,7 @@ extends SceneTree
 ## Run: godot --headless --path . -s tests/tutorial_test.gd
 ## The guided tour: it starts when asked, holds the game, lights something real at each step, waits for what it asks,
 ## can be skipped at any time, and leaves the screen as it found it. In a goal game the steps of the dish card, the tools and the side column say
-## when the pipette, the freezer and the card's buttons open (three steps), until every experiment is complete.
+## when the pipette, the freezer and the card's buttons open (three steps, `Main._all_unlocked`).
 
 
 func _screen(mode: Session.Mode, wanted: bool) -> Node:
