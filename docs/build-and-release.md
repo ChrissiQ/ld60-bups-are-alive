@@ -10,7 +10,7 @@ A generated file is never edited: edit its source and run the generator from the
 |---|---|---|---|
 | `scenes/menu_theme.tres` | `design/tokens.json`, `tools/gen_theme.py` | `python3 tools/gen_theme.py`, then `godot --headless --path . --import` | `design_tokens_test` |
 | `docs/design-system.html` | `design/tokens.json`, `tools/gen_design.py` | `python3 tools/gen_design.py` | `design_tokens_test` |
-| `gpu/shaders/*.glsl` | `gpu/kernels*.gd` | `godot --headless --path . -s tools/gen_gpu_shaders.gd`, then `--import` | `gpu_shaders_test` |
+| `gpu/shaders/*.glsl`, `gpu/kernel_table.gd` | `gpu/kernels*.gd` | `godot --headless --path . -s tools/gen_gpu_shaders.gd`, then `--import` | `gpu_shaders_test` |
 | `native/src/gpu_layout.h` | `gpu/gpu_layout.gd`, `tools/gen_native_layout.gd` | `godot --headless --path . -s tools/gen_native_layout.gd`, then rebuild the [native library](#native-code) | `native_layout_test` |
 | `scripts/model/motion_table.gd` | `tools/gen_motion_table.gd` | [The motion table](#the-motion-table) | `motion_table_test` |
 

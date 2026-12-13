@@ -77,8 +77,8 @@ const TYPES := {"VP": "uint", "VCOUNT": "uint", "VOFFS": "uint", "VPD": "uint", 
 ## The kernels density mode adds (made only when it is on: a density kernel that does not build must not stop the capsule path drawing the bups).
 const DENSITY_KERNELS := ["density_clear", "density_splat", "density_resolve"]
 
-## The image bindings of each kernel (binding -> the texture ViewRenderer binds there: "payload" or "ids"), past its storage buffers.
-const IMAGE_BINDINGS := {
+## The image bindings of each kernel (binding -> "payload", "ids" or "density"), past its storage buffers; `_images` writes them.
+const _IMAGE_BINDINGS := {
 	"view_count": {3: "payload", 4: "ids"},
 	"view_scatter": {4: "payload", 5: "ids"},
 	"view_pick": {4: "payload", 5: "ids"},
@@ -333,10 +333,10 @@ GRID_LOOP(f, VP[VW_DEN_W] * VP[VW_DEN_H])
 """
 
 
-## A kernel's image declarations at the bindings IMAGE_BINDINGS gives it.
+## A kernel's image declarations at the bindings _IMAGE_BINDINGS gives it.
 static func _images(kernel_name: String) -> String:
 	var text := ""
-	var bindings: Dictionary = IMAGE_BINDINGS.get(kernel_name, {})
+	var bindings: Dictionary = _IMAGE_BINDINGS.get(kernel_name, {})
 	for b: int in bindings:
 		var which: String = bindings[b]
 		match which:
@@ -351,7 +351,7 @@ static func _images(kernel_name: String) -> String:
 
 static func register(out: Dictionary) -> void:
 	var add := func(kernel_name: String, body: String, buffers: Array) -> void:
-		GpuKernels.add(out, kernel_name, body, buffers, _images(kernel_name) + (VIEW_FUNCS if IMAGE_BINDINGS.has(kernel_name) else ""), 64, TYPES)
+		GpuKernels.add(out, kernel_name, body, buffers, _images(kernel_name) + (VIEW_FUNCS if _IMAGE_BINDINGS.has(kernel_name) else ""), 64, TYPES)
 	var build := _images("view_count") + VIEW_FUNCS + BUILD_FUNCS
 	GpuKernels.add(out, "view_count", K_COUNT, ["P", "VP", "VCOUNT"], build, 256, TYPES)
 	# (the grid scan's second level of gpu/kernels.gd, over the groups' counts)

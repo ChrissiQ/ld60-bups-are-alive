@@ -183,14 +183,6 @@ void main() {
 }
 """
 
-## The image bindings of the copy kernels (binding -> the name SimCore binds a texture by), past their storage buffers.
-const IMAGE_BINDINGS := {
-	"pool_copy_payload": {4: "PAYTEX", 5: "IDS"},
-	"pool_copy_handed": {2: "PAYTEX", 3: "IDS"},
-	"pool_copy_rgba8": {1: "PIC"},
-}
-
-
 static func register(out: Dictionary) -> void:
 	var t := {"EDC": "int", "EDA": "float", "HUSK": "float", "PIX": "uint"}
 	GpuKernels.add(out, "pool_row_clear", K_ROW_CLEAR, ["WORLD", "PUFF", "HUSK"], "", 64, t)

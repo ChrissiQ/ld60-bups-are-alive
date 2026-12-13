@@ -128,13 +128,12 @@ func _shared_names() -> void:
 ## No kernel reads a dish table with a number in its index, and no layout name is a kernel's buffer name (it would be declared twice).
 func _kernels(constants: Dictionary) -> void:
 	var numbered := RegEx.create_from_string("\\b(DISHP|DSTATE|WORLD|BLKDISH|PIPDST)(_[AB])?\\[[^\\]]*\\b\\d+u?\\b")
-	var all := GpuKernels.all()
 	var buffers := {}
-	for kernel_name: String in all:
-		var source: String = all[kernel_name]["source"]
+	for kernel_name: String in GpuKernelTable.KERNELS:
+		var source := ShaderSet.text(kernel_name)
 		var raw := numbered.search(source)
 		TestUtil.check(raw == null, "kernel %s: %s reads a dish table by a number (use gpu/gpu_layout.gd's names)" % [kernel_name, raw.get_string() if raw != null else ""])
-		for b: String in all[kernel_name]["buffers"]:
+		for b: String in GpuKernelTable.KERNELS[kernel_name]["buffers"]:
 			buffers[b] = true
 	for name: String in constants:
 		if constants[name] is int:

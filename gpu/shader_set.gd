@@ -1,7 +1,7 @@
 class_name ShaderSet
 extends RefCounted
 ## The compute kernels a simulation runs, apart from any device: for each kernel its SPIR-V (the imported gpu/shaders/<name>.glsl) or,
-## from source (for tools), its GLSL text, the buffers it binds in order, and its threads per group. A device is bound to the thread that
+## from source (for tools), that file's GLSL, the buffers it binds in order, and its threads per group. A device is bound to the thread that
 ## made it, so the shaders are made on it only in `create`, on that thread (and GLSL is compiled there). `uniform_set` binds a kernel's
 ## buffers by name: views (GpuKernels.VIEWS) bind the buffer they view, and the ping-pong groups named in `flipped`
 ## (GpuKernels.PING_PONG) bind the other half of each pair, so a pass over the other half needs no copy.
@@ -13,12 +13,16 @@ var kernels := {}
 var errors: Array[String] = []  ## kernels that could not be loaded (missing or broken imports)
 
 
-## The imported SPIR-V of the kernels `defs` (GpuKernels.all() when empty): load on the main thread, hand to the device's thread.
-static func imported(defs: Dictionary = {}) -> ShaderSet:
+## The kernels the pooled simulation runs on its own device (the others are the views').
+static func simulation_kernels() -> Array:
+	return GpuKernelTable.KERNELS.keys().filter(func(kernel_name: String) -> bool: return kernel_name.begins_with("pool_") or kernel_name == "ev_deposits")
+
+
+## The imported SPIR-V of the kernels `names`: load on the main thread, hand to the device's thread.
+static func imported(names: Array) -> ShaderSet:
 	var shaders := ShaderSet.new()
-	var all := defs if not defs.is_empty() else GpuKernels.all()
-	for kernel_name: String in all:
-		var def: Dictionary = all[kernel_name]
+	for kernel_name: String in names:
+		var def: Dictionary = GpuKernelTable.KERNELS[kernel_name]
 		var spirv := load_spirv(kernel_name)
 		if spirv == null:
 			shaders.errors.append("missing or broken shader %s/%s.glsl (run tools/gen_gpu_shaders.gd, then --import)" % [SHADER_DIR, kernel_name])
@@ -26,14 +30,19 @@ static func imported(defs: Dictionary = {}) -> ShaderSet:
 	return shaders
 
 
-## The kernels `defs` (GpuKernels.all(), or kernels made with GpuKernels.add) as GLSL, compiled on the device by `create`.
-static func from_source(defs: Dictionary) -> ShaderSet:
+## The kernels `names` as GLSL, compiled on the device by `create`: an edit of a kernel needs the generator, but no import.
+static func from_source(names: Array) -> ShaderSet:
 	var shaders := ShaderSet.new()
-	for kernel_name: String in defs:
-		var def: Dictionary = defs[kernel_name]
-		var text: String = def["source"]
-		shaders.kernels[kernel_name] = {"spirv": null, "source": text.substr(text.find("#[compute]\n") + "#[compute]\n".length()), "buffers": def["buffers"], "local_size": def["local_size"]}
+	for kernel_name: String in names:
+		var def: Dictionary = GpuKernelTable.KERNELS[kernel_name]
+		var source := text(kernel_name)
+		shaders.kernels[kernel_name] = {"spirv": null, "source": source.substr(source.find("#[compute]\n") + "#[compute]\n".length()), "buffers": def["buffers"], "local_size": def["local_size"]}
 	return shaders
+
+
+## The text of kernel `kernel_name`'s file (an export holds only the imported SPIR-V: "" there).
+static func text(kernel_name: String) -> String:
+	return FileAccess.get_file_as_string(SHADER_DIR.path_join(kernel_name + ".glsl"))
 
 
 ## The imported SPIR-V of kernel `kernel_name`, or null when it is missing or did not compile.

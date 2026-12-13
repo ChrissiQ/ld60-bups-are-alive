@@ -489,7 +489,7 @@ Every kernel is GLSL text with its buffer list, written by concern together with
 | `kernels_core.gd` | Host operations of `SimCore`: clearing a row, edits, ids, copies into the shared textures. |
 | `kernels_view.gd` | The `view_*` kernels of the main device. |
 
-Each file has a `register(out)`. `gpu/kernels.gd` (`GpuKernels`) is how a kernel is made (`add`, the buffer types, the shared header and functions, the scans), and `GpuKernels.all()` gives them all. `tools/gen_gpu_shaders.gd` writes `gpu/shaders/<kernel>.glsl` from them. `gpu/shader_set.gd` (`ShaderSet`) loads the imported shaders, or compiles the text from `GpuKernels.all()` at run time for tools.
+Each file has a `register(out)`. `gpu/kernels.gd` (`GpuKernels`) is how a kernel is made (`add`, the buffer types, the shared header and functions, the scans), and `GpuKernels.all()` gives them all. `tools/gen_gpu_shaders.gd` writes `gpu/shaders/<kernel>.glsl` from them, and `gpu/kernel_table.gd` (`GpuKernelTable`): each kernel's buffers, group size and images, which is all the game reads about a kernel besides its compiled code. `gpu/shader_set.gd` (`ShaderSet`) loads the imported shaders, or compiles `gpu/shaders/*.glsl` at run time for tools (`GPU_FROM_SOURCE=1` in `fused_test` and `validate_dynamics.gd`: after an edit that still needs the generator, but no import).
 
 The game runs the `pool_*` kernels (and `ev_deposits`, and `view_*` on the main device). The GLSL text of a kernel that is not registered (`K_LIFE`, `K_EVENTS`, `K_STATS1`, `K_SWIM`...) is the template the pooled kernels are made from (`GpuKernelsLife.swapped`, `pool_life_slot`). The motion table's hash of `K_SWIM` therefore covers text the game runs only through `pool_swim`.
 
@@ -552,4 +552,4 @@ The folders are the code's layers ([AGENTS.md](../AGENTS.md#conventions-the-test
 | `PoolLimits`, `MachineMemory`, `MemoryWatch` | `scripts/sim/` | The memory budget. |
 | `MemoryMode` | `scripts/memory_mode.gd` | The game's low-memory mode. |
 | `LineageStore`, `GpuMemory` | `native/src/` | The only C++. |
-| `GpuLayout`, `GpuKernels`, `ShaderSet` | `gpu/` | Layouts, kernel construction, the shader set. |
+| `GpuLayout`, `GpuKernels`, `GpuKernelTable`, `ShaderSet` | `gpu/` | Layouts, kernel construction, the shader set. |
