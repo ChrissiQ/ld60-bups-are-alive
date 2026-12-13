@@ -27,12 +27,19 @@ func _init() -> void:
 		return
 	DirAccess.make_dir_recursive_absolute(DIR)
 	var texts := {}
+	var files := {}  # path -> its text
 	for kernel_name: String in read["kernels"]:
 		texts[kernel_name] = read["kernels"][kernel_name]["source"]
+		files[DIR.path_join(kernel_name + ".glsl")] = texts[kernel_name]
+	files[TABLE] = table_text(texts)
 	var changed := 0
-	for kernel_name: String in texts:
-		changed += _write(DIR.path_join(kernel_name + ".glsl"), texts[kernel_name])
-	changed += _write(TABLE, table_text(texts))
+	for path: String in files:
+		if FileAccess.file_exists(path) and FileAccess.get_file_as_string(path) == files[path]:
+			continue
+		if not _write(path, files[path]):
+			quit(1)
+			return
+		changed += 1
 	for f in DirAccess.get_files_at(DIR):  # a shader whose kernel was removed
 		if f.get_extension() == "glsl" and not texts.has(f.get_basename()):
 			printerr("stale shader with no kernel (delete it and its .import): ", f)
@@ -40,17 +47,15 @@ func _init() -> void:
 	quit(0)
 
 
-## Writes `text` to `path` if that is a change: 1, or 0 when the file holds it already.
-func _write(path: String, text: String) -> int:
-	if FileAccess.file_exists(path) and FileAccess.get_file_as_string(path) == text:
-		return 0
+## Writes `text` to `path`; false when it cannot.
+func _write(path: String, text: String) -> bool:
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f == null:
 		printerr("cannot write ", path)
-		return 0
+		return false
 	f.store_string(text)
 	f.close()
-	return 1
+	return true
 
 
 ## The text of gpu/kernel_table.gd for kernels with the file texts `texts` (kernel -> text), in the order of their names.
