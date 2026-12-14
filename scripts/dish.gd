@@ -68,7 +68,7 @@ var nutrient_resolution := StartConditions.MIN_NUTRIENT_RESOLUTION  ## the most 
 var bup_limit := StartConditions.DEFAULT_BUP_LIMIT:  ## the most bups the dish holds (chosen once every mechanic is open)
 	set(value):
 		bup_limit = clampi(value, 1, StartConditions.MAX_BUP_LIMIT)
-		_send_params({"bup_limit": bup_limit})
+		_send_settings()
 var nutrients_placed := 0  ## how many units of nutrient the player has dropped in by hand
 var sources: Array[NutrientSource]:  ## the sources, as the newest copy of the dish's world has them (their positions global)
 	get:
@@ -77,28 +77,19 @@ var sources: Array[NutrientSource]:  ## the sources, as the newest copy of the d
 var feed_density := 3.0:  ## units of nutrient fed in to each mm² of the dish every hour, spread evenly (a density, so the dish's size does not change it)
 	set(value):
 		feed_density = clampf(value, 0.0, StartConditions.MAX_FEED_DENSITY)
-		_send_params({"feed_density": feed_density})
+		_send_settings()
 var medium_thickness := StartConditions.DEFAULT_MEDIUM_THICKNESS  ## how many times thicker than water the medium is (see StartConditions.medium_thickness)
 var bloom_density := 0.0:  ## plankton appearing in each mm² of the dish every sim-day (24 hours), at steady intervals, at random places (see `bloom_per_day`)
 	set(value):
 		bloom_density = clampf(value, 0.0, StartConditions.MAX_BLOOM_DENSITY)
-		_send_params({"bloom_density": bloom_density})
-var death_husks := false:  ## a dead bup leaves a husk that leaks its nutrient back over Biology.HUSK_SECONDS instead of giving it back at once (see StartConditions.death_husks)
-	set(value):
-		death_husks = value
-		_send_params({"death_husks": death_husks})
-var plankton_husks := false:  ## a plankton that dies leaves a husk instead of bursting into a cloud (see StartConditions.plankton_husks)
-	set(value):
-		plankton_husks = value
-		_send_params({"plankton_husks": plankton_husks})
-var stationary_phase := false:  ## starving bups stop growing, shrink and die at a constant rate (Biology.STARVE_*) instead of dying when the reserve is gone (see StartConditions.stationary_phase)
-	set(value):
-		stationary_phase = value
-		_send_params({"stationary_phase": stationary_phase})
+		_send_settings()
+var death_husks := false  ## a dead bup leaves a husk that leaks its nutrient back over Biology.HUSK_SECONDS instead of giving it back at once (see StartConditions.death_husks); read when the dish is struck or loaded, never sent to a running one
+var plankton_husks := false  ## a plankton that dies leaves a husk instead of bursting into a cloud (see StartConditions.plankton_husks); read when the dish is struck or loaded, never sent to a running one
+var stationary_phase := false  ## starving bups stop growing, shrink and die at a constant rate (Biology.STARVE_*) instead of dying when the reserve is gone (see StartConditions.stationary_phase); read when the dish is struck or loaded, never sent to a running one
 var upkeep_factor := 1.0:  ## multiplies what staying alive costs every bup (its base and per-mass maintenance)
 	set(value):
 		upkeep_factor = clampf(value, StartConditions.MIN_UPKEEP_FACTOR, StartConditions.MAX_UPKEEP_FACTOR)
-		_send_params({"upkeep_factor": upkeep_factor})
+		_send_settings()
 var plankton: Array[Plankton]:  ## the plankton, as the newest copy of the dish's world has them (positions in the dish)
 	get:
 		_take_plankton()
@@ -381,10 +372,30 @@ func _reset_runtime_state() -> void:
 	history.reset()
 
 
-## A running dish's settings change from its next step (nothing is sent before it is in the world).
-func _send_params(params: Dictionary) -> void:
+## A running dish's settings change from its next step (nothing is sent before it is in the world). All of them are sent, a copy of what the
+## dish holds now; the simulation takes the live ones and leaves what is the same as it was.
+func _send_settings() -> void:
 	if row >= 0:
-		_world().set_params(row, params)
+		_world().set_params(row, settings_spec())
+
+
+## The dish's settings as a spec, with no founders and no world: the one `strike` starts the dish with and `_send_settings` sends.
+func settings_spec() -> DishSpec:
+	var spec := DishSpec.new()
+	spec.number = _number()
+	spec.radius = radius
+	spec.nutrient_resolution = nutrient_resolution
+	spec.bup_limit = bup_limit
+	spec.seed = _seed
+	spec.stationary_phase = stationary_phase
+	spec.death_husks = death_husks
+	spec.plankton_husks = plankton_husks
+	spec.feed_density = feed_density
+	spec.bloom_density = bloom_density
+	spec.upkeep_factor = upkeep_factor
+	spec.medium_thickness = medium_thickness
+	spec.patch_seed = patch_seed
+	return spec
 
 
 func _number() -> int:
@@ -415,21 +426,8 @@ func strike(start: StartConditions = null) -> void:
 	stationary_phase = start.stationary_phase
 	_reset_runtime_state()
 	patch_seed = maxi(1, _rng.randi() & 0x7fffffff)
-	var spec := DishSpec.new()
-	spec.number = _number()
-	spec.radius = radius
-	spec.nutrient_resolution = nutrient_resolution
-	spec.bup_limit = bup_limit
-	spec.seed = _seed
-	spec.stationary_phase = stationary_phase
-	spec.death_husks = death_husks
-	spec.plankton_husks = plankton_husks
+	var spec := settings_spec()
 	spec.nutrient_density = clampf(start.nutrient_density, 0.0, StartConditions.MAX_NUTRIENT_DENSITY)
-	spec.feed_density = feed_density
-	spec.bloom_density = bloom_density
-	spec.upkeep_factor = upkeep_factor
-	spec.medium_thickness = medium_thickness
-	spec.patch_seed = patch_seed
 	var founders := clampi(start.bups, 1, bup_limit)
 	spec.founders = _founder_records(start, founders)
 	for i in founders:

@@ -46,6 +46,7 @@ ViewRenderer (main device): view_* kernels, MultiMesh, picks
 The main thread talks to the simulation only through `WorldClient` (`scripts/sim/world_client.gd`, `WorldClient.shared()`):
 
 - **Commands** go in a queue: `add_dish`, `remove_dish`, `freeze`, `thaw`, `pipette`, `resize`, `set_params`, `edit_world`, `set_time`, `set_view`, `ask`, `inspect`, `save_all`, `discard_frozen` (the family tree lets go of a frozen dish's claims, in order with the dish's freeze in the lineage worker's queue) and others.
+- **`set_params`** carries a copy of the dish's current settings as a `DishSpec` without founders or world (`Dish.settings_spec`, which `strike` also starts the dish with). The simulation takes only the live keys of `StartConditions.SETTINGS` from it, each held to its run range (`DishSpec.take_live`, used by `SimCore.set_params` and the test double alike): the feed, the bloom, the upkeep and the bup limit. The size, the grid, the medium and the three switches are fixed once the dish is in the world, so a spec that differs in them changes nothing, and sending an unchanged setting again changes nothing. The bloom goes to the core's spec and the dish's world (`DishWorld.set_bloom` restarts the bloom's clock only when it turns the bloom on).
 - **Answers** come back as a `SimReply`.
 - **What the world looks like** is the newest `Snapshot` (`latest()`, `snapshot_changed`).
 

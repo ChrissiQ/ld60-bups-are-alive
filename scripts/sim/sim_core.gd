@@ -515,37 +515,18 @@ func prepare_pipette_room() -> bool:
 	return true
 
 
-## Changes a running dish's settings from its next step: `params` may hold feed_density (units to each mm² an hour), upkeep_factor,
-## bup_limit, and the switches stationary_phase, death_husks and plankton_husks (bools), each number held to its run range
-## (StartConditions.SETTINGS). Its spec takes them (so `gather` keeps
-## them) and its DISHP row is written again. The cap (the slots it may fill) follows the bup limit but never drops below the bups it has now:
-## a limit under the count is reached by the trim, step by step, as in a dish struck with it; no bup is cut. Returns the keys it did not
-## change (bloom_density and anything else that is not the core's).
-func set_params(row: int, params: Dictionary) -> Array:
+## Changes a running dish's settings from its next step: its spec takes `sent`'s live settings (DishSpec.take_live: the feed, the bloom, the
+## upkeep and the bup limit, each held to its run range, StartConditions.SETTINGS), so `gather` keeps them, and its DISHP row is written again. Nothing
+## else of `sent` is read (the dish's size, grid, medium and switches stay), so sending an unchanged setting changes nothing. The bloom is the
+## dish's world's to act on (SimThread). The cap (the slots it may fill) follows the bup limit but never drops below the bups it has now:
+## a limit under the count is reached by the trim, step by step, as in a dish struck with it; no bup is cut.
+func set_params(row: int, sent: DishSpec) -> void:
 	if not _dishes.has(row):
-		return params.keys()
+		return
 	var cd: CoreDish = _dishes[row]
-	var rest: Array = []
-	for key: String in params:
-		match key:
-			"feed_density":
-				cd.spec.feed_density = clampf(float(params[key]), 0.0, StartConditions.MAX_FEED_DENSITY)
-			"upkeep_factor":
-				cd.spec.upkeep_factor = clampf(float(params[key]), StartConditions.MIN_UPKEEP_FACTOR, StartConditions.MAX_UPKEEP_FACTOR)
-			"bup_limit":
-				cd.spec.bup_limit = clampi(int(params[key]), 1, StartConditions.MAX_BUP_LIMIT)
-			"stationary_phase":
-				cd.spec.stationary_phase = bool(params[key])
-			"death_husks":
-				cd.spec.death_husks = bool(params[key])
-			"plankton_husks":
-				cd.spec.plankton_husks = bool(params[key])
-			_:
-				rest.append(key)
+	cd.spec.take_live(sent)
 	cd.cap = maxi(cap_for(cd.spec.bup_limit), _align(count(row)))
-	cd.flags = cd.spec.flag_bits() | (1 << GpuLayout.DPF_RUNNING) | (1 << GpuLayout.DPF_ACETATE)
 	_put_dishp(row)
-	return rest
 
 
 ## The slots dish `row` may fill (DP_CAP).

@@ -212,10 +212,10 @@ func resize(row: int, radius: float, resolution := -1) -> SimReply:
 	return _send(SimCommand.KIND_RESIZE, {"row": row, "radius": radius, "resolution": resolution}, true)
 
 
-## Changes a running dish's settings from its next step (`params`: bloom_density, feed_density, upkeep_factor, bup_limit, and the switches
-## stationary_phase, death_husks, plankton_husks: DishSpec's names).
-func set_params(row: int, params: Dictionary) -> void:
-	_send(SimCommand.KIND_SET_PARAMS, {"row": row, "params": params.duplicate()})
+## Changes a running dish's settings from its next step: `spec` holds them (a DishSpec without founders or world, as `Dish.settings_spec`
+## builds it), and the simulation takes the live ones (DishSpec.take_live). What is sent is a copy.
+func set_params(row: int, spec: DishSpec) -> void:
+	_send(SimCommand.KIND_SET_PARAMS, {"row": row, "spec": spec.copy()})
 
 
 ## Places or removes a source, plankton, a drop of nutrient or an erasing disc (dish-local).

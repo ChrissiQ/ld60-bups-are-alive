@@ -940,7 +940,7 @@ func _handle(cmd: SimCommand) -> void:
 		SimCommand.KIND_RESIZE:
 			_resize(int(a["row"]), float(a["radius"]), int(a.get("resolution", -1)), cmd.reply)
 		SimCommand.KIND_SET_PARAMS:
-			_set_params(int(a["row"]), a["params"])
+			_set_params(int(a["row"]), a["spec"])
 		SimCommand.KIND_EDIT_WORLD:
 			_edit(int(a["row"]), a["edit"])
 		SimCommand.KIND_SET_VIEW:
@@ -1234,22 +1234,13 @@ func _retarget(client: int, asked_number: int, centre: Vector2, radius: float, d
 			reply.complete({"new_row": dest, "number": number, "moved": moved, "ids": ids, "pass_ms": pass_ms, "lineage": ticket}))
 
 
-## A running dish's settings: the bloom is its world's; the feed, upkeep_factor, bup_limit and the switches the core's (SimCore.set_params), and the
-## plankton husks switch the world's too.
-func _set_params(client: int, params: Dictionary) -> void:
+## A running dish's settings (`sent`, a DishSpec): the core's spec takes its live settings (SimCore.set_params), and the dish's world its bloom.
+func _set_params(client: int, sent: DishSpec) -> void:
 	var dish: MappedDish = _dishes.get(client)
 	if dish == null:
 		return
-	var w := dish.world
-	var core_params := params.duplicate()
-	if params.has("bloom_density"):
-		w.set_bloom(float(params["bloom_density"]))
-		core_params.erase("bloom_density")
-	if params.has("plankton_husks"):
-		w.plankton_husks = bool(params["plankton_husks"])
-	var rest := _core.set_params(dish.core_row, core_params)
-	if not rest.is_empty():
-		_error("set_params %s: no such setting" % [rest])
+	_core.set_params(dish.core_row, sent)
+	dish.world.set_bloom(_core.spec_of(dish.core_row).bloom_density)
 
 
 ## A running dish's new size (and, with `resolution` > 0, its grid's most grid squares across): SimCore.resize, its world's size and medium, and

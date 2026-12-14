@@ -3,9 +3,9 @@ extends SceneTree
 ## The SETTINGS table names each dish setting once. Every key is a StartConditions var of its kind (a switch where both ranges
 ## are null, a number where a range says so), every game and dish setting is a DishSpec var of the same kind and a key of its
 ## to_dict, and every entry point brings an out-of-range value back to the table's range:
-## from_dict to the chosen range, the Dish's setters and the codec to the run range — the codec refusing a radius or a
-## resolution outside it rather than clamping (the saved grid is built for the size it holds). A row broken in the table fails
-## a check here.
+## from_dict to the chosen range, the Dish's setters, the codec and DishSpec.take_live (what a running dish takes through
+## set_params) to the run range — the codec refusing a radius or a resolution outside it rather than clamping (the saved grid is
+## built for the size it holds). take_live copies the live keys and no other field. A row broken in the table fails a check here.
 
 ## The table keys a Dish holds with a setter that clamps to the run range (the others change only when the dish is struck or loaded).
 const DISH_SET := ["bup_limit", "feed_density", "bloom_density", "upkeep_factor"]
@@ -18,6 +18,7 @@ func _init() -> void:
 	_from_dict_to_chosen()
 	_dish_setters_to_run()
 	_codec_to_run()
+	_spec_takes_live()
 	TestUtil.finish(self, "SETTINGS TABLE TEST OK")
 
 
@@ -150,3 +151,36 @@ func _codec_to_run() -> void:
 		if back_low == null or back_low[key] != range[0]:
 			broken.append("%s: below the range read %s" % [key, back_low[key] if back_low != null else "refused"])
 	TestUtil.check(broken.is_empty(), "the codec holds the run range%s" % ("" if broken.is_empty() else " (%s)" % [broken]))
+
+
+## DishSpec.take_live copies the table's live keys from the other spec and no other field (all the fields of the other differ), and holds
+## each live key to its run range, at either end.
+func _spec_takes_live() -> void:
+	var broken: Array[String] = []
+	var live: Array[String] = []
+	for key: String in StartConditions.SETTINGS:
+		if StartConditions.SETTINGS[key]["live"]:
+			live.append(key)
+	var mine := DishSpec.new()
+	var other := DishSpec.new()
+	for key: String in other.to_dict():
+		var value: Variant = mine.get(key)
+		other.set(key, not value if value is bool else value + 1)
+	var before := mine.to_dict()
+	mine.take_live(other)
+	var after := mine.to_dict()
+	for key: String in after:
+		if (after[key] != before[key]) != (key in live):
+			broken.append("%s: %s" % [key, "not copied" if key in live else "copied, and it is not live"])
+		elif key in live and after[key] != other.get(key):
+			broken.append("%s: copied as %s, not %s" % [key, after[key], other.get(key)])
+	for key: String in live:
+		var range: Array = StartConditions.SETTINGS[key]["run"]
+		for ends: Array in [[range[1] + 1000, range[1]], [range[0] - 1000, range[0]]]:
+			var far := DishSpec.new()
+			far.set(key, ends[0])
+			var held := DishSpec.new()
+			held.take_live(far)
+			if held.get(key) != ends[1]:
+				broken.append("%s: %s held as %s, not %s" % [key, ends[0], held.get(key), ends[1]])
+	TestUtil.check(not live.is_empty() and broken.is_empty(), "DishSpec.take_live copies the live keys, held to the run range, and no other field%s" % ("" if broken.is_empty() else " (%s)" % [broken]))

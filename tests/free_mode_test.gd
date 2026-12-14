@@ -385,6 +385,18 @@ func _initialize() -> void:
 	TestUtil.check(growing.radius == StartConditions.MIN_DISH_RADIUS, "...and never goes below the smallest dish")
 	growing.feed_density = 8.0
 	growing.bloom_density = 0.25
+	var sent: DishSpec = fake.calls_of(SimCommand.KIND_SET_PARAMS)[-1]["args"]["spec"]
+	var held: DishSpec = fake._dishes[growing.row]["spec"]
+	TestUtil.check(sent.feed_density == 8.0 and sent.bloom_density == 0.25 and sent.bup_limit == growing.bup_limit and sent.upkeep_factor == growing.upkeep_factor and sent.founders.is_empty() and sent.world.is_empty(), "a setting's change sends the dish's settings as a spec, with no founders and no world")
+	TestUtil.check(held.feed_density == 8.0 and is_equal_approx(held.bloom_density, 0.25) and is_equal_approx(fake.world_of(growing.row).bloom_density, 0.25), "...and the world takes the live ones, the bloom into the dish's world too")
+	var sends := fake.calls_of(SimCommand.KIND_SET_PARAMS).size()
+	growing.death_husks = not growing.death_husks
+	growing.plankton_husks = not growing.plankton_husks
+	growing.stationary_phase = not growing.stationary_phase
+	TestUtil.check(fake.calls_of(SimCommand.KIND_SET_PARAMS).size() == sends and held.death_husks != growing.death_husks, "...but the three switches are never sent to a running dish")
+	growing.death_husks = not growing.death_husks
+	growing.plankton_husks = not growing.plankton_husks
+	growing.stationary_phase = not growing.stationary_phase
 	growing.resize_to(1500.0)
 	TestUtil.check(is_equal_approx(growing.feed_density, 8.0) and is_equal_approx(growing.bloom_density, 0.25) and is_equal_approx(growing.bloom_per_day(), 0.25 * PI * 1.5 * 1.5), "the feed and the bloom are densities, so they stay as they were, and the bloom's plankton a day follow the area (%.3f a day)" % growing.bloom_per_day())
 	growing.resize_to(3000.0)

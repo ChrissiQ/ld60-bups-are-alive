@@ -6,12 +6,14 @@ extends SceneTree
 ## Expected values [derived unless marked]:
 ## R  reads: `records`, `live_ids` (the `pool_ids` kernel) and `gather`'s field equal what a straight `buffer_get_data` of the same range
 ##    gives, byte for byte, after 20 steps of a dish of 60 founders beside another dish (a read copies the bytes, nothing else).
-## P  set_params: a dish struck with spec Y (feed 0, upkeep_factor 1, bup limit 1000, no switches) and given X (feed 5, upkeep_factor 1.3, bup limit 400,
-##    stationary and death husks) by set_params before its first step runs as the dish struck with X: 0 differing words after 40 steps
-##    (records, field, clouds, husks, DSTATE but the start, events, stats) [derived: the same DISHP words, the cap the limit's since the
-##    count is far below it]; Y left alone differs (so the comparison can see it); giving X's own values again after 20 steps changes
-##    nothing (0 words after 40); `gather`'s spec has X's values; bloom_density is handed back as not the core's. Each live setting of
-##    StartConditions.SETTINGS given past either end of its run range is held to that end (the bloom by DishWorld.set_bloom).
+## P  set_params: a dish struck with spec Y (feed 0, upkeep_factor 1, bup limit 1000, no bloom, stationary and death husks) and sent a spec
+##    with X's live settings (feed 5, upkeep_factor 1.3, bup limit 400, bloom 2) by set_params before its first step runs as the dish struck
+##    with X: 0 differing words after 40 steps (records, field, clouds, husks, DSTATE but the start, events, stats) [derived: the same
+##    DISHP words, the cap the limit's since the count is far below it]; the spec sent also has another size, grid, medium and switches, which
+##    the dish does not take (it still runs as X, and `gather` has its own). Y left alone differs (so the comparison can see it); sending X's
+##    own values again after 20 steps changes nothing (0 words after 40); `gather`'s spec has X's values, the bloom's too. Every key the table
+##    (StartConditions.SETTINGS) calls live has a value in X_LIVE, and each, sent alone in a spec equal to the dish's but for it, changes that
+##    key and no other; each, past either end of its run range, is held to that end.
 ## Z  resize (a dish's grid and bodies): growing a 3 mm dish of 200 founders (20 steps run) to 4.5 mm keeps every
 ##    record byte for byte and the field's total (sum x spacing², the waiting deposits folded in) to within 1e-6 of itself, and the
 ##    diffusion's passes become max(2, 2 ceil(k_total / 0.4)) of the new spacing; shrinking it to 1.5 mm removes exactly the bups whose
@@ -38,9 +40,10 @@ extends SceneTree
 ## S  through SimThread with a LineageStore (the path WorldClient's calls take): a dish of 20 founders run a few iterations and frozen
 ##    replies with lineage bytes of more than 8 and lineage ids holding every live id of its blob; for a second dish of 40 founders,
 ##    asking for two of its ids and a probe gives, in a later snapshot, their records (ANSWER_BYTES each, the right ids), a steering
-##    Vector3 each and GpuLayout.PROBE_FLOATS (5) floats for the probe; set_params' feed reaches the core's spec; a pipette of a 700 µm disc replies with moved
-##    > 0 and new_row 2 while the iterations run on (the new dish's grid is made on the worker pool), and dish 2 is in a later snapshot
-##    with that count; resizing the second dish to 400 µm replies with removed > 0 and the core's spec says 400.
+##    Vector3 each and GpuLayout.PROBE_FLOATS (5) floats for the probe; set_params' feed and bloom reach the core's spec and the bloom the dish's
+##    world; a pipette of a 700 µm disc replies with moved > 0 and new_row 2 while the iterations run on (the new dish's grid is made on the
+##    worker pool), and dish 2 is in a later snapshot with that count, its spec and its world with the bloom set; resizing the second dish to
+##    400 µm replies with removed > 0 and the core's spec says 400; a freeze of it has the bloom in its spec.
 ## G  a dish that leaves gives its memory back at once, and the warning follows what the dishes need: two dishes of 20,000 bups (limit
 ##    60,000) run 3 steps, then the pool is grown by hand to 400,000 slots and 200,000 clouds with the budget set to the bytes held over 0.97.
 ##    The pool holds 0.97 of the budget (the held share would warn) but the dishes need a small part of it [derived: their slots after a
@@ -110,29 +113,50 @@ func _reads() -> void:
 	core.release()
 
 
+## A value for each live setting that a dish struck with Y (below) does not have. The table's live keys are these keys: a live key added to
+## the table fails the first check of `_set_params` until it has a value here.
+const X_LIVE := {"bup_limit": 400, "feed_density": 5.0, "bloom_density": 2.0, "upkeep_factor": 1.3}
+
+
 func _set_params() -> void:
-	var y := Scenario.small(30, 2000.0).seed(11)
+	var live: Array[String] = []
+	for key: String in StartConditions.SETTINGS:
+		if StartConditions.SETTINGS[key]["live"]:
+			live.append(key)
+	live.sort()
+	var given: Array = X_LIVE.keys()
+	given.sort()
+	TestUtil.show(live == given, "P this test gives a value to every live key of the table: %s against %s" % [live, given])
+	var y := Scenario.small(30, 2000.0).seed(11).with_flags({"stationary_phase": true, "death_husks": true})
 	y.nutrient_density = 2.0
 	var x := y.copy()
-	x.feed_density = 5.0
-	x.bup_limit = 400
-	x.with_flags({"stationary_phase": true, "death_husks": true})
-	var want := {"feed_density": 5.0, "upkeep_factor": 1.3, "bup_limit": 400, "stationary_phase": x.flag("stationary_phase"), "death_husks": x.flag("death_husks"), "plankton_husks": x.flag("plankton_husks")}
+	x.feed_density = X_LIVE["feed_density"]
+	x.bup_limit = X_LIVE["bup_limit"]
 	var cx := SimCore.new()
 	var sx := _spec(1, x)
-	sx.upkeep_factor = 1.3
+	sx.upkeep_factor = X_LIVE["upkeep_factor"]
+	sx.bloom_density = X_LIVE["bloom_density"]
 	var rx := cx.add_dish(sx)
 	var cy := SimCore.new()
 	var ry := cy.add_dish(_spec(1, y))
-	var rest := cy.set_params(ry, want.merged({"bloom_density": 2.0}))
-	TestUtil.show(rest == ["bloom_density"], "P set_params hands back what is not the core's: %s" % [rest])
+	var same := DishSpec.new()  # (X's live settings: the rest of a spec sent is not read)
+	for key: String in X_LIVE:
+		same.set(key, X_LIVE[key])
+	var sent := same.copy()  # (and what a running dish never takes, all different from the dish's)
+	sent.radius = 5000.0
+	sent.nutrient_resolution = 200
+	sent.medium_thickness = 8.0
+	sent.stationary_phase = false
+	sent.death_husks = false
+	sent.plankton_husks = true
+	cy.set_params(ry, sent)
 	var cz := SimCore.new()
 	var rz := cz.add_dish(_spec(1, y))
 	var cw := SimCore.new()
 	var rw := cw.add_dish(sx)
 	for c: SimCore in [cx, cy, cz, cw]:
 		c.run(20, 20.0)
-	cw.set_params(rw, want)
+	cw.set_params(rw, same)
 	for c: SimCore in [cx, cy, cz, cw]:
 		c.run(20, 20.0)
 	var line := _diff(cx, rx, cy, ry)
@@ -141,24 +165,34 @@ func _set_params() -> void:
 	line = _diff(cx, rx, cw, rw)
 	TestUtil.show(line == "", "P giving X's own values again changes nothing%s" % (": " + line if line != "" else ""))
 	var spec := DishSpec.from_dict(cy.gather(ry).spec)
-	TestUtil.show(spec.feed_density == 5.0 and spec.upkeep_factor == 1.3 and spec.bup_limit == 400 and spec.stationary_phase == x.flag("stationary_phase") and spec.death_husks == x.flag("death_husks") and spec.plankton_husks == x.flag("plankton_husks"), "P gather keeps the new settings")
+	var kept: Array[String] = []
+	for key: String in X_LIVE:
+		if spec.get(key) != X_LIVE[key]:
+			kept.append("%s is %s" % [key, spec.get(key)])
+	TestUtil.show(kept.is_empty(), "P gather keeps the new settings, the bloom's too%s" % ("" if kept.is_empty() else " (%s)" % [kept]))
+	TestUtil.show(spec.radius == 2000.0 and spec.nutrient_resolution == y.nutrient_resolution and spec.medium_thickness == DishSpec.new().medium_thickness and spec.stationary_phase and spec.death_husks and not spec.plankton_husks, "P a spec sent with another size, grid, medium and switches changes none of them")
 	TestUtil.show(cx.overflow() == 0 and cy.overflow() == 0, "P no overflow")
+	var missed: Array[String] = []
+	for key: String in live:  # (each live key alone: a spec equal to the dish's but for it)
+		var before := cz.spec_of(rz).to_dict()
+		var one := cz.spec_of(rz).copy()
+		one.set(key, X_LIVE[key])
+		cz.set_params(rz, one)
+		var after := cz.spec_of(rz).to_dict()
+		for k: String in after:
+			if (k == key) != (after[k] != before[k]):
+				missed.append("%s: %s went %s to %s" % [key, k, before[k], after[k]])
+	TestUtil.show(missed.is_empty(), "P set_params takes each live setting, and only it%s" % ("" if missed.is_empty() else " (%s)" % [missed]))
 	var past: Array[String] = []
-	for key: String in StartConditions.SETTINGS:
-		if not StartConditions.SETTINGS[key]["live"]:
-			continue
+	for key: String in live:
 		var range: Array = StartConditions.SETTINGS[key]["run"]
-		for given: Array in [[range[0] - 1000, range[0]], [range[1] + 1000, range[1]]]:
-			var held: Variant
-			if key == "bloom_density":
-				var world := DishWorld.new()
-				world.set_bloom(given[0])
-				held = world.bloom_density
-			else:
-				cz.set_params(rz, {key: given[0]})
-				held = cz.spec_of(rz).get(key)
-			if held != given[1]:
-				past.append("%s given %s holds %s" % [key, given[0], held])
+		for ends: Array in [[range[0] - 1000, range[0]], [range[1] + 1000, range[1]]]:
+			var far := cz.spec_of(rz).copy()
+			far.set(key, ends[0])
+			cz.set_params(rz, far)
+			var held: Variant = cz.spec_of(rz).get(key)
+			if held != ends[1]:
+				past.append("%s given %s holds %s" % [key, ends[0], held])
 	TestUtil.show(past.is_empty(), "P set_params holds every live setting to its run range%s" % ("" if past.is_empty() else " (%s)" % [past]))
 	for c: SimCore in [cx, cy, cz, cw]:
 		c.release()
@@ -587,11 +621,17 @@ func _through_thread() -> void:
 		var r: PackedByteArray = tracked.get(id, PackedByteArray())
 		right = right and r.size() == GpuLayout.ANSWER_BYTES and SimCore._answer_id(r) == id and (ans.get("steer", {}) as Dictionary).get(id) is Vector3
 	TestUtil.show(right and (ans.get("probes", PackedFloat32Array()) as PackedFloat32Array).size() == GpuLayout.PROBE_FLOATS, "S the snapshot answers the tracked bups (%d), their steering and the probe" % tracked.size())
-	thread.submit(SimCommand.new(SimCommand.KIND_SET_PARAMS, {"row": 1, "params": {"feed_density": 7.0}}))
+	var sent := DishSpec.new()
+	sent.bup_limit = b.bup_limit
+	sent.feed_density = 7.0
+	sent.bloom_density = 1.5
+	thread.submit(SimCommand.new(SimCommand.KIND_SET_PARAMS, {"row": 1, "spec": sent}))
 	var feed := SimReply.new()
-	thread.submit(SimCommand.new(SimThread.KIND_INSPECT, {"call": func(core: SimCore, rows: Dictionary) -> float: return core.spec_of(rows[1]).feed_density}, feed))
+	thread.submit(SimCommand.new(SimThread.KIND_INSPECT, {"call": func(core: SimCore, rows: Dictionary) -> Array: return _bloom_of(thread, core, 1, rows[1])}, feed))
 	_wait(feed)
-	TestUtil.show(is_equal_approx(float(feed.value()), 7.0), "S set_params' feed reaches the core (%s)" % [feed.value()])
+	var held: Array = feed.value() if feed.value() is Array else [-1.0, -1.0, -1.0]
+	TestUtil.show(is_equal_approx(float(held[0]), 7.0) and is_equal_approx(float(held[1]), 1.5), "S set_params' feed and bloom reach the core (%s)" % [held])
+	TestUtil.show(is_equal_approx(float(held[2]), 1.5), "S set_params' bloom reaches the dish's world (%s)" % [held[2]])
 	var iterations_before := int(thread.worker.latest().timing.get("iterations", 0))
 	var pip := SimReply.new()
 	thread.submit(SimCommand.new(SimCommand.KIND_PIPETTE, {"row": 1, "centre": Vector2.ZERO, "radius": 700.0, "new_row": 2}, pip))
@@ -603,6 +643,11 @@ func _through_thread() -> void:
 	_run_for(thread, 10)
 	var ds: DishState = thread.worker.latest().dishes.get(2)
 	TestUtil.show(ds != null and ds.count > 0, "S the new dish is in a later snapshot (%d bups)" % (ds.count if ds != null else -1))
+	var born := SimReply.new()
+	thread.submit(SimCommand.new(SimThread.KIND_INSPECT, {"call": func(core: SimCore, rows: Dictionary) -> Array: return _bloom_of(thread, core, 2, rows[2])}, born))
+	_wait(born)
+	var made: Array = born.value() if born.value() is Array else [-1.0, -1.0, -1.0]
+	TestUtil.show(is_equal_approx(float(made[1]), 1.5) and is_equal_approx(float(made[2]), 1.5), "S a pipette's new dish has the bloom set, in its spec and its world (%s)" % [made])
 	var rs := SimReply.new()
 	thread.submit(SimCommand.new(SimCommand.KIND_RESIZE, {"row": 1, "radius": 400.0}, rs))
 	_wait(rs)
@@ -611,7 +656,17 @@ func _through_thread() -> void:
 	_wait(radius)
 	var rv: Dictionary = rs.value() if rs.value() is Dictionary else {}
 	TestUtil.show(int(rv.get("removed", 0)) > 0 and is_equal_approx(float(radius.value()), 400.0), "S resizing through the thread removed %d bups; the spec says %s um" % [int(rv.get("removed", 0)), radius.value()])
+	var frozen := SimReply.new()
+	thread.submit(SimCommand.new(SimCommand.KIND_FREEZE, {"row": 1}, frozen))
+	_wait(frozen)
+	var frozen_spec: Dictionary = (frozen.value() as DishBlob).spec if frozen.value() is DishBlob else {}
+	TestUtil.show(is_equal_approx(float(frozen_spec.get("bloom_density", -1.0)), 1.5), "S a freeze after the bloom was set has it in its spec (%s)" % [frozen_spec.get("bloom_density")])
 	thread.stop()
+
+
+## [feed, bloom of the core's spec, bloom of the dish's world] of the dish at client row `client` and core row `core_row`; called on the thread.
+static func _bloom_of(thread: SimThread, core: SimCore, client: int, core_row: int) -> Array:
+	return [core.spec_of(core_row).feed_density, core.spec_of(core_row).bloom_density, (thread._dishes[client] as SimThread.MappedDish).world.bloom_density]
 
 
 ## The iterations a refused world is tried (SimThread's `iterations`, which counts refused ones too) a second, over a second of x600
