@@ -29,10 +29,10 @@ func _run() -> void:
 	var spec := DishSpec.new()
 	spec.number = 1
 	spec.radius = 45000.0
-	spec.limit = 1000
+	spec.bup_limit = 1000
 	spec.seed = 3
 	spec.nutrient_density = 0.0
-	spec.flags = 1 << GpuLayout.DPF_PLANKTON_HUSKS
+	spec.plankton_husks = true
 	dish = await g.add(spec)
 	g.look_at(dish, 0.01)
 	var first := Vector2(1234.0, -567.0)

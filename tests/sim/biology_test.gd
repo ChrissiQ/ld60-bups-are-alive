@@ -43,7 +43,7 @@ func _init() -> void:
 	TestUtil.show(absf(doubling - DOUBLING) <= TOLERANCE * DOUBLING, "doubling time %.0f s from %d at 1 h to %d at 3 h (expected %.0f +-5%%)" % [doubling, n1, n3, DOUBLING])
 	var lone: Array = []  ## 40 dishes of one bup each: a death's cloud (DEATH_RELEASE) feeds only that dish, so no survivor is fed by the dead
 	for i in 40:
-		var starve := Scenario.small(1, 600.0).seed(100 + i).with_flags({"stationary": true})
+		var starve := Scenario.small(1, 600.0).seed(100 + i).with_flags({"stationary_phase": true})
 		starve.nutrient_density = 0.0
 		starve.founder_energy = 0.0
 		lone.append(starve)

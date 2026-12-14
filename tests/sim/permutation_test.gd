@@ -18,7 +18,7 @@ func _init() -> void:
 		return
 	var base: Array = []
 	for i in 4:
-		var s := Scenario.small(30 + 10 * i, 500.0 + 100.0 * i).seed(20 + i).with_flags({"stationary": i % 2 == 0, "death_husks": i % 2 == 1, "key": i == 2})
+		var s := Scenario.small(30 + 10 * i, 500.0 + 100.0 * i).seed(20 + i).with_flags({"stationary_phase": i % 2 == 0, "death_husks": i % 2 == 1, "key": i == 2})
 		s.number = i + 1
 		base.append(s)
 	var reference := _run(base, [0, 1, 2, 3])

@@ -134,7 +134,7 @@ static func _tracked_right(p: Dictionary) -> bool:
 func _check(handed: bool) -> void:
 	var path := "bytes" if handed else "textures"
 	var s := Scenario.small(FOUNDERS, 900.0).seed(11).with_all_flags()
-	s.limit = LIMIT
+	s.bup_limit = LIMIT
 	var h := SimHarness.make([s])
 	h.core.cpu_handover = handed
 	h.step(20)

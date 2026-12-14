@@ -163,7 +163,7 @@ func _select_at(m: Node, world: Vector2) -> void:
 func _initialize() -> void:
 	fake = TestUtil.use_fake_world(self)
 	var start := StartConditions.new()
-	start.dish_radius = 300.0  # the tests place things by hand and count on a small dish
+	start.radius = 300.0  # the tests place things by hand and count on a small dish
 	start.nutrient_density = 0
 	start.feed_density = 0.0
 	var m: Node = TestUtil.game_screen(self, start)

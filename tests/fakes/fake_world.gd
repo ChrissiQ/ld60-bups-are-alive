@@ -401,7 +401,7 @@ func _blob(row: int, with_lineage := true) -> DishBlob:
 		blob.records.append_array(_record(id, d["bups"][id], d["over"].get(id, {})))
 	blob.dstate.resize(GpuLayout.DS_WORDS * 4)
 	blob.dstate.encode_u32(GpuLayout.DS_COUNT * 4, d["bups"].size())
-	var squares := DishGrid.squares_across(spec.radius, spec.resolution)
+	var squares := DishGrid.squares_across(spec.radius, spec.nutrient_resolution)
 	blob.conc.resize(squares * squares)
 	blob.conc2.resize(squares * squares)
 	blob.dplo.resize(squares * squares * 4)

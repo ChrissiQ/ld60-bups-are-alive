@@ -33,14 +33,14 @@ func _run() -> void:
 	var spec := DishSpec.new()
 	spec.number = 1
 	spec.radius = 10000.0
-	spec.limit = 20000
+	spec.bup_limit = 20000
 	spec.seed = 4
 	spec.founders = Scenario.small(2000, 10000.0).seed(4).founder_records(1)
 	var full: Dish = await g.add(spec)
 	var bare_spec := DishSpec.new()
 	bare_spec.number = 2
 	bare_spec.radius = 10000.0
-	bare_spec.limit = 1000
+	bare_spec.bup_limit = 1000
 	bare_spec.seed = 5
 	var bare: Dish = await g.add(bare_spec)
 	bare.park()

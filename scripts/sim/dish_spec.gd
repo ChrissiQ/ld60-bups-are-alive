@@ -6,11 +6,13 @@ extends RefCounted
 
 var number := 1  ## the dish's number (its name, and what a birth event carries); never reused in a game
 var radius := 3000.0  ## µm
-var resolution := StartConditions.MIN_NUTRIENT_RESOLUTION  ## the most grid squares across the nutrient grid (as StartConditions.nutrient_resolution)
-var limit := StartConditions.DEFAULT_BUP_LIMIT
+var nutrient_resolution := StartConditions.MIN_NUTRIENT_RESOLUTION  ## the most grid squares across the nutrient grid (as StartConditions.nutrient_resolution)
+var bup_limit := StartConditions.DEFAULT_BUP_LIMIT  ## the most bups the dish holds (as StartConditions.bup_limit)
 var seed := 0  ## the dish's random seed; 0: derived from the world's seed and the number
 var step := 0  ## the dish's own step at the start (0 for a new dish)
-var flags := 0  ## DP_FLAGS bits the dish asks for (GpuLayout.DPF_STATIONARY, DPF_DEATH_HUSKS, DPF_PLANKTON_HUSKS); the core adds its own
+var stationary_phase := false  ## starving bups stop growing, shrink and die (as StartConditions.stationary_phase)
+var death_husks := false  ## a dead bup leaves a husk (as StartConditions.death_husks)
+var plankton_husks := false  ## a dead plankton leaves a husk (as StartConditions.plankton_husks)
 var nutrient_density := 32.0  ## units of nutrient in each mm² at the start (StartConditions.nutrient_density)
 var feed_density := 0.0  ## units fed in to each mm² every hour (StartConditions.feed_density)
 var bloom_density := 0.0  ## plankton in each mm² every sim-day: the dish's DishWorld's, which the core does not hold
@@ -31,10 +33,16 @@ func diffusion() -> float:
 	return Biology.WATER_DIFFUSION / medium_thickness
 
 
+## The DP_FLAGS bits the switches make (GpuLayout.DPF_STATIONARY, DPF_DEATH_HUSKS, DPF_PLANKTON_HUSKS); the core adds its own.
+func flag_bits() -> int:
+	return (int(stationary_phase) << GpuLayout.DPF_STATIONARY) | (int(death_husks) << GpuLayout.DPF_DEATH_HUSKS) | (int(plankton_husks) << GpuLayout.DPF_PLANKTON_HUSKS)
+
+
 ## The spec as plain data (a DishBlob keeps it).
 func to_dict() -> Dictionary:
 	return {
-		"number": number, "radius": radius, "resolution": resolution, "limit": limit, "seed": seed, "step": step, "flags": flags,
+		"number": number, "radius": radius, "nutrient_resolution": nutrient_resolution, "bup_limit": bup_limit, "seed": seed, "step": step,
+		"stationary_phase": stationary_phase, "death_husks": death_husks, "plankton_husks": plankton_husks,
 		"nutrient_density": nutrient_density, "feed_density": feed_density, "bloom_density": bloom_density, "upkeep_factor": upkeep_factor,
 		"medium_thickness": medium_thickness, "patch_seed": patch_seed, "patchiness": patchiness, "cloud_quota": cloud_quota,
 		"husk_quota": husk_quota, "noise_reference": noise_reference,

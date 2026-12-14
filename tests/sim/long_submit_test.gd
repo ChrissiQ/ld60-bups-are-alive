@@ -28,9 +28,9 @@ func _init() -> void:
 		quit(0)
 		return
 	var x := Scenario.small(15000, 1500.0).seed(5)
-	x.limit = 30000
+	x.bup_limit = 30000
 	var y := Scenario.small(100000, 4000.0).seed(6)
-	y.limit = 200000
+	y.bup_limit = 200000
 	var alone := SimHarness.make([x.copy()]).step(20)
 	var r: Dictionary = alone.step_whole(K)
 	TestUtil.show(int(r["steps"]) == K and not r.get("failed", false) and alone.core.unfinished == 0, "alone, the %d steps ran in a submit of %d ms, nothing unfinished (%d)" % [K, int(r.get("submit_usec_most", 0)) / 1000, alone.core.unfinished])

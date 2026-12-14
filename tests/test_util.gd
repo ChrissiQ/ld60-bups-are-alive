@@ -49,7 +49,7 @@ static func use_fake_world(tree: SceneTree) -> FakeWorld:
 ## A dish of 300 µm radius: tests that place things by hand count on a small, fine grid.
 static func small_start() -> StartConditions:
 	var start := StartConditions.new()
-	start.dish_radius = 300.0
+	start.radius = 300.0
 	start.bup_limit = Dish.cap_for(300.0)
 	start.stationary_phase = false  # (the tests that use this dish pin the model's other rules, among them that a bup with no energy dies at once)
 	return start

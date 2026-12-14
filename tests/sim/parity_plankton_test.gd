@@ -35,7 +35,7 @@ func _run() -> void:
 	var spec := DishSpec.new()
 	spec.number = 1
 	spec.radius = 20000.0
-	spec.limit = 1000
+	spec.bup_limit = 1000
 	spec.seed = 17
 	spec.nutrient_density = 0.0
 	var d: Dish = await g.add(spec)

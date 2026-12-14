@@ -64,11 +64,11 @@ var world: WorldClient = null  ## the simulation's world (SimService's, taken wh
 var row := -1  ## the dish's row in the world (-1: not in it: not struck yet, frozen, refused or gone)
 var number := 0  ## the dish's world number, as its bups' ids and its pins carry it (never reused in a game; the screen shows the dish by a number of its own); the screen sets it before `strike` (0 is taken as 1)
 var radius := DEFAULT_RADIUS  ## physical size of the dish; it changes only with a new dish (`strike`, a load) or `resize_to`
-var resolution := StartConditions.MIN_NUTRIENT_RESOLUTION  ## the most grid squares across its nutrient grid (StartConditions.nutrient_resolution)
+var nutrient_resolution := StartConditions.MIN_NUTRIENT_RESOLUTION  ## the most grid squares across its nutrient grid (StartConditions.nutrient_resolution)
 var bup_limit := StartConditions.DEFAULT_BUP_LIMIT:  ## the most bups the dish holds (chosen once every mechanic is open)
 	set(value):
 		bup_limit = clampi(value, 1, StartConditions.MAX_BUP_LIMIT)
-		_send_params({"limit": bup_limit})
+		_send_params({"bup_limit": bup_limit})
 var nutrients_placed := 0  ## how many units of nutrient the player has dropped in by hand
 var sources: Array[NutrientSource]:  ## the sources, as the newest copy of the dish's world has them (their positions global)
 	get:
@@ -86,15 +86,15 @@ var bloom_density := 0.0:  ## plankton appearing in each mm² of the dish every 
 var death_husks := false:  ## a dead bup leaves a husk that leaks its nutrient back over Biology.HUSK_SECONDS instead of giving it back at once (see StartConditions.death_husks)
 	set(value):
 		death_husks = value
-		_send_params({"flags": _flags()})
+		_send_params({"death_husks": death_husks})
 var plankton_husks := false:  ## a plankton that dies leaves a husk instead of bursting into a cloud (see StartConditions.plankton_husks)
 	set(value):
 		plankton_husks = value
-		_send_params({"flags": _flags()})
+		_send_params({"plankton_husks": plankton_husks})
 var stationary_phase := false:  ## starving bups stop growing, shrink and die at a constant rate (Biology.STARVE_*) instead of dying when the reserve is gone (see StartConditions.stationary_phase)
 	set(value):
 		stationary_phase = value
-		_send_params({"flags": _flags()})
+		_send_params({"stationary_phase": stationary_phase})
 var upkeep_factor := 1.0:  ## multiplies what staying alive costs every bup (its base and per-mass maintenance)
 	set(value):
 		upkeep_factor = clampf(value, StartConditions.MIN_UPKEEP_FACTOR, StartConditions.MAX_UPKEEP_FACTOR)
@@ -381,11 +381,6 @@ func _reset_runtime_state() -> void:
 	history.reset()
 
 
-## The DP_FLAGS bits of the dish's switches.
-func _flags() -> int:
-	return (int(stationary_phase) << GpuLayout.DPF_STATIONARY) | (int(death_husks) << GpuLayout.DPF_DEATH_HUSKS) | (int(plankton_husks) << GpuLayout.DPF_PLANKTON_HUSKS)
-
-
 ## A running dish's settings change from its next step (nothing is sent before it is in the world).
 func _send_params(params: Dictionary) -> void:
 	if row >= 0:
@@ -408,8 +403,8 @@ func strike(start: StartConditions = null) -> void:
 	flash = 1.0
 	_edited()
 	nutrients_placed = 0
-	radius = clampf(start.dish_radius, StartConditions.MIN_SIM_RADIUS, StartConditions.MAX_DISH_RADIUS)
-	resolution = clampi(start.nutrient_resolution, StartConditions.MIN_NUTRIENT_RESOLUTION, MemoryMode.max_resolution())  # (a dish is never made over low-memory mode's limits)
+	radius = clampf(start.radius, StartConditions.MIN_SIM_RADIUS, StartConditions.MAX_DISH_RADIUS)
+	nutrient_resolution = clampi(start.nutrient_resolution, StartConditions.MIN_NUTRIENT_RESOLUTION, MemoryMode.max_resolution())  # (a dish is never made over low-memory mode's limits)
 	medium_thickness = start.medium_thickness
 	bup_limit = mini(start.bup_limit, MemoryMode.max_bup_limit())
 	feed_density = start.feed_density
@@ -423,10 +418,12 @@ func strike(start: StartConditions = null) -> void:
 	var spec := DishSpec.new()
 	spec.number = _number()
 	spec.radius = radius
-	spec.resolution = resolution
-	spec.limit = bup_limit
+	spec.nutrient_resolution = nutrient_resolution
+	spec.bup_limit = bup_limit
 	spec.seed = _seed
-	spec.flags = _flags()
+	spec.stationary_phase = stationary_phase
+	spec.death_husks = death_husks
+	spec.plankton_husks = plankton_husks
 	spec.nutrient_density = clampf(start.nutrient_density, 0.0, StartConditions.MAX_NUTRIENT_DENSITY)
 	spec.feed_density = feed_density
 	spec.bloom_density = bloom_density
@@ -487,18 +484,17 @@ func load_blob(blob: DishBlob) -> bool:
 	var spec := DishSpec.from_dict(blob.spec)
 	number = spec.number if spec.number > 0 else _number()
 	radius = spec.radius
-	resolution = spec.resolution
+	nutrient_resolution = spec.nutrient_resolution
 	medium_thickness = spec.medium_thickness
 	patch_seed = spec.patch_seed
 	_reset_runtime_state()
-	var flags := spec.flags
-	bup_limit = spec.limit
+	bup_limit = spec.bup_limit
 	feed_density = spec.feed_density
 	bloom_density = float(blob.world.get("bloom_density", spec.bloom_density))
 	upkeep_factor = spec.upkeep_factor
-	stationary_phase = ((flags >> GpuLayout.DPF_STATIONARY) & 1) == 1
-	death_husks = ((flags >> GpuLayout.DPF_DEATH_HUSKS) & 1) == 1
-	plankton_husks = ((flags >> GpuLayout.DPF_PLANKTON_HUSKS) & 1) == 1
+	stationary_phase = spec.stationary_phase
+	death_husks = spec.death_husks
+	plankton_husks = spec.plankton_husks
 	nutrients_placed = int(blob.host.get("nutrients_placed", 0))
 	row = _world().thaw(blob)
 	time = _world().latest().sim_time
@@ -548,7 +544,7 @@ func adopt(new_row: int, new_number: int, like: Dish) -> void:
 	_reset_runtime_state()
 	number = new_number
 	radius = like.radius
-	resolution = like.resolution
+	nutrient_resolution = like.nutrient_resolution
 	medium_thickness = like.medium_thickness
 	patch_seed = like.patch_seed
 	row = new_row
@@ -1259,7 +1255,7 @@ func can_place_at(world_pos: Vector2) -> bool:
 	var local := world_pos - global_position
 	if local.length() > radius:
 		return false
-	var n := DishGrid.squares_across(radius, resolution)
+	var n := DishGrid.squares_across(radius, nutrient_resolution)
 	var spacing := 2.0 * radius / n
 	var cell := Vector2(clampi(int((local.x + radius) / spacing), 0, n - 1), clampi(int((local.y + radius) / spacing), 0, n - 1))
 	return ((cell + Vector2(0.5, 0.5)) * spacing - Vector2(radius, radius)).length() <= radius

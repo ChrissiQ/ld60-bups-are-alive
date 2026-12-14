@@ -7,7 +7,7 @@ const TEMP := "user://test_free_settings.json"
 
 
 func _same(a: StartConditions, b: StartConditions) -> bool:
-	return a.bups == b.bups and a.nutrient_density == b.nutrient_density and is_equal_approx(a.feed_density, b.feed_density) and is_equal_approx(a.dish_radius, b.dish_radius)
+	return a.bups == b.bups and a.nutrient_density == b.nutrient_density and is_equal_approx(a.feed_density, b.feed_density) and is_equal_approx(a.radius, b.radius)
 
 
 func _write_raw(text: String) -> void:
@@ -59,7 +59,7 @@ func _init() -> void:
 	c.bups = 77
 	c.nutrient_density = 33
 	c.feed_density = 14.0
-	c.dish_radius = 4200.0
+	c.radius = 4200.0
 	TestUtil.check(c.save(), "save succeeds")
 	TestUtil.check(_same(StartConditions.load_saved(), c), "saved settings load back unchanged")
 
@@ -68,11 +68,11 @@ func _init() -> void:
 	TestUtil.check(_same(StartConditions.load_saved(), StartConditions.new()), "garbage file: defaults")
 	_write_raw("[1, 2, 3]")
 	TestUtil.check(_same(StartConditions.load_saved(), StartConditions.new()), "wrong JSON shape: defaults")
-	_write_raw('{"bups": "lots", "nutrient_density": [1], "feed_density": null, "dish_radius": {"x": 1}}')
+	_write_raw('{"bups": "lots", "nutrient_density": [1], "feed_density": null, "radius": {"x": 1}}')
 	TestUtil.check(_same(StartConditions.load_saved(), StartConditions.new()), "wrong value types: defaults")
-	_write_raw('{"bups": 99999, "nutrient_density": -5, "feed_density": 500, "dish_radius": 1}')
+	_write_raw('{"bups": 99999, "nutrient_density": -5, "feed_density": 500, "radius": 1}')
 	var clamped := StartConditions.load_saved()
-	TestUtil.check(clamped.bups == StartConditions.MAX_BUPS and clamped.nutrient_density == 0 and clamped.feed_density == StartConditions.MAX_FEED_DENSITY and clamped.dish_radius == StartConditions.MIN_DISH_RADIUS, "out-of-range values clamp")
+	TestUtil.check(clamped.bups == StartConditions.MAX_BUPS and clamped.nutrient_density == 0 and clamped.feed_density == StartConditions.MAX_FEED_DENSITY and clamped.radius == StartConditions.MIN_DISH_RADIUS, "out-of-range values clamp")
 	# The founders the player named and coloured are kept with the starting conditions, and cleaned up when read back.
 	var named := StartConditions.new()
 	named.bups = 3
@@ -143,7 +143,7 @@ func _init() -> void:
 
 	# The preview shows the plankton a bloom keeps floating, once the sliders have been still for a moment (not on every nudge).
 	var bloomy := StartConditions.new()
-	bloomy.dish_radius = 20000.0  # (a 20 mm dish: about 1,257 mm²)
+	bloomy.radius = 20000.0  # (a 20 mm dish: about 1,257 mm²)
 	bloomy.bloom_density = 0.5  # (about 628 a day, so about 26 floating at a time)
 	Session.free_start = bloomy
 	var preview: Control = load(Scenes.FREE_SETUP).instantiate()
@@ -256,7 +256,7 @@ func _init() -> void:
 	prev.bups = 31
 	prev.nutrient_density = 77
 	prev.feed_density = 12.0
-	prev.dish_radius = 3800.0
+	prev.radius = 3800.0
 	prev.save()
 	Session.free_start = StartConditions.load_saved()
 	var file_before := FileAccess.get_file_as_string(TEMP)
@@ -267,7 +267,7 @@ func _init() -> void:
 	TestUtil.check(reset_screen.bups_row.slider.value == 31 and is_equal_approx(reset_screen.dish_row.slider.value, 3.8), "setup opens on the saved preference")
 	reset_screen.reset_button.pressed.emit()
 	var d := StartConditions.new()
-	TestUtil.check(reset_screen.bups_row.slider.value == d.bups and reset_screen.nutrients_row.slider.value == d.nutrient_density and reset_screen.rate_row.slider.value == d.feed_density and is_equal_approx(reset_screen.dish_row.slider.value, d.dish_radius / 1000.0), "Reset to default puts the defaults in the sliders")
+	TestUtil.check(reset_screen.bups_row.slider.value == d.bups and reset_screen.nutrients_row.slider.value == d.nutrient_density and reset_screen.rate_row.slider.value == d.feed_density and is_equal_approx(reset_screen.dish_row.slider.value, d.radius / 1000.0), "Reset to default puts the defaults in the sliders")
 	TestUtil.check(FileAccess.get_file_as_string(TEMP) == file_before, "Reset doesn't touch the saved file")
 	TestUtil.check(_same(Session.free_start, prev), "Reset doesn't change the remembered preference")
 	reset_screen._back()  # backing out after a reset
@@ -288,7 +288,7 @@ func _init() -> void:
 	reopened.dish_row.slider.value = 5.0
 	TestUtil.check(not reopened.bups_row.reset_button.visible and not reopened.dish_row.reset_button.visible, "the rows have no reset icons of their own")
 	reopened.reset_button.pressed.emit()
-	TestUtil.check(reopened.bups_row.slider.value == d.bups and reopened.nutrients_row.slider.value == d.nutrient_density and reopened.rate_row.slider.value == d.feed_density and is_equal_approx(reopened.dish_row.slider.value, d.dish_radius / 1000.0), "the reset puts every slider at its default")
+	TestUtil.check(reopened.bups_row.slider.value == d.bups and reopened.nutrients_row.slider.value == d.nutrient_density and reopened.rate_row.slider.value == d.feed_density and is_equal_approx(reopened.dish_row.slider.value, d.radius / 1000.0), "the reset puts every slider at its default")
 	TestUtil.check(FileAccess.get_file_as_string(TEMP) == file_now, "the reset saves nothing")
 	TestUtil.check(reopened.reset_button.text == "Reset" and reopened.reset_button.icon != null and reopened.reset_button.tooltip_text == "Use defaults", "the reset is a labelled quiet button with a 'Use defaults' tooltip")
 	TestUtil.check(reopened.reset_button.focus_mode == Control.FOCUS_ALL, "the reset can be reached with Tab")
@@ -304,13 +304,13 @@ func _init() -> void:
 	for v in [reopened.bups_row.value_field, reopened.dish_row.value_field]:
 		TestUtil.check(v.global_position.x + v.size.x <= box_right, "%s stays inside the box" % v.name)
 	# A saved value off the slider's step grid: what is shown, previewed and played must agree.
-	_write_raw('{"bups": 7, "nutrient_density": 33, "feed_density": 6.5, "dish_radius": 3050}')
+	_write_raw('{"bups": 7, "nutrient_density": 33, "feed_density": 6.5, "radius": 3050}')
 	Session.free_start = StartConditions.load_saved()
 	var off_grid: Control = load(Scenes.FREE_SETUP).instantiate()
 	root.add_child(off_grid)
 	await process_frame
 	TestUtil.check(off_grid._start.feed_density == off_grid.rate_row.value, "working copy takes the slider's rate (%s vs shown %s)" % [off_grid._start.feed_density, off_grid.rate_row.value])
-	TestUtil.check(is_equal_approx(off_grid._start.dish_radius, off_grid.dish_row.value * 1000.0), "working copy takes the slider's radius (%s vs shown %s)" % [off_grid._start.dish_radius, off_grid.dish_row.value])
+	TestUtil.check(is_equal_approx(off_grid._start.radius, off_grid.dish_row.value * 1000.0), "working copy takes the slider's radius (%s vs shown %s)" % [off_grid._start.radius, off_grid.dish_row.value])
 	TestUtil.check(off_grid._start.bups == int(off_grid.bups_row.value) and off_grid._start.nutrient_density == int(off_grid.nutrients_row.value), "bups and nutrients agree too")
 	off_grid.queue_free()
 	Session.free_start = StartConditions.load_saved()

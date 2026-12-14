@@ -212,7 +212,8 @@ func resize(row: int, radius: float, resolution := -1) -> SimReply:
 	return _send(SimCommand.KIND_RESIZE, {"row": row, "radius": radius, "resolution": resolution}, true)
 
 
-## Changes a running dish's settings from its next step (`params`: bloom_density, feed_density, upkeep_factor, limit, flags: DishSpec's names).
+## Changes a running dish's settings from its next step (`params`: bloom_density, feed_density, upkeep_factor, bup_limit, and the switches
+## stationary_phase, death_husks, plankton_husks: DishSpec's names).
 func set_params(row: int, params: Dictionary) -> void:
 	_send(SimCommand.KIND_SET_PARAMS, {"row": row, "params": params.duplicate()})
 

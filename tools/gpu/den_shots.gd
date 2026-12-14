@@ -40,7 +40,7 @@ func _run() -> void:
 	var off_only := args.size() > 2 and args[2] == "off"  ## only the density-off shots (the picture without density mode)
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(out))
 	var start := StartConditions.new()
-	start.dish_radius = 90000.0
+	start.radius = 90000.0
 	start.bups = count
 	start.bup_limit = mini(int(count * 1.05) + 10, StartConditions.MAX_BUP_LIMIT)
 	start.nutrient_density = 4.0

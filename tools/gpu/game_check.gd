@@ -92,7 +92,7 @@ func _initialize() -> void:
 
 func _start() -> StartConditions:
 	var s := StartConditions.new()
-	s.dish_radius = 10000.0
+	s.radius = 10000.0
 	s.bups = 250
 	s.bup_limit = 100000
 	s.nutrient_density = 32.0
@@ -103,7 +103,7 @@ func _start() -> StartConditions:
 		s.bup_limit = int(args[3]) if args.size() > 3 else 100000
 		s.feed_density = float(args[4]) if args.size() > 4 else 0.0
 		s.bloom_density = float(args[5]) if args.size() > 5 else 2.0
-		s.dish_radius = 90000.0
+		s.radius = 90000.0
 		s.nutrient_density = 4.0 if s.feed_density <= 0.0 else 32.0
 	s.spread_founders()
 	return s
@@ -549,7 +549,9 @@ func _perf(bups: int, radius: float, speed: float, seconds: float, played := fal
 	var spec: DishSpec = gates.filled_spec(bups, radius)
 	if played:
 		spec.medium_thickness = StartConditions.DEFAULT_MEDIUM_THICKNESS
-		spec.flags = (1 << GpuLayout.DPF_STATIONARY) | (1 << GpuLayout.DPF_DEATH_HUSKS) | (1 << GpuLayout.DPF_PLANKTON_HUSKS)
+		spec.stationary_phase = true
+		spec.death_husks = true
+		spec.plankton_husks = true
 	var d: Dish = await g.add(spec)
 	var view := g.camera.get_viewport_rect().size
 	g.look_at(d, minf(view.x, view.y) * 0.5 / radius)

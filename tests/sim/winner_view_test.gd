@@ -57,7 +57,7 @@ func _run() -> void:
 		await process_frame
 	print("window: mode %d size %s viewport %s" % [DisplayServer.window_get_mode(), DisplayServer.window_get_size(), root.size])
 	var start := TestUtil.small_start()
-	start.dish_radius = 1500.0
+	start.radius = 1500.0
 	start.bup_limit = 3000
 	start.bups = BUPS
 	start.founders = []

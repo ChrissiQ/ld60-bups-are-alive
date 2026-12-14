@@ -31,7 +31,6 @@ static func _spec(number: int, radius: float) -> DishSpec:
 	spec.number = number
 	spec.radius = radius
 	spec.seed = 5 + number
-	spec.flags = 0
 	spec.patchiness = 0.0
 	spec.nutrient_density = 32.0
 	return spec

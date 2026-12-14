@@ -33,7 +33,7 @@ const MAX_UPKEEP_FACTOR := 100.0  ## the most the cost of staying alive is raise
 ## `scope`: "game" (held once for the game), "dish" (per dish) or "start" (read when a dish is struck).
 ## `live`: a running dish takes a change through `set_params`.
 const SETTINGS := {
-	"dish_radius": {"run": [MIN_SIM_RADIUS, MAX_DISH_RADIUS], "chosen": [MIN_DISH_RADIUS, MAX_DISH_RADIUS], "scope": "dish", "live": false},
+	"radius": {"run": [MIN_SIM_RADIUS, MAX_DISH_RADIUS], "chosen": [MIN_DISH_RADIUS, MAX_DISH_RADIUS], "scope": "dish", "live": false},
 	"bup_limit": {"run": [1, MAX_BUP_LIMIT], "chosen": [MIN_BUP_LIMIT, MAX_BUP_LIMIT], "scope": "dish", "live": true},
 	"feed_density": {"run": [0.0, MAX_FEED_DENSITY], "chosen": [0.0, MAX_FEED_DENSITY], "scope": "dish", "live": true},
 	"bloom_density": {"run": [0.0, MAX_BLOOM_DENSITY], "chosen": [0.0, MAX_BLOOM_DENSITY], "scope": "dish", "live": true},
@@ -52,7 +52,7 @@ var bups := 4
 var nutrient_density := 32.0  ## units of nutrient in each mm² of the dish at the start, spread evenly: enough that a few founders grow past the first goal (1,000 bups) with room to spare ([measured] at 10 mm radius, 10,000 units in all, about this much: all of 110 runs reached 1,000, at about 25-27 sim-hours; twice the nutrient gets there in about 12). A density, not a total, so the dish can be made any size without choosing the nutrient again.
 var feed_density := 0.0  ## units of nutrient fed in to each mm² of the dish every hour, spread evenly (none by default: the starting nutrient is the medium they begin in)
 var bloom_density := 0.0  ## plankton appearing in each mm² of the dish every sim-day, at random places, each bursting into nutrient some time later (a density, like the nutrient and the feed, so the dish can be any size without choosing it again)
-var dish_radius := DEFAULT_RADIUS  ## physical size of the dish
+var radius := DEFAULT_RADIUS  ## physical size of the dish
 var medium_thickness := DEFAULT_MEDIUM_THICKNESS  ## how many times thicker than water the medium is: the nutrient spreads that many times slower in it (swimming is not slowed). An advanced option
 var nutrient_resolution := MIN_NUTRIENT_RESOLUTION  ## grid squares across the dish's nutrient grid: more shows small nutrient clouds true in a big dish (a cell is the dish's width over this) and slows the simulation
 ## What the player chose for the founders, in order: {"name": "", "color": "#rrggbb"}. Founders beyond the list, and

@@ -775,7 +775,7 @@ func _published(v: ViewRequest, out: Dictionary, husks: Variant, t0: float, d: f
 		_field_version += 1
 		var f := FieldViewInfo.new()  # (a new one: the snapshots hand the last one out to the main thread)
 		var s := _core.spec_of(v.row)
-		f.n = DishGrid.squares_across(s.radius, s.resolution)
+		f.n = DishGrid.squares_across(s.radius, s.nutrient_resolution)
 		var same := _field_view != null and _field_view.n == f.n  # (a kind not written this time keeps its last picture, of the same grid)
 		f.texture_index = out.get("haze", _field_view.texture_index if same else -1)
 		f.seq = _core.publish_seq if out.has("haze") else (_field_view.seq if same else 0)
@@ -1055,8 +1055,8 @@ func _epoch_of(client: int) -> int:
 ## plankton: [Vector2]}).
 func _new_world(s: DishSpec, start: Dictionary) -> DishWorld:
 	var w := DishWorld.new(s.radius, s.seed)
-	w.set_medium(s.diffusion(), 2.0 * s.radius / DishGrid.squares_across(s.radius, s.resolution), Medium.CLOUD_HANDOVER, Medium.NUTRIENT_ENERGY)
-	w.plankton_husks = ((s.flags >> GpuLayout.DPF_PLANKTON_HUSKS) & 1) == 1
+	w.set_medium(s.diffusion(), 2.0 * s.radius / DishGrid.squares_across(s.radius, s.nutrient_resolution), Medium.CLOUD_HANDOVER, Medium.NUTRIENT_ENERGY)
+	w.plankton_husks = s.plankton_husks
 	w.time = governor.clock
 	w.set_bloom(s.bloom_density)
 	for src: Dictionary in start.get("sources", []):
@@ -1160,14 +1160,14 @@ func _pipette(client: int, centre: Vector2, radius: float, dest: int, reply: Sim
 
 
 static func _grid_key(s: DishSpec) -> Array:
-	return [s.radius, s.resolution, s.patchiness, s.patch_seed]
+	return [s.radius, s.nutrient_resolution, s.patchiness, s.patch_seed]
 
 
 ## {task, made}: `spec`'s grid being made on the worker pool (made["grid"] once the task is done).
 func _grid_task(spec: DishSpec) -> Dictionary:
 	var made := {}
 	var task := WorkerThreadPool.add_task(func() -> void:
-		made["grid"] = DishGrid.make(spec.radius, spec.resolution, spec.patchiness, spec.patch_seed)
+		made["grid"] = DishGrid.make(spec.radius, spec.nutrient_resolution, spec.patchiness, spec.patch_seed)
 		queue.wake())
 	return {"task": task, "made": made}
 
@@ -1234,8 +1234,8 @@ func _retarget(client: int, asked_number: int, centre: Vector2, radius: float, d
 			reply.complete({"new_row": dest, "number": number, "moved": moved, "ids": ids, "pass_ms": pass_ms, "lineage": ticket}))
 
 
-## A running dish's settings: the bloom is its world's; the feed, upkeep_factor, limit and flags the core's (SimCore.set_params), and the
-## flags' plankton husks the world's too.
+## A running dish's settings: the bloom is its world's; the feed, upkeep_factor, bup_limit and the switches the core's (SimCore.set_params), and the
+## plankton husks switch the world's too.
 func _set_params(client: int, params: Dictionary) -> void:
 	var dish: MappedDish = _dishes.get(client)
 	if dish == null:
@@ -1245,8 +1245,8 @@ func _set_params(client: int, params: Dictionary) -> void:
 	if params.has("bloom_density"):
 		w.set_bloom(float(params["bloom_density"]))
 		core_params.erase("bloom_density")
-	if params.has("flags"):
-		w.plankton_husks = ((int(params["flags"]) >> GpuLayout.DPF_PLANKTON_HUSKS) & 1) == 1
+	if params.has("plankton_husks"):
+		w.plankton_husks = bool(params["plankton_husks"])
 	var rest := _core.set_params(dish.core_row, core_params)
 	if not rest.is_empty():
 		_error("set_params %s: no such setting" % [rest])
@@ -1280,7 +1280,7 @@ func _resize(client: int, radius: float, resolution: int, reply: SimReply) -> vo
 			if (p["pos"] as Vector2).length() > radius:
 				w.apply({"op": "remove_plankton", "pos": p["pos"], "radius": 0.0})
 	w.radius = radius
-	w.set_medium(s.diffusion(), 2.0 * radius / DishGrid.squares_across(radius, s.resolution), Medium.CLOUD_HANDOVER, Medium.NUTRIENT_ENERGY)
+	w.set_medium(s.diffusion(), 2.0 * radius / DishGrid.squares_across(radius, s.nutrient_resolution), Medium.CLOUD_HANDOVER, Medium.NUTRIENT_ENERGY)
 	dish.world_dirty = true
 	var deaths: PackedByteArray = res["deaths"]
 	var now := governor.clock - _game_began

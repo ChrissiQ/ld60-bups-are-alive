@@ -33,7 +33,7 @@ func _run() -> void:
 		TestUtil.finish(self, "OK parity_history_test")
 		return
 	var start := StartConditions.new()
-	start.dish_radius = 10000.0
+	start.radius = 10000.0
 	start.bups = 200
 	start.bup_limit = 20000
 	start.nutrient_density = 32.0

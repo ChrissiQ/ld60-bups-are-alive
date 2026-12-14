@@ -57,7 +57,7 @@ func _ready() -> void:
 	nutrients_row.configure(0, StartConditions.MAX_NUTRIENT_DENSITY, 1, defaults.nutrient_density, Strings.t("free_setup.unit_nutrient"))
 	rate_row.configure(0, StartConditions.MAX_FEED_DENSITY, 0.1, defaults.feed_density, Strings.t("free_setup.unit_feed"))
 	bloom_row.configure(0, StartConditions.MAX_BLOOM_DENSITY, Dish.BLOOM_DENSITY_STEP, defaults.bloom_density, Strings.t("free_setup.unit_bloom"))
-	dish_row.configure(StartConditions.MIN_DISH_RADIUS / StartConditions.UM_PER_MM, StartConditions.MAX_DISH_RADIUS / StartConditions.UM_PER_MM, 0.1, defaults.dish_radius / StartConditions.UM_PER_MM, Strings.t("ui.mm_unit"))  # the dish is chosen in mm; the simulation works in µm
+	dish_row.configure(StartConditions.MIN_DISH_RADIUS / StartConditions.UM_PER_MM, StartConditions.MAX_DISH_RADIUS / StartConditions.UM_PER_MM, 0.1, defaults.radius / StartConditions.UM_PER_MM, Strings.t("ui.mm_unit"))  # the dish is chosen in mm; the simulation works in µm
 	detail_row.configure(StartConditions.MIN_NUTRIENT_RESOLUTION, most_detail, StartConditions.NUTRIENT_RESOLUTION_STEP, defaults.nutrient_resolution, Strings.t("free_setup.unit_detail"))
 	thickness_row.configure(StartConditions.MIN_MEDIUM_THICKNESS, StartConditions.MAX_MEDIUM_THICKNESS, 1, defaults.medium_thickness, Strings.t("free_setup.unit_thickness"))
 	limit_row.configure(StartConditions.MIN_BUP_LIMIT, most_limit, 1, defaults.bup_limit)
@@ -65,7 +65,7 @@ func _ready() -> void:
 	nutrients_row.value = _start.nutrient_density
 	rate_row.value = _start.feed_density
 	bloom_row.value = _start.bloom_density
-	dish_row.value = _start.dish_radius / StartConditions.UM_PER_MM
+	dish_row.value = _start.radius / StartConditions.UM_PER_MM
 	detail_row.value = _start.nutrient_resolution
 	thickness_row.value = _start.medium_thickness
 	limit_row.value = _start.bup_limit
@@ -75,7 +75,7 @@ func _ready() -> void:
 	_start.nutrient_density = nutrients_row.value
 	_start.feed_density = rate_row.value
 	_start.bloom_density = bloom_row.value
-	_start.dish_radius = snappedf(dish_row.value * StartConditions.UM_PER_MM, 1.0)
+	_start.radius = snappedf(dish_row.value * StartConditions.UM_PER_MM, 1.0)
 	_start.nutrient_resolution = int(detail_row.value)
 	_start.medium_thickness = thickness_row.value
 	_start.bup_limit = int(limit_row.value)
@@ -83,7 +83,7 @@ func _ready() -> void:
 	nutrients_row.value_changed.connect(func(v: float) -> void: _start.nutrient_density = v; _refresh())
 	rate_row.value_changed.connect(func(v: float) -> void: _start.feed_density = v; _refresh())
 	bloom_row.value_changed.connect(func(v: float) -> void: _start.bloom_density = v; _refresh())
-	dish_row.value_changed.connect(func(v: float) -> void: _start.dish_radius = snappedf(v * StartConditions.UM_PER_MM, 1.0); _refresh())
+	dish_row.value_changed.connect(func(v: float) -> void: _start.radius = snappedf(v * StartConditions.UM_PER_MM, 1.0); _refresh())
 	detail_row.value_changed.connect(func(v: float) -> void: _start.nutrient_resolution = int(v); _refresh(); _update_advanced_label())
 	thickness_row.value_changed.connect(func(v: float) -> void: _start.medium_thickness = v; _refresh(); _update_advanced_label())
 	stationary_toggle.set_pressed_no_signal(_start.stationary_phase)
@@ -251,7 +251,7 @@ func _dish_center() -> Vector2:
 
 func _process(_delta: float) -> void:
 	dish.visible = _preview_fits()
-	var scale_now := Vector2.ONE * minf(1.0, _preview_radius() / _start.dish_radius)
+	var scale_now := Vector2.ONE * minf(1.0, _preview_radius() / _start.radius)
 	if not dish.scale.is_equal_approx(scale_now):
 		dish.scale = scale_now
 		dish.queue_redraw()
@@ -268,7 +268,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _refresh() -> void:
-	dish.scale = Vector2.ONE * minf(1.0, _preview_radius() / _start.dish_radius)
+	dish.scale = Vector2.ONE * minf(1.0, _preview_radius() / _start.radius)
 	# Preview the real thing: the same strike() the game will call.
 	dish.set_seed(PREVIEW_SEED)
 	dish.strike(_start)

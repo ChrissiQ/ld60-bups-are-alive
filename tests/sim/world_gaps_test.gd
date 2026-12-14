@@ -69,12 +69,12 @@ func _init() -> void:
 	TestUtil.finish(self, "OK world_gaps_test")
 
 
-static func _spec(number: int, radius: float, flags := 0) -> DishSpec:
+static func _spec(number: int, radius: float, plankton_husks := false) -> DishSpec:
 	var spec := DishSpec.new()
 	spec.number = number
 	spec.radius = radius
 	spec.seed = 5 + number
-	spec.flags = flags
+	spec.plankton_husks = plankton_husks
 	spec.patchiness = 0.0
 	spec.nutrient_density = 32.0
 	return spec
@@ -138,9 +138,8 @@ static func _sorted(a: Array) -> Array:
 
 func _husks() -> void:
 	var core := SimCore.new()
-	var flags := 1 << GpuLayout.DPF_PLANKTON_HUSKS
-	var a := core.add_dish(_spec(1, 3000.0, flags))
-	var b := core.add_dish(_spec(2, 3000.0, flags))
+	var a := core.add_dish(_spec(1, 3000.0, true))
+	var b := core.add_dish(_spec(2, 3000.0, true))
 	core.run(1, 20.0, _plan({a: _husk_rows(300, 3000.0, 11), b: _husk_rows(50, 3000.0, 12)}))
 	var va := core.husk_view(a)
 	var vb := core.husk_view(b)
@@ -194,7 +193,7 @@ func _husks() -> void:
 
 func _many_husks() -> void:
 	var core := SimCore.new()
-	var row := core.add_dish(_spec(1, 45000.0, 1 << GpuLayout.DPF_PLANKTON_HUSKS))
+	var row := core.add_dish(_spec(1, 45000.0, true))
 	for k in 4:
 		core.run(1, 20.0, _plan({row: _husk_rows(50000, 45000.0, 100 + k)}))
 	var times: Array = []
@@ -216,7 +215,7 @@ func _many_husks() -> void:
 
 static func _grid_total(core: SimCore, row: int) -> float:
 	var blob := core.gather(row)
-	var n := DishGrid.squares_across(core.spec_of(row).radius, core.spec_of(row).resolution)
+	var n := DishGrid.squares_across(core.spec_of(row).radius, core.spec_of(row).nutrient_resolution)
 	var sp := 2.0 * core.spec_of(row).radius / n
 	var total := 0.0
 	for v: float in blob.conc:
@@ -261,7 +260,7 @@ func _drop_as_event() -> void:
 	for as_edit in [true, false]:
 		var core := SimCore.new()
 		var spec := _spec(1, 3000.0)
-		spec.limit = 4000
+		spec.bup_limit = 4000
 		spec.founders = Scenario.small(200, 3000.0).seed(9).founder_records(1)
 		var row := core.add_dish(spec)
 		core.run(5, 20.0)
@@ -282,7 +281,7 @@ func _gradient() -> void:
 	var core := SimCore.new()
 	var spec := _spec(1, 3000.0)
 	var row := core.add_dish(spec)
-	var n := DishGrid.squares_across(spec.radius, spec.resolution)
+	var n := DishGrid.squares_across(spec.radius, spec.nutrient_resolution)
 	var sp := 2.0 * spec.radius / n
 	var values := PackedFloat32Array()
 	values.resize(n * n)
@@ -301,7 +300,7 @@ func _lines() -> void:
 	var core := SimCore.new()
 	var spec := _spec(1, 3000.0)
 	var row := core.add_dish(spec)
-	var n := DishGrid.squares_across(spec.radius, spec.resolution)
+	var n := DishGrid.squares_across(spec.radius, spec.nutrient_resolution)
 	var sp := 2.0 * spec.radius / n
 	var b := 5e-11
 	var values := PackedFloat32Array()
@@ -330,7 +329,7 @@ func _wall() -> void:
 	var core := SimCore.new()
 	var spec := _spec(1, 3000.0)
 	var row := core.add_dish(spec)
-	var n := DishGrid.squares_across(spec.radius, spec.resolution)
+	var n := DishGrid.squares_across(spec.radius, spec.nutrient_resolution)
 	var sp := 2.0 * spec.radius / n
 	var c := 5.12e-4
 	var values := PackedFloat32Array()
@@ -383,7 +382,7 @@ static func _frames(thread: SimThread, frames: int, speed: float, paused := fals
 
 func _through_thread() -> void:
 	var thread := _start(null)
-	var spec := _spec(1, 3000.0, 1 << GpuLayout.DPF_PLANKTON_HUSKS)
+	var spec := _spec(1, 3000.0, true)
 	spec.founders = Scenario.small(20, 3000.0).seed(31).founder_records(1)
 	thread.submit(SimCommand.new(SimCommand.KIND_ADD_DISH, {"row": 0, "spec": spec}))
 	var rows := _husk_rows(300, 3000.0, 41)
@@ -452,8 +451,8 @@ func _through_thread() -> void:
 ## each [measured].
 func _husks_at_speed() -> void:
 	var thread := _start(null)
-	var spec := _spec(1, 45000.0, 1 << GpuLayout.DPF_PLANKTON_HUSKS)
-	spec.limit = 100000
+	var spec := _spec(1, 45000.0, true)
+	spec.bup_limit = 100000
 	spec.founders = Scenario.small(2000, 45000.0).seed(61).founder_records(1)
 	thread.submit(SimCommand.new(SimCommand.KIND_ADD_DISH, {"row": 0, "spec": spec}))
 	var made := SimReply.new()

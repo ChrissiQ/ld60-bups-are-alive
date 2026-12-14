@@ -1,13 +1,11 @@
 extends SceneTree
 ## Run: godot --headless --path . -s tests/settings_table_test.gd
 ## The SETTINGS table names each dish setting once. Every key is a StartConditions var of its kind (a switch where both ranges
-## are null, a number where a range says so), and every entry point brings an out-of-range value back to the table's range:
+## are null, a number where a range says so), every game and dish setting is a DishSpec var of the same kind and a key of its
+## to_dict, and every entry point brings an out-of-range value back to the table's range:
 ## from_dict to the chosen range, the Dish's setters and the codec to the run range — the codec refusing a radius or a
 ## resolution outside it rather than clamping (the saved grid is built for the size it holds). A row broken in the table fails
 ## a check here.
-
-## The dish's and the spec's name for the table keys they carry under another name.
-const DISH_NAME := {"dish_radius": "radius", "nutrient_resolution": "resolution"}
 
 ## The table keys a Dish holds with a setter that clamps to the run range (the others change only when the dish is struck or loaded).
 const DISH_SET := ["bup_limit", "feed_density", "bloom_density", "upkeep_factor"]
@@ -15,6 +13,8 @@ const DISH_SET := ["bup_limit", "feed_density", "bloom_density", "upkeep_factor"
 
 func _init() -> void:
 	_rows_are_vars()
+	_dish_keys_are_spec_vars()
+	_switch_bits()
 	_from_dict_to_chosen()
 	_dish_setters_to_run()
 	_codec_to_run()
@@ -43,6 +43,39 @@ func _rows_are_vars() -> void:
 		if not (row["scope"] in ["game", "dish", "start"]) or not (row["live"] is bool):
 			broken.append("%s: its scope or live is not one of the table's" % key)
 	TestUtil.check(broken.is_empty(), "every SETTINGS key is a StartConditions var of its kind%s" % ("" if broken.is_empty() else " (%s)" % [broken]))
+
+
+## Every game and dish setting is a DishSpec var of the same type as the StartConditions default, and a key of DishSpec.to_dict.
+func _dish_keys_are_spec_vars() -> void:
+	var fresh := StartConditions.new()
+	var spec := DishSpec.new()
+	var keys := spec.to_dict()
+	var broken: Array[String] = []
+	for key: String in StartConditions.SETTINGS:
+		if not (StartConditions.SETTINGS[key]["scope"] in ["game", "dish"]):
+			continue
+		var value: Variant = spec.get(key)
+		if value == null:
+			broken.append("%s: no DishSpec var" % key)
+			continue
+		if typeof(value) != typeof(fresh.get(key)):
+			broken.append("%s: a DishSpec %s, the table's a %s" % [key, type_string(typeof(value)), type_string(typeof(fresh.get(key)))])
+		if not keys.has(key):
+			broken.append("%s: not in DishSpec.to_dict()" % key)
+	TestUtil.check(broken.is_empty(), "every game and dish setting is a DishSpec var of its kind, in to_dict%s" % ("" if broken.is_empty() else " (%s)" % [broken]))
+
+
+## The three switches make the DP_FLAGS bits of the dish's switches, each its own bit and no other (the core adds its own).
+func _switch_bits() -> void:
+	var broken: Array[String] = []
+	var spec := DishSpec.new()
+	var bits := {"stationary_phase": GpuLayout.DPF_STATIONARY, "death_husks": GpuLayout.DPF_DEATH_HUSKS, "plankton_husks": GpuLayout.DPF_PLANKTON_HUSKS}
+	for key: String in bits:
+		spec.set(key, true)
+		if spec.flag_bits() != (1 << bits[key]):
+			broken.append("%s: the bits are %d, want %d" % [key, spec.flag_bits(), 1 << bits[key]])
+		spec.set(key, false)
+	TestUtil.check(broken.is_empty() and spec.flag_bits() == 0, "each switch makes its own DP_FLAGS bit and no other%s" % ("" if broken.is_empty() else " (%s)" % [broken]))
 
 
 ## from_dict brings a chosen number back to its range and keeps the default for what is not a number; a switch is kept only
@@ -75,13 +108,12 @@ func _dish_setters_to_run() -> void:
 	var broken: Array[String] = []
 	for key: String in DISH_SET:
 		var range: Array = StartConditions.SETTINGS[key]["run"]
-		var prop: String = DISH_NAME.get(key, key)
-		d.set(prop, range[1] + 1000)
-		if d.get(prop) != range[1]:
-			broken.append("%s: %s above the range read %s" % [key, prop, d.get(prop)])
-		d.set(prop, range[0] - 1000)
-		if d.get(prop) != range[0]:
-			broken.append("%s: %s below the range read %s" % [key, prop, d.get(prop)])
+		d.set(key, range[1] + 1000)
+		if d.get(key) != range[1]:
+			broken.append("%s: above the range read %s" % [key, d.get(key)])
+		d.set(key, range[0] - 1000)
+		if d.get(key) != range[0]:
+			broken.append("%s: below the range read %s" % [key, d.get(key)])
 	d.free()
 	TestUtil.check(broken.is_empty(), "the Dish's setters hold the run range%s" % ("" if broken.is_empty() else " (%s)" % [broken]))
 
@@ -94,11 +126,11 @@ func _codec_to_run() -> void:
 		var range: Variant = row["run"]
 		if range == null:
 			continue
-		var spec_key: String = DISH_NAME.get(key, key)
+		var spec_key := key
 		if not DishSpec.new().to_dict().has(spec_key):
 			continue  # (a start setting the spec does not carry: the founders' number, the tutorial)
 		var base := DishSpec.new().to_dict()
-		if key in ["dish_radius", "nutrient_resolution"]:
+		if key in ["radius", "nutrient_resolution"]:
 			var far := base.duplicate()
 			far[spec_key] = range[1] + 1000
 			if DishCodec._read_spec(far) != null:

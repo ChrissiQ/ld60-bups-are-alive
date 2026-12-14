@@ -67,7 +67,7 @@ func _limits_in_ranges() -> void:
 	var d := Dish.new()
 	root.add_child(d)
 	d.strike(start)
-	TestUtil.check(d.bup_limit == 500000 and d.resolution == 200, "a dish struck over the limits is made inside them")
+	TestUtil.check(d.bup_limit == 500000 and d.nutrient_resolution == 200, "a dish struck over the limits is made inside them")
 	d.change_limit(900000)
 	TestUtil.check(d.bup_limit == 500000, "change_limit stops at the most")
 	d.bup_limit = 800000

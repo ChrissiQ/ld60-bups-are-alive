@@ -60,8 +60,8 @@ func _blob() -> Dictionary:
 	var spec := DishSpec.new()
 	spec.number = NUMBER
 	spec.radius = 300.0
-	spec.resolution = StartConditions.MIN_NUTRIENT_RESOLUTION
-	spec.limit = 1000
+	spec.nutrient_resolution = StartConditions.MIN_NUTRIENT_RESOLUTION
+	spec.bup_limit = 1000
 	spec.seed = 9223372036854775000  # (past a double's 53 bits)
 	spec.step = 4321
 	spec.feed_density = 9.1
@@ -72,7 +72,7 @@ func _blob() -> Dictionary:
 	blob.records = _random_bytes(rng, 5 * GpuLayout.RECORD_BYTES)
 	blob.dstate = _random_bytes(rng, GpuLayout.DS_WORDS * 4)
 	blob.dstate.encode_u32(GpuLayout.DS_COUNT * 4, 5)
-	var n := DishGrid.squares_across(spec.radius, spec.resolution)
+	var n := DishGrid.squares_across(spec.radius, spec.nutrient_resolution)
 	blob.conc = _random_floats(rng, n * n)
 	blob.conc2 = _random_floats(rng, n * n)
 	blob.dplo = _random_bytes(rng, n * n * 4)
@@ -247,7 +247,7 @@ func _refusals(written: Dictionary) -> void:
 	var meta_edits := {
 		"a radius out of range": func(m: Dictionary) -> void: m["spec"]["radius"] = 1.0e9,
 		"a radius that is not finite": func(m: Dictionary) -> void: m["spec"]["radius"] = INF,
-		"a spec number missing": func(m: Dictionary) -> void: m["spec"].erase("limit"),
+		"a spec number missing": func(m: Dictionary) -> void: m["spec"].erase("bup_limit"),
 		"a world number that is not finite": func(m: Dictionary) -> void: m["world"]["time"] = NAN,
 		"a world number missing": func(m: Dictionary) -> void: m["world"].erase("rng_state"),
 		"a plankton with no place": func(m: Dictionary) -> void: m["world"]["plankton"][0].erase("pos"),
@@ -277,7 +277,7 @@ func _refusals(written: Dictionary) -> void:
 func _safe_values(original: DishBlob) -> void:
 	var edited := DishBlob.new()
 	edited.spec = original.spec.duplicate()
-	edited.spec["limit"] = 0
+	edited.spec["bup_limit"] = 0
 	edited.spec["upkeep_factor"] = 1000.0
 	edited.spec["feed_density"] = -3.0
 	edited.spec["medium_thickness"] = 1000.0
@@ -287,7 +287,7 @@ func _safe_values(original: DishBlob) -> void:
 	TestUtil.check(back != null, "out-of-range limit, upkeep, feed and medium are not refused")
 	if back == null:
 		return
-	TestUtil.check(back.spec["limit"] == 5, "a limit of 0 with 5 bups reads as 5 (%s)" % back.spec["limit"])
+	TestUtil.check(back.spec["bup_limit"] == 5, "a limit of 0 with 5 bups reads as 5 (%s)" % back.spec["bup_limit"])
 	TestUtil.check(back.spec["upkeep_factor"] == 100.0, "an upkeep of 1000 reads as 100 (%s)" % back.spec["upkeep_factor"])
 	TestUtil.check(back.spec["feed_density"] == 0.0, "a feed of -3 reads as 0 (%s)" % back.spec["feed_density"])
 	TestUtil.check(back.spec["medium_thickness"] == StartConditions.MAX_MEDIUM_THICKNESS, "a medium of 1000 reads as %s (%s)" % [StartConditions.MAX_MEDIUM_THICKNESS, back.spec["medium_thickness"]])

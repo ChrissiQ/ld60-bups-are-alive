@@ -121,12 +121,12 @@ func _retired() -> Array:
 
 static func _spec(number: int, bups: int, seed_value: int, resolution := 100) -> DishSpec:
 	var s := Scenario.small(bups, 3000.0).seed(seed_value)
-	s.resolution = resolution
+	s.nutrient_resolution = resolution
 	var spec := DishSpec.new()
 	spec.number = number
 	spec.radius = s.radius
-	spec.resolution = s.resolution
-	spec.limit = s.limit
+	spec.nutrient_resolution = s.nutrient_resolution
+	spec.bup_limit = s.bup_limit
 	spec.seed = s.seed_value
 	spec.nutrient_density = s.nutrient_density
 	spec.founders = s.founder_records(number)

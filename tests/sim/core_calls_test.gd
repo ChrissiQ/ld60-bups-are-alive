@@ -6,7 +6,7 @@ extends SceneTree
 ## Expected values [derived unless marked]:
 ## R  reads: `records`, `live_ids` (the `pool_ids` kernel) and `gather`'s field equal what a straight `buffer_get_data` of the same range
 ##    gives, byte for byte, after 20 steps of a dish of 60 founders beside another dish (a read copies the bytes, nothing else).
-## P  set_params: a dish struck with spec Y (feed 0, upkeep_factor 1, limit 1000, no flags) and given X (feed 5, upkeep_factor 1.3, limit 400,
+## P  set_params: a dish struck with spec Y (feed 0, upkeep_factor 1, bup limit 1000, no switches) and given X (feed 5, upkeep_factor 1.3, bup limit 400,
 ##    stationary and death husks) by set_params before its first step runs as the dish struck with X: 0 differing words after 40 steps
 ##    (records, field, clouds, husks, DSTATE but the start, events, stats) [derived: the same DISHP words, the cap the limit's since the
 ##    count is far below it]; Y left alone differs (so the comparison can see it); giving X's own values again after 20 steps changes
@@ -78,10 +78,10 @@ static func _spec(number: int, s: Scenario) -> DishSpec:
 	var spec := DishSpec.new()
 	spec.number = number
 	spec.radius = s.radius
-	spec.resolution = s.resolution
-	spec.limit = s.limit
+	spec.nutrient_resolution = s.nutrient_resolution
+	spec.bup_limit = s.bup_limit
 	spec.seed = s.seed_value
-	spec.flags = s.dish_flags()
+	s.switches_to(spec)
 	spec.nutrient_density = s.nutrient_density
 	spec.feed_density = s.feed_density
 	spec.founders = s.founder_records(number)
@@ -115,9 +115,9 @@ func _set_params() -> void:
 	y.nutrient_density = 2.0
 	var x := y.copy()
 	x.feed_density = 5.0
-	x.limit = 400
-	x.with_flags({"stationary": true, "death_husks": true})
-	var want := {"feed_density": 5.0, "upkeep_factor": 1.3, "limit": 400, "flags": x.dish_flags()}
+	x.bup_limit = 400
+	x.with_flags({"stationary_phase": true, "death_husks": true})
+	var want := {"feed_density": 5.0, "upkeep_factor": 1.3, "bup_limit": 400, "stationary_phase": x.flag("stationary_phase"), "death_husks": x.flag("death_husks"), "plankton_husks": x.flag("plankton_husks")}
 	var cx := SimCore.new()
 	var sx := _spec(1, x)
 	sx.upkeep_factor = 1.3
@@ -141,14 +141,14 @@ func _set_params() -> void:
 	line = _diff(cx, rx, cw, rw)
 	TestUtil.show(line == "", "P giving X's own values again changes nothing%s" % (": " + line if line != "" else ""))
 	var spec := DishSpec.from_dict(cy.gather(ry).spec)
-	TestUtil.show(spec.feed_density == 5.0 and spec.upkeep_factor == 1.3 and spec.limit == 400 and spec.flags == x.dish_flags(), "P gather keeps the new settings")
+	TestUtil.show(spec.feed_density == 5.0 and spec.upkeep_factor == 1.3 and spec.bup_limit == 400 and spec.stationary_phase == x.flag("stationary_phase") and spec.death_husks == x.flag("death_husks") and spec.plankton_husks == x.flag("plankton_husks"), "P gather keeps the new settings")
 	TestUtil.show(cx.overflow() == 0 and cy.overflow() == 0, "P no overflow")
 	var past: Array[String] = []
 	for key: String in StartConditions.SETTINGS:
 		if not StartConditions.SETTINGS[key]["live"]:
 			continue
 		var range: Array = StartConditions.SETTINGS[key]["run"]
-		var param := "limit" if key == "bup_limit" else key
+		var param := key
 		for given: Array in [[range[0] - 1000, range[0]], [range[1] + 1000, range[1]]]:
 			var held: Variant
 			if key == "bloom_density":
@@ -328,7 +328,7 @@ func _refused() -> void:
 		spec.radius = 3000.0
 		spec.seed = 5
 		if kind == "husks":
-			spec.flags = 1 << GpuLayout.DPF_PLANKTON_HUSKS
+			spec.plankton_husks = true
 		var row := core.add_dish(spec)
 		core.run(1, 20.0)
 		limits.memory_budget_bytes = core.arena.bytes_now()
@@ -384,7 +384,7 @@ func _pipette_room() -> void:
 	limits.world_slots = 4096
 	var core := SimCore.new(limits)
 	var s := Scenario.small(3000, 3000.0).seed(7)
-	s.limit = 3000
+	s.bup_limit = 3000
 	var row := core.add_dish(_spec(1, s))
 	var used := core.world_word(GpuLayout.WD_SLOTS)
 	var cap := core.arena.slot_cap
@@ -423,7 +423,7 @@ func _give_back() -> void:
 	var specs: Array[DishSpec] = []
 	for k in 2:
 		var s := Scenario.small(20000, 3000.0).seed(81 + k)
-		s.limit = 60000
+		s.bup_limit = 60000
 		specs.append(_spec(k + 1, s))
 	var a := core.add_dish(specs[0])
 	var b := core.add_dish(specs[1])
@@ -474,7 +474,7 @@ func _give_back_through_thread() -> void:
 	thread.submit(SimCommand.new(SimCommand.KIND_SET_TIME, {"speed": 1.0, "paused": true, "real_dt": 1.0 / 60.0}))
 	for k in 2:
 		var s := Scenario.small(20000, 3000.0).seed(91 + k)
-		s.limit = 60000
+		s.bup_limit = 60000
 		thread.submit(SimCommand.new(SimCommand.KIND_ADD_DISH, {"row": k, "spec": _spec(k + 1, s)}))
 	_timing_until(thread, func(t: Dictionary) -> bool: return int(t.get("iterations", 0)) >= 0 and t.has("pool") and int(t["pool_in_use"]["slots"]) >= 40000)
 	OS.delay_msec(500)  # (the dishes' first pictures are made, so the need counts them)
@@ -526,7 +526,7 @@ func _refused_through_thread() -> void:
 	while not thread.status()["ready"] and Time.get_ticks_msec() < until:
 		OS.delay_msec(10)
 	var s := Scenario.small(8000, 3000.0).seed(51)
-	s.limit = 1000000
+	s.bup_limit = 1000000
 	thread.submit(SimCommand.new(SimCommand.KIND_ADD_DISH, {"row": 0, "spec": _spec(1, s)}))
 	var squeeze := SimReply.new()
 	thread.submit(SimCommand.new(SimThread.KIND_INSPECT, {"call": func(core: SimCore, _rows: Dictionary) -> int:

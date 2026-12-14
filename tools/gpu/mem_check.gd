@@ -217,7 +217,7 @@ func _slots(per_stage: int, stages: int) -> void:
 		if not _may_grow(maxf(expected - held, 0.0), held):
 			break
 		var s := Scenario.small(per_stage, 60000.0).seed(i + 1)
-		s.limit = int(per_stage * 1.1)
+		s.bup_limit = int(per_stage * 1.1)
 		h.add(s)
 		total += per_stage
 		var t0 := Time.get_ticks_usec()
@@ -241,7 +241,7 @@ func _dishes(per_stage: int, stages: int) -> void:
 	var times := []
 	for i in stages:
 		var held := float(core.arena.bytes_now())
-		var one := Scenario.small(0, 20000.0).with_flags({"resolution": 400})
+		var one := Scenario.small(0, 20000.0).with_flags({"nutrient_resolution": 400})
 		var squares_each := 160000 + 255
 		var expected := float(core.arena.estimate_bytes(core.arena.slot_cap, core.arena.square_cap + per_stage * squares_each, core.arena.bin_cap + per_stage * 4096, core.arena.cloud_cap, core.arena.husk_cap))
 		print("PLAN stage %d: +%d dishes -> %d, expected arena at least %.0f MB (now %.0f MB)" % [i, per_stage, total + per_stage, expected / 1048576.0, held / 1048576.0])
@@ -403,7 +403,7 @@ func _safe() -> bool:
 
 func _game_start(radius: float, resolution: int, limit: int, bups: int, feed: float, bloom: float) -> StartConditions:
 	var s := StartConditions.new()
-	s.dish_radius = radius
+	s.radius = radius
 	s.nutrient_resolution = resolution
 	s.bup_limit = limit
 	s.bups = bups

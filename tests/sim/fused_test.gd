@@ -33,7 +33,7 @@ func _init() -> void:
 	var clouds := Scenario.small(300, 20000.0).seed(62)
 	clouds.bloom_density = StartConditions.MAX_BLOOM_DENSITY
 	clouds.nutrient_density = 2.0
-	var stationary := Scenario.small(300, 1500.0).with_flags({"stationary": true}).seed(63)
+	var stationary := Scenario.small(300, 1500.0).with_flags({"stationary_phase": true}).seed(63)
 	stationary.nutrient_density = 2.0
 	for pair in [["donors", donors], ["clouds", clouds], ["stationary", stationary]]:
 		_compare(pair[0], pair[1])
@@ -101,7 +101,7 @@ func _compare_fields() -> void:
 	var small := Scenario.small(300, 150.0).seed(72)
 	small.nutrient_density = 40.0
 	mix.append(small)
-	mix.append(Scenario.small(300, 3000.0).with_flags({"resolution": 400}).seed(73))
+	mix.append(Scenario.small(300, 3000.0).with_flags({"nutrient_resolution": 400}).seed(73))
 	var blooms := Scenario.small(300, 3000.0).seed(74)
 	blooms.bloom_density = StartConditions.MAX_BLOOM_DENSITY
 	mix.append(blooms)

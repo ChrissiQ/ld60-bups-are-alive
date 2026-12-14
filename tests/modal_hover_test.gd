@@ -18,7 +18,7 @@ func _frames() -> void:
 func _initialize() -> void:
 	var fake := TestUtil.use_fake_world(self)
 	var start := StartConditions.new()
-	start.dish_radius = 300.0
+	start.radius = 300.0
 	start.nutrient_density = 0
 	start.feed_density = 0.0
 	var m: Node = TestUtil.game_screen(self, start)

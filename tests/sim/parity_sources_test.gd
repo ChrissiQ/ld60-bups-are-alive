@@ -52,7 +52,7 @@ func _source(label: String, radius: float, number: int) -> void:
 	var spec := DishSpec.new()
 	spec.number = number
 	spec.radius = radius
-	spec.limit = 1000
+	spec.bup_limit = 1000
 	spec.seed = number
 	spec.nutrient_density = 0.0
 	var d: Dish = await g.add(spec)

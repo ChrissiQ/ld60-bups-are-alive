@@ -89,7 +89,7 @@ func open(dish: Dish, free_mode: bool, unlocked: bool, started_as: StartConditio
 		initial_nutrients.value_text = UiText.thousands(started_as.nutrient_density) + Strings.t("pause.per_mm2")
 		initial_rate.value_text = UiText.thousands(started_as.feed_density, 1) + Strings.t("pause.per_mm2_hour")
 		initial_bloom.value_text = UiText.thousands(started_as.bloom_density, 2) + Strings.t("pause.per_mm2_day")
-		initial_dish.value_text = UiText.mm(started_as.dish_radius)
+		initial_dish.value_text = UiText.mm(started_as.radius)
 		var defaults := StartConditions.new()  # (the advanced options are on the record only when they were not left at their defaults)
 		initial_detail.visible = started_as.nutrient_resolution != defaults.nutrient_resolution
 		initial_thickness.visible = not is_equal_approx(started_as.medium_thickness, defaults.medium_thickness)

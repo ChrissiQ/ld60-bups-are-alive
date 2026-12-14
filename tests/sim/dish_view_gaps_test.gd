@@ -21,7 +21,7 @@ func _run() -> void:
 		return
 	SimConstants.apply()
 	var start := TestUtil.small_start()
-	start.dish_radius = 3000.0
+	start.radius = 3000.0
 	start.bup_limit = 3000
 	start.bups = 30
 	start.death_husks = true

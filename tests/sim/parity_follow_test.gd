@@ -22,7 +22,7 @@ func _initialize() -> void:
 	if g == null:
 		return
 	var start := StartConditions.new()
-	start.dish_radius = 3000.0
+	start.radius = 3000.0
 	start.bups = 200
 	start.bup_limit = 2000
 	start.nutrient_density = 32.0

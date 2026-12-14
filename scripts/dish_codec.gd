@@ -6,8 +6,9 @@ extends RefCounted
 const MAX_SAVED_BYTES := 600000000  ## the most a save's block of bups or of family records may be once decompressed (2,000,000 bups are 224 MB)
 
 const FORMAT := 3  ## the blob format; a save of any other format is refused, never read
-const SPEC_NUMBERS := ["number", "seed", "radius", "resolution", "limit", "step", "flags", "nutrient_density", "feed_density", "bloom_density", "upkeep_factor",
+const SPEC_NUMBERS := ["number", "seed", "radius", "nutrient_resolution", "bup_limit", "step", "nutrient_density", "feed_density", "bloom_density", "upkeep_factor",
 		"medium_thickness", "patch_seed", "patchiness", "cloud_quota", "husk_quota"]
+const SPEC_SWITCHES := ["stationary_phase", "death_husks", "plankton_husks"]  ## the spec's switches: each a bool, as a missing number is refused
 const WORLD_NUMBERS := ["time", "radius", "bloom_density", "diffusion", "handover_len", "nutrient_energy", "next_plankton", "next_source", "bloom_due", "burst_clock", "rng_seed", "rng_state"]
 const PLANKTON_NUMBERS := ["id", "born_at", "burst_at", "units", "shape"]
 const SOURCE_NUMBERS := ["rate", "emitted", "em_mass", "em_age", "em_lived"]
@@ -68,8 +69,8 @@ static func read_blob(d: Dictionary) -> DishBlob:
 	var count_bytes: int = parts["records"].size()
 	if count_bytes % GpuLayout.RECORD_BYTES != 0 or count_bytes / GpuLayout.RECORD_BYTES > StartConditions.MAX_BUP_LIMIT:
 		return null
-	spec["limit"] = clampi(maxi(int(spec["limit"]), count_bytes / GpuLayout.RECORD_BYTES), 1, StartConditions.MAX_BUP_LIMIT)
-	var squares := DishGrid.squares_across(float(spec["radius"]), int(spec["resolution"]))
+	spec["bup_limit"] = clampi(maxi(int(spec["bup_limit"]), count_bytes / GpuLayout.RECORD_BYTES), 1, StartConditions.MAX_BUP_LIMIT)
+	var squares := DishGrid.squares_across(float(spec["radius"]), int(spec["nutrient_resolution"]))
 	var grid_bytes := squares * squares * 4
 	if parts["dstate"].size() != GpuLayout.DS_WORDS * 4 or parts["conc"].size() != grid_bytes or parts["conc2"].size() != grid_bytes \
 			or parts["dplo"].size() != grid_bytes or parts["dphi"].size() != grid_bytes:
@@ -140,15 +141,18 @@ static func _read_spec(saved: Dictionary) -> Variant:
 	for key: String in SPEC_NUMBERS:
 		if not (saved.get(key) is int or saved.get(key) is float) or not is_finite(float(saved[key])):
 			return null
+	for key: String in SPEC_SWITCHES:
+		if not (saved.get(key) is bool):
+			return null
 	var spec := saved.duplicate()
 	var radius := float(spec["radius"])
-	var resolution := int(spec["resolution"])
+	var resolution := int(spec["nutrient_resolution"])
 	if radius < StartConditions.MIN_SIM_RADIUS or radius > StartConditions.MAX_DISH_RADIUS \
 			or resolution < StartConditions.MIN_NUTRIENT_RESOLUTION or resolution > StartConditions.MAX_NUTRIENT_RESOLUTION:
 		return null  # (the saved grid is built for these: a clamped size would not fit it)
 	spec["number"] = maxi(int(spec["number"]), 0)
 	spec["step"] = maxi(int(spec["step"]), 0)
-	spec["limit"] = clampi(int(spec["limit"]), 1, StartConditions.MAX_BUP_LIMIT)
+	spec["bup_limit"] = clampi(int(spec["bup_limit"]), 1, StartConditions.MAX_BUP_LIMIT)
 	spec["upkeep_factor"] = clampf(float(spec["upkeep_factor"]), StartConditions.MIN_UPKEEP_FACTOR, StartConditions.MAX_UPKEEP_FACTOR)
 	spec["medium_thickness"] = clampf(float(spec["medium_thickness"]), StartConditions.MIN_MEDIUM_THICKNESS, StartConditions.MAX_MEDIUM_THICKNESS)
 	spec["feed_density"] = clampf(float(spec["feed_density"]), 0.0, StartConditions.MAX_FEED_DENSITY)
