@@ -80,7 +80,7 @@ func _scenario_checks() -> void:
 	var flagged := Scenario.small(5, 300.0).with_flags({"stationary_phase": true, "acetate": true})
 	var switched := DishSpec.new()
 	flagged.switches_to(switched)
-	TestUtil.check(switched.stationary_phase and not switched.death_husks and not switched.plankton_husks, "switches_to: stationary phase only (the acetate key is the core's)")
+	TestUtil.check(switched.stationary_phase and not switched.death_husks and not switched.plankton_husks, "switches_to: stationary phase only")
 	var p := Scenario.small(10, 500.0)
 	p.layout_seed = 5
 	var q := Scenario.small(10, 500.0).seed(99)

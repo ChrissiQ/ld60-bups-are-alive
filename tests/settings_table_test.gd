@@ -126,28 +126,27 @@ func _codec_to_run() -> void:
 		var range: Variant = row["run"]
 		if range == null:
 			continue
-		var spec_key := key
-		if not DishSpec.new().to_dict().has(spec_key):
+		if not DishSpec.new().to_dict().has(key):
 			continue  # (a start setting the spec does not carry: the founders' number, the tutorial)
 		var base := DishSpec.new().to_dict()
 		if key in ["radius", "nutrient_resolution"]:
 			var far := base.duplicate()
-			far[spec_key] = range[1] + 1000
+			far[key] = range[1] + 1000
 			if DishCodec._read_spec(far) != null:
 				broken.append("%s: a size above the run range was not refused" % key)
 			var near := base.duplicate()
-			near[spec_key] = range[0] - 1000
+			near[key] = range[0] - 1000
 			if DishCodec._read_spec(near) != null:
 				broken.append("%s: a size below the run range was not refused" % key)
 			continue
 		var high := base.duplicate()
-		high[spec_key] = range[1] + 1000
+		high[key] = range[1] + 1000
 		var back_high: Variant = DishCodec._read_spec(high)
-		if back_high == null or back_high[spec_key] != range[1]:
-			broken.append("%s: above the range read %s" % [key, back_high[spec_key] if back_high != null else "refused"])
+		if back_high == null or back_high[key] != range[1]:
+			broken.append("%s: above the range read %s" % [key, back_high[key] if back_high != null else "refused"])
 		var low := base.duplicate()
-		low[spec_key] = range[0] - 1000
+		low[key] = range[0] - 1000
 		var back_low: Variant = DishCodec._read_spec(low)
-		if back_low == null or back_low[spec_key] != range[0]:
-			broken.append("%s: below the range read %s" % [key, back_low[spec_key] if back_low != null else "refused"])
+		if back_low == null or back_low[key] != range[0]:
+			broken.append("%s: below the range read %s" % [key, back_low[key] if back_low != null else "refused"])
 	TestUtil.check(broken.is_empty(), "the codec holds the run range%s" % ("" if broken.is_empty() else " (%s)" % [broken]))

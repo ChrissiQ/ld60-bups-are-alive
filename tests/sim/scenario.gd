@@ -121,7 +121,7 @@ static func random_other(rng: RandomNumberGenerator, with_flags_on := true) -> S
 	return s
 
 
-## Puts the three switches this scenario sets on `spec` (the acetate key is the core's own bit, not a switch).
+## Puts the three switches this scenario sets on `spec` (the core turns acetate on itself).
 func switches_to(spec: DishSpec) -> void:
 	spec.stationary_phase = flag("stationary_phase")
 	spec.death_husks = flag("death_husks")

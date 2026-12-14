@@ -148,7 +148,6 @@ func _set_params() -> void:
 		if not StartConditions.SETTINGS[key]["live"]:
 			continue
 		var range: Array = StartConditions.SETTINGS[key]["run"]
-		var param := key
 		for given: Array in [[range[0] - 1000, range[0]], [range[1] + 1000, range[1]]]:
 			var held: Variant
 			if key == "bloom_density":
@@ -156,10 +155,10 @@ func _set_params() -> void:
 				world.set_bloom(given[0])
 				held = world.bloom_density
 			else:
-				cz.set_params(rz, {param: given[0]})
-				held = cz.spec_of(rz).get(param)
+				cz.set_params(rz, {key: given[0]})
+				held = cz.spec_of(rz).get(key)
 			if held != given[1]:
-				past.append("%s given %s holds %s" % [param, given[0], held])
+				past.append("%s given %s holds %s" % [key, given[0], held])
 	TestUtil.show(past.is_empty(), "P set_params holds every live setting to its run range%s" % ("" if past.is_empty() else " (%s)" % [past]))
 	for c: SimCore in [cx, cy, cz, cw]:
 		c.release()

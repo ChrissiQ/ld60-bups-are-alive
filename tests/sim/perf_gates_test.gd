@@ -8,7 +8,7 @@ extends SceneTree
 ## of 100 bups; D, 100 dishes of 10,000 bups; E, one 45 mm dish of 100,000 bups; F, one 90 mm dish of 2,000,000
 ## bups; G, 50, 200 or 1,000 bups in one 45 mm dish; x1, the share of display frames in which a new picture is shown at playback speed x1.
 ## A, B and the interface are measured by tests/sim/interface_gate.gd, the others here. Gates C, D, F, G and x1 run their dishes with both
-## husk kinds and starvation on (HUSKS_ON: the game's defaults, StartConditions); gate E's speed and the 1M pipette here run them off.
+## husk kinds and starvation on (the game's defaults, StartConditions); gate E's speed and the 1M pipette here run them off.
 ## `husks=0` runs C, D, F, G or x1 with them off (a diagnosis, not the gate).
 ##
 ## Expected values:
@@ -77,7 +77,6 @@ extends SceneTree
 
 const BASELINE := "res://tools/gpu/baseline/perf_pre_pool.json"
 const BASELINE_HUSKS := "res://tools/gpu/baseline/perf_pre_pool_husks.json"  ## F, G and x1 measured with both husk kinds and starvation on
-const HUSKS_ON := true  ## husks and starvation on (all three switches): gates C, D, F, G and x1 (the game's defaults: StartConditions)
 const DISPLAY_FRAME_MS := 8.333  ## ms [measured]: a frame of the 120 Hz display of the one machine the baseline was measured on (`environment.machine` in BASELINE)
 const E_SPEED_FLOOR := 9500.0
 const E_FRAME_SHARE := 1.15
@@ -248,7 +247,7 @@ static func gate_speed_kept(speed: float, baseline_mean: float, baseline_spread:
 
 
 ## The dish: `n` bups at once (its limit), the founder's genes, reserves from none to full, masses 1 to 2 birth masses, inside 95% of
-## the rim; nutrient and feed at the setup maxima; 100 grid squares across; `husks_on` sets the three switches (HUSKS_ON for gates C, D, F, G and x1).
+## the rim; nutrient and feed at the setup maxima; 100 grid squares across; `husks_on` sets the three switches (`gate_husks_on` for gates C, D, F, G and x1).
 static func filled_spec(n: int, radius: float, number := 1, seed_value := 3, husks_on := false) -> DishSpec:
 	var spec := DishSpec.new()
 	spec.number = number
@@ -265,10 +264,10 @@ static func filled_spec(n: int, radius: float, number := 1, seed_value := 3, hus
 	return spec
 
 
-## Whether gates C, D, F, G and x1 run with husks and starvation on: HUSKS_ON, or off with `husks=0` (a diagnosis: the same gate with both
+## Whether gates C, D, F, G and x1 run with husks and starvation on (all three switches, the game's defaults), or off with `husks=0` (a diagnosis: the same gate with both
 ## husk kinds and starvation off, not the gate).
 static func gate_husks_on() -> bool:
-	return false if OS.get_cmdline_user_args().has("husks=0") else HUSKS_ON
+	return not OS.get_cmdline_user_args().has("husks=0")
 
 
 static func filled_records(n: int, radius: float, number: int, seed_value: int) -> PackedByteArray:
@@ -547,7 +546,7 @@ func _print_run(m: Dictionary) -> void:
 		m["label"], float(m.get("setup_s", 0.0)), frame_figures(m.get("frames", [])), t.get("steps"), float(t.get("iteration_ms", 0.0)),
 		float(t.get("step_ms_ema", 0.0)), float(t.get("duty", 0.0)), float(t.get("publish_ms", 0.0)), float(t.get("readback_ms", 0.0)),
 		float(t.get("lineage_ms", 0.0)), float(t.get("dropped_s", 0.0)), m.get("overflow"), int(m.get("husks", 0)),
-		"husks and starvation on" if m.get("husks_on", false) == HUSKS_ON else "husks and starvation off", m.get("status")])
+		"husks and starvation on" if m.get("husks_on", false) else "husks and starvation off", m.get("status")])
 
 
 func _gate_e_speed(baseline: Dictionary) -> void:

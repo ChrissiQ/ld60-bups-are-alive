@@ -248,6 +248,8 @@ func _refusals(written: Dictionary) -> void:
 		"a radius out of range": func(m: Dictionary) -> void: m["spec"]["radius"] = 1.0e9,
 		"a radius that is not finite": func(m: Dictionary) -> void: m["spec"]["radius"] = INF,
 		"a spec number missing": func(m: Dictionary) -> void: m["spec"].erase("bup_limit"),
+		"a spec switch missing": func(m: Dictionary) -> void: m["spec"].erase("death_husks"),
+		"a spec switch that is a number": func(m: Dictionary) -> void: m["spec"]["death_husks"] = 1,
 		"a world number that is not finite": func(m: Dictionary) -> void: m["world"]["time"] = NAN,
 		"a world number missing": func(m: Dictionary) -> void: m["world"].erase("rng_state"),
 		"a plankton with no place": func(m: Dictionary) -> void: m["world"]["plankton"][0].erase("pos"),
