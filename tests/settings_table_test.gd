@@ -74,8 +74,10 @@ func _dish_keys_are_spec_vars() -> void:
 ## dish cannot hold a second copy of one.
 func _dish_keys_are_dish_properties() -> void:
 	var held := {}
-	for property: Dictionary in Dish.new().get_property_list():
+	var d := Dish.new()
+	for property: Dictionary in d.get_property_list():
 		held[property["name"]] = true
+	d.free()
 	var broken: Array[String] = []
 	for key: String in StartConditions.SETTINGS:
 		var scope: String = StartConditions.SETTINGS[key]["scope"]
