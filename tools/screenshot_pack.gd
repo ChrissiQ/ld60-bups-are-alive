@@ -47,7 +47,7 @@ func _run() -> void:
 	var count := int(args[1]) if args.size() > 1 else 12
 	var frozen := int(args[2]) if args.size() > 2 else 3
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(out))
-	var only: PackedStringArray = args[3].split(",") if args.size() > 3 else PackedStringArray(["title", "setup", "game", "busy"])
+	var only: PackedStringArray = args[3].split(",") if args.size() > 3 else PackedStringArray(["title", "options", "setup", "game", "busy"])
 	if "title" in only:
 		await _title(out)
 	if "options" in only:
