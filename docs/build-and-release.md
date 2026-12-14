@@ -4,7 +4,7 @@ How to rebuild the native library, regenerate the motion table, and what the exp
 
 ## Generated files
 
-A generated file is never edited: edit its source and run the generator from the project root.
+A generated file is never edited: edit its source and run the generator from the project root. The two Python generators (`tools/gen_theme.py`, `tools/gen_design.py`) read and write UTF-8 with LF line ends on every platform. Use `python` where `python3` is the Microsoft Store stub, as on Windows.
 
 | File | Source | Command | Stale check |
 |---|---|---|---|
