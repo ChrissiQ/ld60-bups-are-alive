@@ -101,6 +101,7 @@ func _init() -> void:
 	options.reset_button.pressed.emit()
 	TestUtil.check(UserSettings.smoothing and options.smoothing_toggle.button_pressed, "the panel's reset button puts the setting and the row back On")
 	options.queue_free()
+	UserSettings._loaded = false  # (as found, so anything later in the run loads again)
 	UserSettings.path = UserSettings.DEFAULT_PATH
 	DirAccess.remove_absolute("user://prefs_test.cfg")
 
