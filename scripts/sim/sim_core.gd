@@ -257,7 +257,7 @@ func add_dish(spec: DishSpec, grid: DishGrid = null) -> int:
 	if s.patch_seed == 0:
 		s.patch_seed = hash([s.seed, 7]) & 0x7FFFFFFF
 	if grid == null:
-		grid = DishGrid.make(s.radius, s.resolution, s.patchiness, s.patch_seed)
+		grid = DishGrid.make(s.radius, s.nutrient_resolution, s.patchiness, s.patch_seed)
 	if not _make_room(row, s, grid, count):
 		return -1
 	_set_next_id(first + count)
@@ -283,7 +283,7 @@ func load_dish(blob: DishBlob, at_row := -1) -> int:
 	if row < 0:
 		return -1
 	var s := DishSpec.from_dict(blob.spec)
-	var grid := DishGrid.make(s.radius, s.resolution, s.patchiness, s.patch_seed)
+	var grid := DishGrid.make(s.radius, s.nutrient_resolution, s.patchiness, s.patch_seed)
 	if not _make_room(row, s, grid, blob.count(), blob.clouds.size() / 8, blob.husks.size() / 8):
 		return -1
 	next_number = maxi(next_number, s.number + 1)
@@ -515,33 +515,18 @@ func prepare_pipette_room() -> bool:
 	return true
 
 
-## Changes a running dish's settings from its next step: `params` may hold feed_density (units to each mm² an hour), upkeep_factor,
-## limit and flags (DP_FLAGS bits the dish asks for, as DishSpec.flags; the core keeps its own), each number held to its run range
-## (StartConditions.SETTINGS). Its spec takes them (so `gather` keeps
-## them) and its DISHP row is written again. The cap (the slots it may fill) follows the limit but never drops below the bups it has now:
-## a limit under the count is reached by the trim, step by step, as in a dish struck with it; no bup is cut. Returns the keys it did not
-## change (bloom_density and anything else that is not the core's).
-func set_params(row: int, params: Dictionary) -> Array:
+## Changes a running dish's settings from its next step: its spec takes `sent`'s live settings (DishSpec.take_live: the feed, the bloom, the
+## upkeep and the bup limit, each held to its run range, StartConditions.SETTINGS), so `gather` keeps them, and its DISHP row is written again. Nothing
+## else of `sent` is read (the dish's size, grid, medium and switches stay), so sending an unchanged setting changes nothing. The bloom is the
+## dish's world's to act on (SimThread). The cap (the slots it may fill) follows the bup limit but never drops below the bups it has now:
+## a limit under the count is reached by the trim, step by step, as in a dish struck with it; no bup is cut.
+func set_params(row: int, sent: DishSpec) -> void:
 	if not _dishes.has(row):
-		return params.keys()
+		return
 	var cd: CoreDish = _dishes[row]
-	var rest: Array = []
-	for key: String in params:
-		match key:
-			"feed_density":
-				cd.spec.feed_density = clampf(float(params[key]), 0.0, StartConditions.MAX_FEED_DENSITY)
-			"upkeep_factor":
-				cd.spec.upkeep_factor = clampf(float(params[key]), StartConditions.MIN_UPKEEP_FACTOR, StartConditions.MAX_UPKEEP_FACTOR)
-			"limit":
-				cd.spec.limit = clampi(int(params[key]), 1, StartConditions.MAX_BUP_LIMIT)
-			"flags":
-				cd.spec.flags = int(params[key])
-			_:
-				rest.append(key)
-	cd.cap = maxi(cap_for(cd.spec.limit), _align(count(row)))
-	cd.flags = cd.spec.flags | (1 << GpuLayout.DPF_RUNNING) | (1 << GpuLayout.DPF_ACETATE)
+	cd.spec.take_live(sent)
+	cd.cap = maxi(cap_for(cd.spec.bup_limit), _align(count(row)))
 	_put_dishp(row)
-	return rest
 
 
 ## The slots dish `row` may fill (DP_CAP).
@@ -567,8 +552,8 @@ func resize(row: int, new_radius: float, resolution := -1) -> Dictionary:
 	if not _dishes.has(row):
 		return {}
 	var cd: CoreDish = _dishes[row]
-	var res := resolution if resolution > 0 else cd.spec.resolution
-	if is_equal_approx(new_radius, cd.spec.radius) and res == cd.spec.resolution:
+	var res := resolution if resolution > 0 else cd.spec.nutrient_resolution
+	if is_equal_approx(new_radius, cd.spec.radius) and res == cd.spec.nutrient_resolution:
 		return {"row": row, "removed": 0, "deaths": PackedByteArray()}
 	var blob := gather(row)
 	var made := _resized(blob, cd.grid, new_radius, res)
@@ -585,7 +570,7 @@ func resize(row: int, new_radius: float, resolution := -1) -> Dictionary:
 func _resized(blob: DishBlob, old: DishGrid, new_radius: float, res: int) -> Dictionary:
 	var spec := DishSpec.from_dict(blob.spec)
 	spec.radius = new_radius
-	spec.resolution = res
+	spec.nutrient_resolution = res
 	var grid := DishGrid.make(new_radius, res, spec.patchiness, spec.patch_seed)
 	var out := DishBlob.new()
 	out.spec = spec.to_dict()
@@ -1576,8 +1561,8 @@ func _make_room(row: int, s: DishSpec, grid: DishGrid, count: int, clouds := 0, 
 	cd.bins_across = bins_across
 	cd.bins = bins
 	cd.bin_base = arena.alloc_bins(bins)
-	cd.cap = cap_for(s.limit)
-	cd.flags = s.flags | (1 << GpuLayout.DPF_RUNNING) | (1 << GpuLayout.DPF_ACETATE)
+	cd.cap = cap_for(s.bup_limit)
+	cd.flags = s.flag_bits() | (1 << GpuLayout.DPF_RUNNING) | (1 << GpuLayout.DPF_ACETATE)
 	cd.seed32 = (s.seed ^ (s.seed >> 32)) & 0xFFFFFFFF
 	_after_growth()
 	_dishes[row] = cd
@@ -1601,7 +1586,7 @@ func _make_room(row: int, s: DishSpec, grid: DishGrid, count: int, clouds := 0, 
 
 ## Whether the arena holds a dish of `count` bups, `squares` and `bins` and its clouds and husks beside what the world counts, grown for it.
 func _grow_for_dish(s: DishSpec, count: int, squares: int, bins: int, clouds: int, husks: int) -> bool:
-	if not arena.fits(_wd(GpuLayout.WD_SLOTS) + _align(count) + (_align(s.limit) if count > 0 else 0), squares, bins, _wd(GpuLayout.WD_CLOUD_SLOTS) + clouds, _wd(GpuLayout.WD_HUSK_SLOTS) + husks):
+	if not arena.fits(_wd(GpuLayout.WD_SLOTS) + _align(count) + (_align(s.bup_limit) if count > 0 else 0), squares, bins, _wd(GpuLayout.WD_CLOUD_SLOTS) + clouds, _wd(GpuLayout.WD_HUSK_SLOTS) + husks):
 		return false
 	if not arena.ensure_slots(_wd(GpuLayout.WD_SLOTS) + _align(count)) or not arena.ensure_clouds(_wd(GpuLayout.WD_CLOUD_SLOTS) + clouds + 1024) \
 			or not arena.ensure_husks(_wd(GpuLayout.WD_HUSK_SLOTS) + husks + 1024):
@@ -3016,7 +3001,7 @@ func _put_dishp(row: int) -> void:
 	fl.call(GpuLayout.DP_BIN_SIZE, 0.5 * g.spacing)
 	fl.call(GpuLayout.DP_FEED, Medium.feed_per_second(s.feed_density) * delta)
 	fl.call(GpuLayout.DP_UPKEEP_SCALE, s.upkeep_factor)
-	u.call(GpuLayout.DP_LIMIT, s.limit)
+	u.call(GpuLayout.DP_LIMIT, s.bup_limit)
 	u.call(GpuLayout.DP_CAP, cd.cap)
 	u.call(GpuLayout.DP_FLAGS, cd.flags)
 	fl.call(GpuLayout.DP_K_TOTAL, k_total)

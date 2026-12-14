@@ -48,7 +48,7 @@ func _initialize() -> void:
 	_w = WorldClient.new(_backend)
 	var big := _w.add_dish(load("res://tests/sim/perf_gates_test.gd").filled_spec(2000000, 90000.0, 1, 3))
 	var small_spec: DishSpec = load("res://tests/sim/perf_gates_test.gd").filled_spec(1000, 3000.0, 2, 4)
-	small_spec.limit = 20000
+	small_spec.bup_limit = 20000
 	var small := _w.add_dish(small_spec)
 	var view := ViewRequest.new()
 	view.want_field_view = true

@@ -64,11 +64,15 @@ var world: WorldClient = null  ## the simulation's world (SimService's, taken wh
 var row := -1  ## the dish's row in the world (-1: not in it: not struck yet, frozen, refused or gone)
 var number := 0  ## the dish's world number, as its bups' ids and its pins carry it (never reused in a game; the screen shows the dish by a number of its own); the screen sets it before `strike` (0 is taken as 1)
 var radius := DEFAULT_RADIUS  ## physical size of the dish; it changes only with a new dish (`strike`, a load) or `resize_to`
-var resolution := StartConditions.MIN_NUTRIENT_RESOLUTION  ## the most grid squares across its nutrient grid (StartConditions.nutrient_resolution)
+var game_settings: StartConditions = null:  ## the game's settings, held once for the game: the one object all of the game's dishes hold. The screen sets it before `strike` or `load_blob`; `adopt` takes its source's. A dish struck or loaded with none set takes a copy of its own (`_own_game`). Never put into a command: the simulation is sent a spec built from it
+	set(value):
+		game_settings = value
+		_own_game = false
+var _own_game := false  ## `game_settings` is a copy this dish made for itself, as no game set one (a bare dish of a test, the title screen's, the setup screen's preview)
 var bup_limit := StartConditions.DEFAULT_BUP_LIMIT:  ## the most bups the dish holds (chosen once every mechanic is open)
 	set(value):
 		bup_limit = clampi(value, 1, StartConditions.MAX_BUP_LIMIT)
-		_send_params({"limit": bup_limit})
+		send_settings()
 var nutrients_placed := 0  ## how many units of nutrient the player has dropped in by hand
 var sources: Array[NutrientSource]:  ## the sources, as the newest copy of the dish's world has them (their positions global)
 	get:
@@ -77,28 +81,11 @@ var sources: Array[NutrientSource]:  ## the sources, as the newest copy of the d
 var feed_density := 3.0:  ## units of nutrient fed in to each mm² of the dish every hour, spread evenly (a density, so the dish's size does not change it)
 	set(value):
 		feed_density = clampf(value, 0.0, StartConditions.MAX_FEED_DENSITY)
-		_send_params({"feed_density": feed_density})
-var medium_thickness := StartConditions.DEFAULT_MEDIUM_THICKNESS  ## how many times thicker than water the medium is (see StartConditions.medium_thickness)
+		send_settings()
 var bloom_density := 0.0:  ## plankton appearing in each mm² of the dish every sim-day (24 hours), at steady intervals, at random places (see `bloom_per_day`)
 	set(value):
 		bloom_density = clampf(value, 0.0, StartConditions.MAX_BLOOM_DENSITY)
-		_send_params({"bloom_density": bloom_density})
-var death_husks := false:  ## a dead bup leaves a husk that leaks its nutrient back over Biology.HUSK_SECONDS instead of giving it back at once (see StartConditions.death_husks)
-	set(value):
-		death_husks = value
-		_send_params({"flags": _flags()})
-var plankton_husks := false:  ## a plankton that dies leaves a husk instead of bursting into a cloud (see StartConditions.plankton_husks)
-	set(value):
-		plankton_husks = value
-		_send_params({"flags": _flags()})
-var stationary_phase := false:  ## starving bups stop growing, shrink and die at a constant rate (Biology.STARVE_*) instead of dying when the reserve is gone (see StartConditions.stationary_phase)
-	set(value):
-		stationary_phase = value
-		_send_params({"flags": _flags()})
-var upkeep_factor := 1.0:  ## multiplies what staying alive costs every bup (its base and per-mass maintenance)
-	set(value):
-		upkeep_factor = clampf(value, StartConditions.MIN_UPKEEP_FACTOR, StartConditions.MAX_UPKEEP_FACTOR)
-		_send_params({"upkeep_factor": upkeep_factor})
+		send_settings()
 var plankton: Array[Plankton]:  ## the plankton, as the newest copy of the dish's world has them (positions in the dish)
 	get:
 		_take_plankton()
@@ -381,15 +368,29 @@ func _reset_runtime_state() -> void:
 	history.reset()
 
 
-## The DP_FLAGS bits of the dish's switches.
-func _flags() -> int:
-	return (int(stationary_phase) << GpuLayout.DPF_STATIONARY) | (int(death_husks) << GpuLayout.DPF_DEATH_HUSKS) | (int(plankton_husks) << GpuLayout.DPF_PLANKTON_HUSKS)
-
-
-## A running dish's settings change from its next step (nothing is sent before it is in the world).
-func _send_params(params: Dictionary) -> void:
+## A running dish's settings change from its next step (nothing is sent before it is in the world). All of them are sent, a copy of what the
+## dish holds now and the game holds now (its upkeep: the screen sends it to every running dish when it changes); the simulation takes the live ones
+## and leaves what is the same as it was.
+func send_settings() -> void:
 	if row >= 0:
-		_world().set_params(row, params)
+		_world().set_params(row, settings_spec())
+
+
+## The dish's settings as a spec, with no founders and no world: the one `strike` starts the dish with and `send_settings` sends. The game's keys are
+## the game's own (`game_settings`; with none, the spec's initial values).
+func settings_spec() -> DishSpec:
+	var game := {}
+	if game_settings != null:
+		game_settings.put_game_into(game)
+	var spec := DishSpec.from_dict(game)
+	spec.number = _number()
+	spec.radius = radius
+	spec.bup_limit = bup_limit
+	spec.seed = _seed
+	spec.feed_density = feed_density
+	spec.bloom_density = bloom_density
+	spec.patch_seed = patch_seed
+	return spec
 
 
 func _number() -> int:
@@ -404,35 +405,21 @@ func _number() -> int:
 func strike(start: StartConditions = null) -> void:
 	if start == null:  # goal mode's dish: the usual conditions
 		start = StartConditions.new()
+	if game_settings == null or _own_game:  # (no game set this dish's: it is a game of its own, begun by this strike)
+		game_settings = MemoryMode.within_limits(start)
+		_own_game = true
 	_leave_world()
 	flash = 1.0
 	_edited()
 	nutrients_placed = 0
-	radius = clampf(start.dish_radius, StartConditions.MIN_SIM_RADIUS, StartConditions.MAX_DISH_RADIUS)
-	resolution = clampi(start.nutrient_resolution, StartConditions.MIN_NUTRIENT_RESOLUTION, MemoryMode.max_resolution())  # (a dish is never made over low-memory mode's limits)
-	medium_thickness = start.medium_thickness
-	bup_limit = mini(start.bup_limit, MemoryMode.max_bup_limit())
+	radius = clampf(start.radius, StartConditions.MIN_SIM_RADIUS, StartConditions.MAX_DISH_RADIUS)
+	bup_limit = mini(start.bup_limit, MemoryMode.max_bup_limit())  # (a dish is never made over low-memory mode's limits)
 	feed_density = start.feed_density
 	bloom_density = start.bloom_density
-	upkeep_factor = 1.0
-	death_husks = start.death_husks
-	plankton_husks = start.plankton_husks
-	stationary_phase = start.stationary_phase
 	_reset_runtime_state()
 	patch_seed = maxi(1, _rng.randi() & 0x7fffffff)
-	var spec := DishSpec.new()
-	spec.number = _number()
-	spec.radius = radius
-	spec.resolution = resolution
-	spec.limit = bup_limit
-	spec.seed = _seed
-	spec.flags = _flags()
+	var spec := settings_spec()
 	spec.nutrient_density = clampf(start.nutrient_density, 0.0, StartConditions.MAX_NUTRIENT_DENSITY)
-	spec.feed_density = feed_density
-	spec.bloom_density = bloom_density
-	spec.upkeep_factor = upkeep_factor
-	spec.medium_thickness = medium_thickness
-	spec.patch_seed = patch_seed
 	var founders := clampi(start.bups, 1, bup_limit)
 	spec.founders = _founder_records(start, founders)
 	for i in founders:
@@ -484,21 +471,21 @@ func load_blob(blob: DishBlob) -> bool:
 	if blob == null:
 		return false
 	_leave_world()
-	var spec := DishSpec.from_dict(blob.spec)
+	if game_settings == null or _own_game:  # (no game set this dish's: the blob's own are its game's)
+		game_settings = StartConditions.new()
+		game_settings.take_game_from(blob.spec)
+		_own_game = true
+	var saved := blob.spec.duplicate()  # (the blob runs on the game's settings, whatever it was made with)
+	game_settings.put_game_into(saved)
+	blob.spec = saved
+	var spec := DishSpec.from_dict(saved)
 	number = spec.number if spec.number > 0 else _number()
 	radius = spec.radius
-	resolution = spec.resolution
-	medium_thickness = spec.medium_thickness
 	patch_seed = spec.patch_seed
 	_reset_runtime_state()
-	var flags := spec.flags
-	bup_limit = spec.limit
+	bup_limit = spec.bup_limit
 	feed_density = spec.feed_density
-	bloom_density = float(blob.world.get("bloom_density", spec.bloom_density))
-	upkeep_factor = spec.upkeep_factor
-	stationary_phase = ((flags >> GpuLayout.DPF_STATIONARY) & 1) == 1
-	death_husks = ((flags >> GpuLayout.DPF_DEATH_HUSKS) & 1) == 1
-	plankton_husks = ((flags >> GpuLayout.DPF_PLANKTON_HUSKS) & 1) == 1
+	bloom_density = spec.bloom_density
 	nutrients_placed = int(blob.host.get("nutrients_placed", 0))
 	row = _world().thaw(blob)
 	time = _world().latest().sim_time
@@ -542,23 +529,20 @@ func pipette(world_pos: Vector2, disc_radius: float) -> SimReply:
 
 
 ## Takes a dish the simulation already made (a pipette's new dish at `new_row`, numbered `new_number`) as this node's, with the settings of
-## `like` (the dish it was made like).
+## `like` (the dish it was made like). They are sent once, whole: one at a time, the first sends would hold values this node had before, and a
+## bloom sent as off and then on starts its clock again.
 func adopt(new_row: int, new_number: int, like: Dish) -> void:
 	_leave_world()
 	_reset_runtime_state()
 	number = new_number
+	game_settings = like.game_settings  # (the same object: the dishes of a game share its settings)
 	radius = like.radius
-	resolution = like.resolution
-	medium_thickness = like.medium_thickness
 	patch_seed = like.patch_seed
-	row = new_row
 	bup_limit = like.bup_limit
 	feed_density = like.feed_density
 	bloom_density = like.bloom_density
-	upkeep_factor = like.upkeep_factor
-	stationary_phase = like.stationary_phase
-	death_husks = like.death_husks
-	plankton_husks = like.plankton_husks
+	row = new_row
+	send_settings()
 	begin_at(_world().latest().sim_time)
 	_edited()
 
@@ -832,7 +816,7 @@ func bup_info(id: int) -> Dictionary:
 	var store := lineage_store()
 	var family: Dictionary = store.info(id) if store != null else {}
 	var steer: Vector3 = (_answers.get("steer", {}) as Dictionary).get(id, Vector3(0.0, 0.0, 0.5))
-	return RecordCodec.info_from_record(record, 0, _constants, int(family.get("born", 0)), steer.z, upkeep_factor)
+	return RecordCodec.info_from_record(record, 0, _constants, int(family.get("born", 0)), steer.z, game_settings.upkeep_factor)
 
 
 ## The bup's position in the world, like the sources'.
@@ -1141,7 +1125,7 @@ func looks_at_plankton() -> bool:
 
 ## Whether the dish can have husks at all: a dead bup or a dying plankton leaves one only with its switch on.
 func has_husks() -> bool:
-	return death_husks or plankton_husks
+	return game_settings != null and (game_settings.death_husks or game_settings.plankton_husks)
 
 
 ## How many husks lie in the dish, as the newest snapshot counts them.
@@ -1259,7 +1243,7 @@ func can_place_at(world_pos: Vector2) -> bool:
 	var local := world_pos - global_position
 	if local.length() > radius:
 		return false
-	var n := DishGrid.squares_across(radius, resolution)
+	var n := DishGrid.squares_across(radius, game_settings.nutrient_resolution)
 	var spacing := 2.0 * radius / n
 	var cell := Vector2(clampi(int((local.x + radius) / spacing), 0, n - 1), clampi(int((local.y + radius) / spacing), 0, n - 1))
 	return ((cell + Vector2(0.5, 0.5)) * spacing - Vector2(radius, radius)).length() <= radius

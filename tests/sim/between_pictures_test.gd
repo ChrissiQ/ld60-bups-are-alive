@@ -182,7 +182,7 @@ func _run() -> void:
 	for i in 10:
 		await process_frame
 	var start := TestUtil.small_start()
-	start.dish_radius = 150.0
+	start.radius = 150.0
 	start.bup_limit = 2000
 	start.bups = BUPS
 	var d := Dish.new()

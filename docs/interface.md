@@ -27,6 +27,7 @@ The widgets and interface helpers are in `ui/`; a screen's own script and the di
 | A dish's selection and hover | `Dish.selected`, `Dish.hovered`, `scripts/dish_pick.gd` |
 | State carried between screens | `scripts/session.gd` |
 | How a dish begins | `scripts/model/start_conditions.gd` |
+| The settings a game holds once (its dishes hold a reference) | `Main.game_settings`, `Dish.game_settings`, `scripts/model/start_conditions.gd` |
 | The experiments' goals | `scripts/goal_tracker.gd` |
 | Screen paths | `scripts/scenes.gd` |
 

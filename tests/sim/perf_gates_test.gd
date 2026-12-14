@@ -8,7 +8,7 @@ extends SceneTree
 ## of 100 bups; D, 100 dishes of 10,000 bups; E, one 45 mm dish of 100,000 bups; F, one 90 mm dish of 2,000,000
 ## bups; G, 50, 200 or 1,000 bups in one 45 mm dish; x1, the share of display frames in which a new picture is shown at playback speed x1.
 ## A, B and the interface are measured by tests/sim/interface_gate.gd, the others here. Gates C, D, F, G and x1 run their dishes with both
-## husk kinds and starvation on (HUSKS_ON: the game's defaults, StartConditions); gate E's speed and the 1M pipette here run them off.
+## husk kinds and starvation on (the game's defaults, StartConditions); gate E's speed and the 1M pipette here run them off.
 ## `husks=0` runs C, D, F, G or x1 with them off (a diagnosis, not the gate).
 ##
 ## Expected values:
@@ -77,7 +77,6 @@ extends SceneTree
 
 const BASELINE := "res://tools/gpu/baseline/perf_pre_pool.json"
 const BASELINE_HUSKS := "res://tools/gpu/baseline/perf_pre_pool_husks.json"  ## F, G and x1 measured with both husk kinds and starvation on
-const HUSKS_ON := (1 << GpuLayout.DPF_STATIONARY) | (1 << GpuLayout.DPF_DEATH_HUSKS) | (1 << GpuLayout.DPF_PLANKTON_HUSKS)  ## the DishSpec flags of gates C, D, F, G and x1 (the game's defaults: StartConditions)
 const DISPLAY_FRAME_MS := 8.333  ## ms [measured]: a frame of the 120 Hz display of the one machine the baseline was measured on (`environment.machine` in BASELINE)
 const E_SPEED_FLOOR := 9500.0
 const E_FRAME_SHARE := 1.15
@@ -248,14 +247,16 @@ static func gate_speed_kept(speed: float, baseline_mean: float, baseline_spread:
 
 
 ## The dish: `n` bups at once (its limit), the founder's genes, reserves from none to full, masses 1 to 2 birth masses, inside 95% of
-## the rim; nutrient and feed at the setup maxima; 100 grid squares across; `flags` the DishSpec's (HUSKS_ON for gates C, D, F, G and x1).
-static func filled_spec(n: int, radius: float, number := 1, seed_value := 3, flags := 0) -> DishSpec:
+## the rim; nutrient and feed at the setup maxima; 100 grid squares across; `husks_on` sets the three switches (`gate_husks_on` for gates C, D, F, G and x1).
+static func filled_spec(n: int, radius: float, number := 1, seed_value := 3, husks_on := false) -> DishSpec:
 	var spec := DishSpec.new()
 	spec.number = number
-	spec.flags = flags
+	spec.stationary_phase = husks_on
+	spec.death_husks = husks_on
+	spec.plankton_husks = husks_on
 	spec.radius = radius
-	spec.resolution = StartConditions.MIN_NUTRIENT_RESOLUTION
-	spec.limit = maxi(n, 10)
+	spec.nutrient_resolution = StartConditions.MIN_NUTRIENT_RESOLUTION
+	spec.bup_limit = maxi(n, 10)
 	spec.seed = seed_value
 	spec.nutrient_density = StartConditions.MAX_NUTRIENT_DENSITY
 	spec.feed_density = StartConditions.MAX_FEED_DENSITY
@@ -263,10 +264,10 @@ static func filled_spec(n: int, radius: float, number := 1, seed_value := 3, fla
 	return spec
 
 
-## The flags of gates C, D, F, G and x1: HUSKS_ON, or none with `husks=0` (a diagnosis: the same gate with both husk kinds and starvation off,
-## not the gate).
-static func gate_flags() -> int:
-	return 0 if OS.get_cmdline_user_args().has("husks=0") else HUSKS_ON
+## Whether gates C, D, F, G and x1 run with husks and starvation on (all three switches, the game's defaults), or off with `husks=0` (a diagnosis: the same gate with both
+## husk kinds and starvation off, not the gate).
+static func gate_husks_on() -> bool:
+	return not OS.get_cmdline_user_args().has("husks=0")
 
 
 static func filled_records(n: int, radius: float, number: int, seed_value: int) -> PackedByteArray:
@@ -413,7 +414,7 @@ func _measure(label: String, one_or_many: Variant, speed: float, seconds: float,
 	for state: DishState in w.latest().dishes.values():
 		husks += state.husk_count
 	out["husks"] = husks
-	out["flags"] = spec.flags
+	out["husks_on"] = spec.stationary_phase and spec.death_husks and spec.plankton_husks
 	out["step_cost_ms"] = busy_ms / busy_steps if busy_steps > 0 else INF
 	out["status"] = backend.status()
 	if edits > 0:
@@ -545,7 +546,7 @@ func _print_run(m: Dictionary) -> void:
 		m["label"], float(m.get("setup_s", 0.0)), frame_figures(m.get("frames", [])), t.get("steps"), float(t.get("iteration_ms", 0.0)),
 		float(t.get("step_ms_ema", 0.0)), float(t.get("duty", 0.0)), float(t.get("publish_ms", 0.0)), float(t.get("readback_ms", 0.0)),
 		float(t.get("lineage_ms", 0.0)), float(t.get("dropped_s", 0.0)), m.get("overflow"), int(m.get("husks", 0)),
-		"husks and starvation on" if int(m.get("flags", 0)) == HUSKS_ON else "husks and starvation off", m.get("status")])
+		"husks and starvation on" if m.get("husks_on", false) else "husks and starvation off", m.get("status")])
 
 
 func _gate_e_speed(baseline: Dictionary) -> void:
@@ -565,7 +566,7 @@ func _gate_e_speed(baseline: Dictionary) -> void:
 
 
 func _gate_f_speed(baseline: Dictionary) -> void:
-	var m := await _measure("F", filled_spec(2000000, DISH_90MM, 1, 3, gate_flags()), 10000.0, F_SECONDS)
+	var m := await _measure("F", filled_spec(2000000, DISH_90MM, 1, 3, gate_husks_on()), 10000.0, F_SECONDS)
 	_print_run(m)
 	var speed := run_speed(m.get("samples", []))
 	var mean := float(lookup(baseline, ["scenarios", "F", "achieved_speed_mean_of_runs"]))
@@ -577,7 +578,7 @@ func _gate_f_speed(baseline: Dictionary) -> void:
 
 func _gate_g_speed(baseline: Dictionary) -> void:
 	for n in [50, 200, 1000]:
-		var m := await _measure("G%d" % n, filled_spec(n, DISH_45MM, 1, 3, gate_flags()), 10000.0, G_SECONDS)
+		var m := await _measure("G%d" % n, filled_spec(n, DISH_45MM, 1, 3, gate_husks_on()), 10000.0, G_SECONDS)
 		_print_run(m)
 		var speed := run_speed(m.get("samples", []))
 		var best: Dictionary = lookup(baseline, ["scenarios", "G", str(n), "best_of_the_two"])
@@ -602,7 +603,7 @@ func _gate_c_speed() -> void:
 	TestUtil.show(radius != C_RADIUS or across == C_ACROSS, "gate C: the default dish has a %d x %d grid" % [C_ACROSS, C_ACROSS])
 	var specs: Array = []
 	for i in dishes:
-		specs.append(filled_spec(C_BUPS, radius, i + 1, 3 + i, gate_flags()))
+		specs.append(filled_spec(C_BUPS, radius, i + 1, 3 + i, gate_husks_on()))
 	var m := await _measure("C %dx%d" % [dishes, C_BUPS], specs, 10000.0, secs)
 	_print_run(m)
 	var speed := run_speed(m.get("samples", []))
@@ -619,7 +620,7 @@ func _gate_d_step() -> void:
 			secs = float(a.substr(8))
 	var specs: Array = []
 	for i in D_DISHES:
-		specs.append(filled_spec(D_BUPS, DISH_45MM, i + 1, 3 + i, gate_flags()))
+		specs.append(filled_spec(D_BUPS, DISH_45MM, i + 1, 3 + i, gate_husks_on()))
 	var m := await _measure("D %dx%d" % [D_DISHES, D_BUPS], specs, 10000.0, secs)
 	_print_run(m)
 	var speed := run_speed(m.get("samples", []))
@@ -634,7 +635,7 @@ func _gate_x1_speed() -> void:
 		if a.begins_with("bups="):
 			sizes = [int(a.substr(5))]
 	for n: int in sizes:
-		var m := await _measure("x1/%d" % n, filled_spec(n, DISH_45MM, 1, 3, gate_flags()), 1.0, X1_SECONDS, X1_EDITS)
+		var m := await _measure("x1/%d" % n, filled_spec(n, DISH_45MM, 1, 3, gate_husks_on()), 1.0, X1_SECONDS, X1_EDITS)
 		_print_run(m)
 		var frames: Array = m.get("frames", [])
 		var share := float(m.get("payload_frames", 0)) / maxf(frames.size(), 1)
@@ -699,7 +700,7 @@ func _row_55() -> void:
 	var moved: int = int(got.get("moved", -1)) if got is Dictionary else -1
 	var own_pass: float = float(got.get("pass_ms", INF)) if got is Dictionary else INF
 	var adopt := await _adopted(w, row, spec, got, tell)
-	var made := DishGrid.make(spec.radius, spec.resolution, spec.patchiness, 4321)
+	var made := DishGrid.make(spec.radius, spec.nutrient_resolution, spec.patchiness, 4321)
 	var timed := w.inspect(func(core: SimCore, rows: Dictionary) -> Array:
 		var p0 := Time.get_ticks_usec()
 		var res := core.pipette(rows[row], Vector2(30000.0, 0.0), 10000.0, null, made)
@@ -713,7 +714,7 @@ func _row_55() -> void:
 	var grid_ms: Array = []
 	for k in 3:
 		var g0 := Time.get_ticks_usec()
-		DishGrid.make(spec.radius, spec.resolution, spec.patchiness, 1234 + k)
+		DishGrid.make(spec.radius, spec.nutrient_resolution, spec.patchiness, 1234 + k)
 		grid_ms.append((Time.get_ticks_usec() - g0) / 1000.0)
 	grid_ms.sort()
 	var bound := most_iteration + most_rest + own_pass + DISPLAY_FRAME_MS
@@ -747,8 +748,9 @@ func _adopted(w: WorldClient, row: int, spec: DishSpec, got: Variant, tell: Call
 	source.world = w
 	source.number = spec.number
 	source.radius = spec.radius
-	source.resolution = spec.resolution
-	source.bup_limit = spec.limit
+	source.game_settings = StartConditions.new()
+	source.game_settings.nutrient_resolution = spec.nutrient_resolution
+	source.bup_limit = spec.bup_limit
 	_holder.add_child(source)
 	source.row = row
 	source.park()  # (as Main parks the dish the receiver takes the main view from)

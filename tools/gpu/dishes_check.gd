@@ -13,7 +13,7 @@ func _run() -> void:
 	var start := StartConditions.new()
 	start.bups = 300
 	start.nutrient_density = 32.0
-	start.dish_radius = 5000.0
+	start.radius = 5000.0
 	start.bup_limit = 30000
 	start.spread_founders()
 	var m: Node = TestUtil.game_screen(self, start)
@@ -31,7 +31,7 @@ func _run() -> void:
 	var second: Dish = m.add_dish(start)
 	var third_start := StartConditions.new()
 	third_start.bups = 100
-	third_start.dish_radius = 3000.0
+	third_start.radius = 3000.0
 	third_start.nutrient_density = 8.0
 	third_start.spread_founders()
 	var third: Dish = m.add_dish(third_start)

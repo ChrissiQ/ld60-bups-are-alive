@@ -15,7 +15,7 @@ func _run() -> void:
 	var start := StartConditions.new()
 	start.bups = 250
 	start.bup_limit = int(OS.get_environment("LIMIT")) if OS.get_environment("LIMIT") != "" else 100000
-	start.dish_radius = 90000.0
+	start.radius = 90000.0
 	start.nutrient_density = 4.0
 	start.bloom_density = 2.0
 	start.spread_founders()

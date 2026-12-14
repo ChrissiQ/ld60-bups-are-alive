@@ -31,7 +31,7 @@ func _init() -> void:
 		Scenario.small(50, 600.0).seed(1),
 		Scenario.small(50, 600.0).seed(2).with_all_flags(),
 		Scenario.small(50, 600.0).seed(3).with_flags({"key": true, "conjugation": true}),
-		Scenario.small(50, 600.0).seed(4).with_flags({"stationary": true}),
+		Scenario.small(50, 600.0).seed(4).with_flags({"stationary_phase": true}),
 	]
 	dishes[3].nutrient_density = 0.5
 	var h := SimHarness.make(dishes).step(STEPS)
@@ -89,7 +89,7 @@ func _energy_balance() -> void:
 func _energy(h: SimHarness, row: int, cost: float) -> Dictionary:
 	var d := h.dump(row)
 	var s: Scenario = h.scenarios[row]
-	var n := DishGrid.squares_across(s.radius, s.resolution)
+	var n := DishGrid.squares_across(s.radius, s.nutrient_resolution)
 	var area := pow(2.0 * s.radius / n, 2.0)
 	var f: PackedByteArray = d["field"]
 	var n2 := n * n

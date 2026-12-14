@@ -9,11 +9,14 @@ extends RefCounted
 ## - `clock`: the game's clock the dishes were saved at (the world's less the world time the game began at);
 ## - the numbering of the game's dishes: `next_dish_number` (the world number the next dish takes), `labels_given` (the shown numbers handed out so far) and `label_of`
 ##   (pairs of a dish's world number and the number it was shown by, for every dish the game has had);
+## - `settings`: the game's settings (the `StartConditions` keys of the game scope, `StartConditions.game_dict`), held here once: a dish's spec holds none of them,
+##   and `settings_of` reads them as strictly as the codec reads a spec;
 ## - `goals` (`GoalTracker.to_dict`).
 ## The functions take a path so that a test can use a scratch file.
 
 const PATH := "user://save.json"
-const VERSION := 5  ## a save of another version is taken for no save at all (it is never read, and the next one overwrites it)
+const SETTINGS_REFUSED := ["nutrient_resolution"]  ## the game keys a saved game is refused for when out of their run range, not clamped: the saved grids are built for them
+const VERSION := 6  ## a save of another version is taken for no save at all (it is never read, and the next one overwrites it)
 
 
 static func has_save(path := PATH) -> bool:
@@ -114,14 +117,14 @@ static func picture_of(entry: Dictionary) -> Image:
 
 
 ## A save of the parts a game has: `running` (`dish_entry`s) with `main` the index of the one in view, `frozen` (`frozen_entry`s), the game's clock
-## (`clock`: the world's less the world time the game began at), the game's numbering (`label_of`: world number -> the number it was shown by) and its
-## goals.
-static func make(running: Array, main: int, frozen: Array, clock: float, next_dish_number: int, labels_given: int, label_of: Dictionary, goals: Dictionary) -> Dictionary:
+## (`clock`: the world's less the world time the game began at), the game's numbering (`label_of`: world number -> the number it was shown by), its
+## goals and its settings (`game`).
+static func make(running: Array, main: int, frozen: Array, clock: float, next_dish_number: int, labels_given: int, label_of: Dictionary, goals: Dictionary, game: StartConditions) -> Dictionary:
 	var pairs := []
 	for world_number: int in label_of:
 		pairs.append([world_number, label_of[world_number]])
 	return {"dishes": running, "main": main, "frozen": frozen, "clock": clock, "next_dish_number": next_dish_number,
-			"labels_given": labels_given, "label_of": pairs, "goals": goals}
+			"labels_given": labels_given, "label_of": pairs, "goals": goals, "settings": game.game_dict()}
 
 
 ## The `label_of` of a save read, as the dictionary it was made from.
@@ -130,6 +133,34 @@ static func label_of(save: Dictionary) -> Dictionary:
 	for pair: Array in save["label_of"]:
 		labels[int(pair[0])] = int(pair[1])
 	return labels
+
+
+## The game's settings of a save read (`settings`): null when it is not a dictionary, lacks a game key or holds one of the wrong kind or not finite, or
+## holds a `SETTINGS_REFUSED` key out of its run range; any other number out of its run range is made safe (clamped). Only the game's keys are read.
+static func read_settings(saved: Variant) -> StartConditions:
+	if not (saved is Dictionary):
+		return null
+	var game := StartConditions.new()
+	for key: String in StartConditions.keys_of("game"):
+		var value: Variant = saved.get(key)
+		if game.get(key) is bool:
+			if not (value is bool):
+				return null
+			game.set(key, value)
+			continue
+		if not (value is int or value is float) or not is_finite(float(value)):
+			return null
+		var run: Array = StartConditions.SETTINGS[key]["run"]
+		var number := float(value)
+		if key in SETTINGS_REFUSED and (number < float(run[0]) or number > float(run[1])):
+			return null
+		game.set(key, clampi(int(number), int(run[0]), int(run[1])) if game.get(key) is int else clampf(number, float(run[0]), float(run[1])))
+	return game
+
+
+## The game's settings of a save `read` gave (null: it holds none it can read, which `read` never gives).
+static func settings_of(save: Dictionary) -> StartConditions:
+	return read_settings(save.get("settings"))
 
 
 ## Returns {} when there is no usable save. With no file at `path`, the temporary one is read: it is the save when a rename left only it (`write`).
@@ -150,9 +181,10 @@ static func delete(path := PATH) -> void:
 	_remove(_tmp(path))
 
 
-## Whether a save has every part of the layout, of the right kind (a dish blob only by its format: `DishCodec.read_blob` checks the blob itself).
+## Whether a save has every part of the layout, of the right kind (a dish blob only by its format: `DishCodec.read_blob` checks the blob itself; the game's
+## settings as `read_settings` reads them).
 static func _shaped(save: Dictionary) -> bool:
-	if not (save.get("goals") is Dictionary):
+	if not (save.get("goals") is Dictionary) or settings_of(save) == null:
 		return false
 	for key: String in ["main", "clock", "next_dish_number", "labels_given"]:
 		if not Validate.is_number(save.get(key)):

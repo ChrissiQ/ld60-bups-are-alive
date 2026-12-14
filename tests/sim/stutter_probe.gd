@@ -103,7 +103,7 @@ func _run() -> void:
 	var start := StartConditions.new()
 	start.bups = 4
 	start.bup_limit = bups
-	start.dish_radius = _perf.DISH_90MM
+	start.radius = _perf.DISH_90MM
 	_bloom = bloom
 	start.bloom_density = bloom
 	start.tutorial = false
@@ -473,15 +473,17 @@ func _fill(d: Dish, m: Node, n: int) -> void:
 	spec.bloom_density = _bloom
 	d._leave_world()
 	d.radius = spec.radius
-	d.resolution = spec.resolution
-	d.bup_limit = spec.limit
+	d.game_settings.nutrient_resolution = spec.nutrient_resolution
+	d.game_settings.upkeep_factor = spec.upkeep_factor
+	d.game_settings.medium_thickness = spec.medium_thickness
+	d.bup_limit = spec.bup_limit
 	d.feed_density = spec.feed_density
 	d.bloom_density = spec.bloom_density
-	d.upkeep_factor = spec.upkeep_factor
-	d.medium_thickness = spec.medium_thickness
 	d.patch_seed = spec.patch_seed
 	d._reset_runtime_state()
-	spec.flags = d._flags()
+	spec.stationary_phase = d.game_settings.stationary_phase
+	spec.death_husks = d.game_settings.death_husks
+	spec.plankton_husks = d.game_settings.plankton_husks
 	d.row = WorldClient.shared().add_dish(spec)
 	d.begin_at(WorldClient.shared().latest().sim_time)
 	m._asked_rows[d.row] = d

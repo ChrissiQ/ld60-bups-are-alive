@@ -95,7 +95,7 @@ func _run() -> void:
 	var big_bups := 1000000 if scenario == "A" else 940000
 	start.bups = 4 if (gate_e or gate_ab) else 100
 	start.bup_limit = 100000 if gate_e else (big_bups if gate_ab else 100)
-	start.dish_radius = _perf.DISH_45MM if gate_e else (_perf.DISH_90MM if gate_ab else 300.0)
+	start.radius = _perf.DISH_45MM if gate_e else (_perf.DISH_90MM if gate_ab else 300.0)
 	start.nutrient_density = StartConditions.MAX_NUTRIENT_DENSITY
 	start.feed_density = StartConditions.MAX_FEED_DENSITY
 	start.tutorial = false
@@ -132,7 +132,7 @@ func _run() -> void:
 		var small := StartConditions.new()
 		small.bups = 4
 		small.bup_limit = 12000
-		small.dish_radius = _perf.DISH_45MM
+		small.radius = _perf.DISH_45MM
 		small.nutrient_density = StartConditions.MAX_NUTRIENT_DENSITY
 		small.feed_density = StartConditions.MAX_FEED_DENSITY
 		small.tutorial = false
@@ -233,15 +233,17 @@ func _fill(d: Dish, m: Node, n: int, radius: float) -> void:
 	var spec: DishSpec = _perf.filled_spec(n, radius, d.number)
 	d._leave_world()
 	d.radius = spec.radius
-	d.resolution = spec.resolution
-	d.bup_limit = spec.limit
+	d.game_settings.nutrient_resolution = spec.nutrient_resolution
+	d.game_settings.upkeep_factor = spec.upkeep_factor
+	d.game_settings.medium_thickness = spec.medium_thickness
+	d.bup_limit = spec.bup_limit
 	d.feed_density = spec.feed_density
 	d.bloom_density = spec.bloom_density
-	d.upkeep_factor = spec.upkeep_factor
-	d.medium_thickness = spec.medium_thickness
 	d.patch_seed = spec.patch_seed
 	d._reset_runtime_state()
-	spec.flags = d._flags()
+	spec.stationary_phase = d.game_settings.stationary_phase
+	spec.death_husks = d.game_settings.death_husks
+	spec.plankton_husks = d.game_settings.plankton_husks
 	d.row = WorldClient.shared().add_dish(spec)
 	d.begin_at(WorldClient.shared().latest().sim_time)
 	m._asked_rows[d.row] = d

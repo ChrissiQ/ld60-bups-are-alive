@@ -22,7 +22,7 @@ func _init() -> void:
 	if not SimHarness.begin(self, "cap_test", "the pooled core (SimCore)"):
 		return
 	var s := Scenario.small(20, 1200.0).seed(71)
-	s.limit = LIMIT
+	s.bup_limit = LIMIT
 	s.nutrient_density = 1000.0
 	var h := SimHarness.make([s])
 	var frames := int(HOURS * 3600.0 / (STEPS_PER_FRAME * SimHarness.DEFAULT_DELTA))

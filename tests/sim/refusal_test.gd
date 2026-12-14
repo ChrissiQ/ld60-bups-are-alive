@@ -42,10 +42,10 @@ static func _spec(number: int, s: Scenario) -> DishSpec:
 	var spec := DishSpec.new()
 	spec.number = number
 	spec.radius = s.radius
-	spec.resolution = s.resolution
-	spec.limit = s.limit
+	spec.nutrient_resolution = s.nutrient_resolution
+	spec.bup_limit = s.bup_limit
 	spec.seed = s.seed_value
-	spec.flags = s.dish_flags()
+	s.switches_to(spec)
 	spec.nutrient_density = s.nutrient_density
 	spec.feed_density = s.feed_density
 	spec.founders = s.founder_records(number)
@@ -105,7 +105,7 @@ func _resumes_by_itself() -> void:
 	var limits := PoolLimits.new()
 	var thread := _start(limits)
 	var s := Scenario.small(8000, 3000.0).seed(51)
-	s.limit = 1000000
+	s.bup_limit = 1000000
 	thread.submit(SimCommand.new(SimCommand.KIND_ADD_DISH, {"row": 0, "spec": _spec(1, s)}))
 	var held := _held(thread)
 	limits.memory_budget_bytes = held
@@ -125,7 +125,7 @@ func _watch_told() -> void:
 	var watch := MemoryWatch.new(limits, func() -> Variant: return null)  # (it reads nothing: the test moves the budget itself)
 	limits.watch = watch
 	var s := Scenario.small(8000, 3000.0).seed(52)
-	s.limit = 1000000
+	s.bup_limit = 1000000
 	thread.submit(SimCommand.new(SimCommand.KIND_ADD_DISH, {"row": 0, "spec": _spec(1, s)}))
 	var held := _held(thread)
 	TestUtil.show(not watch.waiting, "the memory watch is not told to wait while the world runs")
@@ -144,7 +144,7 @@ func _paused() -> void:
 	var limits := PoolLimits.new()
 	var thread := _start(limits)
 	var s := Scenario.small(8000, 3000.0).seed(54)
-	s.limit = 1000000
+	s.bup_limit = 1000000
 	thread.submit(SimCommand.new(SimCommand.KIND_ADD_DISH, {"row": 0, "spec": _spec(1, s)}))
 	var held := _held(thread)
 	limits.memory_budget_bytes = held
@@ -164,7 +164,7 @@ func _leaver_makes_room(freeze: bool) -> void:
 	var thread := _start(limits)
 	for k in 2:
 		var s := Scenario.small(8000, 3000.0).seed(57 + k)
-		s.limit = 1000000
+		s.bup_limit = 1000000
 		thread.submit(SimCommand.new(SimCommand.KIND_ADD_DISH, {"row": k, "spec": _spec(k + 1, s)}))
 	var held := _held(thread)
 	limits.memory_budget_bytes = held
@@ -187,7 +187,7 @@ func _thaw_into_the_gap() -> void:
 	var core := SimCore.new(limits)
 	for k in 2:
 		var s := Scenario.small(3000, 1500.0).seed(61 + k)
-		s.limit = 6000
+		s.bup_limit = 6000
 		core.add_dish(_spec(k + 1, s))
 	core.run(3, 20.0)
 	limits.memory_budget_bytes = core.arena.bytes_now()
@@ -203,7 +203,7 @@ func _stale_refusal() -> void:
 	var limits := PoolLimits.new()
 	var thread := _start(limits)
 	var big := Scenario.small(20, 3000.0).seed(55)
-	big.limit = 200000000  # (GpuLayout.RECORD_BYTES a slot: over 20 GB, past the 6 GiB the budget is)
+	big.bup_limit = 200000000  # (GpuLayout.RECORD_BYTES a slot: over 20 GB, past the 6 GiB the budget is)
 	var small := Scenario.small(30, 600.0).seed(56)
 	var first := _spec(1, big)
 	var second := _spec(2, small)

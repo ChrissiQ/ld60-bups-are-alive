@@ -40,7 +40,7 @@ func _run() -> void:
 		TestUtil.finish(self, "OK parity_edits_test")
 		return
 	var start := StartConditions.new()
-	start.dish_radius = 3000.0
+	start.radius = 3000.0
 	start.bups = 50
 	start.bup_limit = 1000
 	start.nutrient_density = 32.0
@@ -93,7 +93,7 @@ func _erase(dish: Dish, before: DishBlob) -> void:
 	var got := dish.erase_nutrient(dish.global_position + at, brush)
 	await g.settle()
 	var after: DishBlob = await g.gather(dish)
-	var grid := DishGrid.make(r, int(before.spec["resolution"]), float(before.spec["patchiness"]), int(before.spec["patch_seed"]))
+	var grid := DishGrid.make(r, int(before.spec["nutrient_resolution"]), float(before.spec["patchiness"]), int(before.spec["patch_seed"]))
 	var worst := 0.0
 	var lost := 0.0
 	var centre_share := -1.0
@@ -126,8 +126,8 @@ func _resize() -> void:
 	var spec := DishSpec.new()
 	spec.number = 2
 	spec.radius = 1250.0
-	spec.resolution = StartConditions.MIN_NUTRIENT_RESOLUTION
-	spec.limit = 2000
+	spec.nutrient_resolution = StartConditions.MIN_NUTRIENT_RESOLUTION
+	spec.bup_limit = 2000
 	spec.seed = 21
 	spec.nutrient_density = 32.0
 	spec.founders = Scenario.small(300, 1250.0).seed(21).founder_records(2)

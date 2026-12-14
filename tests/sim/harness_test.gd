@@ -8,7 +8,7 @@ extends SceneTree
 ## - `Scenario.small(10, 500)`: 10 records of RECORD_BYTES, ids 1..10, every bup inside 0.9 x 500 µm, genes the founder's
 ##   (speed 20, sense 50, metabolism 1, size 4), birth mass = Bup.mass_to_add(founder) = 0.5 x 4 x 4 = 8, mass = birth mass x (1 + u), u in [0, 1) (the game's random phase: 8 to 16, below the division mass 16), reserve Dish.FOUNDER_ENERGY but no more than the body holds (Bup.RESERVE_PER_MASS x mass), no donors.
 ## - `with_flags({"conjugation": true})`: records 0, 5 are donors (R_DONOR 1.0), 1 is not; `{"key": true}`: record 2 has reach 2<<8.
-## - `dish_flags` sets exactly the DPF bits of the flags given (stationary -> bit DPF_STATIONARY...).
+## - `switches_to` sets the three switches of the flags given, and no others.
 ## - two scenarios with the same layout_seed and different seeds have identical positions; with different layout seeds, not.
 ## - `Scenario.goal()` holds StartConditions.new()'s radius and limit; an unknown flag name is refused (the assert is not run here,
 ##   so only the known names are checked against FLAG_NAMES).
@@ -77,8 +77,10 @@ func _scenario_checks() -> void:
 	TestUtil.check(conj.decode_float(1 * GpuLayout.RECORD_BYTES + GpuLayout.R_DONOR * 4) == 0.0, "record 1 is not")
 	TestUtil.check(conj.decode_float(5 * GpuLayout.RECORD_BYTES + GpuLayout.R_DONOR * 4) == 1.0, "record 5 is a donor")
 	TestUtil.check(conj.decode_float(2 * GpuLayout.RECORD_BYTES + GpuLayout.R_REACH * 4) == float(2 << 8), "record 2 has the key")
-	var flagged := Scenario.small(5, 300.0).with_flags({"stationary": true, "acetate": true})
-	TestUtil.check(flagged.dish_flags() == ((1 << GpuLayout.DPF_STATIONARY) | (1 << GpuLayout.DPF_ACETATE)), "dish_flags: stationary and acetate only")
+	var flagged := Scenario.small(5, 300.0).with_flags({"stationary_phase": true, "acetate": true})
+	var switched := DishSpec.new()
+	flagged.switches_to(switched)
+	TestUtil.check(switched.stationary_phase and not switched.death_husks and not switched.plankton_husks, "switches_to: stationary phase only")
 	var p := Scenario.small(10, 500.0)
 	p.layout_seed = 5
 	var q := Scenario.small(10, 500.0).seed(99)
@@ -88,7 +90,7 @@ func _scenario_checks() -> void:
 	TestUtil.check(p.founder_records(1) != q.founder_records(1), "another layout seed gives other positions")
 	var g := Scenario.goal()
 	var start := StartConditions.new()
-	TestUtil.check(g.radius == start.dish_radius and g.limit == start.bup_limit, "goal() holds the goal dish's values")
+	TestUtil.check(g.radius == start.radius and g.bup_limit == start.bup_limit, "goal() holds the goal dish's values")
 	TestUtil.check(Scenario.big(1000).copy().bups == 1000, "copy keeps the bups")
 	TestUtil.check(Scenario.FLAG_NAMES.size() == 6, "six flags")
 

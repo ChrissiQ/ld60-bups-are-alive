@@ -112,7 +112,7 @@ func _free_setup(out: String) -> void:
 ## One dish with feeders, whole and then a bup at close zoom (paused, so the bup stays put).
 func _game_views(out: String) -> void:
 	var start := StartConditions.new()
-	start.dish_radius = 600.0
+	start.radius = 600.0
 	start.bups = 60
 	start.bup_limit = 300
 	start.nutrient_density = 32.0
@@ -152,7 +152,7 @@ func _game_views(out: String) -> void:
 ## Several dishes, frozen ones, a picked bup, the watch list full, the pipette open, the all-dishes details and the freezer open.
 func _busy(out: String, count: int, frozen: int) -> void:
 	var start := StartConditions.new()
-	start.dish_radius = 600.0
+	start.radius = 600.0
 	start.bups = 60
 	start.bup_limit = 300
 	start.nutrient_density = 32.0
@@ -207,7 +207,7 @@ func _busy(out: String, count: int, frozen: int) -> void:
 ## The states shown in the busy-state pictures: a picked bup with the pipette open, the Dish card, the graph, the watch list, and the hover card over the dish.
 func _fix_views(out: String) -> void:
 	var start := StartConditions.new()
-	start.dish_radius = 600.0
+	start.radius = 600.0
 	start.bups = 60
 	start.bup_limit = 300
 	start.nutrient_density = 32.0

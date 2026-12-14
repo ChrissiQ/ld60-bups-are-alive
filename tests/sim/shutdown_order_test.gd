@@ -56,8 +56,8 @@ static func _spec() -> DishSpec:
 	var spec := DishSpec.new()
 	spec.number = 1
 	spec.radius = s.radius
-	spec.resolution = s.resolution
-	spec.limit = s.limit
+	spec.nutrient_resolution = s.nutrient_resolution
+	spec.bup_limit = s.bup_limit
 	spec.seed = s.seed_value
 	spec.nutrient_density = s.nutrient_density
 	spec.founders = s.founder_records(1)

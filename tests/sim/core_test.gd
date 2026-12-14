@@ -115,7 +115,7 @@ func c1_growth() -> void:
 func c2_shrink() -> void:
 	var core := SimCore.new()
 	var big := Scenario.small(300000, 20000.0).seed(5)
-	big.limit = 400000
+	big.bup_limit = 400000
 	var h := SimHarness.new()
 	h.core = core
 	var row := h.add(big)
@@ -154,7 +154,7 @@ func _grid_total(core: SimCore, row: int) -> float:
 	var d := core.canonical_dump(row)
 	var f: PackedByteArray = d["field"]
 	var g := core.spec_of(row)
-	var n := DishGrid.squares_across(g.radius, g.resolution)
+	var n := DishGrid.squares_across(g.radius, g.nutrient_resolution)
 	var sp := 2.0 * g.radius / n
 	var t := 0.0
 	for i in n * n:
@@ -255,7 +255,7 @@ func c4_publish() -> void:
 
 func c5_lasting_clouds() -> void:
 	var x := _x(20000.0, 2000, 1)
-	x.limit = 20000
+	x.bup_limit = 20000
 	var lone := SimHarness.make([x.copy()])
 	var all: Array = [x.copy()]
 	all.append_array(_others(7, 99))
@@ -334,7 +334,7 @@ func c8_budget() -> void:
 	var h := SimHarness.new()
 	h.core = core
 	var src := Scenario.small(20000, 3000.0).seed(41)
-	src.limit = 40000
+	src.bup_limit = 40000
 	h.add(src)
 	var a := core.arena
 	var n := DishGrid.squares_across(3000.0, 100)
@@ -392,7 +392,7 @@ func c9_overflow_inside() -> void:
 	var second := Scenario.small(300, 900.0).seed(52)
 	for sc: Scenario in [first, second]:
 		sc.nutrient_density = 0.0
-		sc.limit = 1000
+		sc.bup_limit = 1000
 	var h := SimHarness.make([first, second])
 	var core: SimCore = h.core
 	var plan := IterationPlan.new()

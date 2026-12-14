@@ -24,11 +24,11 @@ func _init() -> void:
 	SimConstants.apply()
 	var s := Scenario.new()
 	s.radius = 90000.0
-	s.limit = 2000000
+	s.bup_limit = 2000000
 	s.bups = 4
 	s.nutrient_density = 32.0
 	s.bloom_density = 1.0
-	s.with_flags({"stationary": true, "death_husks": true, "plankton_husks": true})
+	s.with_flags({"stationary_phase": true, "death_husks": true, "plankton_husks": true})
 	var h := SimHarness.make([s], {"delta": 20.0})
 	var row: int = h.scenarios.keys()[0]
 	var core = h.core

@@ -92,7 +92,7 @@ func _initialize() -> void:
 
 func _start() -> StartConditions:
 	var s := StartConditions.new()
-	s.dish_radius = 10000.0
+	s.radius = 10000.0
 	s.bups = 250
 	s.bup_limit = 100000
 	s.nutrient_density = 32.0
@@ -103,7 +103,7 @@ func _start() -> StartConditions:
 		s.bup_limit = int(args[3]) if args.size() > 3 else 100000
 		s.feed_density = float(args[4]) if args.size() > 4 else 0.0
 		s.bloom_density = float(args[5]) if args.size() > 5 else 2.0
-		s.dish_radius = 90000.0
+		s.radius = 90000.0
 		s.nutrient_density = 4.0 if s.feed_density <= 0.0 else 32.0
 	s.spread_founders()
 	return s
@@ -487,9 +487,9 @@ func _save(d: Dish) -> void:
 	if blob == null:
 		return
 	blob.host.merge(d.host_part(), true)
-	SaveGame.write(TestUtil.single(blob, main.tracker.to_dict()), SAVE_PATH)
+	SaveGame.write(TestUtil.single(blob, main.tracker.to_dict(), main.game_settings), SAVE_PATH)
 	var data := SaveGame.read(SAVE_PATH)
-	var back: DishBlob = DishCodec.read_blob(data["dishes"][0]["dish"]) if not data.is_empty() else null
+	var back: DishBlob = DishCodec.read_blob(data["dishes"][0]["dish"], SaveGame.settings_of(data)) if not data.is_empty() else null
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
 	var same := back != null and back.records == blob.records and back.conc == blob.conc and back.clouds == blob.clouds and back.husks == blob.husks and back.dstate == blob.dstate and back.conc2 == blob.conc2
 	TestUtil.show(same, "the save written and read back holds the gathered dish word for word (%d bups)" % blob.count())
@@ -497,6 +497,7 @@ func _save(d: Dish) -> void:
 		return
 	var loaded := Dish.new()
 	main.add_child(loaded)
+	loaded.game_settings = main.game_settings
 	loaded.load_blob(back)
 	for i in 600:
 		if loaded._state != null:
@@ -549,7 +550,9 @@ func _perf(bups: int, radius: float, speed: float, seconds: float, played := fal
 	var spec: DishSpec = gates.filled_spec(bups, radius)
 	if played:
 		spec.medium_thickness = StartConditions.DEFAULT_MEDIUM_THICKNESS
-		spec.flags = (1 << GpuLayout.DPF_STATIONARY) | (1 << GpuLayout.DPF_DEATH_HUSKS) | (1 << GpuLayout.DPF_PLANKTON_HUSKS)
+		spec.stationary_phase = true
+		spec.death_husks = true
+		spec.plankton_husks = true
 	var d: Dish = await g.add(spec)
 	var view := g.camera.get_viewport_rect().size
 	g.look_at(d, minf(view.x, view.y) * 0.5 / radius)

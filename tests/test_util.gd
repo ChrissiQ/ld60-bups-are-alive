@@ -49,7 +49,7 @@ static func use_fake_world(tree: SceneTree) -> FakeWorld:
 ## A dish of 300 µm radius: tests that place things by hand count on a small, fine grid.
 static func small_start() -> StartConditions:
 	var start := StartConditions.new()
-	start.dish_radius = 300.0
+	start.radius = 300.0
 	start.bup_limit = Dish.cap_for(300.0)
 	start.stationary_phase = false  # (the tests that use this dish pin the model's other rules, among them that a bup with no energy dies at once)
 	return start
@@ -102,8 +102,8 @@ static func density(dish: Dish) -> float:
 
 
 ## A save of one running dish and nothing else, as `SaveGame.make` makes it: what a test or a tool writes when it needs a save file.
-static func single(blob: DishBlob, goals: Dictionary) -> Dictionary:
-	return SaveGame.make([SaveGame.dish_entry(1, blob)], 0, [], 0.0, blob.number() + 1, 1, {blob.number(): 1}, goals)
+static func single(blob: DishBlob, goals: Dictionary, game := StartConditions.new()) -> Dictionary:
+	return SaveGame.make([SaveGame.dish_entry(1, blob)], 0, [], 0.0, blob.number() + 1, 1, {blob.number(): 1}, goals, game)
 
 
 ## A key press (or its release, repeat or shift) as an event to hand to a node's `_input` or to `Input.parse_input_event`.

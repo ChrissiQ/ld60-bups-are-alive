@@ -289,7 +289,7 @@ func submit(cmd: SimCommand) -> void:
 			else:
 				_answer(cmd.reply, _resize(int(a["row"]), float(a["radius"])))
 		SimCommand.KIND_SET_PARAMS:
-			_set_params(int(a["row"]), a["params"])
+			_set_params(int(a["row"]), a["spec"])
 		_:
 			if cmd.reply != null:
 				cmd.reply.complete(null)
@@ -319,15 +319,12 @@ func _resize(row: int, radius: float) -> Variant:
 	return {"row": row, "removed": out.size()}
 
 
-func _set_params(row: int, params: Dictionary) -> void:
+func _set_params(row: int, sent: DishSpec) -> void:
 	if not _dishes.has(row):
 		return
 	var spec: DishSpec = _dishes[row]["spec"]
-	for key: String in params:
-		if key in spec:
-			spec.set(key, params[key])
-	if params.has("bloom_density"):
-		(_dishes[row]["world"] as DishWorld).set_bloom(float(params["bloom_density"]))
+	spec.take_live(sent)
+	(_dishes[row]["world"] as DishWorld).set_bloom(spec.bloom_density)
 
 
 func _answer(reply: SimReply, value: Variant, error := "") -> void:
@@ -401,13 +398,13 @@ func _blob(row: int, with_lineage := true) -> DishBlob:
 		blob.records.append_array(_record(id, d["bups"][id], d["over"].get(id, {})))
 	blob.dstate.resize(GpuLayout.DS_WORDS * 4)
 	blob.dstate.encode_u32(GpuLayout.DS_COUNT * 4, d["bups"].size())
-	var squares := DishGrid.squares_across(spec.radius, spec.resolution)
+	var squares := DishGrid.squares_across(spec.radius, spec.nutrient_resolution)
 	blob.conc.resize(squares * squares)
 	blob.conc2.resize(squares * squares)
 	blob.dplo.resize(squares * squares * 4)
 	blob.dphi.resize(squares * squares * 4)
 	var w := DishWorld.new(spec.radius, maxi(spec.seed, 1))
-	w.load_blob((d["world"] as DishWorld).save(), clock)
+	w.load_blob((d["world"] as DishWorld).save(), clock, spec)
 	blob.world = w.save()
 	if with_lineage:
 		var ex: Dictionary = store.export_dish(d["number"], _live(row))

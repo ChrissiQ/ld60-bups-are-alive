@@ -72,36 +72,36 @@ func _ready() -> void:
 	quit_button.focus_neighbor_bottom = quit_button.get_path_to(resume_button)
 
 
-## Shows the menu for this dish. `free_mode` is the game's mode: it decides how quitting is asked. `started_as` (null in goal mode) puts how
-## the dish began on the record. `unlocked` is whether the dish's settings are open: the sliders start at the dish's size and limit, and
-## cannot go below them: the limit can't drop under the bups there are. The dish can grow or shrink.
-func open(dish: Dish, free_mode: bool, unlocked: bool, started_as: StartConditions = null) -> void:
+## Shows the menu for this dish. `free_mode` is the game's mode: it decides how quitting is asked, and a free game puts how it began on the record
+## (`game_settings`, kept as the game began; goal mode's are the defaults and show nothing). `unlocked` is whether the dish's settings are open: the
+## sliders start at the dish's size and limit, and cannot go below them: the limit can't drop under the bups there are. The dish can grow or shrink.
+func open(dish: Dish, free_mode: bool, unlocked: bool, game_settings: StartConditions = null) -> void:
 	_free_mode = free_mode
 	_dish = dish
 	_from_game = false
 	settings.visible = unlocked
 	right.visible = unlocked
 	divider.visible = unlocked
-	_record_shown = started_as != null
+	_record_shown = free_mode and game_settings != null
 	initial_panel.visible = _record_shown
 	if _record_shown:
-		initial_bups.value_text = UiText.thousands(started_as.bups)
-		initial_nutrients.value_text = UiText.thousands(started_as.nutrient_density) + Strings.t("pause.per_mm2")
-		initial_rate.value_text = UiText.thousands(started_as.feed_density, 1) + Strings.t("pause.per_mm2_hour")
-		initial_bloom.value_text = UiText.thousands(started_as.bloom_density, 2) + Strings.t("pause.per_mm2_day")
-		initial_dish.value_text = UiText.mm(started_as.dish_radius)
+		initial_bups.value_text = UiText.thousands(game_settings.bups)
+		initial_nutrients.value_text = UiText.thousands(game_settings.nutrient_density) + Strings.t("pause.per_mm2")
+		initial_rate.value_text = UiText.thousands(game_settings.feed_density, 1) + Strings.t("pause.per_mm2_hour")
+		initial_bloom.value_text = UiText.thousands(game_settings.bloom_density, 2) + Strings.t("pause.per_mm2_day")
+		initial_dish.value_text = UiText.mm(game_settings.radius)
 		var defaults := StartConditions.new()  # (the advanced options are on the record only when they were not left at their defaults)
-		initial_detail.visible = started_as.nutrient_resolution != defaults.nutrient_resolution
-		initial_thickness.visible = not is_equal_approx(started_as.medium_thickness, defaults.medium_thickness)
-		initial_detail.value_text = UiText.thousands(started_as.nutrient_resolution) + Strings.t("pause.squares_across")
-		initial_thickness.value_text = UiText.thousands(started_as.medium_thickness) + Strings.t("pause.times_water")
-		initial_stationary.visible = started_as.stationary_phase != defaults.stationary_phase
-		initial_stationary.value_text = Strings.t("pause.stationary_value" if started_as.stationary_phase else "pause.stationary_off_value")
-		initial_husks.visible = started_as.death_husks != defaults.death_husks
-		initial_husks.value_text = Strings.t("pause.husks_value" if started_as.death_husks else "pause.husks_off_value")
-		initial_plankton_husks.visible = started_as.plankton_husks != defaults.plankton_husks
-		initial_plankton_husks.value_text = Strings.t("pause.husks_value" if started_as.plankton_husks else "pause.husks_off_value")
-		initial_limit.value_text = UiText.thousands(started_as.bup_limit)
+		initial_detail.visible = game_settings.nutrient_resolution != defaults.nutrient_resolution
+		initial_thickness.visible = not is_equal_approx(game_settings.medium_thickness, defaults.medium_thickness)
+		initial_detail.value_text = UiText.thousands(game_settings.nutrient_resolution) + Strings.t("pause.squares_across")
+		initial_thickness.value_text = UiText.thousands(game_settings.medium_thickness) + Strings.t("pause.times_water")
+		initial_stationary.visible = game_settings.stationary_phase != defaults.stationary_phase
+		initial_stationary.value_text = Strings.t("pause.stationary_value" if game_settings.stationary_phase else "pause.stationary_off_value")
+		initial_husks.visible = game_settings.death_husks != defaults.death_husks
+		initial_husks.value_text = Strings.t("pause.husks_value" if game_settings.death_husks else "pause.husks_off_value")
+		initial_plankton_husks.visible = game_settings.plankton_husks != defaults.plankton_husks
+		initial_plankton_husks.value_text = Strings.t("pause.husks_value" if game_settings.plankton_husks else "pause.husks_off_value")
+		initial_limit.value_text = UiText.thousands(game_settings.bup_limit)
 	quit_button.text = Strings.t("pause.quit") if free_mode else Strings.t("pause.save_quit")
 	if unlocked:
 		_opening = true

@@ -36,7 +36,7 @@ func _run() -> void:
 	Session.tutorial_wanted = false
 	var start := StartConditions.new()
 	start.bups = 250
-	start.dish_radius = 90000.0
+	start.radius = 90000.0
 	start.bup_limit = 2000000
 	start.feed_density = 50.0
 	Session.free_start = start

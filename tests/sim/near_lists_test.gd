@@ -26,18 +26,18 @@ func _scenarios() -> Array:
 	var a := Scenario.small(200, 8000.0)
 	a.nutrient_density = 32.0
 	a.bloom_density = 1.0
-	a.with_flags({"stationary": true, "death_husks": true, "plankton_husks": true})
+	a.with_flags({"stationary_phase": true, "death_husks": true, "plankton_husks": true})
 	a.sources = [[Vector2(1000, 500), 4.0], [Vector2(-3000, 2000), 2.0]]
 	var b := Scenario.small(100, 2000.0)
 	b.nutrient_density = 32.0
 	b.bloom_density = 0.5
 	b.seed_value = 2
-	b.with_flags({"resolution": 200, "conjugation": true, "acetate": true, "key": true})
+	b.with_flags({"nutrient_resolution": 200, "conjugation": true, "acetate": true, "key": true})
 	var c := Scenario.small(300, 20000.0)
 	c.nutrient_density = 32.0
 	c.bloom_density = 1.0
 	c.seed_value = 3
-	c.with_flags({"plankton_husks": true, "stationary": true})
+	c.with_flags({"plankton_husks": true, "stationary_phase": true})
 	c.sources = [[Vector2(5000, 5000), 3.0], [Vector2(-9000, 2000), 6.0], [Vector2(0, -12000), 1.0]]
 	return [a, b, c]
 

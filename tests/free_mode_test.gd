@@ -65,7 +65,7 @@ func _initialize() -> void:
 	var spec := _spec()
 	TestUtil.check(d.population() == 4 and spec.founders.size() == 4 * GpuLayout.RECORD_BYTES, "default bups = 4, got %d" % d.population())
 	TestUtil.check(is_equal_approx(spec.nutrient_density, 32.0), "default starting nutrient = 32 units/mm² (about 10,000 units in the 10 mm dish), got %.2f" % spec.nutrient_density)
-	TestUtil.check(d.radius == 45000.0 and d.bup_limit == 100000 and spec.radius == 45000.0 and spec.limit == 100000, "the default dish is 45 mm in radius with room for 100,000 bups, got %.0f and %d" % [d.radius, d.bup_limit])
+	TestUtil.check(d.radius == 45000.0 and d.bup_limit == 100000 and spec.radius == 45000.0 and spec.bup_limit == 100000, "the default dish is 45 mm in radius with room for 100,000 bups, got %.0f and %d" % [d.radius, d.bup_limit])
 
 	# --- Counts and clamping (what the dish asks the world to start with).
 	var s := TestUtil.small_start()
@@ -94,7 +94,7 @@ func _initialize() -> void:
 	d.strike(TestUtil.small_start())
 	TestUtil.check(d.feed_density == 0.0, "no feed by default, got %.1f" % d.feed_density)
 	var patch_start := StartConditions.new()
-	patch_start.dish_radius = 4000.0
+	patch_start.radius = 4000.0
 	patch_start.nutrient_density = 100.0
 	var patchy := _make_dish()
 	patchy.set_seed(8)
@@ -108,7 +108,7 @@ func _initialize() -> void:
 
 	# --- Dish size.
 	var small := StartConditions.new()
-	small.dish_radius = 150.0
+	small.radius = 150.0
 	small.bups = 100
 	small.nutrient_density = 100
 	d.strike(small)
@@ -120,13 +120,13 @@ func _initialize() -> void:
 	for i in small_xs.size():
 		inside_small = inside_small and Vector2(small_xs[i], small_ys[i]).length() <= d.radius
 	TestUtil.check(inside_small, "everything starts inside a small dish")
-	small.dish_radius = 5.0
+	small.radius = 5.0
 	d.strike(small)
 	TestUtil.check(d.radius == StartConditions.MIN_SIM_RADIUS, "radius clamped to the smallest the simulation runs")
-	small.dish_radius = 999999.0
+	small.radius = 999999.0
 	d.strike(small)
 	TestUtil.check(d.radius == StartConditions.MAX_DISH_RADIUS, "radius clamped to max")
-	small.dish_radius = 3000.0
+	small.radius = 3000.0
 	small.bups = 200
 	d.strike(small)
 	var xs := _founder_words(_spec(), GpuLayout.R_X)
@@ -155,13 +155,13 @@ func _initialize() -> void:
 	var fine_start := StartConditions.new()
 	fine_start.nutrient_resolution = 200
 	d.strike(fine_start)
-	TestUtil.check(StartConditions.new().nutrient_resolution == 100 and d.resolution == 200 and _spec().resolution == 200, "the nutrient detail sets the grid squares across a dish's grid (%d)" % d.resolution)
+	TestUtil.check(StartConditions.new().nutrient_resolution == 100 and d.game_settings.nutrient_resolution == 200 and _spec().nutrient_resolution == 200, "the nutrient detail sets the grid squares across a dish's grid (%d)" % d.game_settings.nutrient_resolution)
 	d.resize_to(d.radius * 0.5)
-	TestUtil.check(d.resolution == 200, "a resized dish keeps its nutrient detail")
+	TestUtil.check(d.game_settings.nutrient_resolution == 200, "a resized dish keeps its nutrient detail")
 	var thin_start := StartConditions.new()
 	thin_start.medium_thickness = 4.0
 	d.strike(thin_start)
-	TestUtil.check(is_equal_approx(d.medium_thickness, 4.0) and is_equal_approx(_spec().medium_thickness, 4.0), "the medium thickness is part of what the world is asked to start with")
+	TestUtil.check(is_equal_approx(d.game_settings.medium_thickness, 4.0) and is_equal_approx(_spec().medium_thickness, 4.0), "the medium thickness is part of what the world is asked to start with")
 	TestUtil.check(StartConditions.from_dict({"medium_thickness": 0.0}).medium_thickness == StartConditions.MIN_MEDIUM_THICKNESS and StartConditions.from_dict({"medium_thickness": 1000.0}).medium_thickness == StartConditions.MAX_MEDIUM_THICKNESS, "the medium thickness is clamped when loaded")
 	TestUtil.check(StartConditions.from_dict({"nutrient_resolution": 9999}).nutrient_resolution == StartConditions.MAX_NUTRIENT_RESOLUTION and StartConditions.from_dict({"nutrient_resolution": 10}).nutrient_resolution == StartConditions.MIN_NUTRIENT_RESOLUTION, "the nutrient detail is clamped when loaded")
 
@@ -385,6 +385,23 @@ func _initialize() -> void:
 	TestUtil.check(growing.radius == StartConditions.MIN_DISH_RADIUS, "...and never goes below the smallest dish")
 	growing.feed_density = 8.0
 	growing.bloom_density = 0.25
+	var sent: DishSpec = fake.calls_of(SimCommand.KIND_SET_PARAMS)[-1]["args"]["spec"]
+	var held: DishSpec = fake._dishes[growing.row]["spec"]
+	TestUtil.check(sent.feed_density == 8.0 and sent.bloom_density == 0.25 and sent.bup_limit == growing.bup_limit and sent.upkeep_factor == growing.game_settings.upkeep_factor and sent.founders.is_empty() and sent.world.is_empty(), "a setting's change sends the dish's settings as a spec, with no founders and no world")
+	TestUtil.check(held.feed_density == 8.0 and is_equal_approx(held.bloom_density, 0.25) and is_equal_approx(fake.world_of(growing.row).bloom_density, 0.25), "...and the world takes the live ones, the bloom into the dish's world too")
+	var asked := growing.settings_spec()
+	TestUtil.check(asked.upkeep_factor == growing.game_settings.upkeep_factor and asked.medium_thickness == growing.game_settings.medium_thickness and asked.nutrient_resolution == growing.game_settings.nutrient_resolution and asked.death_husks == growing.game_settings.death_husks and asked.radius == growing.radius, "the spec a dish sends holds the game's values for the game's keys and the dish's own for the others")
+	growing.game_settings.medium_thickness = 3.0
+	TestUtil.check(growing.settings_spec().medium_thickness == 3.0, "...and follows the game when it changes")
+	growing.game_settings.medium_thickness = asked.medium_thickness
+	var sends := fake.calls_of(SimCommand.KIND_SET_PARAMS).size()
+	growing.game_settings.death_husks = not growing.game_settings.death_husks
+	growing.game_settings.plankton_husks = not growing.game_settings.plankton_husks
+	growing.game_settings.stationary_phase = not growing.game_settings.stationary_phase
+	TestUtil.check(fake.calls_of(SimCommand.KIND_SET_PARAMS).size() == sends and held.death_husks != growing.game_settings.death_husks, "...but the three switches are never sent to a running dish")
+	growing.game_settings.death_husks = not growing.game_settings.death_husks
+	growing.game_settings.plankton_husks = not growing.game_settings.plankton_husks
+	growing.game_settings.stationary_phase = not growing.game_settings.stationary_phase
 	growing.resize_to(1500.0)
 	TestUtil.check(is_equal_approx(growing.feed_density, 8.0) and is_equal_approx(growing.bloom_density, 0.25) and is_equal_approx(growing.bloom_per_day(), 0.25 * PI * 1.5 * 1.5), "the feed and the bloom are densities, so they stay as they were, and the bloom's plankton a day follow the area (%.3f a day)" % growing.bloom_per_day())
 	growing.resize_to(3000.0)
@@ -411,7 +428,7 @@ func _initialize() -> void:
 	limit_start.bups = 200
 	limited.strike(limit_start)
 	await _settle()
-	TestUtil.check(limited.bup_limit == 50 and limited.population() == 50 and _spec().limit == 50, "the bup limit caps the starting crowd (%d)" % limited.population())
+	TestUtil.check(limited.bup_limit == 50 and limited.population() == 50 and _spec().bup_limit == 50, "the bup limit caps the starting crowd (%d)" % limited.population())
 	TestUtil.check(StartConditions.from_dict({"bup_limit": 99999999}).bup_limit == StartConditions.MAX_BUP_LIMIT and StartConditions.from_dict({"bup_limit": 1}).bup_limit == StartConditions.MIN_BUP_LIMIT, "a saved limit is clamped to the slider's range")
 	TestUtil.check(StartConditions.MAX_DISH_RADIUS == 240000.0 and StartConditions.MAX_BUP_LIMIT == 2000000, "free mode offers dishes up to 240000 µm and limits up to 2,000,000")
 	limited.free()
@@ -546,12 +563,12 @@ func _initialize() -> void:
 
 	# --- StartConditions: one source for limits, and an honest copy().
 	TestUtil.check(StartConditions.MAX_BUPS <= StartConditions.MAX_BUP_LIMIT, "the bups slider cap never exceeds the limit slider's")
-	TestUtil.check(StartConditions.new().dish_radius == StartConditions.DEFAULT_RADIUS, "default radius is the start's default")
+	TestUtil.check(StartConditions.new().radius == StartConditions.DEFAULT_RADIUS, "default radius is the start's default")
 	var original := StartConditions.new()
 	original.bups = 33
 	original.nutrient_density = 44
 	original.feed_density = 7.0
-	original.dish_radius = 4100.0
+	original.radius = 4100.0
 	var duplicate := original.copy()
 	TestUtil.check(duplicate != original and duplicate.to_dict() == original.to_dict(), "copy() has the same values")
 	duplicate.bups = 99
@@ -773,20 +790,18 @@ func _setting_tests() -> void:
 	var goal_dish := TestUtil.dish_from(self, null)
 	var goal_spec := _spec()
 	var fresh := StartConditions.new()
-	# (the dish's property for a table key it holds under another name)
-	var dish_prop := {"dish_radius": "radius", "nutrient_resolution": "resolution"}
 	var differs := []
 	for key: String in StartConditions.SETTINGS:
 		if StartConditions.SETTINGS[key]["scope"] == "start":
 			continue  # (read when the dish is struck: the nutrient and the founders, checked below; tutorial is not the dish's)
-		var held: Variant = goal_dish.get(dish_prop.get(key, key))
+		var held: Variant = goal_dish.game_settings.get(key) if StartConditions.SETTINGS[key]["scope"] == "game" else goal_dish.get(key)
 		var want: Variant = fresh.get(key)
 		var same: bool = (held == want) if (held is bool or held is int) else is_equal_approx(float(held), float(want))
 		if not same:
 			differs.append(key)
 	if not is_equal_approx(goal_spec.nutrient_density, fresh.nutrient_density):
 		differs.append("nutrient_density")
-	if goal_spec.limit != fresh.bup_limit:
+	if goal_spec.bup_limit != fresh.bup_limit:
 		differs.append("bup_limit in the spec")
 	if goal_spec.founders.size() != fresh.bups * GpuLayout.RECORD_BYTES:
 		differs.append("bups")

@@ -45,6 +45,15 @@ func _init(p_radius: float = 1000.0, p_seed: int = 1) -> void:
 	rng.seed = p_seed
 
 
+## Sets what the dish's spec and the constants say of its world: its size, medium, plankton husks and bloom. A new dish's world and a loaded one are
+## set up by this alone; the bloom's clock is `set_bloom`'s (a world loaded from a save sets it after, from the save).
+func configure(s: DishSpec) -> void:
+	radius = s.radius
+	set_medium(s.diffusion(), 2.0 * s.radius / DishGrid.squares_across(s.radius, s.nutrient_resolution), Medium.CLOUD_HANDOVER, Medium.NUTRIENT_ENERGY)
+	plankton_husks = s.plankton_husks
+	set_bloom(s.bloom_density)
+
+
 ## The medium the emitters work in. `spacing` is the grid's cell, `cloud_handover` the share of it a cloud may be before the grid takes it.
 func set_medium(p_diffusion: float, p_spacing: float, p_cloud_handover: float, p_nutrient_energy: float) -> void:
 	diffusion = p_diffusion
@@ -297,7 +306,8 @@ func copy() -> Dictionary:
 	return {"time": time, "radius": radius, "bloom_density": bloom_density, "plankton": _plankton, "sources": ss}
 
 
-## Everything, as plain data (emitters keep what they hold; the generator's seed and state).
+## What the world itself holds, as plain data (emitters keep what they hold; the generator's seed and state). What the dish's spec says (its size,
+## bloom, medium) is not in it: `load_blob` takes it from the spec.
 func save() -> Dictionary:
 	var ps: Array = []
 	for p in _plankton:
@@ -306,24 +316,18 @@ func save() -> Dictionary:
 	for id in _sources:
 		ss[id] = (_sources[id] as Dictionary).duplicate()
 	return {
-		"time": time, "radius": radius, "bloom_density": bloom_density, "plankton_husks": plankton_husks,
-		"diffusion": diffusion, "handover_len": handover_len, "nutrient_energy": nutrient_energy,
+		"time": time,
 		"plankton": ps, "next_plankton": _next_plankton, "sources": ss, "next_source": _next_source, "bloom_due": _bloom_due, "burst_clock": _burst_clock,
 		"rng_seed": rng.seed, "rng_state": rng.state,
 	}
 
 
-## Restores a `save` at `world_time`: the plankton keep their ids, and the plankton's and the bloom's times move on by the time away (the frozen
-## time is not simulated).
-func load_blob(blob: Dictionary, world_time: float) -> void:
+## Restores a `save` at `world_time`, set up by the dish's spec `s` as a new dish's world is (`configure`): the plankton keep their ids, and the
+## plankton's and the bloom's times move on by the time away (the frozen time is not simulated). The bloom's clock is the save's, not started again.
+func load_blob(blob: Dictionary, world_time: float, s: DishSpec) -> void:
 	var shift := world_time - float(blob["time"])
 	time = world_time
-	radius = blob["radius"]
-	bloom_density = blob["bloom_density"]
-	plankton_husks = blob["plankton_husks"]
-	diffusion = blob["diffusion"]
-	handover_len = blob["handover_len"]
-	nutrient_energy = blob["nutrient_energy"]
+	configure(s)
 	_plankton = []
 	_next_plankton = int(blob["next_plankton"])
 	for p in blob["plankton"]:

@@ -42,6 +42,14 @@ static func max_resolution() -> int:
 	return StartConditions.MAX_NUTRIENT_RESOLUTION if not is_low() else PoolLimits.LOW_GRID
 
 
+## A copy of `start` with its nutrient grid held inside the memory mode's limit: a game's settings as the game begins with them (the resolution that is
+## held and shown is the one that runs, and a dish is never made over low-memory mode's limit).
+static func within_limits(start: StartConditions) -> StartConditions:
+	var game := start.copy()
+	game.nutrient_resolution = clampi(game.nutrient_resolution, StartConditions.MIN_NUTRIENT_RESOLUTION, max_resolution())
+	return game
+
+
 ## The most dishes that run at once (the world's own rows when low-memory mode is off: the screen's dish numbers end sooner).
 static func max_dishes() -> int:
 	return GpuLayout.D_MAX if not is_low() else PoolLimits.LOW_DISHES

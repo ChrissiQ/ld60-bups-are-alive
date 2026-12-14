@@ -3,12 +3,12 @@ extends RefCounted
 ## One dish of the pooled world as pure data: what the harness turns into a `DishSpec`. Builders: `goal()`, `big(n)`, `small(n, radius)`;
 ## `with_flags({...})` and `seed(s)` change it and return it, so calls chain.
 ##
-## Flags (`FLAG_NAMES`, and "resolution" 100, 200 or 400 grid squares across): stationary phase, death husks, plankton husks, the acetate
+## Flags (`FLAG_NAMES`, and "nutrient_resolution" 100, 200 or 400 grid squares across): stationary phase, death husks, plankton husks, the acetate
 ## key, conjugation, acetate. A flag that is a gene (key, conjugation) is given to the founders: every fifth founder is a donor
 ## (conjugation) and every fifth, from the third, has the key (level 2). Positions come from `layout_seed` (the seed when 0), so two
 ## dishes can be laid over the same coordinates.
 
-const FLAG_NAMES := ["stationary", "death_husks", "plankton_husks", "key", "conjugation", "acetate"]
+const FLAG_NAMES := ["stationary_phase", "death_husks", "plankton_husks", "key", "conjugation", "acetate"]
 const RESOLUTIONS := [100, 200, 400]
 const FOUNDER_ENERGY := Dish.FOUNDER_ENERGY  ## a founder's reserve: the game's
 const KEY_LEVEL_2_REACH := 2 << 8  ## the acetate key in the reach word (bits 8-9)
@@ -16,8 +16,8 @@ const KEY_LEVEL_2_REACH := 2 << 8  ## the acetate key in the reach word (bits 8-
 var label := ""
 var number := 0  ## the dish's number (the id's high part); 0: the harness numbers the rows 1, 2, ...
 var radius := 3000.0  ## µm
-var resolution := 100  ## grid squares across
-var limit := 1000
+var nutrient_resolution := 100  ## grid squares across
+var bup_limit := 1000
 var bups := 20
 var nutrient_density := 32.0
 var founder_energy := FOUNDER_ENERGY  ## the founders' reserve
@@ -37,13 +37,13 @@ static func goal() -> Scenario:
 	var start := StartConditions.new()
 	var s := Scenario.new()
 	s.label = "goal"
-	s.radius = start.dish_radius
-	s.limit = start.bup_limit
+	s.radius = start.radius
+	s.bup_limit = start.bup_limit
 	s.bups = start.bups
 	s.nutrient_density = start.nutrient_density
 	s.feed_density = start.feed_density
 	s.bloom_density = start.bloom_density
-	s.resolution = start.nutrient_resolution
+	s.nutrient_resolution = start.nutrient_resolution
 	return s
 
 
@@ -52,7 +52,7 @@ static func big(n: int) -> Scenario:
 	var s := goal()
 	s.label = "big %d" % n
 	s.bups = n
-	s.limit = maxi(2 * n, StartConditions.DEFAULT_BUP_LIMIT)
+	s.bup_limit = maxi(2 * n, StartConditions.DEFAULT_BUP_LIMIT)
 	return s
 
 
@@ -62,16 +62,16 @@ static func small(n: int, p_radius: float) -> Scenario:
 	s.label = "small %d" % n
 	s.bups = n
 	s.radius = p_radius
-	s.limit = maxi(20 * n, 1000)
+	s.bup_limit = maxi(20 * n, 1000)
 	return s
 
 
-## Sets flags (a key of `FLAG_NAMES` to a bool, "resolution" to 100, 200 or 400). An unknown name is an error.
+## Sets flags (a key of `FLAG_NAMES` to a bool, "nutrient_resolution" to 100, 200 or 400). An unknown name is an error.
 func with_flags(p_flags: Dictionary) -> Scenario:
 	for k in p_flags:
-		if k == "resolution":
-			assert(int(p_flags[k]) in RESOLUTIONS, "Scenario: resolution must be 100, 200 or 400")
-			resolution = int(p_flags[k])
+		if k == "nutrient_resolution":
+			assert(int(p_flags[k]) in RESOLUTIONS, "Scenario: nutrient_resolution must be 100, 200 or 400")
+			nutrient_resolution = int(p_flags[k])
 		elif k in FLAG_NAMES:
 			flags[k] = bool(p_flags[k])
 		else:
@@ -98,9 +98,9 @@ func copy() -> Scenario:
 	return c
 
 
-## Every flag on, resolution as given ("every flag set").
+## Every flag on, nutrient resolution as given ("every flag set").
 func with_all_flags(p_resolution := 100) -> Scenario:
-	var all := {"resolution": p_resolution}
+	var all := {"nutrient_resolution": p_resolution}
 	for f in FLAG_NAMES:
 		all[f] = true
 	return with_flags(all)
@@ -114,25 +114,18 @@ static func random_other(rng: RandomNumberGenerator, with_flags_on := true) -> S
 	s.nutrient_density = rng.randf_range(4.0, 64.0)
 	s.bloom_density = rng.randf_range(0.0, 4.0)
 	if with_flags_on:
-		var f := {"resolution": RESOLUTIONS[rng.randi_range(0, RESOLUTIONS.size() - 1)]}
+		var f := {"nutrient_resolution": RESOLUTIONS[rng.randi_range(0, RESOLUTIONS.size() - 1)]}
 		for name in FLAG_NAMES:
 			f[name] = rng.randf() < 0.5
 		s.with_flags(f)
 	return s
 
 
-## The DP_FLAGS bits this scenario sets (the bit masks of GpuLayout.DPF_*; DPF_RUNNING and the rest are the core's).
-func dish_flags() -> int:
-	var bits := 0
-	if flag("stationary"):
-		bits |= 1 << GpuLayout.DPF_STATIONARY
-	if flag("death_husks"):
-		bits |= 1 << GpuLayout.DPF_DEATH_HUSKS
-	if flag("plankton_husks"):
-		bits |= 1 << GpuLayout.DPF_PLANKTON_HUSKS
-	if flag("acetate"):
-		bits |= 1 << GpuLayout.DPF_ACETATE
-	return bits
+## Puts the three switches this scenario sets on `spec` (the core turns acetate on itself).
+func switches_to(spec: DishSpec) -> void:
+	spec.stationary_phase = flag("stationary_phase")
+	spec.death_husks = flag("death_husks")
+	spec.plankton_husks = flag("plankton_husks")
 
 
 ## The founders as records (GpuLayout.RECORD_WORDS words each, ids from `dish_number`), placed uniformly in the game's founders' disc, which grows with their number.

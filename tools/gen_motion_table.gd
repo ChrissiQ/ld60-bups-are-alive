@@ -325,8 +325,8 @@ static func run_world(h: SimHarness, trials: Array, phases: Array) -> Array:
 		var spec := DishSpec.new()
 		spec.number = k + 1
 		spec.radius = t["radius"]
-		spec.resolution = RESOLUTION
-		spec.limit = int(t["bups"]) + 100
+		spec.nutrient_resolution = RESOLUTION
+		spec.bup_limit = int(t["bups"]) + 100
 		spec.seed = SEED + k if not t.has("seed") else int(t["seed"]) * 128 + k
 		spec.patchiness = 0.0
 		spec.nutrient_density = 0.0

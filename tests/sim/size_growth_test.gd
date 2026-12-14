@@ -30,7 +30,7 @@ func _init() -> void:
 	var rows: Array = []
 	for i in SIZES.size():
 		var s := Scenario.small(FOUNDERS, 3000.0).seed(61 + i)
-		s.limit = 5000
+		s.bup_limit = 5000
 		s.nutrient_density = 1000.0
 		s.founder_genes = {"size": SIZES[i], "metabolism": METABOLISM}
 		rows.append(s)

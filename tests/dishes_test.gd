@@ -31,6 +31,7 @@ extends SceneTree
 ##    has had: the family tree's home of the moved bups) and shown by a number of its own, at the world's time, its history from
 ##    then; the child keeps its id, its name and its line [parent, child] and its place on the watch list (now the new dish's); the old
 ##    dish's question is up; the panel's line names the new dish; the old dish's lineage says 1 bup of the parent's line lives in dish 2.
+##    The new dish is sent its source's settings (bloom 0.25, feed 7) in one SET_PARAMS.
 ##    A circle with no bups makes no dish: one REMOVE_DISH for the empty new row and "No bups there". A pipette the memory budget refuses
 ##    shows banner.memory_budget once and makes no dish.
 ##  - With the timer at 1 h and 1 s to go, at x100 (1.67 s a frame) the game pauses for the pipette within 20 frames and says so;
@@ -177,8 +178,30 @@ func _run() -> void:
 	await process_frame
 	await _all_dishes_and_source(fake)
 	await _limit(fake, chosen)
+	await _game_settings_once(fake, chosen)
 	_graph_times()
 	TestUtil.finish(self, "DISHES TESTS OK")
+
+
+## The game holds its settings once: every dish holds that object, a change of the upkeep reaches every running dish at once, and a dish added later runs
+## with it. A dish's settings are sent to its world (SET_PARAMS) and the fake keeps the spec it was last given.
+func _game_settings_once(fake: FakeWorld, chosen: StartConditions) -> void:
+	var m: Node = TestUtil.game_screen(self, chosen)
+	await process_frame
+	await process_frame
+	var first: Dish = m.dish
+	var other: Dish = m.add_dish(chosen)
+	TestUtil.check(first.game_settings == m.game_settings and other.game_settings == m.game_settings, "every dish holds the game's settings, the same object (not a copy)")
+	m.game_settings.upkeep_factor = 2.5
+	TestUtil.check(is_equal_approx(fake._dishes[first.row]["spec"].upkeep_factor, 2.5) == false and is_equal_approx(fake._dishes[other.row]["spec"].upkeep_factor, 2.5) == false, "a game setting changed on its own object reaches no world until it is sent")
+	m._apply_costs()
+	TestUtil.check(is_equal_approx(fake._dishes[first.row]["spec"].upkeep_factor, 2.5) and is_equal_approx(fake._dishes[other.row]["spec"].upkeep_factor, 2.5), "the upkeep reaches every running dish's world (x%s and x%s)" % [fake._dishes[first.row]["spec"].upkeep_factor, fake._dishes[other.row]["spec"].upkeep_factor])
+	var later: Dish = m.add_dish(chosen)
+	TestUtil.check(later.game_settings == m.game_settings and is_equal_approx(fake._dishes[later.row]["spec"].upkeep_factor, 2.5), "a dish added later runs with the game's upkeep")
+	var shared := fake.calls.filter(func(c: Dictionary) -> bool: return (c["args"] as Dictionary).values().any(func(v: Variant) -> bool: return v is Object and (v == m.game_settings or v == first or v == later)))
+	TestUtil.check(shared.is_empty() and not fake.calls.is_empty(), "no command to the world holds the game's settings (or a dish): what it is sent is built for it (%d of %d do)" % [shared.size(), fake.calls.size()])
+	m.queue_free()
+	await process_frame
 
 
 ## The overlays among a dish's children.
@@ -345,6 +368,8 @@ func _pipette(m: Node, fake: FakeWorld, chosen: StartConditions) -> void:
 	await process_frame
 	var before := first.population()
 	var was_paused: bool = m.paused
+	first.bloom_density = 0.25
+	first.feed_density = 7.0
 	m.pipette(first.global_position + Vector2(18.0, 0.0), 30.0)
 	TestUtil.check(m.holds.stills_world() and m.dishes.size() == 1 and m.hud_layer.process_mode == Node.PROCESS_MODE_DISABLED and m.paused == was_paused, "the pipette's answer comes later: meanwhile the game waits quietly (the pause button as it was)")
 	TestUtil.check(fake.calls_of(SimCommand.KIND_PIPETTE).size() == 1 and fake.calls_of(SimCommand.KIND_PIPETTE)[0]["args"]["centre"] == Vector2(18.0, 0.0), "the simulation is asked to move the bups within the circle (dish-local)")
@@ -353,6 +378,9 @@ func _pipette(m: Node, fake: FakeWorld, chosen: StartConditions) -> void:
 	TestUtil.check(fake.calls_of(SimCommand.KIND_SET_TIME)[-1]["args"]["paused"], "the world stands still while the pipette's answer is awaited")
 	await process_frame
 	var made: Dish = m.dish
+	var sent := fake.calls_of(SimCommand.KIND_SET_PARAMS).filter(func(c: Dictionary) -> bool: return c["args"]["row"] == made.row)
+	TestUtil.check(sent.size() == 1 and sent[0]["args"]["spec"].bloom_density == 0.25 and sent[0]["args"]["spec"].feed_density == 7.0 and sent[0]["args"]["spec"].bup_limit == first.bup_limit, "the new dish is sent its source's settings once, and never others (a bloom sent as off and on again would start anew): %d sent" % sent.size())
+	TestUtil.check(made.game_settings == m.game_settings, "the dish a pipette makes holds the game's settings, the same object (not a copy)")
 	TestUtil.check(made != first and made != early and m.dishes.size() == 3 and made.number == fake.store.info(child)["home"] and early.number != made.number and m._dish_numbers[early] != m._dish_numbers[made], "the pipette makes a dish of the world number the simulation answers, and the dish added meanwhile another, each shown by its own number (%d, %d)" % [m._dish_numbers.get(made, -1), m._dish_numbers.get(early, -1)])
 	m.trash_dish(early)
 	TestUtil.check(made.has_bup(child) and made.bup_name(child) == "Zed" and made.lineage_chain(child) == PackedInt64Array([parent, child]), "a moved bup is the same bup: its id, its name and its family line come with it")

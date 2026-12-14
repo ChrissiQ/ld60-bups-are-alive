@@ -50,11 +50,11 @@ func tools_unlocked() -> bool:
 	return index >= 1
 
 
-## Sets what the experiments change about a dish: from experiment 2 on, staying alive costs more. (A dish being struck
-## resets it, so it is asked again after one; and when an experiment is completed.)
-func apply_costs(dish: Dish) -> void:
+## Sets what the experiments change about the game: from experiment 2 on, staying alive costs more. It is the game's setting (`game`), so it is
+## asked again when an experiment is completed and for a game that begins with the experiments done; the screen sends it to the running dishes.
+func apply_costs(game: StartConditions) -> void:
 	if index >= 1:
-		dish.upkeep_factor = Dish.GOAL_UPKEEP_FACTOR
+		game.upkeep_factor = Dish.GOAL_UPKEEP_FACTOR
 
 
 func current() -> Goal:

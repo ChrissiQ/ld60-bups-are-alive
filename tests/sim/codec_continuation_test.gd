@@ -16,7 +16,7 @@ const M := 80
 func _init() -> void:
 	if not SimHarness.begin(self, "codec_continuation_test", "the pooled core (SimCore)"):
 		return
-	for flags in [{}, {"stationary": true, "death_husks": true, "plankton_husks": true, "acetate": true, "key": true, "conjugation": true}]:
+	for flags in [{}, {"stationary_phase": true, "death_husks": true, "plankton_husks": true, "acetate": true, "key": true, "conjugation": true}]:
 		var s := Scenario.small(40, 600.0).seed(31).with_flags(flags)
 		s.bloom_density = 2.0
 		var straight := SimHarness.make([s.copy()]).step(N + M)
@@ -24,7 +24,9 @@ func _init() -> void:
 		var blob: Variant = h.freeze(0)
 		blob.host.merge({"history": DishHistory.new().write(), "watched": PackedInt64Array(), "lineage": PackedByteArray(), "nutrients_placed": 0})
 		var text := JSON.stringify(DishCodec.write_blob(blob))
-		var back := DishCodec.read_blob(JSON.parse_string(text))
+		var game := StartConditions.new()
+		game.take_game_from(blob.spec)
+		var back := DishCodec.read_blob(JSON.parse_string(text), game)
 		TestUtil.show(back != null, "flags %s: the written blob reads back (%d bytes of text)" % [flags.keys(), text.length()])
 		if back == null:
 			continue

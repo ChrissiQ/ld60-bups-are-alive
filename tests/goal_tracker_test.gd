@@ -38,9 +38,9 @@ func _run() -> void:
 	d.pop = 5000
 	TestUtil.check(t.goals[0].progress.call(d) == 1.0, "progress is capped at 1")
 	TestUtil.check(not t.tools_unlocked(), "tools locked in experiment 1")
-	var plain := StubDish.new()
+	var plain := StartConditions.new()
 	t.apply_costs(plain)
-	TestUtil.check(plain.upkeep_factor == 1.0, "experiment 1 leaves upkeep at x1")
+	TestUtil.check(plain.upkeep_factor == 1.0, "experiment 1 leaves the game's upkeep at x1")
 	d.pop = 1000
 	t.update(d, 0.5)
 	TestUtil.check(t.index == 1 and done.size() == 1 and done[0] == t.goals[0] and t.held == 0.0, "1,000 bups with a hold of 0 completes at once, once")
@@ -50,7 +50,7 @@ func _run() -> void:
 	# After experiment 1.
 	TestUtil.check(t.tools_unlocked(), "tools unlock at index 1")
 	t.apply_costs(plain)
-	TestUtil.check(plain.upkeep_factor == Dish.GOAL_UPKEEP_FACTOR and Dish.GOAL_UPKEEP_FACTOR == 3.0, "index 1 sets upkeep x3")
+	TestUtil.check(plain.upkeep_factor == Dish.GOAL_UPKEEP_FACTOR and Dish.GOAL_UPKEEP_FACTOR == 3.0, "index 1 sets the game's upkeep x3")
 
 	# Experiment 2.
 	d.pop = 100
@@ -93,6 +93,5 @@ func _run() -> void:
 	TestUtil.check(t3.index == 2 and t3.held == 12.5, "from_dict clamps the index to the ladder's length")
 	TestUtil.check(t3.to_dict() == {"index": 2, "held": 12.5}, "to_dict is index and held")
 
-	for x in [d, plain]:
-		x.free()
+	d.free()
 	TestUtil.finish(self, "goal_tracker_test OK (%d checks)" % TestUtil.checks)

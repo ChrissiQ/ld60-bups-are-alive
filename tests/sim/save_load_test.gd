@@ -107,9 +107,11 @@ func _run() -> void:
 	for id: int in ids:
 		infos[id] = store.info(id)
 	blob.host.merge({"history": DishHistory.new().write(), "watched": PackedInt64Array(), "nutrients_placed": 0})
-	TestUtil.show(SaveGame.write(TestUtil.single(blob, {}), PATH), "the save file is written")
+	var game := StartConditions.new()
+	game.take_game_from(blob.spec)
+	TestUtil.show(SaveGame.write(TestUtil.single(blob, {}, game), PATH), "the save file is written")
 	var data := SaveGame.read(PATH)
-	var back := DishCodec.read_blob(data["dishes"][0]["dish"]) if not data.is_empty() else null
+	var back := DishCodec.read_blob(data["dishes"][0]["dish"], SaveGame.settings_of(data)) if not data.is_empty() else null
 	TestUtil.show(back != null, "the save file reads back")
 	if back == null:
 		thread.stop()
@@ -174,9 +176,9 @@ func _run() -> void:
 		thread.stop()
 		return
 	empty_blob.host.merge({"history": DishHistory.new().write(), "watched": PackedInt64Array(), "nutrients_placed": 0})
-	TestUtil.show(SaveGame.write(TestUtil.single(empty_blob, {}), PATH), "the empty dish's save file is written")
+	TestUtil.show(SaveGame.write(TestUtil.single(empty_blob, {}, game), PATH), "the empty dish's save file is written")
 	var data2 := SaveGame.read(PATH)
-	var back2: DishBlob = DishCodec.read_blob(data2["dishes"][0]["dish"]) if not data2.is_empty() else null
+	var back2: DishBlob = DishCodec.read_blob(data2["dishes"][0]["dish"], SaveGame.settings_of(data2)) if not data2.is_empty() else null
 	TestUtil.show(back2 != null and back2.count() == 0, "the empty dish's save reads back with no bups")
 	if back2 == null:
 		thread.stop()

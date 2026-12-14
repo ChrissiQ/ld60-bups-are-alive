@@ -94,10 +94,10 @@ func add(given: Scenario) -> int:
 	var spec: Variant = _new_type("DishSpec")
 	spec.number = number
 	spec.radius = s.radius
-	spec.resolution = s.resolution
-	spec.limit = s.limit
+	spec.nutrient_resolution = s.nutrient_resolution
+	spec.bup_limit = s.bup_limit
 	spec.seed = s.seed_value
-	spec.flags = s.dish_flags()
+	s.switches_to(spec)
 	spec.nutrient_density = s.nutrient_density
 	spec.feed_density = s.feed_density
 	spec.bloom_density = s.bloom_density
@@ -121,7 +121,7 @@ static func seed_shift() -> int:
 
 func _world_for(s: Scenario, _number: int) -> DishWorld:
 	var w := DishWorld.new(s.radius, s.seed_value)
-	w.set_medium(Biology.WATER_DIFFUSION / s.medium_thickness, 2.0 * s.radius / s.resolution, 0.5, NUTRIENT_ENERGY)
+	w.set_medium(Biology.WATER_DIFFUSION / s.medium_thickness, 2.0 * s.radius / s.nutrient_resolution, 0.5, NUTRIENT_ENERGY)
 	w.plankton_husks = s.flag("plankton_husks")
 	w.set_bloom(s.bloom_density)
 	for src in s.sources:
@@ -212,8 +212,8 @@ func pipette(row: int, centre: Vector2, radius: float, dest := -1) -> int:
 	if dest >= 0:
 		return int(reply["moved"])
 	var s := Scenario.small(0, scenarios[row].radius)
-	s.resolution = scenarios[row].resolution
-	s.limit = scenarios[row].limit
+	s.nutrient_resolution = scenarios[row].nutrient_resolution
+	s.bup_limit = scenarios[row].bup_limit
 	scenarios[last_pipette_row] = s
 	_steps_done[last_pipette_row] = _steps_done[row]
 	_worlds[last_pipette_row] = _world_for(s, 0)
@@ -239,7 +239,7 @@ func thaw(blob: Variant) -> int:
 		scenarios[row] = blob.host["scenario"]
 		_steps_done[row] = blob.host["steps_done"]
 		var w := DishWorld.new()
-		w.load_blob(blob.world, float(blob.world["time"]))
+		w.load_blob(blob.world, float(blob.world["time"]), DishSpec.from_dict(blob.spec))
 		_worlds[row] = w
 		tallies[row] = {"births": 0, "deaths": 0, "moved_in": 0, "moved_out": 0}
 	return row
@@ -282,8 +282,8 @@ func invariants() -> PackedStringArray:
 			if at.length() > s.radius * 1.0001:
 				bad.append("row %d: record %d at %.1f µm outside the rim %.1f" % [row, i, at.length(), s.radius])
 				break
-		if n > s.limit:
-			bad.append("row %d: %d bups over the limit %d" % [row, n, s.limit])
+		if n > s.bup_limit:
+			bad.append("row %d: %d bups over the limit %d" % [row, n, s.bup_limit])
 	return bad
 
 

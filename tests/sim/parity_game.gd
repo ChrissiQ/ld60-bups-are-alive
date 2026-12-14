@@ -164,16 +164,12 @@ func add(spec: DishSpec) -> Dish:
 	holder.add_child(d)
 	d.global_position = place
 	d.radius = spec.radius
-	d.resolution = spec.resolution
-	d.bup_limit = spec.limit
+	d.game_settings = StartConditions.new()
+	d.game_settings.take_game_from(spec.to_dict())
+	d.bup_limit = spec.bup_limit
 	d.feed_density = spec.feed_density
 	d.bloom_density = spec.bloom_density
-	d.upkeep_factor = spec.upkeep_factor
-	d.medium_thickness = spec.medium_thickness
 	d.patch_seed = spec.patch_seed
-	d.death_husks = (spec.flags >> GpuLayout.DPF_DEATH_HUSKS) & 1 == 1
-	d.plankton_husks = (spec.flags >> GpuLayout.DPF_PLANKTON_HUSKS) & 1 == 1
-	d.stationary_phase = (spec.flags >> GpuLayout.DPF_STATIONARY) & 1 == 1
 	d.row = world.add_dish(spec)
 	d.begin_at(world.latest().sim_time)
 	await wait_shown(d)
@@ -302,8 +298,8 @@ func fixture_dish(number := 1) -> Array:
 	var spec := DishSpec.new()
 	spec.number = number
 	spec.radius = FIXTURE_RADIUS
-	spec.resolution = StartConditions.MIN_NUTRIENT_RESOLUTION
-	spec.limit = FIXTURE_BUPS + 1000
+	spec.nutrient_resolution = StartConditions.MIN_NUTRIENT_RESOLUTION
+	spec.bup_limit = FIXTURE_BUPS + 1000
 	spec.seed = FIXTURE_SEED
 	spec.nutrient_density = 0.0
 	spec.feed_density = 0.0

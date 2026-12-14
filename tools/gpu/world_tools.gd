@@ -3,28 +3,28 @@ extends RefCounted
 ## SAMPLE line and the figures a SAMPLE line holds. Pure data in, no device: the checks give the scenario to a `SimHarness`.
 
 
-## The start of a scenario (an unknown name is an error); `bup_limit` replaces the scenario's limit when above 0.
+## The start of a scenario (an unknown name is an error); `bup_limit` replaces the scenario's bup limit when above 0.
 static func start_conditions(scenario: String, bup_limit := 0) -> StartConditions:
 	var sc := StartConditions.new()
 	match scenario:
 		"A":
 			pass
 		"B":
-			sc.bups = 250; sc.bup_limit = 20000; sc.dish_radius = 3000.0; sc.nutrient_density = 32.0; sc.feed_density = 5.0
+			sc.bups = 250; sc.bup_limit = 20000; sc.radius = 3000.0; sc.nutrient_density = 32.0; sc.feed_density = 5.0
 		"C":
-			sc.bups = 250; sc.bup_limit = 100000; sc.dish_radius = 90000.0; sc.nutrient_density = 32.0; sc.feed_density = 2.0
+			sc.bups = 250; sc.bup_limit = 100000; sc.radius = 90000.0; sc.nutrient_density = 32.0; sc.feed_density = 2.0
 		"D":
-			sc.bups = 250; sc.bup_limit = 100000; sc.dish_radius = 90000.0; sc.nutrient_density = 4.0; sc.bloom_density = 2.0
+			sc.bups = 250; sc.bup_limit = 100000; sc.radius = 90000.0; sc.nutrient_density = 4.0; sc.bloom_density = 2.0
 		"E":
-			sc.bups = 250; sc.bup_limit = 50000; sc.dish_radius = 90000.0; sc.nutrient_density = 8.0; sc.bloom_density = 0.5
+			sc.bups = 250; sc.bup_limit = 50000; sc.radius = 90000.0; sc.nutrient_density = 8.0; sc.bloom_density = 0.5
 		"F":
-			sc.bups = 250; sc.bup_limit = 20000; sc.dish_radius = 10000.0; sc.nutrient_density = 8.0; sc.bloom_density = 0.5
+			sc.bups = 250; sc.bup_limit = 20000; sc.radius = 10000.0; sc.nutrient_density = 8.0; sc.bloom_density = 0.5
 		"L":
-			sc.bups = 250; sc.bup_limit = 300000; sc.dish_radius = 90000.0; sc.nutrient_density = 4.0; sc.bloom_density = 4.0
+			sc.bups = 250; sc.bup_limit = 300000; sc.radius = 90000.0; sc.nutrient_density = 4.0; sc.bloom_density = 4.0
 		"S":
-			sc.bups = 250; sc.bup_limit = 20000; sc.dish_radius = 10000.0; sc.nutrient_density = 8.0
+			sc.bups = 250; sc.bup_limit = 20000; sc.radius = 10000.0; sc.nutrient_density = 8.0
 		"M":
-			sc.bups = 250; sc.bup_limit = 1000000; sc.dish_radius = 90000.0; sc.nutrient_density = 32.0; sc.feed_density = 5.0; sc.bloom_density = 5.0
+			sc.bups = 250; sc.bup_limit = 1000000; sc.radius = 90000.0; sc.nutrient_density = 32.0; sc.feed_density = 5.0; sc.bloom_density = 5.0
 		_:
 			push_error("world_tools: unknown scenario '%s'" % scenario)
 	if bup_limit > 0:
@@ -44,13 +44,13 @@ static func scenario(name: String, seed_value: int, bup_limit := 0) -> Scenario:
 	var start := start_conditions(name, bup_limit)
 	var s := Scenario.new()
 	s.label = name
-	s.radius = start.dish_radius
-	s.limit = start.bup_limit
+	s.radius = start.radius
+	s.bup_limit = start.bup_limit
 	s.bups = start.bups
 	s.nutrient_density = start.nutrient_density
 	s.feed_density = start.feed_density
 	s.bloom_density = start.bloom_density
-	s.resolution = start.nutrient_resolution
+	s.nutrient_resolution = start.nutrient_resolution
 	s.sources = sources_of(name)
 	s.seed_value = seed_value
 	return s

@@ -40,7 +40,7 @@ func _run() -> void:
 
 static func _start(radius: float, density: float) -> StartConditions:
 	var s := StartConditions.new()
-	s.dish_radius = radius
+	s.radius = radius
 	s.nutrient_density = density
 	s.bups = 4
 	s.bup_limit = 1000
@@ -50,7 +50,7 @@ static func _start(radius: float, density: float) -> StartConditions:
 
 
 static func _inside(blob: DishBlob) -> int:
-	var grid := DishGrid.make(float(blob.spec["radius"]), int(blob.spec["resolution"]), float(blob.spec["patchiness"]), int(blob.spec["patch_seed"]))
+	var grid := DishGrid.make(float(blob.spec["radius"]), int(blob.spec["nutrient_resolution"]), float(blob.spec["patchiness"]), int(blob.spec["patch_seed"]))
 	return grid.inside_count
 
 
@@ -93,7 +93,7 @@ func _feed() -> void:
 	var spec := DishSpec.new()
 	spec.number = 20
 	spec.radius = 3000.0
-	spec.limit = 1000
+	spec.bup_limit = 1000
 	spec.seed = 13
 	spec.nutrient_density = 0.0
 	spec.feed_density = 3.0
@@ -105,7 +105,7 @@ func _feed() -> void:
 	var t1 := g.world.latest().sim_time
 	var after: DishBlob = await g.gather(d)
 	var gs := ParityGame.grid_of(after)
-	var grid := DishGrid.make(3000.0, int(after.spec["resolution"]), float(after.spec["patchiness"]), int(after.spec["patch_seed"]))
+	var grid := DishGrid.make(3000.0, int(after.spec["nutrient_resolution"]), float(after.spec["patchiness"]), int(after.spec["patch_seed"]))
 	var weights := 0.0
 	for w in grid.weights:
 		weights += w

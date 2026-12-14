@@ -163,7 +163,7 @@ func _select_at(m: Node, world: Vector2) -> void:
 func _initialize() -> void:
 	fake = TestUtil.use_fake_world(self)
 	var start := StartConditions.new()
-	start.dish_radius = 300.0  # the tests place things by hand and count on a small dish
+	start.radius = 300.0  # the tests place things by hand and count on a small dish
 	start.nutrient_density = 0
 	start.feed_density = 0.0
 	var m: Node = TestUtil.game_screen(self, start)
@@ -189,17 +189,17 @@ func _initialize() -> void:
 		TestUtil.check(m.toolbar.button_for(t) != null, "the toolbar has a button for tool %d" % t)
 	TestUtil.check(m.tool_options.toolbar == m.toolbar, "the options tray is wired to its toolbar by export, not by a hard-coded path")
 	var husk_pick: Button = m.tool_options.pick_buttons[Dish.PickMode.HUSKS]
-	m.dish.death_husks = false
-	m.dish.plankton_husks = false
+	m.game_settings.death_husks = false
+	m.game_settings.plankton_husks = false
 	m.layers_panel.sync_from(m.dish)
 	m.tool_options.set_husks_available(m.dish.has_husks())
 	TestUtil.check(not m.dish.has_husks() and not husk_pick.visible and not m.layers_panel.husks_button.visible, "a dish without husks has no Husks layer button and no Husks mode")
-	m.dish.death_husks = true
+	m.game_settings.death_husks = true
 	m.layers_panel.sync_from(m.dish)
 	m.tool_options.set_husks_available(m.dish.has_husks())
 	husk_pick.button_pressed = true
 	TestUtil.check(husk_pick.visible and m.layers_panel.husks_button.visible and m.dish.pick_mode == Dish.PickMode.HUSKS, "with husks on both are there, and the mode can be picked")
-	m.dish.death_husks = false
+	m.game_settings.death_husks = false
 	m.tool_options.set_husks_available(m.dish.has_husks())
 	TestUtil.check(not husk_pick.visible and m.tool_options.pick_mode() == Dish.PickMode.ALL and m.dish.pick_mode == Dish.PickMode.ALL, "when they go the mode falls back to All")
 	m.toolbar.select_tool(Toolbar.Tool.PAN)
@@ -1072,8 +1072,9 @@ func _initialize() -> void:
 	g._on_goal_completed(g.tracker.goals[0])
 	await process_frame
 	TestUtil.check(g.paused and g.toolbar.pause_button.button_pressed, "reaching a goal pauses the game")
-	TestUtil.check(g.dish.upkeep_factor == Dish.GOAL_UPKEEP_FACTOR, "experiment 2 makes staying alive cost more")
-	g.dish.upkeep_factor = 1.0
+	TestUtil.check(g.game_settings.upkeep_factor == Dish.GOAL_UPKEEP_FACTOR and g.dish.settings_spec().upkeep_factor == Dish.GOAL_UPKEEP_FACTOR, "experiment 2 makes staying alive cost more, in the game's settings and so in the dish's")
+	g.game_settings.upkeep_factor = 1.0
+	g.dish.send_settings()
 	TestUtil.check(g.bloom_row.slider.editable and g.dish.bloom_density == 0.0, "experiment 2 unlocks the bloom control, at none until the player chooses")
 	TestUtil.check(g.bloom_row.global_position.y < g.feed_row.global_position.y, "the bloom control is above the feed control")
 	TestUtil.check(g.bloom_row.label.tooltip_text == "Plankton appearing in each mm² of the dish every day" and g.feed_row.label.tooltip_text == "Nutrient added to each mm² of the dish every hour" and g.feed_row.label.mouse_filter != Control.MOUSE_FILTER_IGNORE, "hovering a name says what the rate is")
