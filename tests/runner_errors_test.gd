@@ -22,11 +22,12 @@ func _sh(command: String) -> int:
 	return OS.execute(_shell, ["-c", "cd '%s' && %s" % [_root, command]])
 
 
-## A stand-in for Godot: a shell script that runs `body`, made executable. Returns its path.
+## A stand-in for Godot: a shell script that runs `body`, made executable. Returns its path. It lasts a second:
+## a run that ends while its runner still starts its timer can leave the timer sleeping, which on Windows holds this test open.
 func _stand_in(file: String, body: String) -> String:
 	var path := _dir + "/" + file
 	var f := FileAccess.open(path, FileAccess.WRITE)
-	f.store_string("#!/bin/sh\n" + body)
+	f.store_string("#!/bin/sh\nsleep 1\n" + body)
 	f.close()
 	_sh("chmod +x '%s'" % path)
 	return path
