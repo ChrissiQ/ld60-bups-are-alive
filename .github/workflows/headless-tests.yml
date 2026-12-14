@@ -2,7 +2,7 @@
 # pull request, and by hand. They need no GPU: the Linux native library is put in place (.github/actions/native-linux: cached,
 # built only when its sources change), then the project is imported and each test runs as its own Godot process.
 #
-# A test counts as passed only when its OK line is in its log; its exit status is not read. The logs are kept as an
+# Which tests pass is decided by tools/run_headless_tests.sh (the rule is in docs/testing.md). The logs are kept as an
 # artifact. The simulation tests (tests/sim/) are not run here: see sim-tests.yml.
 name: headless-tests
 on:

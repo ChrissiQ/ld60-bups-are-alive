@@ -1,6 +1,8 @@
 #!/bin/bash
 # Runs the windowed simulation tests (tests/sim/*_test.gd, needing a GPU) one after another,
 # each through tools/run_windowed.sh (the run lock) with a timeout each.
+# A test passes when its run exits 0 and its log ($out_dir/<test>.txt) has no SCRIPT ERROR line; a run that exits 0 with
+# one is reported as failed. The OK line is not read.
 # Usage: tools/run_sim_tests.sh [test ...]
 #   A test is named with or without "_test"; with none named, every test runs.
 # Run it from a shell of the platform the Godot binary is for, in a session that has a desktop: Terminal
@@ -55,7 +57,10 @@ for t in "${tests[@]}"; do
 	RUN_TIMEOUT="${RUN_SIM_TIMEOUT:-1800}" "$ROOT/tools/run_windowed.sh" "$out_dir/$name.txt" -- \
 		--path "$ROOT" --rendering-driver "$RUN_SIM_DRIVER" --position 6000,6000 -s "$t"
 	status=$?
-	if [ "$status" -ne 0 ]; then
+	if [ "$status" -eq 0 ] && grep -Fq 'SCRIPT ERROR' "$out_dir/$name.txt" 2>/dev/null; then
+		failed=$((failed + 1))
+		echo "FAILED $t (a script error in its log)"
+	elif [ "$status" -ne 0 ]; then
 		failed=$((failed + 1))
 		echo "FAILED $t (exit $status)"
 	fi

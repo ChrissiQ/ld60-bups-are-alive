@@ -1,8 +1,9 @@
 #!/bin/bash
 # Runs the headless tests (tests/*_test.gd; a test with a scene of the same name, tests/*_test.tscn, runs as that
 # scene), each as its own Godot process with a timeout, one after another.
-# A test counts as passed only when its log has its OK line (a line, not indented, with the word OK in it); its exit
-# status is not read. Prints one line per test and a summary; exits 1 if any failed.
+# A test passes when its log has its OK line (a line, not indented, with the word OK in it) and no line with
+# SCRIPT ERROR; its exit status is not read. A failed test's FAIL line gives the reason: the timeout, else the first
+# SCRIPT ERROR line, else the first line that says what failed. Prints one line per test and a summary; exits 1 if any failed.
 # Usage: tools/run_headless_tests.sh [test ...]
 #   A test is named with or without "_test"; with none named, every test runs.
 # Env: GODOT (the binary, default "godot"), HEADLESS_TEST_TIMEOUT (seconds a test may take, default 300),
@@ -13,6 +14,8 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 GODOT="${GODOT:-godot}"
 TIMEOUT="${HEADLESS_TEST_TIMEOUT:-300}"
+# Exported: bash does not export a SHELL it set itself, and on Windows a test that starts a shell needs SHELL to find it.
+export SHELL="${SHELL:-$BASH}"
 
 out_dir="${HEADLESS_TEST_OUT:-$ROOT/.godot/headless-tests}"
 mkdir -p "$out_dir" || exit 2
@@ -68,12 +71,15 @@ for name in $names; do
 	wait "$dog" 2>/dev/null
 	seconds=$(( $(date +%s) - started ))
 
-	if grep -E '^[^[:space:]]' "$log" | grep -Eq '(^|[[:space:]])OK([[:space:]]|$)'; then
+	script_error="$(grep -m1 'SCRIPT ERROR' "$log" || true)"
+	if [ -z "$script_error" ] && grep -E '^[^[:space:]]' "$log" | grep -Eq '(^|[[:space:]])OK([[:space:]]|$)'; then
 		printf 'ok    %s (%ss)\n' "$name" "$seconds"
 		passed=$((passed + 1))
 	else
 		if [ "$status" -eq 137 ]; then
 			why="killed after the ${TIMEOUT}s timeout"
+		elif [ -n "$script_error" ]; then
+			why="$script_error"
 		else
 			why="$(grep -m1 -E '^  - |FAIL|ERROR' "$log" || true)"
 			[ -n "$why" ] || why="no OK line (exit $status)"
