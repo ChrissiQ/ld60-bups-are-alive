@@ -9,10 +9,10 @@ extends RefCounted
 ## 2007): most mutations that matter are harmful, with many of small effect and a few lethal;
 ## helpful ones are rare. Harmful ones add to `harm`, which only a rare compensatory mutation
 ## can reduce. With no recombination to rebuild the least-harmed class, harm accumulates in
-## small populations once that class is lost by chance (Muller's ratchet).
+## small populations once that class is lost by chance (Muller's ratchet, @Felsenstein1974).
 ##
 ## RATES ARE RAISED. A real E. coli makes about 1-3 x 10^-3 mutations per genome per division
-## (Drake 1991: about 3 x 10^-3; Lee et al. 2012: about 1 x 10^-3 by sequencing), so the rates below are about a
+## (@Drake1991: about 3 x 10^-3; @Lee2012: about 1 x 10^-3 by sequencing), so the rates below are about a
 ## hundred and thirty times higher (MUTATION_SUPPLY, below, is the factor on the base rates). The reason: a real culture has ~10^8 cells and a dish
 ## here holds 100,000 bups by default (2,000,000 at most), so the supply of new mutations per generation (population x rate) would be much smaller.
 ## Raising the rate keeps that supply near what a real culture sees, and selection and clonal
@@ -57,53 +57,53 @@ const MEAN_HARM := 0.03  ## average cost of a harmful mutation, as a fraction of
 const MEAN_REPAIR := 0.02
 
 # Mutators. A bup carries `mutator`: how many times the usual rate it makes its daughters at (1 for the usual). It changes in jumps, as the
-# loss of a repair gene does in life (the folds are measured: mutY about 11x, mutS and mutL about 100-290x, mutT about 156x; Foster et al.
-# 2015, Lee et al. 2012, Wielgoss et al. 2013), and an antimutator mutation halves it again (Wielgoss et al. 2013: mutY antimutators cut a
-# mutT mutator's rate by 40-60%). The cost comes with the rate: more harmful mutations, more load, no extra penalty; and no direct benefit,
+# loss of a repair gene does in life (the folds are measured: mutY 11x and mutT 156x in @Foster2015, mutL 138x in @Lee2012, mutT about 150x in
+# @Wielgoss2013; mutS is taken as mutL's), and an antimutator mutation halves it again (@Wielgoss2013: mutY antimutators cut a mutT mutator's rate
+# by 40-60%). The cost comes with the rate: more harmful mutations, more load, no extra penalty; and no direct benefit,
 # the mutator spreads only by hitchhiking on the helpful mutations it makes in the same asexual genome (Sniegowski et al. 1997).
 const MUTATOR_FOLD_WEAK := 10.0  ## a mutY-like allele (a fifth of the new alleles)
 const MUTATOR_FOLD_STRONG := 100.0  ## a mutS- or mutL-like allele, the commonest (three fifths)
 const MUTATOR_FOLD_TOP := 150.0  ## a mutT-like allele (a fifth)
-## A new mutator allele per division: in life 5e-6 per cell per generation (Boe et al. 2000), when a genome mutates 0.003 times a
-## generation (Drake 1991; Lee et al. 2012): the same ratio to this dish's rate.
+## A new mutator allele per division: in life 5e-6 per cell per generation (@Boe2000), when a genome mutates 0.003 times a
+## generation (@Drake1991): the same ratio to this dish's rate.
 const MUTATOR_RATE := 5.0e-6 * (TRAIT_MUTATIONS + HARMFUL_MUTATIONS) / Biology.REAL_MUTATIONS_PER_DIVISION
-const MUTATOR_DOWN_SHARE := 0.3  ## antimutator mutations in a mutator, as a share of the mutator rate [choice: no measured ratio; Wielgoss et al. saw two in the time one mutator arose]
+const MUTATOR_DOWN_SHARE := 0.3  ## antimutator mutations in a mutator, as a share of the mutator rate [choice: no measured ratio; @Wielgoss2013 saw two in the time one mutator arose]
 
 # Conjugation: a donor is a bup with the F factor integrated in its chromosome (an Hfr cell). It passes a run of its genes to a bup that is not a
 # donor and that it touches (see the conjugation kernel). Only the facts below are sourced; the rest are choices, marked as such.
-const DONOR_COST := 0.09  ## the share of its growth a donor gives up: carrying a conjugative plasmid costs about 9% (Vogwill & MacLean 2015)
-const CONTACT_UM := 1.0  ## how close the bodies must be, in µm: conjugation happens between cells in tight contact, and the F pilus is about 1 µm long (Goldlust et al. 2023)
+const DONOR_COST := 0.09  ## the share of its growth a donor gives up: carrying a plasmid costs about 9% (@Vogwill2015, the mean of 49 resistance plasmids)
+const CONTACT_UM := 1.0  ## how close the bodies must be, in µm: conjugation happens between cells in tight contact, and the F pilus is about 1 µm long (@Goldlust2023)
 const CONJ_CONTINUE := 0.5  ## the chance that a transfer goes on to the next gene of the run (speed, sense, metabolism, size, from a fixed origin) [choice: the genes' places on the chromosome are not real, and so is this; in life transfer is sequential and breaks off at random, so the first genes move most]
 const DONOR_GAIN := 1.0e-4  ## the chance, per division, that a daughter's chromosome takes up the F factor [choice: no measured rate for the integration]
 const DONOR_LOSS := 1.0e-3  ## the chance that a donor's daughter loses it [choice]
 ## How fast a touching donor and recipient transfer, per second. Real conjugation completes in minutes (a plasmid-sized piece in about 3 minutes at 620
-## nucleotides a second; Couturier et al. 2023); 0.1 a second is about eighteen times faster, so that a touch of a few seconds, which is all that swimming
+## nucleotides a second; @Couturier2023); 0.1 a second is about eighteen times faster, so that a touch of a few seconds, which is all that swimming
 ## bups have, can transfer [choice: scaled for playability]. It is not what limits the number of transfers: how often a donor touches a bup is (measured
 ## in a dish with about 0.1% of the bups donors, one transfer per 480 divisions at 0.1, only 1.4 times as many at 0.6).
-## In life chromosomal genes move at about 1e-4 per cell per generation (Cooper 2007), 3% of the mutation rate; here it is about 0.5% of it.
+## In an evolving laboratory culture whose cells carry the F plasmid, chromosomal genes move at about 1e-4 per cell per generation (@Cooper2007), 3% of the mutation rate; here it is about 0.5% of it.
 const CONJ_RATE := 0.1
 
-# Raised ceilings. Real adaptation has no hard ceiling: gains slow but go on for tens of thousands of generations (Wiser et al. 2013, Good et al. 2017),
-# and a single regulatory mutation can move a trait well past where it was: one in clpX raised the run speed of E. coli from 18.7 to 28.7 µm/s (Fraebel et al.
-# 2017); an insertion upstream of flhD made swarming seven times faster (Barker et al. 2004); cells grew to 1.5, 1.7 and 2.6 times their ancestors' volume in 2,000,
-# 10,000 and 50,000 generations, the gains shrinking each time (Grant et al. 2021). So a rare mutation raises one gene's upper bound for its line, up to three times,
-# by a smaller factor each time (larger gains have more negative epistasis: Khan et al. 2011). The sizes and the rate are derived, not measured: see below.
+# Raised ceilings. Real adaptation has no hard ceiling: gains slow but go on for tens of thousands of generations (@Wiser2013, @Good2017),
+# and a single regulatory mutation can move a trait well past where it was: one in clpX raised the run speed of E. coli from 18.7 to 24.2 µm/s, and
+# fifteen rounds of selection to 28.7 (@Fraebel2017); an insertion upstream of flhD made swarming seven times faster (@Barker2004); cells grew to 1.5, 1.7 and 2.6 times their ancestors' volume in 2,000,
+# 10,000 and 50,000 generations, the gains per generation shrinking each time (@Grant2021). So a rare mutation raises one gene's upper bound for its line, up to three times,
+# by a smaller factor each time (larger gains have more negative epistasis: @Khan2011). The sizes and the rate are derived, not measured: see below.
 const REACH_FACTOR_1 := 1.25  ## the first raise: the gene's bound times this [choice: below the +50% that Fraebel's strains reached with several mutations]
 const REACH_FACTOR_2 := 1.40  ## the second [choice]
 const REACH_FACTOR_3 := 1.50  ## the third
-const REACH_COST := 0.05  ## the share of its growth a bup gives up for each raise [Fraebel et al. 2017: about 10% less growth for about 50% more speed; motility costs several percent of protein and energy, in proportion to expression (Ni et al. 2020)], on top of what the larger trait already costs in upkeep
-## A raise per division: beneficial mutations arise at about 1e-5 per genome per generation with an exponential spread of effects of mean 2% (Perfeito et al. 2007; Imhof
-## & Schloetterer 2001), so one of 10% or more (the chance e^-5, about 0.7%) is about 7e-8 a generation; scaled as the mutator's rate is, by this dish's mutation rate over a real genome's.
+const REACH_COST := 0.05  ## the share of its growth a bup gives up for each raise [@Fraebel2017: about 10% less growth for about 50% more speed; motility costs several percent of protein and energy, in proportion to expression (@Ni2020)], on top of what the larger trait already costs in upkeep
+## A raise per division: beneficial mutations arise at about 1e-5 per genome per generation (@Perfeito2007) with an exponential spread of effects of mean 2% (@Imhof2001),
+## so one of 10% or more (the chance e^-5, about 0.7%) is about 7e-8 a generation; scaled as the mutator's rate is, by this dish's mutation rate over a real genome's.
 const REACH_RATE := 1.0e-5 * exp(-5.0) * (TRAIT_MUTATIONS + HARMFUL_MUTATIONS) / Biology.REAL_MUTATIONS_PER_DIVISION
 
 # --- The acetate key: a rare two-step change that lets a lineage live on acetate far better ---
-# Cross-feeding on acetate is kept in real populations by regulatory mutations (of acs) that raise uptake at low acetate (Rosenzweig et al. 1994; Treves et al. 1998). Like the citrate use of the
-# long-term experiment, which arose once in twelve populations after an earlier potentiating change (Blount et al. 2008: 6.6e-13 per cell division once potentiated, below 3.6e-13 before), it takes two
+# Cross-feeding on acetate is kept in real populations by regulatory mutations (of acs) that raise uptake at low acetate (@Rosenzweig1994; @Treves1998). Like the citrate use of the
+# long-term experiment, which arose once in twelve populations after an earlier potentiating change (@Blount2008: 6.6e-13 per cell division once potentiated, below 3.6e-13 before), it takes two
 # steps here: a neutral potentiation, then the key itself, which only a potentiated lineage can make.
-const KEY_POTENTIATION_RATE := 1.0e-5  ## the chance a division potentiates its daughter's line [choice: no measured rate; the potentiating change of the experiment was neutral, so it costs nothing]
+const KEY_POTENTIATION_RATE := 1.0e-5  ## the chance a division potentiates its daughter's line [choice: no measured rate; whether the experiment's potentiating change cost anything was left open (@Blount2008), and here it costs nothing]
 const KEY_RATE := 3.0e-6  ## the chance a division of a potentiated line makes the key [choice: the measured 6.6e-13 per division scaled up the way the mutation rates are, to about once or twice a simulated week in a dish of a hundred thousand]
-const KEY_FACTOR := 2.2  ## how many times faster a bup with the key takes acetate up: from 0.45 of its glucose rate to about its whole glucose rate [search: growth on acetate alone is 0.27-0.45 per hour, against about 1 on glucose (@Pinhal2019; @Basan2020), and the acs mutants of the chemostats close that gap (Treves et al. 1998)]
-const KEY_COST := 0.03  ## the share of its growth a bup with the key gives up (the cost of the extra enzyme) [choice: less than a raised ceiling's 5%; proteome costs of this size are a few percent (Ni et al. 2020)]
+const KEY_FACTOR := 2.2  ## how many times faster a bup with the key takes acetate up: from 0.45 of its glucose rate to about its whole glucose rate [search: growth on acetate alone is 0.27-0.45 per hour, against about 1 on glucose (@Pinhal2019; @Basan2020), and the acs mutants of the chemostats take up low acetate better (@Treves1998)]
+const KEY_COST := 0.03  ## the share of its growth a bup with the key gives up (the cost of the extra enzyme) [choice: less than a raised ceiling's 5%; flagella cost several percent of the protein and energy budget (@Ni2020)]
 
 ## The level of a bup's key (its record's `reach` word keeps it in bits 8-9: 0 none, 1 potentiated, 2 the key).
 static func key_level(reach: int) -> int:
