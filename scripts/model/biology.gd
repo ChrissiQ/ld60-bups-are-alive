@@ -9,20 +9,20 @@ extends RefCounted
 ##   choice    a game decision, not biology
 
 # --- Swimming: E. coli in liquid ------------------------------------------------------------
-const SWIM_SPEED := 20.0  ## µm/s [search: ~20 µm/s, Berg & Brown 1972 via lecture notes]
-const RUN_SECONDS := 1.0  ## mean run before a tumble in a uniform medium [search]
-const TUMBLE_SECONDS := 0.1  ## a tumble [search]
-const TUMBLE_TURN_MEAN := 1.19  ## radians, about 68 degrees [memory]
-const TUMBLE_TURN_SPREAD := 0.68  ## [memory]
+const SWIM_SPEED := 20.0  ## µm/s [search: @Fraebel2017, runs at ~20 µm/s]
+const RUN_SECONDS := 1.0  ## mean run before a tumble in a uniform medium [search: @Fraebel2017, runs of 0.5 to 1 s; @Taute2015 measured 0.64 s]
+const TUMBLE_SECONDS := 0.1  ## a tumble [search: @Fraebel2017, ~0.1 s; @Taute2015 measured 0.19 s]
+const TUMBLE_TURN_MEAN := 1.19  ## radians, about 68 degrees [search: @Taute2015, which gives 68 degrees as the earlier value and measured 57]
+const TUMBLE_TURN_SPREAD := 0.68  ## radians, about 39 degrees [search: @Dvoriashyna2021 gives the earlier measurement as 68 ± 36 degrees, 0.63 rad]
 const ROTATIONAL_DIFFUSION := 0.55  ## rad per sqrt(s), i.e. a rotational diffusion of 0.15 rad^2/s [memory]
-const TUMBLE_UP_FACTOR := 0.15  ## tumble rate falls to this fraction while climbing, so runs are ~7x longer; strong ramps suppress tumbling by far more than 3x [memory: recalled from Block 1983 tethered-cell data, not checked]
+const TUMBLE_UP_FACTOR := 0.15  ## tumble rate falls to this fraction while climbing, so runs are ~7x longer; strong ramps suppress tumbling by far more than 3x [memory: @Block1983 gives intervals up to three times as long after a step up, and no figure for ramps]
 # The response to a change in concentration is biphasic: a fast positive lobe, then a negative
-# one, back to baseline within ~5 s [search: Segall 1985 thesis; cells respond most to changes over
-# about a run length, Block 1983 thesis]. It is modelled as a fast average (the motor's response,
-# a few tenths of a second) minus a slower one (adaptation). Setting both to the lobes' full
-# extents (1 s and 3 s) would make the response peak too late to steer a ~1 s run: the signal
-# then reflects the previous run, and drift falls to a few percent (derivation: de Gennes 2004,
-# "internal delays", and Clark & Grant 2005 on this trade-off [memory, unverified]).
+# one, back to baseline within ~5 s [search: @Segall1986: the past second weighs positively, the
+# 3 s before it negatively]. It is modelled as a fast average (the motor's response, a few tenths
+# of a second) minus a slower one (adaptation). Setting both to the lobes' full extents (1 s and
+# 3 s) would make the response peak too late to steer a ~1 s run: the signal then reflects the
+# previous run, and drift falls to a few percent (derivation: de Gennes 2004, "internal delays"
+# [memory, unverified], and @Clark2005 on this trade-off).
 const MEMORY_SHORT := 0.3  ## s
 const MEMORY_LONG := 2.0  ## s
 
@@ -38,7 +38,7 @@ const WIDTH := 0.9  ## µm [search: diameter 0.68-1.04 µm]
 # --- Growth and upkeep -----------------------------------------------------------------------
 const DOUBLING_SECONDS := 2400.0  ## 40 min, glucose minimal medium at 37 C [search: BioNumbers]
 const MAINTENANCE_SHARE := 0.05  ## maintenance as a share of the fast-growth energy budget; small in E. coli [search: Pirt-style maintenance is a small component], 5% is a choice
-const MOTILITY_SHARE := 0.03  ## cost of swimming at the founders' speed, share of the same budget [search: flagella+chemotaxis ~2-10%]
+const MOTILITY_SHARE := 0.03  ## cost of swimming at the founders' speed, share of the same budget [search: @Ni2020, several percent of the protein and energy budget]
 const SENSING_SHARE := 0.005  ## cost of the founders' chemoreceptors, same basis [choice: chemotaxis signalling is "a lesser extent" than flagella, per the same source]
 const DEATH_RELEASE := 0.25  ## share of a dead bup's body (its mass at COST_PER_MASS) that returns to the medium as nutrient the others can eat; a bup rebuilds that share, since eating has no loss of its own, so this is the net new biomass per dead one [search: new cells per dead cell, E. coli 0.12-0.23 (@Biselli2020), 0.28 (Middelboe 2003, lysate of a marine bacterium), 0.2-0.33 (Mason & Hamer 1987, per carbon released); 20-65% of lysate carbon is used within hours and 2-5% stays refractory for months (Kitayama 2007)]. The reserve is not returned. A bup displaced at the limit and one the player erases return nothing
 const HUSK_SECONDS := 10800.0  ## with husks on (an advanced option), a dead bup leaks its nutrient back over this lifetime (an exponential leak: most of it in the first hours, the last of it after nine) instead of all at once [choice: Mason & Hamer 1987 saw about half of the soluble contents of lysed cells used by growing bacteria within 5 h, and the cell debris that holds the rest dissolves more slowly (their model's rate for particulates is 0.05 per hour, a lifetime of 20 h, an input rather than a measurement); 3 h is where the husk tests matched the thick medium]
@@ -61,4 +61,4 @@ const ACETATE_UPTAKE := 0.45  ## the most a bup takes up of acetate, as a share 
 const DEATH_PER_SECOND := 1.0e-6  ## death from causes other than starvation while growing: negligible [search: @Biselli2020 ties death to starvation, not growth]
 
 # --- Mutation (see Genome for the argument) -------------------------------------------------
-const REAL_MUTATIONS_PER_DIVISION := 0.003  ## per genome [memory: Drake 1991, Lee et al. 2012]
+const REAL_MUTATIONS_PER_DIVISION := 0.003  ## per genome [search: @Drake1991, a mean of 0.0033 over several microbes; @Lee2012 measured 0.001 in E. coli]
