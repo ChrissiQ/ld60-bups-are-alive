@@ -1,9 +1,10 @@
 extends SceneTree
 ## A screenshot pack of the pooled world, windowed, on the real game stack, saved at interface sizes
-## 100%, 150% and 250% for a look: the title backdrop, the free-setup preview, the game screen with feeders (sources layer), a bup at close zoom,
-## and the busy state (several dishes, frozen dishes, a picked bup, a full watch list, the pipette open). It prints the counts it shows (watched bups, frozen dishes, dishes).
+## 100%, 150% and 250% for a look: the title backdrop, the Options panel open over it, the free-setup preview, the game screen with
+## feeders (sources layer), a bup at close zoom, and the busy state (several dishes, frozen dishes, a picked bup, a full watch list, the
+## pipette open). It prints the counts it shows (watched bups, frozen dishes, dishes).
 ## On macOS:
-## tools/run_windowed.sh <log> -- --path . --rendering-driver metal --resolution 1920x1080 --position 6000,6000 -s tools/screenshot_pack.gd -- <out_dir> [dishes] [frozen] [sections: title,setup,game,busy]
+## tools/run_windowed.sh <log> -- --path . --rendering-driver metal --resolution 1920x1080 --position 6000,6000 -s tools/screenshot_pack.gd -- <out_dir> [dishes] [frozen] [sections: title,options,setup,game,busy]
 
 const WATCHED := 12  ## bups put on the watch list in the busy state
 const WAIT_MSEC := 300000  ## the longest the busy world is waited for
@@ -49,6 +50,8 @@ func _run() -> void:
 	var only: PackedStringArray = args[3].split(",") if args.size() > 3 else PackedStringArray(["title", "setup", "game", "busy"])
 	if "title" in only:
 		await _title(out)
+	if "options" in only:
+		await _options(out)
 	if "setup" in only:
 		await _free_setup(out)
 	if "game" in only:
@@ -70,6 +73,17 @@ func _title(out: String) -> void:
 	var d: Dish = menu.dish
 	print("PACK title backdrop: %d bups in the snapshot after %d ms, still picture %s" % [d.population(), Time.get_ticks_msec() - t0, str(menu._still != null and menu._still.visible)])
 	await _shot(out, "title")
+	await _leave(menu)
+
+
+## The title screen with the Options panel open over it: every preference row, whole at the interface sizes.
+func _options(out: String) -> void:
+	var menu: Node = load(Scenes.MENU).instantiate()
+	root.add_child(menu)
+	await _frames(60)
+	menu._show_options(true)
+	await _frames(60)
+	await _shot(out, "options")
 	await _leave(menu)
 
 

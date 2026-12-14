@@ -61,6 +61,11 @@ label_text = "@options.motion"
 auto_text = "@options.motion_system"
 hint_text = "@options.motion_hint"
 
+[node name="SmoothingToggle" parent="Box/Scroll/Rows" instance=ExtResource("toggle_row")]
+layout_mode = 2
+label_text = "@options.smoothing"
+hint_text = "@options.smoothing_hint"
+
 [node name="Actions" type="HBoxContainer" parent="Box"]
 layout_mode = 2
 

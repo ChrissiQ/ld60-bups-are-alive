@@ -1,7 +1,7 @@
 extends SceneTree
 ## Run: godot --headless --path . -s tests/keys_test.gd
 ## The keys can be changed and kept: swaps, reserved keys, {action} marks in texts, the toolbar, layers and controls list following,
-## and the smoothing preference kept, read and reset.
+## and the smoothing preference kept, read, reset and shown in the Options panel.
 
 
 func _init() -> void:
@@ -88,6 +88,19 @@ func _init() -> void:
 	TestUtil.check(not UserSettings.smoothing, "load_once reads smoothing from the file")
 	UserSettings.reset()
 	TestUtil.check(UserSettings.ui_scale == 1.0 and UserSettings.fullscreen and UserSettings.reduce_motion_choice == "system" and UserSettings.smoothing, "resetting the options puts every one back to its default")
+	# The Options panel: its row shows the setting, a change to the row is kept, and the panel's reset button puts them back.
+	var options: OptionsPanel = load("res://ui/options_panel.tscn").instantiate()
+	root.add_child(options)
+	await process_frame
+	TestUtil.check(options.smoothing_toggle.button_pressed, "the Options panel shows the smoothing row On")
+	options.smoothing_toggle.button_pressed = false
+	TestUtil.check(not UserSettings.smoothing, "switching the row Off sets the preference Off")
+	var kept := ConfigFile.new()
+	kept.load("user://prefs_test.cfg")
+	TestUtil.check(kept.get_value("display", "smoothing", true) == false, "...and keeps it Off")
+	options.reset_button.pressed.emit()
+	TestUtil.check(UserSettings.smoothing and options.smoothing_toggle.button_pressed, "the panel's reset button puts the setting and the row back On")
+	options.queue_free()
 	UserSettings.path = UserSettings.DEFAULT_PATH
 	DirAccess.remove_absolute("user://prefs_test.cfg")
 

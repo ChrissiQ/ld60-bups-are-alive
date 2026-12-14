@@ -12,6 +12,7 @@ const CLEARANCE := 48.0  ## the room kept round the panel when the window is sma
 @onready var scale_row: SettingRow = $Box/Scroll/Rows/ScaleRow
 @onready var scroll_row: SettingRow = $Box/Scroll/Rows/ScrollRow
 @onready var motion_toggle: ToggleRow = $Box/Scroll/Rows/MotionToggle  ## ticked: the operating system decides, and the switch shows what it says
+@onready var smoothing_toggle: ToggleRow = $Box/Scroll/Rows/SmoothingToggle
 @onready var reset_button: Button = $Box/Actions/ResetButton  ## one reset for every setting on the panel
 
 var _syncing := false
@@ -28,6 +29,9 @@ func _ready() -> void:
 	fullscreen_toggle.toggled.connect(func(on: bool) -> void:
 		if not _syncing:
 			UserSettings.set_fullscreen(on))
+	smoothing_toggle.toggled.connect(func(on: bool) -> void:
+		if not _syncing:
+			UserSettings.set_smoothing(on))
 	motion_toggle.automatic_toggled.connect(func(_on: bool) -> void: _motion_changed())
 	motion_toggle.toggled.connect(func(_on: bool) -> void: _motion_changed())
 	scale_row.value_changed.connect(func(v: float) -> void:
@@ -62,6 +66,7 @@ func _sync() -> void:
 	UserSettings.load_once()
 	_syncing = true
 	fullscreen_toggle.set_pressed_no_signal(UserSettings.fullscreen)
+	smoothing_toggle.set_pressed_no_signal(UserSettings.smoothing)
 	_show_motion()
 	scale_row.set_value_silently(UserSettings.ui_scale * 100.0)
 	scroll_row.set_value_silently(UserSettings.scroll_speed * 100.0)
