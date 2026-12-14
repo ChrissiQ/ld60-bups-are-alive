@@ -19,7 +19,7 @@ The log is JSON:
 
 - The run's settings and state, the selected bup, and every simulation constant.
 - The mean nutrient by distance from the dish centre (a rim ring or step shows there) and where the selected bup is, read from the simulation when the log is written; "not read" when it did not answer in time.
-- `display`: the frame the game assumed, and the refresh rate, window mode and vsync mode the screen reports now.
+- `display`: the frame the game assumed, the refresh rate, window mode and vsync mode the screen reports now, and the smoothing preference.
 - `memory`: the figures the timing overlay's memory rows show, and the held share `memory_fraction`.
 - `pictures_last_second`: `WorldClient.picture_rate()`.
 - `backend`: where the dish is simulated and the pool's figures. `pool` has the class capacities, the bytes held against the budget, each class's `growths` and `shrinks`, and the remakes made without a wait (`fast_remakes`) and in release-first order with their flushes (`ordered_remakes`); `syncs_unfinished` counts submits the device returned from before they had finished (see [simulation.md](simulation.md#a-sync-that-returns-early)).
@@ -57,7 +57,7 @@ It shows these rows, smoothed over the last second and rewritten four times a se
 |---|---|
 | Simulation frames a second the dish in view gets (new pictures from the simulation, not the frames drawn between them) | `WorldClient.picture_rate()` |
 | Simulated time per simulation frame, and the longest wait for one in screen redraws | `WorldClient.picture_rate()` (also in the F12 log) |
-| Screen redraws a second (while the bups slide between pictures every redraw moves them) | `Engine.get_frames_per_second()` |
+| Screen redraws a second (while the bups slide between pictures every redraw moves them, smoothing On) | `Engine.get_frames_per_second()` |
 | Share of late redraws (longer than 1.5 display frames) | `WorldClient.display_ms` |
 | The main thread's process time per frame at the 95th percentile over the last ten seconds | `FrameRecord.process_p95`, the same record as the log's `recent_frames` |
 | Graphics memory the pool holds, and the memory the running dishes need, each against the pool's working budget | the newest snapshot's timing; `TimingOverlay.memory_figures`, the figures the F12 log's `memory` holds; `memory_need_fraction` is what the memory warning judges by |

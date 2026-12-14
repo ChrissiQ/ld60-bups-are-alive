@@ -387,10 +387,13 @@ func ring_of(id: int) -> Variant:
 
 
 ## How far this frame draws the bups from their places in the picture before (0) to their places in the payload the view holds (1): the
-## world's playout share while the view holds the publish the playout shows, else 1 (`share_override` in its place when set).
+## world's playout share while the view holds the publish the playout shows, else 1 (`share_override` in its place when set). With the
+## smoothing preference Off it is always 1: every redraw shows the current picture as it is.
 func share() -> float:
 	if share_override >= 0.0:
 		return share_override
+	if not UserSettings.smoothing:
+		return 1.0
 	var w := dish.world
 	if view == null or w == null:
 		return 1.0

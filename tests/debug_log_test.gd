@@ -52,6 +52,12 @@ func _initialize() -> void:
 		TestUtil.check(data["backend"].get("gpu_device") == "test device" and data["backend"].get("main_device") is String, "...both devices' names: the simulation's from the backend, the main one's from the renderer")
 		var be: Dictionary = data["backend"]
 		TestUtil.check(data.get("display") is Dictionary and (data["display"] as Dictionary).has("assumed_frame_ms") and float(data["display"]["assumed_frame_ms"]) > 0.0 and data["display"].has("refresh_hz_now"), "the log says the display's frame the game assumed, and the refresh rate the screen reports now")
+		UserSettings.smoothing = false
+		var smoothing_off: Variant = JSON.parse_string(DebugLog.report(dish, m, m.debug_state(), 0, medium))
+		TestUtil.check((smoothing_off as Dictionary)["display"].get("smoothing") == false, "with smoothing Off the log's display says so")
+		UserSettings.smoothing = true
+		var smoothing_on: Variant = JSON.parse_string(DebugLog.report(dish, m, m.debug_state(), 0, medium))
+		TestUtil.check((smoothing_on as Dictionary)["display"].get("smoothing") == true, "...and with it On")
 		for key in ["k", "step_s", "iteration_world_s", "duty", "T_ITER_ms", "step_ms_ema", "sync_ms", "publish_ms"]:
 			TestUtil.check(be["governor"].has(key) and (be["governor"][key] is float or be["governor"][key] is int), "the governor has the number %s" % key)
 		TestUtil.check(is_equal_approx(float(be["governor"]["iteration_world_s"]), float(be["governor"]["k"]) * float(be["governor"]["step_s"])), "...the world time of the last iteration is its steps times the step length")
