@@ -21,6 +21,8 @@ extends SceneTree
 ## P  At 0.5, a pick at the halfway point of the bup that moved furthest (one whose halfway point is clear of every other bup's by more
 ##    than twice REACH, which is more than the pick's reach) finds it, and a pick at its place in the picture, more than REACH away, does
 ##    not.
+## O  With the smoothing preference On (no override), 60 running frames include a share under 1 — pictures are held several frames at
+##    this pacing; with it Off, none of 60 is: `share` is 1 on every frame.
 
 const BUPS := 100
 const WINDOW := Vector2i(1280, 720)
@@ -225,6 +227,21 @@ func _run() -> void:
 			break
 		print("     the held picture changed during attempt %d (publish %d, then %d): again" % [attempt + 1, seen, v.payload().seq])
 		out = [[false, "the view held one picture through an attempt"]]
+	# O the smoothing preference, with no override: running frames (set_time as `_pump(…, true)` does) sampling `share()`.
+	d.drawing.share_override = -1.0
+	UserSettings.smoothing = true
+	var drawn_on := 0
+	for i in 60:
+		await _pump(d, 1, true)
+		drawn_on += 1 if d.drawing.share() < 1.0 else 0
+	out.append(_result(drawn_on > 0, "O with smoothing On, %d of 60 running frames drew between pictures (0 of 60: no frame between pictures occurred)" % drawn_on))
+	UserSettings.smoothing = false
+	var drawn_off := 0
+	for i in 60:
+		await _pump(d, 1, true)
+		drawn_off += 1 if d.drawing.share() < 1.0 else 0
+	UserSettings.smoothing = true
+	out.append(_result(drawn_off == 0, "O with smoothing Off, %d of 60 running frames drew between pictures (want none: every redraw shows the current picture as it is)" % drawn_off))
 	for r: Array in out:
 		TestUtil.show(r[0], r[1])
 	d.queue_free()

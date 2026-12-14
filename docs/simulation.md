@@ -371,7 +371,9 @@ Every bup is drawn part of the way from its place in the picture before to its p
 
 **The share of the way** comes from the playout (`WorldClient.shown_share`: where its clock is between the picture before's simulated time and the shown one's; 1 while paused). `DishDrawing.share` gives it to the view (`ViewRenderer.draw_frame`), whose kernels draw, pick and look up every bup there (`place_at`). The rings and the camera's follow take the same place (`DishDrawing.view_ring`), so a followed bup stays in the middle. A frame between pictures builds the view again (the instances, and the density picture when on); a held picture builds nothing.
 
-Tests: `tests/sim/between_pictures_test.gd` (paced as on a 60 Hz display) and `tests/sim/slide_test.gd` (at the played settings, 2 million bups at x10,000 with 20 s steps: drawing does not stall or jump, the density picture and the capsules change on every frame between two pictures, and the bups whose place before differs from their place are the ones that moved).
+**Smoothing as a machine setting.** The Options panel's Smoothing preference (`UserSettings.smoothing`, On by default; `DishDrawing.share` reads it every frame) turns this drawing off. With it Off, `share` is 1 whatever the playout says: every redraw shows the current picture as it is, a held picture builds nothing, and the bups move from picture to picture. The simulation still finds each bup's place before (above); stopping that would need the setting passed down to the kernels, and its saving is unmeasured. `share_override` stays ahead of the setting: it is the checks' tool.
+
+Tests: `tests/sim/between_pictures_test.gd` (paced as on a 60 Hz display; its last case checks that with smoothing On frames between pictures occur and with Off none does) and `tests/sim/slide_test.gd` (at the played settings, 2 million bups at x10,000 with 20 s steps: drawing does not stall or jump, the density picture and the capsules change on every frame between two pictures, and the bups whose place before differs from their place are the ones that moved).
 
 ### Playout
 

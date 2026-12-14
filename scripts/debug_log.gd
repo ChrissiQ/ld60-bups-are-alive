@@ -14,7 +14,7 @@ const MEDIUM_WAIT_FRAMES := 120  ## the most frames `read_medium` waits for the 
 static var directory := "user://logs"  ## (the tests use another)
 
 
-## The display's frame as the game paces by it (`WorldClient.display_ms`, read once at start-up) beside what the screen reports now, and the window's mode.
+## The display's frame as the game paces by it (`WorldClient.display_ms`, read once at start-up) beside what the screen reports now, the window's mode, and the smoothing preference.
 static func _display() -> Dictionary:
 	var world := WorldClient.shared()
 	return {
@@ -22,6 +22,7 @@ static func _display() -> Dictionary:
 		"refresh_hz_now": DisplayServer.screen_get_refresh_rate(),
 		"window_mode": DisplayServer.window_get_mode(),
 		"vsync_mode": DisplayServer.window_get_vsync_mode(),
+		"smoothing": UserSettings.smoothing,
 	}
 
 
