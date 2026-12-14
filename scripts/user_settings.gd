@@ -1,8 +1,9 @@
 class_name UserSettings
 extends RefCounted
 ## The player's own preferences, kept between runs in user://preferences.cfg and applied as the game starts: whether the
-## window is full screen (F11 also flips it, on every screen), how big the interface is, and whether the game holds back
-## its flicker, flashes and pulses. The Options panel (ui/options_panel.tscn) is where they are changed.
+## window is full screen (F11 also flips it, on every screen), how big the interface is, whether the game holds back
+## its flicker, flashes and pulses, and whether the bups are drawn between the simulation's pictures (smoothing).
+## The Options panel (ui/options_panel.tscn) is where they are changed.
 
 const DEFAULT_PATH := "user://preferences.cfg"
 static var path := DEFAULT_PATH  ## where the preferences are kept (tests point it at a scratch file)
@@ -23,6 +24,7 @@ const MONO_SIZE := 1.0  ## Commit Mono looks bigger than Plex Sans at the same s
 static var fullscreen := true
 static var scroll_speed := 1.0  ## how fast the mouse wheel and a two-finger scroll move what they scroll (zoom the dish, scroll a list), as a multiple of the usual (a trackpad scrolls far more than a wheel)
 static var ui_scale := 1.0
+static var smoothing := true  ## whether the bups are drawn part of the way between the simulation's pictures on every screen redraw (Off: each redraw shows the current picture as it is)
 static var tray_order := PackedStringArray()  ## the names of the tray's sections, in the order the player put them (empty: the scene's own order); a section left out keeps its place after these
 static var _tray_listeners: Array[Callable] = []  ## called when the tray's order changes by anything but a drag in the tray itself
 static var reduce_motion_choice := "system"  ## "system" (follow the operating system's setting, the default), "on" or "off"
@@ -60,15 +62,28 @@ static var _designed_sizes := {}  ## "Type/name" -> the font size the theme was 
 static var _designed_fonts := {}  ## "Type/name" -> the font the theme was designed with ("default" for the theme's default font)
 
 
+## Whether a run reads the player's preferences file: the game itself. A headless run and a run started from a script
+## (`-s`, `--script`) are tests and tools and keep their own defaults; the exception is a `path` pointing at another
+## file (the seam tests point it at a scratch one, headless runs included).
+static func _reads_player_file() -> bool:
+	if path != DEFAULT_PATH:
+		return true
+	if DisplayServer.get_name() == "headless":
+		return false
+	var args := OS.get_cmdline_args()
+	return not ("-s" in args or "--script" in args)
+
+
 ## Reads the file, once. Every reader asks through `load_once`, so nothing depends on which script runs first.
 static func load_once() -> void:
 	if _loaded:
 		return
 	_loaded = true
 	var file := ConfigFile.new()
-	if DisplayServer.get_name() != "headless" and file.load(path) == OK:  # (headless runs are tests: they are not to depend on the player's own preferences)
+	if _reads_player_file() and file.load(path) == OK:
 		fullscreen = bool(file.get_value("display", "fullscreen", fullscreen))
 		ui_scale = clampf(float(file.get_value("display", "ui_scale", ui_scale)), SCALE_MIN, SCALE_MAX)
+		smoothing = bool(file.get_value("display", "smoothing", smoothing))
 		scroll_speed = clampf(float(file.get_value("comfort", "scroll_speed", scroll_speed)), SCROLL_SPEED_MIN, SCROLL_SPEED_MAX)
 		tray_order = PackedStringArray(file.get_value("interface", "tray_order", tray_order))
 		reduce_motion_choice = str(file.get_value("comfort", "reduce_motion", reduce_motion_choice))
@@ -86,6 +101,12 @@ static func set_ui_scale(scale: float) -> void:
 	load_once()
 	ui_scale = clampf(snappedf(scale, SCALE_STEP), SCALE_MIN, SCALE_MAX)
 	_commit()
+
+
+static func set_smoothing(on: bool) -> void:
+	load_once()
+	smoothing = on
+	_save()  # (a preference the view reads every frame: saving without applying, as the tray's order does)
 
 
 static func set_scroll_speed(speed: float) -> void:
@@ -276,8 +297,6 @@ static func is_fullscreen_key(event: InputEventKey) -> bool:
 	return event.keycode == KEY_F11
 
 
-## Every preference back to what it was before the player touched it (the operating system's reduce-motion setting is followed again).
-## Keeps the order the tray's sections are in (the tray is already showing it).
 static func set_tray_order(order: PackedStringArray) -> void:
 	load_once()
 	tray_order = order
@@ -294,6 +313,8 @@ static func unlisten_tray(listener: Callable) -> void:
 	_tray_listeners.erase(listener)
 
 
+## Every preference back to what it was before the player touched it (the operating system's reduce-motion setting is followed again).
+## Keeps the order the tray's sections are in (the tray is already showing it).
 static func reset() -> void:
 	load_once()
 	tray_order = PackedStringArray()
@@ -301,6 +322,7 @@ static func reset() -> void:
 		listener.call()
 	fullscreen = true
 	ui_scale = 1.0
+	smoothing = true
 	scroll_speed = 1.0
 	reduce_motion_choice = "system"
 	_commit()
@@ -316,6 +338,7 @@ static func _save() -> void:
 	var file := ConfigFile.new()
 	file.set_value("display", "fullscreen", fullscreen)
 	file.set_value("display", "ui_scale", ui_scale)
+	file.set_value("display", "smoothing", smoothing)
 	file.set_value("interface", "tray_order", tray_order)
 	file.set_value("comfort", "scroll_speed", scroll_speed)
 	file.set_value("comfort", "reduce_motion", reduce_motion_choice)

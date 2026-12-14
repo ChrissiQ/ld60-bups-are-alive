@@ -1,6 +1,7 @@
 extends SceneTree
 ## Run: godot --headless --path . -s tests/keys_test.gd
-## The keys can be changed and kept: swaps, reserved keys, {action} marks in texts, and the toolbar, layers and controls list following.
+## The keys can be changed and kept: swaps, reserved keys, {action} marks in texts, the toolbar, layers and controls list following,
+## and the smoothing preference kept, read and reset.
 
 
 func _init() -> void:
@@ -75,8 +76,19 @@ func _init() -> void:
 	UserSettings.fullscreen = false
 	UserSettings.reduce_motion_choice = "on"
 	UserSettings.path = "user://prefs_test.cfg"
+	# Smoothing: a machine setting, On by default, kept under display, read back by load_once (through the seam: the scratch path), put back by reset.
+	TestUtil.check(UserSettings.smoothing, "smoothing is On by default")
+	UserSettings.set_smoothing(false)
+	var prefs := ConfigFile.new()
+	prefs.load("user://prefs_test.cfg")
+	TestUtil.check(prefs.get_value("display", "smoothing", true) == false, "smoothing Off is kept in a file under display")
+	UserSettings._loaded = false
+	UserSettings.smoothing = true  # (in memory, so only the file's Off can make load_once give false)
+	UserSettings.load_once()
+	TestUtil.check(not UserSettings.smoothing, "load_once reads smoothing from the file")
 	UserSettings.reset()
-	TestUtil.check(UserSettings.ui_scale == 1.0 and UserSettings.fullscreen and UserSettings.reduce_motion_choice == "system", "resetting the options puts every one back to its default")
+	TestUtil.check(UserSettings.ui_scale == 1.0 and UserSettings.fullscreen and UserSettings.reduce_motion_choice == "system" and UserSettings.smoothing, "resetting the options puts every one back to its default")
+	UserSettings.path = UserSettings.DEFAULT_PATH
 	DirAccess.remove_absolute("user://prefs_test.cfg")
 
 	KeyBindings.unlisten(listener)
