@@ -20,7 +20,7 @@ extends SceneTree
 ##    Trashing the 501st dish of the strip frees its number for a pipette: while its answer is awaited no dish can be added, and its new
 ##    dish is shown by that number.
 ##  - The dishes have one clock: their times are equal after any frame, and both move while the game runs.
-##  - A dish that dies out (FakeWorld.kill) out of view: the game pauses on it with banner "DISH 2 WENT EXTINCT", one `extinct`
+##  - A dish that dies out (FakeWorld.kill) out of view: the game pauses on it with banner "DISH 2 EXTINCT", one `extinct`
 ##    signal however many snapshots say so; resuming sends one REMOVE_DISH for its row and deletes it; the view goes to the dish before it
 ##    (or back to the one being looked at); number 2 is not reused (not all 999 have been handed out).
 ##  - The last dish dying out ends the game: the end dialog, and neither the pause button nor Space resumes; starting again strikes

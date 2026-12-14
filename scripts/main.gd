@@ -2,7 +2,7 @@ extends Node2D
 
 const BANNER_SECONDS := 7.0
 const BANNER_BRIEF_SECONDS := 1.5  ## how long a short banner stays up
-const PULSE_SECONDS := 0.5  ## a fade each way of the pipette's button while the timer holds the game, and the banner's fade back in when it blinks
+const PULSE_SECONDS := 0.5  ## a fade each way of the button the game waits for (`_pulse`), and the banner's fade back in when it blinks
 const PULSE_LOW := 0.35  ## the opacity they fade to or from
 const PIPETTE_STILL_ALPHA := 0.5  ## the pipette button's opacity under reduced motion (lit, not pulsing)
 const TUTORIAL_ZOOM := 6.0  ## how close the tutorial brings the camera to a bup it asks the player to click
@@ -81,6 +81,7 @@ var holds: PlayHolds  ## what holds the game besides the player: the pipette's t
 var _pipette_hours := 0.0  ## the pipette timer: the game pauses for the pipette every this many simulated hours (0: off)
 var _pipette_clock := 0.0  ## simulated seconds since the last pause for the pipette
 var _pipette_pulse: Tween
+var _unfreeze_pulse: Tween
 var stage_input := StageInput.new()  ## the camera and the pointer on the stage
 var tool: Toolbar.Tool:  ## the selected tool (kept in step with the toolbar's selection: see _on_tool_selected)
 	get:
@@ -885,9 +886,15 @@ func _begin_pipette_wait() -> void:
 	if UserSettings.reduce_motion:
 		button.modulate.a = PIPETTE_STILL_ALPHA
 		return
-	_pipette_pulse = create_tween().set_loops()
-	_pipette_pulse.tween_property(button, "modulate:a", PULSE_LOW, PULSE_SECONDS).set_trans(Tween.TRANS_SINE)
-	_pipette_pulse.tween_property(button, "modulate:a", 1.0, PULSE_SECONDS).set_trans(Tween.TRANS_SINE)
+	_pipette_pulse = _pulse(button, ^"modulate:a")
+
+
+## Fades the opacity at `property` of `target` down and back until the tween is killed: how the screen shows the button it waits for.
+func _pulse(target: Object, property: NodePath) -> Tween:
+	var tween := create_tween().set_loops()
+	tween.tween_property(target, property, PULSE_LOW, PULSE_SECONDS).set_trans(Tween.TRANS_SINE)
+	tween.tween_property(target, property, 1.0, PULSE_SECONDS).set_trans(Tween.TRANS_SINE)
+	return tween
 
 
 func _end_pipette_wait(resume: bool) -> void:
@@ -1357,12 +1364,7 @@ func _on_goal_completed(goal: Goal) -> void:
 	_apply_costs()
 	toolbar.set_paused(true)  # so the colony isn't left running while the player reads and sets up what comes next
 	_sync_unlocks()
-	var unlocked := ""
-	if tracker.all_done():
-		unlocked = "\n" + Strings.t("hud.banner_unlocked_all")
-	elif tracker.index == 1:
-		unlocked = "\n" + Strings.t("hud.banner_unlocked")
-	_show_banner(Strings.t("hud.banner_complete", [goal.title]) + unlocked, BANNER_SECONDS)
+	_show_banner(Strings.t("hud.banner_complete", [goal.title]), BANNER_SECONDS)
 	save_game(false)
 
 
@@ -1412,7 +1414,8 @@ func _settle_last_dish() -> void:
 
 
 ## `d` is the last running dish and empty, with dishes frozen: there is nothing to play, so the game stays paused until an unfrozen dish has taken its place
-## (`_thawed`) or the game is over. The screen says so: the banner stays (`_show_left_empty`), the speed buttons are off and the freezer's section is in view.
+## (`_thawed`) or the game is over. The screen says so: the banner stays (`_show_left_empty`), the speed buttons are off, the freezer's section is in view and its
+## Unfreeze buttons pulse.
 func _leave_empty(d: Dish) -> void:
 	_left_empty = d
 	_extinct_queue.clear()
@@ -1420,6 +1423,9 @@ func _leave_empty(d: Dish) -> void:
 	holds.hold(&"empty")
 	toolbar.set_speeds_locked(Strings.t("toolbar.speed_locked_reason"))
 	_show_section(freezer_section)
+	_stop_unfreeze_pulse()
+	if not UserSettings.reduce_motion:
+		_unfreeze_pulse = _pulse(freezer_shelf, ^"unfreeze_alpha")
 
 
 ## Play can go on, if anything else lets it; the game stays paused until the player resumes it.
@@ -1427,14 +1433,21 @@ func _release_empty() -> void:
 	_left_empty = null
 	holds.release(&"empty", PlayHolds.Then.STAY)
 	toolbar.set_speeds_locked("")
+	_stop_unfreeze_pulse()
+
+
+func _stop_unfreeze_pulse() -> void:
+	if _unfreeze_pulse != null:
+		_unfreeze_pulse.kill()
+	freezer_shelf.unfreeze_alpha = 1.0
 
 
 ## The banner while the last dish is left empty. Another banner can replace it for its time.
 func _show_left_empty() -> void:
-	_show_banner(Strings.t("hud.banner_extinct_frozen", [_dish_numbers[_left_empty]]), 0.0)
+	_show_banner(Strings.t("hud.banner_dish_extinct", [_dish_numbers[_left_empty]]), 0.0)
 
 
-## A key asked for play, which the empty last dish does not allow: the banner that says why is brought back if another is up, and blinks, and the freezer's
+## A key asked for play, which the empty last dish does not allow: its banner is brought back if another is up, and blinks, and the freezer's
 ## section is scrolled back into view.
 func _on_resume_refused() -> void:
 	if _left_empty == null:

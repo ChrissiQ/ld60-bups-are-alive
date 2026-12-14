@@ -234,6 +234,7 @@ def motion_section():
     pl, ps, pa = (gd("scripts/main.gd", n) for n in ("PULSE_LOW", "PULSE_SECONDS", "PIPETTE_STILL_ALPHA"))
     pulses = [("Tutorial outline", "1 to %s" % num(tl), secs(ts), "Stops, held at 1"),
               ("Pipette button, while the timer holds the game", "1 to %s" % num(pl), secs(ps), "Stops, held at %s" % num(pa)),
+              ("Unfreeze buttons, while only frozen dishes are left", "1 to %s" % num(pl), secs(ps), "Stops, held at 1"),
               ("Banner, when a key cannot resume play", "%s to 1, once" % num(pl), secs(ps), "Does not blink")]
     times = [("Divisions number flash", secs(gd("ui/inspector.gd", "FLASH_MSEC") / 1000)),
              ("Banner on screen", secs(gd("scripts/main.gd", "BANNER_BRIEF_SECONDS")) + "; a completed goal's, " + secs(gd("scripts/main.gd", "BANNER_SECONDS"))),

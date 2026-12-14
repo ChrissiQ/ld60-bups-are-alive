@@ -31,6 +31,11 @@ signal trash_entry_requested(entry: Dictionary)
 @onready var tail: Control = %FreezerList/Tail  ## and for those after the last
 
 var entries: Array[Dictionary] = []
+var unfreeze_alpha := 1.0:  ## the opacity of the rows' Unfreeze buttons: the screen fades it while the game waits for one to be pressed
+	set(value):
+		unfreeze_alpha = value
+		for box: Control in _rows:
+			_fade_unfreeze(box)
 var _shown_info: Array[Dictionary] = []  ## the entries whose details are open
 var _rows: Array[Control] = []  ## the rows made, in order: row k shows entry _first + k
 var _first := 0
@@ -200,7 +205,14 @@ func _bind(box: Control, entry: Dictionary) -> void:
 	details.text = Strings.t("hud.frozen_pending") if freezing else Strings.t("hud.frozen_info", [SimClock.format(float(entry["data"].get("time", 0.0))), UiText.thousands(entry["bups"])])
 	details.visible = _details_open(entry)
 	(box.get_node("Row/Unfreeze") as Button).disabled = freezing
+	_fade_unfreeze(box)
 	(box.get_node("Row/Info") as Button).disabled = freezing
+
+
+## A button that is off (its dish is still freezing) does not fade.
+func _fade_unfreeze(box: Control) -> void:
+	var button: Button = box.get_node("Row/Unfreeze")
+	button.modulate.a = 1.0 if button.disabled else unfreeze_alpha
 
 
 func _icon_button(button_name: String, icon: Texture2D, tip: String, action: Callable) -> Button:

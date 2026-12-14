@@ -236,14 +236,18 @@ func _run() -> void:
 
 
 ## The last dish is empty and a dish is frozen: the game is paused, nothing the player can press plays it, its clock stands still, and the screen says why:
-## the banner, which comes back after another one and gives way to no memory warning, the speed buttons, which are off, and the freezer's section, open and scrolled into view.
+## the banner, which comes back after another one and gives way to no memory warning, the speed buttons, which are off, and the freezer's section, open and scrolled into view with its Unfreeze buttons pulsing.
 func _cannot_play(fake: FakeWorld, m: Node, when: String) -> void:
-	var why := Strings.t("hud.banner_extinct_frozen", [m._dish_numbers[m.dish]])
+	var why := Strings.t("hud.banner_dish_extinct", [m._dish_numbers[m.dish]])
 	TestUtil.check(m.paused and m.pause_ring.visible and m.toolbar.resume_locked, "%s: the game is paused and locked" % when)
-	TestUtil.check(m.banner.text == why and m.banner.theme_type_variation == &"Banner", "%s: the banner says to unfreeze a dish (%s)" % [when, m.banner.text])
+	TestUtil.check(m.banner.text == why and m.banner.theme_type_variation == &"Banner", "%s: the banner says the dish is extinct (%s)" % [when, m.banner.text])
 	var speeds: Array[Button] = [m.toolbar.speed_1_button, m.toolbar.speed_100_button, m.toolbar.speed_1000_button, m.toolbar.speed_ultra_button]
 	TestUtil.check(speeds.all(func(b: Button) -> bool: return b.disabled and b.tooltip_text.contains(Strings.t("toolbar.speed_locked_reason"))), "%s: the speed buttons are off and say why" % when)
 	TestUtil.check(_freezer_in_view(m), "%s: the freezer's section is open and in view" % when)
+	var unfreeze: Button = m.freezer_shelf.row_for(m.freezer_shelf.entries[0]).get_node("Row/Unfreeze")
+	for i in 3:
+		await process_frame
+	TestUtil.check(m._unfreeze_pulse != null and m._unfreeze_pulse.is_running() and unfreeze.modulate.a < 1.0 and is_equal_approx(unfreeze.modulate.a, m.freezer_shelf.unfreeze_alpha), "%s: the Unfreeze buttons pulse (%.2f)" % [when, unfreeze.modulate.a])
 	m.side.scroll_vertical = 0
 	await process_frame
 	TestUtil.check(not _freezer_in_view(m), "%s: the window is too short to show the section without scrolling" % when)
@@ -283,6 +287,7 @@ func _freezer_in_view(m: Node) -> bool:
 ## The game that could not be played can be again: still paused, with nothing on the screen against playing, and a key plays it.
 func _can_play(m: Node, when: String) -> void:
 	TestUtil.check(m.paused and not m.toolbar.resume_locked and m.banner.text == "", "%s: the game is paused, not locked, and the banner is gone" % when)
+	TestUtil.check(not m._unfreeze_pulse.is_running() and m.freezer_shelf.unfreeze_alpha == 1.0, "%s: the Unfreeze buttons no longer pulse" % when)
 	TestUtil.check(not m.toolbar.speed_1_button.disabled and not m.toolbar.speed_ultra_button.disabled and not m.toolbar.speed_1_button.tooltip_text.contains(Strings.t("toolbar.speed_locked_reason")), "%s: the speed buttons are on" % when)
 	var clock: float = m.world_time()
 	Input.parse_input_event(TestUtil.key_event(KeyBindings.key("pause")))
@@ -327,7 +332,7 @@ func _save(fake: FakeWorld) -> void:
 	m._on_goal_completed(m.tracker.goals[-1])
 	for i in 4:
 		await process_frame
-	TestUtil.check(m.banner.text.contains(Strings.t("hud.banner_unlocked_all")) and not m.toolbar.button_for(Toolbar.Tool.PIPETTE).disabled and m.freezer_section.visible and m.card_actions.visible, "the last experiment's banner says what is new, and the pipette, the freezer and the card's buttons open")
+	TestUtil.check(m.banner.text == Strings.t("hud.banner_complete", [m.tracker.goals[-1].title]) and m.goal_text.text.contains(Strings.t("hud.goal_all_done_text")) and not m.toolbar.button_for(Toolbar.Tool.PIPETTE).disabled and m.freezer_section.visible and m.card_actions.visible, "the last experiment's banner says it is complete, the goal card what is new, and the pipette, the freezer and the card's buttons open")
 	m.toolbar.set_paused(false)
 
 	# Three dishes, the last one frozen; the first one in the main view.
