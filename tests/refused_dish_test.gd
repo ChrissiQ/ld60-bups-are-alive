@@ -7,13 +7,15 @@ extends SceneTree
 ## Expected values [derived from main.gd, dish.gd and WorldClient: a refusal frees the dish's row (`WorldClient.poll`) and `Main._on_refused`
 ## takes the dish out of the set the way a trash does, with no REMOVE_DISH (the world never had it); the simulation stamps each refusal with the
 ## epoch the row was handed out under, so one that is of an earlier dish of the row is dropped by the client]:
-##  - A dish refused as it is added is gone a frame later: not in `dishes`, the strip, the labels or the asked rows, its node freed, its row free
-##    in the client and no command sent for it but its ADD_DISH; the main view stays where it was and the screen says why.
+##  - The game's own first dish, refused as it is added, stays as the screen's dish with its row free: the screen says why and its number goes
+##    back to be handed out again.
+##  - A dish refused as it is added is gone a frame later: not in `dishes` or the strip or the labels, its node freed, its row free in the
+##    client and no command sent for it but its ADD_DISH; the main view stays where it was and the screen says why.
 ##  - The same when the dish had been brought into the main view before the refusal came: the view goes to a neighbour.
 ##  - A refusal of a dish that was trashed and whose row was given to another dish before the refusal came leaves that dish alone: it stays in
 ##    the set, keeps its row and is shown by the world as its own.
 ##  - A refused new dish's number is handed out again (the numbers shown keep no gap for a dish the world never ran).
-##  - Nothing is left holding the refused dish: the screen's rows table has no entry for its row and a further snapshot changes nothing.
+##  - Nothing is left holding the refused dish: a further snapshot changes nothing.
 
 func _initialize() -> void:
 	_run()
@@ -25,6 +27,19 @@ func _run() -> void:
 	var chosen := TestUtil.small_start()
 	chosen.bups = 40
 	chosen.nutrient_density = 40
+
+	# The game's own first dish, refused as it is added.
+	fake.refuse_next(SimCommand.KIND_ADD_DISH)
+	var own: Node = TestUtil.game_screen(self, chosen)
+	for i in 5:
+		await process_frame
+	TestUtil.check(own.dish.row == -1, "the game's first dish keeps its place with its row free")
+	TestUtil.check(own.banner.text == Strings.t("banner.memory_budget"), "...and the screen says why (%s)" % own.banner.text)
+	TestUtil.check(own._labels_given == 0, "...and its number goes back to be handed out again (%d given)" % own._labels_given)
+	own.queue_free()
+	for i in 2:
+		await process_frame
+
 	var m: Node = TestUtil.game_screen(self, chosen)
 	await process_frame
 	var first: Dish = m.dish
@@ -32,7 +47,7 @@ func _run() -> void:
 	var kept: Dish = m.add_dish(chosen)
 	for i in 3:
 		await process_frame
-	TestUtil.check(m.dishes.size() == 2 and m._asked_rows.is_empty(), "two dishes running, none waiting to be shown")
+	TestUtil.check(m.dishes.size() == 2, "two dishes running")
 
 	# A dish refused as it is added.
 	fake.refuse_next(SimCommand.KIND_ADD_DISH)
@@ -42,7 +57,7 @@ func _run() -> void:
 	for i in 3:
 		await process_frame
 	TestUtil.check(not is_instance_valid(refused), "a refused dish's node is freed")
-	TestUtil.check(m.dishes.size() == 2 and m.dish == first and m.dish_strip.count() == 2 and m._asked_rows.is_empty() and not m._dish_numbers.has(refused), "...it is in no list of the screen and the view stays (%d dishes, %d tabs)" % [m.dishes.size(), m.dish_strip.count()])
+	TestUtil.check(m.dishes.size() == 2 and m.dish == first and m.dish_strip.count() == 2 and not m._dish_numbers.has(refused), "...it is in no list of the screen and the view stays (%d dishes, %d tabs)" % [m.dishes.size(), m.dish_strip.count()])
 	TestUtil.check(not WorldClient.shared().rows().has(refused_row) and fake.calls_of(SimCommand.KIND_REMOVE_DISH).is_empty(), "...its row is free and no REMOVE_DISH was sent for a dish the world never had")
 	TestUtil.check(m.banner.text == Strings.t("banner.memory_budget"), "...and the screen says why (%s)" % m.banner.text)
 	TestUtil.check(m._labels_given == 2, "...and its number goes back to be handed out again (%d given)" % m._labels_given)

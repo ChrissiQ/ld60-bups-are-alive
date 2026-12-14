@@ -246,4 +246,3 @@ func _fill(d: Dish, m: Node, n: int, radius: float) -> void:
 	spec.plankton_husks = d.game_settings.plankton_husks
 	d.row = WorldClient.shared().add_dish(spec)
 	d.begin_at(WorldClient.shared().latest().sim_time)
-	m._asked_rows[d.row] = d

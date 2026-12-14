@@ -93,9 +93,8 @@ var _entry_to_trash := {}  ## the frozen dish (a freezer entry) the trash questi
 var _to_trash: Dish  ## the dish the trash question (from its card or the freezer) is about
 var _old_dish: Dish  ## the dish a pipette took bups from, while the question about it is up (null: no question)
 var _pipette_pending := {}  ## a pipette waiting for the simulation's answer: {reply, source}
-var _thawing := {}  ## row -> {entry, dish}: an unfrozen dish the simulation has not shown yet (its entry stays in the freezer until it has; a refusal puts it back as it was)
+var _thawing := {}  ## Dish -> its freezer entry: an unfrozen dish the simulation has not shown yet (its entry stays in the freezer until it has; a refusal puts it back as it was)
 var _freezing: Array[Dictionary] = []  ## the freezer entries whose freeze the simulation has not answered yet (the dishes are out of the world; their rows say "freezing")
-var _asked_rows := {}  ## row -> the Dish added there, until a snapshot shows it (a refusal takes it out again)
 var _by_row := {}  ## world row -> the running dish in it (`_dish_in_row`)
 var _by_row_count := -1  ## how many dishes ran when `_by_row` was made
 var _to_record: Array = []  ## parked dishes holding history samples not yet recorded, oldest first (`_record_parked_history`; untyped: one may be freed meanwhile)
@@ -126,7 +125,6 @@ var _banner_left := 0.0
 func _ready() -> void:
 	UserSettings.ensure_applied()
 	holds = PlayHolds.new(toolbar)
-	WorldClient.shared().refused.connect(_on_refused)
 	WorldClient.shared().snapshot_changed.connect(_on_snapshot)
 	stage_input.host = self
 	stage_input.blocked = func() -> bool: return menu_open or holds.stills_world() or get_node("/root/DialogStyle").is_open()
@@ -255,8 +253,6 @@ func _exit_tree() -> void:
 	if w != null:
 		for entry: Dictionary in freezer_shelf.entries:
 			w.discard_frozen(int(entry["number"]))  # (ordered after a freeze still under way: its claims are let go of when they are made)
-		if w.refused.is_connected(_on_refused):
-			w.refused.disconnect(_on_refused)
 		if w.snapshot_changed.is_connected(_on_snapshot):
 			w.snapshot_changed.disconnect(_on_snapshot)
 	UserSettings.unlisten_tray(_apply_tray_order)
@@ -270,8 +266,6 @@ func _begin_dish() -> void:
 	dish.game_settings = game_settings
 	_apply_costs()  # (experiment 2 and after cost what they did: a new game of the same goals begins with them)
 	dish.strike(game_settings)
-	if dish.row >= 0:
-		_asked_rows[dish.row] = dish
 	stage_input.fit_camera()
 	if free_mode:
 		toolbar.set_paused(true)  # the playground starts paused so you can set the scene
@@ -346,8 +340,6 @@ func _load_game(data: Dictionary) -> bool:
 			continue
 		if k == int(data["main"]):
 			main_dish = d
-		if d.row >= 0:
-			_asked_rows[d.row] = d
 	if not has_bups and main_dish != null:
 		_leave_empty(main_dish)
 	for k in frozen.size():
@@ -793,14 +785,10 @@ func _on_snapshot(snap: Snapshot) -> void:
 			var had := d.has_unrecorded()
 			if d.take_parked(snap) and not had:
 				_to_record.append(d)
-	for row: int in _asked_rows.keys():
-		var ds: DishState = snap.dishes.get(row)
-		if (_asked_rows[row] as Dish).is_mine(ds):
-			_asked_rows.erase(row)
-	for row: int in _thawing.keys():
-		var ds: DishState = snap.dishes.get(row)
-		if (_thawing[row]["dish"] as Dish).is_mine(ds):
-			_thawed(row)
+	for d: Dish in _thawing.keys():
+		var ds: DishState = snap.dishes.get(d.row)
+		if d.is_mine(ds):
+			_thawed(d)
 
 
 ## Records the history samples the parked dishes were handed, oldest first, for at most RECORD_BUDGET_USEC a frame: a snapshot can bring a
@@ -833,11 +821,10 @@ func _dish_in_row(row: int) -> Dish:
 	return found
 
 
-func _thawed(row: int) -> void:
-	var t: Dictionary = _thawing[row]
-	_thawing.erase(row)
-	freezer_shelf.remove(t["entry"])
-	var d: Dish = t["dish"]
+func _thawed(d: Dish) -> void:
+	var entry: Dictionary = _thawing[d]
+	_thawing.erase(d)
+	freezer_shelf.remove(entry)
 	if _left_empty != null and dishes.has(_left_empty) and dishes.has(d):
 		set_main_dish(d)
 		_remove_dish(_left_empty)
@@ -848,19 +835,11 @@ func _thawed(row: int) -> void:
 ## The simulation refused a dish this screen added or unfroze: there was no room for it in the graphics memory (with MAX_DISHES rows far
 ## below the world's, that is the only refusal it can have). An unfrozen dish's entry stays in the freezer, as it was; the dish's node goes.
 ## A pipette's refusal comes with its reply (`_finish_pipette`).
-func _on_refused(row: int, _why: String) -> void:
-	var d: Dish = null
-	var thawed := _thawing.has(row)
+func _on_refused(d: Dish) -> void:
+	var thawed := _thawing.has(d)
 	if thawed:
-		d = _thawing[row]["dish"]
-		(_thawing[row]["entry"] as Dictionary).erase("thawing")
-		_thawing.erase(row)
-	elif _asked_rows.has(row):
-		d = _asked_rows[row]
-		_asked_rows.erase(row)
-	else:
-		return
-	d.row = -1  # (its row is free again: the node must not hand it back)
+		(_thawing[d] as Dictionary).erase("thawing")
+		_thawing.erase(d)
 	_by_row_count = -1  # (the rows' table is made again)
 	if not thawed and _dish_numbers.get(d, 0) == _labels_given:
 		_labels_given -= 1  # (the newest number goes back to be handed out again: a dish the world never ran leaves no gap in the numbers)
@@ -974,6 +953,7 @@ func _register_dish(d: Dish, label := -1) -> void:
 	if d != dish:
 		d.park()
 	d.extinct.connect(_on_dish_extinct.bind(d))
+	d.refused.connect(_on_refused.bind(d))
 	d.selection_changed.connect(func() -> void:
 		if d == dish:
 			lineage.on_selection_changed())
@@ -1064,8 +1044,6 @@ func add_dish(start: StartConditions) -> Dish:
 	for layer: int in Dish.Layer.values():
 		d.show_layer(layer, dish.layer_shown(layer))  # (what is shown is one choice for every dish)
 	_register_dish(d)
-	if d.row >= 0:
-		_asked_rows[d.row] = d
 	return d
 
 
@@ -1084,13 +1062,9 @@ func _remove_dish(d: Dish) -> void:
 	_by_row_count = -1  # (the rows' table is made again)
 	_dish_numbers.erase(d)
 	_extinct_queue.erase(d)
-	for row: int in _asked_rows.keys():
-		if _asked_rows[row] == d:
-			_asked_rows.erase(row)
-	for row: int in _thawing.keys():
-		if _thawing[row]["dish"] == d:
-			(_thawing[row]["entry"] as Dictionary).erase("thawing")
-			_thawing.erase(row)
+	if _thawing.has(d):
+		(_thawing[d] as Dictionary).erase("thawing")
+		_thawing.erase(d)
 	dish_strip.remove(d)
 	dish_strip.light(dish)
 	d.queue_free()
@@ -1194,9 +1168,9 @@ func thaw(entry: Dictionary) -> void:
 	if d == null:
 		return
 	entry["thawing"] = true
-	_thawing[d.row] = {"entry": entry, "dish": d}
+	_thawing[d] = entry
 	if not WorldClient.shared().can_simulate():
-		_thawed(d.row)  # (the stub backend shows no dish: there is nothing to wait for)
+		_thawed(d)  # (the stub backend shows no dish: there is nothing to wait for)
 	_sync_reply_hold()
 
 

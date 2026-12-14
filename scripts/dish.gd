@@ -9,6 +9,7 @@ extends Node2D
 ## speed only multiplies how much of it passes per second. Bups are named by a stable id (an int).
 
 signal extinct
+signal refused  ## the simulation refused this dish (no room for it in the memory budget): its row is free again (`row` is -1 from now on)
 enum PickMode { ALL, BACKGROUND, BUPS, SOURCES, PLANKTON, HUSKS }  ## what the select tool looks at: everything (a source over a bup), only the medium, only bups, only sources, only plankton or only husks
 
 signal selection_changed  ## the selected bup is now another (or none)
@@ -559,10 +560,12 @@ func _leave_world() -> void:
 	row = -1
 
 
-## A dish the simulation refused (no room in the memory budget, or no free row) is in no world.
+## A dish the simulation refused (no room in the memory budget, or no free row) is in no world: its row is free again and the screen is told
+## (`refused`), so that the node never hands the row back.
 func _on_refused(refused_row: int, _why: String) -> void:
 	if refused_row == row:
 		row = -1
+		refused.emit()
 
 
 ## What a new snapshot says of the dish: its state, the world's time, the history's new samples, a new copy of its world, the answers to
