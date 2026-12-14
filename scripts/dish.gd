@@ -536,7 +536,8 @@ func pipette(world_pos: Vector2, disc_radius: float) -> SimReply:
 
 
 ## Takes a dish the simulation already made (a pipette's new dish at `new_row`, numbered `new_number`) as this node's, with the settings of
-## `like` (the dish it was made like).
+## `like` (the dish it was made like). They are sent once, whole: one at a time, the first sends would hold values this node had before, and a
+## bloom sent as off and then on starts its clock again.
 func adopt(new_row: int, new_number: int, like: Dish) -> void:
 	_leave_world()
 	_reset_runtime_state()
@@ -545,7 +546,6 @@ func adopt(new_row: int, new_number: int, like: Dish) -> void:
 	nutrient_resolution = like.nutrient_resolution
 	medium_thickness = like.medium_thickness
 	patch_seed = like.patch_seed
-	row = new_row
 	bup_limit = like.bup_limit
 	feed_density = like.feed_density
 	bloom_density = like.bloom_density
@@ -553,6 +553,8 @@ func adopt(new_row: int, new_number: int, like: Dish) -> void:
 	stationary_phase = like.stationary_phase
 	death_husks = like.death_husks
 	plankton_husks = like.plankton_husks
+	row = new_row
+	_send_settings()
 	begin_at(_world().latest().sim_time)
 	_edited()
 
