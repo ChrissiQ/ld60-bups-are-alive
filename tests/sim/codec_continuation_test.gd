@@ -24,7 +24,9 @@ func _init() -> void:
 		var blob: Variant = h.freeze(0)
 		blob.host.merge({"history": DishHistory.new().write(), "watched": PackedInt64Array(), "lineage": PackedByteArray(), "nutrients_placed": 0})
 		var text := JSON.stringify(DishCodec.write_blob(blob))
-		var back := DishCodec.read_blob(JSON.parse_string(text))
+		var game := StartConditions.new()
+		game.take_game_from(blob.spec)
+		var back := DishCodec.read_blob(JSON.parse_string(text), game)
 		TestUtil.show(back != null, "flags %s: the written blob reads back (%d bytes of text)" % [flags.keys(), text.length()])
 		if back == null:
 			continue

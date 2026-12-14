@@ -8,7 +8,7 @@ extends SceneTree
 ##  - low-memory mode follows the machine alone: nothing the player sets turns it on or off.
 ##  - limits: in low mode a bup limit goes to 500,000 and no further (a dish that holds 800,000 keeps 800,000 and cannot rise), the grid to 200,
 ##    the running dishes to 10 (an 11th add_dish returns null, a pipette is refused); outside it the interface's own ranges.
-##  - a dish struck with a start over the limits is made inside them; goal mode's defaults are inside every limit.
+##  - a dish struck with a start over the limits is made inside them (its game's grid clamped once, in a copy: the start is as it was); goal mode's defaults are inside every limit.
 ##  - the notices: the below text with the free memory or the installed memory, the low text with 500,000, 10 and 200 x 200.
 
 const GIB := 1024 * 1024 * 1024
@@ -66,8 +66,10 @@ func _limits_in_ranges() -> void:
 	start.nutrient_resolution = 400
 	var d := Dish.new()
 	root.add_child(d)
+	var clamped := MemoryMode.within_limits(start)
+	TestUtil.check(clamped != start and clamped.nutrient_resolution == 200 and start.nutrient_resolution == 400, "a game's settings are held to the grid limit once, in a copy: the chosen start is not changed")
 	d.strike(start)
-	TestUtil.check(d.bup_limit == 500000 and d.nutrient_resolution == 200, "a dish struck over the limits is made inside them")
+	TestUtil.check(d.bup_limit == 500000 and d.game_settings.nutrient_resolution == 200 and d.game_settings != start and start.nutrient_resolution == 400, "a dish struck over the limits is made inside them, with a game of its own made from a copy of the start")
 	d.change_limit(900000)
 	TestUtil.check(d.bup_limit == 500000, "change_limit stops at the most")
 	d.bup_limit = 800000
@@ -115,9 +117,11 @@ func _dishes() -> void:
 	TestUtil.use_fake_world(self)
 	var chosen := TestUtil.small_start()
 	chosen.bups = 20
+	chosen.nutrient_resolution = 400
 	var m: Node = TestUtil.game_screen(self, chosen)
 	await process_frame
 	await process_frame
+	TestUtil.check(m.game_settings.nutrient_resolution == 200 and m.dish.game_settings == m.game_settings and m.game_settings != chosen and chosen.nutrient_resolution == 400, "a game begun over the grid limit holds its settings inside it, once: the dish holds that object, and the choice is as it was")
 	for i in 9:
 		TestUtil.check(m.add_dish(chosen) != null, "dish %d is added" % (i + 2))
 	TestUtil.check(m.dishes.size() == 10, "ten dishes run")

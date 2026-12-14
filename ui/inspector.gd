@@ -172,7 +172,7 @@ func _show_info(following: bool) -> void:
 		if waiting:
 			info_gauges.show_waiting()
 		else:
-			info_gauges.show_bup(record, dish.stationary_phase, not dead)
+			info_gauges.show_bup(record, dish.game_settings.stationary_phase, not dead)
 		name_row.show_bup(dish, bup_id, true)  # a bup can be renamed once it is clicked, not just hovered
 		readout.set_text(info_text, body, "bup %d" % bup_id, divided)
 	elif source != null:
@@ -228,7 +228,7 @@ func _show_hover(hover_point: Variant) -> void:
 		if waiting:
 			hover_gauges.show_waiting()
 		else:
-			hover_gauges.show_bup(record, dish.stationary_phase, not dead)
+			hover_gauges.show_bup(record, dish.game_settings.stationary_phase, not dead)
 		body = "%s\n%s" % [dish.bup_display(bup_id).get("name", ""), body]  # (the hover card has no name row)
 		readout.set_text(hover_text, body, "bup %d" % bup_id)
 	elif source != null:

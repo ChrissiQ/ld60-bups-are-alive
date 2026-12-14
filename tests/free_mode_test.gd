@@ -155,13 +155,13 @@ func _initialize() -> void:
 	var fine_start := StartConditions.new()
 	fine_start.nutrient_resolution = 200
 	d.strike(fine_start)
-	TestUtil.check(StartConditions.new().nutrient_resolution == 100 and d.nutrient_resolution == 200 and _spec().nutrient_resolution == 200, "the nutrient detail sets the grid squares across a dish's grid (%d)" % d.nutrient_resolution)
+	TestUtil.check(StartConditions.new().nutrient_resolution == 100 and d.game_settings.nutrient_resolution == 200 and _spec().nutrient_resolution == 200, "the nutrient detail sets the grid squares across a dish's grid (%d)" % d.game_settings.nutrient_resolution)
 	d.resize_to(d.radius * 0.5)
-	TestUtil.check(d.nutrient_resolution == 200, "a resized dish keeps its nutrient detail")
+	TestUtil.check(d.game_settings.nutrient_resolution == 200, "a resized dish keeps its nutrient detail")
 	var thin_start := StartConditions.new()
 	thin_start.medium_thickness = 4.0
 	d.strike(thin_start)
-	TestUtil.check(is_equal_approx(d.medium_thickness, 4.0) and is_equal_approx(_spec().medium_thickness, 4.0), "the medium thickness is part of what the world is asked to start with")
+	TestUtil.check(is_equal_approx(d.game_settings.medium_thickness, 4.0) and is_equal_approx(_spec().medium_thickness, 4.0), "the medium thickness is part of what the world is asked to start with")
 	TestUtil.check(StartConditions.from_dict({"medium_thickness": 0.0}).medium_thickness == StartConditions.MIN_MEDIUM_THICKNESS and StartConditions.from_dict({"medium_thickness": 1000.0}).medium_thickness == StartConditions.MAX_MEDIUM_THICKNESS, "the medium thickness is clamped when loaded")
 	TestUtil.check(StartConditions.from_dict({"nutrient_resolution": 9999}).nutrient_resolution == StartConditions.MAX_NUTRIENT_RESOLUTION and StartConditions.from_dict({"nutrient_resolution": 10}).nutrient_resolution == StartConditions.MIN_NUTRIENT_RESOLUTION, "the nutrient detail is clamped when loaded")
 
@@ -387,16 +387,21 @@ func _initialize() -> void:
 	growing.bloom_density = 0.25
 	var sent: DishSpec = fake.calls_of(SimCommand.KIND_SET_PARAMS)[-1]["args"]["spec"]
 	var held: DishSpec = fake._dishes[growing.row]["spec"]
-	TestUtil.check(sent.feed_density == 8.0 and sent.bloom_density == 0.25 and sent.bup_limit == growing.bup_limit and sent.upkeep_factor == growing.upkeep_factor and sent.founders.is_empty() and sent.world.is_empty(), "a setting's change sends the dish's settings as a spec, with no founders and no world")
+	TestUtil.check(sent.feed_density == 8.0 and sent.bloom_density == 0.25 and sent.bup_limit == growing.bup_limit and sent.upkeep_factor == growing.game_settings.upkeep_factor and sent.founders.is_empty() and sent.world.is_empty(), "a setting's change sends the dish's settings as a spec, with no founders and no world")
 	TestUtil.check(held.feed_density == 8.0 and is_equal_approx(held.bloom_density, 0.25) and is_equal_approx(fake.world_of(growing.row).bloom_density, 0.25), "...and the world takes the live ones, the bloom into the dish's world too")
+	var asked := growing.settings_spec()
+	TestUtil.check(asked.upkeep_factor == growing.game_settings.upkeep_factor and asked.medium_thickness == growing.game_settings.medium_thickness and asked.nutrient_resolution == growing.game_settings.nutrient_resolution and asked.death_husks == growing.game_settings.death_husks and asked.radius == growing.radius, "the spec a dish sends holds the game's values for the game's keys and the dish's own for the others")
+	growing.game_settings.medium_thickness = 3.0
+	TestUtil.check(growing.settings_spec().medium_thickness == 3.0, "...and follows the game when it changes")
+	growing.game_settings.medium_thickness = asked.medium_thickness
 	var sends := fake.calls_of(SimCommand.KIND_SET_PARAMS).size()
-	growing.death_husks = not growing.death_husks
-	growing.plankton_husks = not growing.plankton_husks
-	growing.stationary_phase = not growing.stationary_phase
-	TestUtil.check(fake.calls_of(SimCommand.KIND_SET_PARAMS).size() == sends and held.death_husks != growing.death_husks, "...but the three switches are never sent to a running dish")
-	growing.death_husks = not growing.death_husks
-	growing.plankton_husks = not growing.plankton_husks
-	growing.stationary_phase = not growing.stationary_phase
+	growing.game_settings.death_husks = not growing.game_settings.death_husks
+	growing.game_settings.plankton_husks = not growing.game_settings.plankton_husks
+	growing.game_settings.stationary_phase = not growing.game_settings.stationary_phase
+	TestUtil.check(fake.calls_of(SimCommand.KIND_SET_PARAMS).size() == sends and held.death_husks != growing.game_settings.death_husks, "...but the three switches are never sent to a running dish")
+	growing.game_settings.death_husks = not growing.game_settings.death_husks
+	growing.game_settings.plankton_husks = not growing.game_settings.plankton_husks
+	growing.game_settings.stationary_phase = not growing.game_settings.stationary_phase
 	growing.resize_to(1500.0)
 	TestUtil.check(is_equal_approx(growing.feed_density, 8.0) and is_equal_approx(growing.bloom_density, 0.25) and is_equal_approx(growing.bloom_per_day(), 0.25 * PI * 1.5 * 1.5), "the feed and the bloom are densities, so they stay as they were, and the bloom's plankton a day follow the area (%.3f a day)" % growing.bloom_per_day())
 	growing.resize_to(3000.0)
@@ -789,7 +794,7 @@ func _setting_tests() -> void:
 	for key: String in StartConditions.SETTINGS:
 		if StartConditions.SETTINGS[key]["scope"] == "start":
 			continue  # (read when the dish is struck: the nutrient and the founders, checked below; tutorial is not the dish's)
-		var held: Variant = goal_dish.get(key)
+		var held: Variant = goal_dish.game_settings.get(key) if StartConditions.SETTINGS[key]["scope"] == "game" else goal_dish.get(key)
 		var want: Variant = fresh.get(key)
 		var same: bool = (held == want) if (held is bool or held is int) else is_equal_approx(float(held), float(want))
 		if not same:

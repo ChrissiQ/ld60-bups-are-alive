@@ -239,7 +239,7 @@ func thaw(blob: Variant) -> int:
 		scenarios[row] = blob.host["scenario"]
 		_steps_done[row] = blob.host["steps_done"]
 		var w := DishWorld.new()
-		w.load_blob(blob.world, float(blob.world["time"]))
+		w.load_blob(blob.world, float(blob.world["time"]), DishSpec.from_dict(blob.spec))
 		_worlds[row] = w
 		tallies[row] = {"births": 0, "deaths": 0, "moved_in": 0, "moved_out": 0}
 	return row

@@ -164,16 +164,12 @@ func add(spec: DishSpec) -> Dish:
 	holder.add_child(d)
 	d.global_position = place
 	d.radius = spec.radius
-	d.nutrient_resolution = spec.nutrient_resolution
+	d.game_settings = StartConditions.new()
+	d.game_settings.take_game_from(spec.to_dict())
 	d.bup_limit = spec.bup_limit
 	d.feed_density = spec.feed_density
 	d.bloom_density = spec.bloom_density
-	d.upkeep_factor = spec.upkeep_factor
-	d.medium_thickness = spec.medium_thickness
 	d.patch_seed = spec.patch_seed
-	d.death_husks = spec.death_husks
-	d.plankton_husks = spec.plankton_husks
-	d.stationary_phase = spec.stationary_phase
 	d.row = world.add_dish(spec)
 	d.begin_at(world.latest().sim_time)
 	await wait_shown(d)

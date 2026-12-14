@@ -1,15 +1,15 @@
 class_name DishCodec
 extends RefCounted
 ## A dish's save format: a `DishBlob` as a dictionary (`write_blob`) and the reading back of it (`read_blob`), which checks
-## everything and builds it on the side, so that a save that is refused leaves the dish exactly as it was.
+## everything and builds it on the side, so that a save that is refused leaves the dish exactly as it was. The saved spec holds the dish's
+## own keys (`StartConditions.SETTINGS` of the dish scope, and `SPEC_OWN`) and no game or start key: the game's settings are held once for the game
+## (`SaveGame`'s `settings`), and `read_blob` puts them into the spec it builds (`StartConditions.put_game_into`).
 
 const MAX_SAVED_BYTES := 600000000  ## the most a save's block of bups or of family records may be once decompressed (2,000,000 bups are 224 MB)
 
-const FORMAT := 3  ## the blob format; a save of any other format is refused, never read
-const SPEC_NUMBERS := ["number", "seed", "radius", "nutrient_resolution", "bup_limit", "step", "nutrient_density", "feed_density", "bloom_density", "upkeep_factor",
-		"medium_thickness", "patch_seed", "patchiness", "cloud_quota", "husk_quota"]
-const SPEC_SWITCHES := ["stationary_phase", "death_husks", "plankton_husks"]  ## the spec's switches: a spec without one, or with one that is not a bool, is refused
-const WORLD_NUMBERS := ["time", "radius", "bloom_density", "diffusion", "handover_len", "nutrient_energy", "next_plankton", "next_source", "bloom_due", "burst_clock", "rng_seed", "rng_state"]
+const FORMAT := 4  ## the blob format; a save of any other format is refused, never read
+const SPEC_OWN := ["number", "seed", "step", "patch_seed", "patchiness", "cloud_quota", "husk_quota"]  ## the spec's numbers that are the codec's own, beside the dish's settings (the table's): a spec without one is refused
+const WORLD_NUMBERS := ["time", "next_plankton", "next_source", "bloom_due", "burst_clock", "rng_seed", "rng_state"]
 const PLANKTON_NUMBERS := ["id", "born_at", "burst_at", "units", "shape"]
 const SOURCE_NUMBERS := ["rate", "emitted", "em_mass", "em_age", "em_lived"]
 const SLOT_BYTES := 32  ## a cloud's or a husk's slot: eight words
@@ -24,14 +24,19 @@ static func has_format(d: Variant) -> bool:
 ## host keeps with the dish: `history` (what `DishHistory.write` returns, and what `DishHistory.read` takes), `watched` (the ids, in the host's order), `lineage` (the bytes
 ## of `LineageStore.export_dish`) and `nutrients_placed`). Every number the run continues from is written bit for bit: the device blocks
 ## as bytes, the spec, the world and the history as binary variants (JSON text would round a double). There is no `moved_out`: a pipette's
-## bups carry their ids and the family tree is one store.
+## bups carry their ids and the family tree is one store. The spec is written without the game's and the start's keys (the game's are the
+## save's `settings`; the starting nutrient filled the grid once).
 static func write_blob(blob: DishBlob) -> Dictionary:
 	var host := blob.host
 	var host_out := {}
 	host_out["history"] = host.get("history", {})
 	host_out["watched"] = Array(host.get("watched", []))
 	host_out["nutrients_placed"] = int(host.get("nutrients_placed", 0))
-	var meta := {"spec": blob.spec, "world": blob.world, "host": host_out}
+	var spec := blob.spec.duplicate()
+	for key: String in StartConditions.SETTINGS:
+		if StartConditions.SETTINGS[key]["scope"] != "dish":
+			spec.erase(key)
+	var meta := {"spec": spec, "world": blob.world, "host": host_out}
 	return {
 		"format": FORMAT,
 		"meta": pack_bytes(var_to_bytes(meta)),
@@ -48,9 +53,10 @@ static func write_blob(blob: DishBlob) -> Dictionary:
 
 
 ## The `DishBlob` of a `write_blob` (its `host` has `history`, `watched`, `lineage`, `nutrients_placed`), checked whole and built on the
-## side; null if anything is missing, unreadable, of another format or of a size the dish cannot have. Values that are only out of
-## range (the limit, the feeds, the upkeep, the medium) are made safe; a size or grid that does not fit the saved blocks is refused.
-static func read_blob(d: Dictionary) -> DishBlob:
+## side; null if anything is missing, unreadable, of another format or of a size the dish cannot have. `game` is the game's settings (`SaveGame.settings_of`):
+## their keys go into the spec before the grid is checked, which is built for the game's resolution. Values that are only out of range (the limit, the
+## feeds) are made safe; a size or grid that does not fit the saved blocks is refused.
+static func read_blob(d: Dictionary, game: StartConditions) -> DishBlob:
 	if not has_format(d):
 		return null
 	var parts := {}
@@ -66,6 +72,7 @@ static func read_blob(d: Dictionary) -> DishBlob:
 	var world: Variant = _read_world(meta["world"])
 	if spec == null or world == null:
 		return null
+	game.put_game_into(spec)
 	var count_bytes: int = parts["records"].size()
 	if count_bytes % GpuLayout.RECORD_BYTES != 0 or count_bytes / GpuLayout.RECORD_BYTES > StartConditions.MAX_BUP_LIMIT:
 		return null
@@ -138,26 +145,22 @@ static func lineage_readable(bytes: PackedByteArray) -> bool:
 
 
 static func _read_spec(saved: Dictionary) -> Variant:
-	for key: String in SPEC_NUMBERS:
+	var dish_keys := StartConditions.keys_of("dish")
+	for key: String in SPEC_OWN + dish_keys:
 		if not (saved.get(key) is int or saved.get(key) is float) or not is_finite(float(saved[key])):
-			return null
-	for key: String in SPEC_SWITCHES:
-		if not (saved.get(key) is bool):
 			return null
 	var spec := saved.duplicate()
 	var radius := float(spec["radius"])
-	var resolution := int(spec["nutrient_resolution"])
-	if radius < StartConditions.MIN_SIM_RADIUS or radius > StartConditions.MAX_DISH_RADIUS \
-			or resolution < StartConditions.MIN_NUTRIENT_RESOLUTION or resolution > StartConditions.MAX_NUTRIENT_RESOLUTION:
-		return null  # (the saved grid is built for these: a clamped size would not fit it)
+	if radius < StartConditions.MIN_SIM_RADIUS or radius > StartConditions.MAX_DISH_RADIUS:
+		return null  # (the saved grid is built for this: a clamped size would not fit it)
+	var kinds := DishSpec.new()
+	for key: String in dish_keys:
+		if key == "radius":
+			continue
+		var run: Array = StartConditions.SETTINGS[key]["run"]
+		spec[key] = clampi(int(spec[key]), int(run[0]), int(run[1])) if typeof(kinds.get(key)) == TYPE_INT else clampf(float(spec[key]), float(run[0]), float(run[1]))
 	spec["number"] = maxi(int(spec["number"]), 0)
 	spec["step"] = maxi(int(spec["step"]), 0)
-	spec["bup_limit"] = clampi(int(spec["bup_limit"]), 1, StartConditions.MAX_BUP_LIMIT)
-	spec["upkeep_factor"] = clampf(float(spec["upkeep_factor"]), StartConditions.MIN_UPKEEP_FACTOR, StartConditions.MAX_UPKEEP_FACTOR)
-	spec["medium_thickness"] = clampf(float(spec["medium_thickness"]), StartConditions.MIN_MEDIUM_THICKNESS, StartConditions.MAX_MEDIUM_THICKNESS)
-	spec["feed_density"] = clampf(float(spec["feed_density"]), 0.0, StartConditions.MAX_FEED_DENSITY)
-	spec["bloom_density"] = clampf(float(spec["bloom_density"]), 0.0, StartConditions.MAX_BLOOM_DENSITY)
-	spec["nutrient_density"] = clampf(float(spec["nutrient_density"]), 0.0, StartConditions.MAX_NUTRIENT_DENSITY)
 	spec["patchiness"] = maxf(float(spec["patchiness"]), 0.0)
 	spec["cloud_quota"] = maxi(int(spec["cloud_quota"]), 0)
 	spec["husk_quota"] = maxi(int(spec["husk_quota"]), 0)
@@ -168,7 +171,7 @@ static func _read_world(saved: Dictionary) -> Variant:
 	for key: String in WORLD_NUMBERS:
 		if not (saved.get(key) is int or saved.get(key) is float) or not is_finite(float(saved[key])):
 			return null
-	if not (saved.get("plankton_husks") is bool) or not (saved.get("plankton") is Array) or not (saved.get("sources") is Dictionary):
+	if not (saved.get("plankton") is Array) or not (saved.get("sources") is Dictionary):
 		return null
 	if not (saved["rng_seed"] is int) or not (saved["rng_state"] is int):
 		return null

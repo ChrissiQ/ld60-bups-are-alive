@@ -48,7 +48,8 @@ static func report(dish: Dish, scene: Node, extra: Dictionary, key_usec := 0, me
 		"screen": extra,
 	}
 	if dish != null:
-		var squares := DishGrid.squares_across(dish.radius, dish.nutrient_resolution)
+		var game: StartConditions = dish.game_settings if dish.game_settings != null else StartConditions.new()
+		var squares := DishGrid.squares_across(dish.radius, game.nutrient_resolution)
 		data["dish"] = {
 			"radius_um": dish.radius,
 			"time_s": dish.time,
@@ -57,11 +58,11 @@ static func report(dish: Dish, scene: Node, extra: Dictionary, key_usec := 0, me
 			"stats": dish.population_stats(),
 			"feed_density": dish.feed_density,
 			"bloom_density": dish.bloom_density,
-			"medium_thickness": dish.medium_thickness,
-			"upkeep_factor": dish.upkeep_factor,
-			"death_husks": dish.death_husks,
-			"plankton_husks": dish.plankton_husks,
-			"stationary_phase": dish.stationary_phase,
+			"medium_thickness": game.medium_thickness,
+			"upkeep_factor": game.upkeep_factor,
+			"death_husks": game.death_husks,
+			"plankton_husks": game.plankton_husks,
+			"stationary_phase": game.stationary_phase,
 			"husks": _husks(dish),
 			"global_position": [dish.global_position.x, dish.global_position.y],
 			"history": _history(dish),
@@ -77,9 +78,9 @@ static func report(dish: Dish, scene: Node, extra: Dictionary, key_usec := 0, me
 		data["backend"] = backend(dish)
 		data["nutrient"] = {
 			"squares_across": squares,
-			"max_across": dish.nutrient_resolution,
+			"max_across": game.nutrient_resolution,
 			"square_um": 2.0 * dish.radius / squares,
-			"diffusion": Biology.WATER_DIFFUSION / dish.medium_thickness,
+			"diffusion": Biology.WATER_DIFFUSION / game.medium_thickness,
 			"by_distance_from_centre": medium.get("by_distance", "not read"),
 		}
 		data["selected"] = _selected(dish, medium)

@@ -252,8 +252,14 @@ func _test_split_and_save() -> void:
 	var t_saved: float = saved["time"]
 	var a := DishWorld.new(1.0, 1)
 	var b := DishWorld.new(1.0, 1)
-	a.load_blob(saved, t_saved)
-	b.load_blob(saved, t_saved + 1000.0)
+	var of_the_dish := DishSpec.new()  # (the spec that made `_world(5, 1.0, 400.0)`: a world takes size, medium and bloom from its dish's spec)
+	of_the_dish.radius = R
+	of_the_dish.nutrient_resolution = 100
+	of_the_dish.medium_thickness = Biology.WATER_DIFFUSION / D
+	of_the_dish.bloom_density = 1.0
+	a.load_blob(saved, t_saved, of_the_dish)
+	b.load_blob(saved, t_saved + 1000.0, of_the_dish)
+	check(is_equal_approx(a.radius, R) and is_equal_approx(a.diffusion, D) and is_equal_approx(a.handover_len, 0.5 * 400.0) and is_equal_approx(a.nutrient_energy, ENERGY) and is_equal_approx(a.bloom_density, 1.0), "a loaded world takes its size, medium and bloom from the spec it is given (the world the spec describes)")
 	var ea := a.events(t_saved, 600, DELTA)
 	var eb := b.events(t_saved + 1000.0, 600, DELTA)
 	check(ea["discs"] == eb["discs"] and ea["puffs"] == eb["puffs"] and ea["discs"].size() > 0, "a world loaded at a later time carries on the same (rng state, shifted times)")

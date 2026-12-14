@@ -63,8 +63,10 @@ const LONGEST_CLOCK_HOURS := 999999  ## the top bar keeps room for the clock up 
 ## bup limit) locked until `_all_unlocked`.
 var free_mode := Session.mode == Session.Mode.FREE
 var save_path := SaveGame.PATH  ## where the game is saved and loaded from (a test sets a scratch file before the screen is in the tree)
-## What a free game was struck from, kept as it began (the setup screens' choices change later; null in goal mode).
-var started_as: StartConditions = null
+## The game's settings, held once for the game and by every dish of it (`Dish.game_settings`): how a free game began, kept as it was (the setup screens'
+## choices change later), or goal mode's defaults; the load of a goal game puts back the saved ones. Its upkeep is the one key that changes during a game
+## (`_apply_costs`).
+var game_settings: StartConditions = null
 var tracker := GoalTracker.new()
 var dishes: Array[Dish] = []  ## every dish that runs; `dish` is the one in the main view and the only one shown (the others are parked, Dish.park: see the strip). Every dish sits at the screen's origin, so what is drawn is in the main dish's own coordinates
 var _view_before_extinct: Dish = null  ## the dish that was in the main view when the first dish in `_extinct_queue` was brought into view: the view goes back to it afterwards
@@ -263,14 +265,22 @@ func _exit_tree() -> void:
 
 func _begin_dish() -> void:
 	_begin_game(world_time())  # (the game begins with its dish, at the world's time)
-	started_as = Session.free_start.copy() if free_mode else null
-	dish.strike(started_as)
+	game_settings = MemoryMode.within_limits(Session.free_start if free_mode else StartConditions.new())  # (its resolution is held to the memory mode here, once: the value held is the one that runs)
+	dish.game_settings = game_settings
+	_apply_costs()  # (experiment 2 and after cost what they did: a new game of the same goals begins with them)
+	dish.strike(game_settings)
 	if dish.row >= 0:
 		_asked_rows[dish.row] = dish
-	tracker.apply_costs(dish)  # (strike resets it: experiment 2 and after costs what it did)
 	stage_input.fit_camera()
 	if free_mode:
 		toolbar.set_paused(true)  # the playground starts paused so you can set the scene
+
+
+## What the experiments done cost: the game's upkeep (`GoalTracker.apply_costs`), sent to every running dish.
+func _apply_costs() -> void:
+	tracker.apply_costs(game_settings)
+	for d: Dish in dishes:
+		d.send_settings()
 
 
 ## The game's clock begins at `world` (the world's time then): the readout, the graph with every dish together, the freezer and the family
@@ -301,11 +311,14 @@ func _frozen_at(entry: Dictionary, blob: DishBlob) -> float:
 ## frozen dish is put back as the empty last dish (`_leave_empty`). False, with nothing changed,
 ## when a dish of the save cannot be read, or when it holds an empty running dish and nothing frozen (the game never writes such a save, and nothing would end it).
 func _load_game(data: Dictionary) -> bool:
+	var saved_game := SaveGame.settings_of(data)
+	if saved_game == null:
+		return false
 	var running: Array[DishBlob] = []
-	if not _read_blobs(data["dishes"], running):
+	if not _read_blobs(data["dishes"], running, saved_game):
 		return false
 	var frozen: Array[DishBlob] = []
-	if not _read_blobs(data["frozen"], frozen):
+	if not _read_blobs(data["frozen"], frozen, saved_game):
 		return false
 	var has_bups := false
 	for blob: DishBlob in running:
@@ -319,6 +332,7 @@ func _load_game(data: Dictionary) -> bool:
 		floor_number = maxi(floor_number, blob.number() + 1)
 	var now := world_time()
 	_begin_game(now - float(data["clock"]), floor_number)  # (the world's numbers go on past every dish of the game, the frozen ones too, which are in no world)
+	game_settings = saved_game  # (its upkeep is the saved one: nothing applies the goals' costs again)
 	_next_dish_number = floor_number
 	_labels_given = int(data["labels_given"])
 	_label_of = SaveGame.label_of(data)
@@ -343,9 +357,9 @@ func _load_game(data: Dictionary) -> bool:
 
 
 ## Appends the blobs a save's dishes hold, in the save's order, to `into` (false: one of them cannot be read).
-static func _read_blobs(entries: Array, into: Array) -> bool:
+static func _read_blobs(entries: Array, into: Array, game: StartConditions) -> bool:
 	for entry: Dictionary in entries:
-		var blob := DishCodec.read_blob(entry["dish"])
+		var blob := DishCodec.read_blob(entry["dish"], game)
 		if blob == null:
 			return false
 		into.append(blob)
@@ -360,6 +374,7 @@ func _put_back(blob: DishBlob, label: int, node: Dish = null) -> Dish:
 	if node == null:
 		d.visible = false  # (parked: what it draws is made when it is first shown)
 		add_child(d)
+	d.game_settings = game_settings
 	d.load_blob(blob)
 	if d.row < 0 and node == null:  # (no row at all: as the graphics memory refusing it)
 		d.queue_free()
@@ -492,7 +507,7 @@ func _write_save(blobs: Variant) -> void:
 		frozen.append(SaveGame.frozen_entry(entry, blob, game_began))
 	if not had_living and frozen.is_empty():
 		return  # (no running dish has a bup alive and nothing is frozen to save: a wipe-out never overwrites a good save)
-	SaveGame.write(SaveGame.make(running, main_at, frozen, clock_saved, _next_dish_number, _labels_given, _label_of, tracker.to_dict()), save_path)
+	SaveGame.write(SaveGame.make(running, main_at, frozen, clock_saved, _next_dish_number, _labels_given, _label_of, tracker.to_dict(), game_settings), save_path)
 
 
 func _notification(what: int) -> void:
@@ -595,7 +610,7 @@ func _on_tool_selected(new_tool: Toolbar.Tool) -> void:
 func debug_state() -> Dictionary:
 	return {
 		"mode": "free" if free_mode else "goals",
-		"started_as": started_as.to_dict() if started_as != null else {},
+		"game_settings": game_settings.to_dict() if game_settings != null else {},
 		"goal_index": tracker.index,
 		"sim_speed": sim_speed,
 		"achieved_speed": achieved_speed,
@@ -711,7 +726,7 @@ func _open_menu() -> void:
 	hud_layer.process_mode = Node.PROCESS_MODE_DISABLED  # no toolbar shortcuts or clicks behind the menu
 	dish.clear_hover()
 	Encyclopedia.set_fact("husks", dishes.any(func(d: Dish) -> bool: return d.has_husks()))  # (the game's husk options: any running dish having one)
-	pause_menu.open(dish, free_mode, _all_unlocked(), started_as)
+	pause_menu.open(dish, free_mode, _all_unlocked(), game_settings)
 
 
 func _close_menu() -> void:
@@ -1037,6 +1052,7 @@ func add_dish(start: StartConditions) -> Dish:
 	_next_dish_number += 1
 	d.visible = false  # (parked from the start: what it draws is made when it is first shown)
 	add_child(d)
+	d.game_settings = game_settings
 	d.strike(start)
 	for layer: int in Dish.Layer.values():
 		d.show_layer(layer, dish.layer_shown(layer))  # (what is shown is one choice for every dish)
@@ -1338,7 +1354,7 @@ func _show_banner(text: String, seconds: float, note := false) -> void:
 
 
 func _on_goal_completed(goal: Goal) -> void:
-	tracker.apply_costs(dish)
+	_apply_costs()
 	toolbar.set_paused(true)  # so the colony isn't left running while the player reads and sets up what comes next
 	_sync_unlocks()
 	var unlocked := ""

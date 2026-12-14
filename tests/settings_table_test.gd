@@ -3,17 +3,21 @@ extends SceneTree
 ## The SETTINGS table names each dish setting once. Every key is a StartConditions var of its kind (a switch where both ranges
 ## are null, a number where a range says so), every game and dish setting is a DishSpec var of the same kind and a key of its
 ## to_dict, and every entry point brings an out-of-range value back to the table's range:
-## from_dict to the chosen range, the Dish's setters, the codec and DishSpec.take_live (what a running dish takes through
-## set_params) to the run range — the codec refusing a radius or a resolution outside it rather than clamping (the saved grid is
-## built for the size it holds). take_live copies the live keys and no other field. A row broken in the table fails a check here.
+## from_dict to the chosen range, the Dish's setters, the codec (a dish's keys) and the save's settings part (the game's keys) and
+## DishSpec.take_live (what a running dish takes through set_params) to the run range — the codec refusing a radius, and the
+## settings reader a resolution, outside it rather than clamping (the saved grid is built for the size it holds). take_live copies
+## the live keys and no other field. Each dish setting is a property of `Dish` and no game setting is (the game's are held once, on
+## `StartConditions`), and a saved dish spec holds the dish's keys and no game or start key. A row broken in the table fails a check here.
 
 ## The table keys a Dish holds with a setter that clamps to the run range (the others change only when the dish is struck or loaded).
-const DISH_SET := ["bup_limit", "feed_density", "bloom_density", "upkeep_factor"]
+const DISH_SET := ["bup_limit", "feed_density", "bloom_density"]
 
 
 func _init() -> void:
 	_rows_are_vars()
 	_dish_keys_are_spec_vars()
+	_dish_keys_are_dish_properties()
+	_saved_spec_holds_dish_keys_only()
 	_switch_bits()
 	_from_dict_to_chosen()
 	_dish_setters_to_run()
@@ -64,6 +68,39 @@ func _dish_keys_are_spec_vars() -> void:
 		if not keys.has(key):
 			broken.append("%s: not in DishSpec.to_dict()" % key)
 	TestUtil.check(broken.is_empty(), "every game and dish setting is a DishSpec var of its kind, in to_dict%s" % ("" if broken.is_empty() else " (%s)" % [broken]))
+
+
+## Each dish setting is a property of `Dish` of its own, and no game setting is: the game's are on the game (`Dish.game_settings`), where a
+## dish cannot hold a second copy of one.
+func _dish_keys_are_dish_properties() -> void:
+	var held := {}
+	for property: Dictionary in Dish.new().get_property_list():
+		held[property["name"]] = true
+	var broken: Array[String] = []
+	for key: String in StartConditions.SETTINGS:
+		var scope: String = StartConditions.SETTINGS[key]["scope"]
+		if scope == "dish" and not held.has(key):
+			broken.append("%s: a dish setting, and no Dish property" % key)
+		if scope == "game" and held.has(key):
+			broken.append("%s: a game setting, and a Dish property" % key)
+	TestUtil.check(broken.is_empty(), "each dish setting is a Dish property and no game setting is%s" % ("" if broken.is_empty() else " (%s)" % [broken]))
+
+
+## What the codec writes of a spec holds the dish settings (and what is the codec's own) and no game or start setting, though the spec it is given
+## holds every key.
+func _saved_spec_holds_dish_keys_only() -> void:
+	var blob := DishBlob.new()
+	blob.spec = DishSpec.new().to_dict()
+	blob.world = DishWorld.new(1000.0, 1).save()
+	var meta: Dictionary = bytes_to_var(DishCodec.unpack_bytes(DishCodec.write_blob(blob)["meta"]))
+	var broken: Array[String] = []
+	for key: String in StartConditions.SETTINGS:
+		var scope: String = StartConditions.SETTINGS[key]["scope"]
+		if not blob.spec.has(key):
+			continue  # (a start setting the spec does not carry)
+		if (scope == "dish") != (meta["spec"] as Dictionary).has(key):
+			broken.append("%s (%s): %s" % [key, scope, "not saved" if scope == "dish" else "saved"])
+	TestUtil.check(not (meta["spec"] as Dictionary).is_empty() and broken.is_empty(), "a saved dish spec holds the dish keys and no game or start key%s" % ("" if broken.is_empty() else " (%s)" % [broken]))
 
 
 ## The three switches make the DP_FLAGS bits of the dish's switches, each its own bit and no other (the core adds its own).
@@ -119,37 +156,32 @@ func _dish_setters_to_run() -> void:
 	TestUtil.check(broken.is_empty(), "the Dish's setters hold the run range%s" % ("" if broken.is_empty() else " (%s)" % [broken]))
 
 
-## The codec holds the run range: it clamps what the simulation can take and refuses a radius or resolution outside it.
+## The codec holds the run range: a dish's keys through the spec it reads, a game's through the save's settings part. Each clamps what the
+## simulation can take, and refuses a radius or resolution outside it.
 func _codec_to_run() -> void:
 	var broken: Array[String] = []
 	for key: String in StartConditions.SETTINGS:
 		var row: Dictionary = StartConditions.SETTINGS[key]
 		var range: Variant = row["run"]
-		if range == null:
-			continue
-		if not DishSpec.new().to_dict().has(key):
-			continue  # (a start setting the spec does not carry: the founders' number, the tutorial)
-		var base := DishSpec.new().to_dict()
-		if key in ["radius", "nutrient_resolution"]:
-			var far := base.duplicate()
-			far[key] = range[1] + 1000
-			if DishCodec._read_spec(far) != null:
-				broken.append("%s: a size above the run range was not refused" % key)
-			var near := base.duplicate()
-			near[key] = range[0] - 1000
-			if DishCodec._read_spec(near) != null:
-				broken.append("%s: a size below the run range was not refused" % key)
-			continue
-		var high := base.duplicate()
-		high[key] = range[1] + 1000
-		var back_high: Variant = DishCodec._read_spec(high)
-		if back_high == null or back_high[key] != range[1]:
-			broken.append("%s: above the range read %s" % [key, back_high[key] if back_high != null else "refused"])
-		var low := base.duplicate()
-		low[key] = range[0] - 1000
-		var back_low: Variant = DishCodec._read_spec(low)
-		if back_low == null or back_low[key] != range[0]:
-			broken.append("%s: below the range read %s" % [key, back_low[key] if back_low != null else "refused"])
+		if range == null or not (row["scope"] in ["game", "dish"]):
+			continue  # (a switch has no range; a start setting is not saved with the dish or the game)
+		var refused: bool = key in ["radius", "nutrient_resolution"]
+		var read_with := func(value: Variant) -> Variant:
+			if row["scope"] == "dish":
+				var base := DishSpec.new().to_dict()
+				base[key] = value
+				var spec: Variant = DishCodec._read_spec(base)
+				return spec[key] if spec != null else null
+			var part := StartConditions.new().game_dict()
+			part[key] = value
+			var game := SaveGame.read_settings(part)
+			return game.get(key) if game != null else null
+		for ends: Array in [[range[1] + 1000, range[1], "above"], [range[0] - 1000, range[0], "below"]]:
+			var got: Variant = read_with.call(ends[0])
+			if refused and got != null:
+				broken.append("%s: %s the run range was not refused" % [key, ends[2]])
+			elif not refused and got != ends[1]:
+				broken.append("%s: %s the range read %s" % [key, ends[2], got if got != null else "refused"])
 	TestUtil.check(broken.is_empty(), "the codec holds the run range%s" % ("" if broken.is_empty() else " (%s)" % [broken]))
 
 

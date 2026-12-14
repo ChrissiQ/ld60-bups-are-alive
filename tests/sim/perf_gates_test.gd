@@ -748,7 +748,8 @@ func _adopted(w: WorldClient, row: int, spec: DishSpec, got: Variant, tell: Call
 	source.world = w
 	source.number = spec.number
 	source.radius = spec.radius
-	source.nutrient_resolution = spec.nutrient_resolution
+	source.game_settings = StartConditions.new()
+	source.game_settings.nutrient_resolution = spec.nutrient_resolution
 	source.bup_limit = spec.bup_limit
 	_holder.add_child(source)
 	source.row = row

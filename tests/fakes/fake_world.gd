@@ -404,7 +404,7 @@ func _blob(row: int, with_lineage := true) -> DishBlob:
 	blob.dplo.resize(squares * squares * 4)
 	blob.dphi.resize(squares * squares * 4)
 	var w := DishWorld.new(spec.radius, maxi(spec.seed, 1))
-	w.load_blob((d["world"] as DishWorld).save(), clock)
+	w.load_blob((d["world"] as DishWorld).save(), clock, spec)
 	blob.world = w.save()
 	if with_lineage:
 		var ex: Dictionary = store.export_dish(d["number"], _live(row))

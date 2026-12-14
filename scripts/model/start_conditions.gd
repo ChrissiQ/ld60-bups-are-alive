@@ -83,6 +83,36 @@ func spread_founders() -> void:
 		founders.append({"color": Genome.hex_of(color)})
 
 
+## The table's keys of one scope ("game", "dish" or "start"), in the table's order.
+static func keys_of(scope: String) -> Array[String]:
+	var keys: Array[String] = []
+	for key: String in SETTINGS:
+		if SETTINGS[key]["scope"] == scope:
+			keys.append(key)
+	return keys
+
+
+## The game's settings: every key of the game scope and its value.
+func game_dict() -> Dictionary:
+	var d := {}
+	for key: String in keys_of("game"):
+		d[key] = get(key)
+	return d
+
+
+## Puts the game's settings into `spec` (a spec as a dictionary: `DishSpec.to_dict`, a saved blob's): each game key, over what is there. The one
+## place a game's keys reach a spec as data; a dish's spec takes them from here whether it is struck, loaded or thawed.
+func put_game_into(spec: Dictionary) -> void:
+	spec.merge(game_dict(), true)
+
+
+## Takes the game's settings from `spec` (a spec as a dictionary): each game key it holds, as it is; a key it lacks stays.
+func take_game_from(spec: Dictionary) -> void:
+	for key: String in keys_of("game"):
+		if spec.has(key):
+			set(key, spec[key])
+
+
 ## An independent copy with the same values (not brought into range: a start a test builds outside it stays as it is). Goes through to_dict, so a new
 ## field only has to be added there.
 func copy() -> StartConditions:

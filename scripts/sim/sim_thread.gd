@@ -1055,10 +1055,8 @@ func _epoch_of(client: int) -> int:
 ## plankton: [Vector2]}).
 func _new_world(s: DishSpec, start: Dictionary) -> DishWorld:
 	var w := DishWorld.new(s.radius, s.seed)
-	w.set_medium(s.diffusion(), 2.0 * s.radius / DishGrid.squares_across(s.radius, s.nutrient_resolution), Medium.CLOUD_HANDOVER, Medium.NUTRIENT_ENERGY)
-	w.plankton_husks = s.plankton_husks
 	w.time = governor.clock
-	w.set_bloom(s.bloom_density)
+	w.configure(s)
 	for src: Dictionary in start.get("sources", []):
 		w.apply({"op": "add_source", "pos": src["pos"], "rate": src["rate"]})
 	for p: Vector2 in start.get("plankton", []):
@@ -1125,7 +1123,7 @@ func _thaw(client: int, blob: DishBlob) -> void:
 		w = _new_world(_core.spec_of(cr), {})
 	else:
 		w = DishWorld.new()
-		w.load_blob(blob.world, governor.clock)
+		w.load_blob(blob.world, governor.clock, _core.spec_of(cr))
 	dish.world = w
 	var live := _core.live_ids(cr)
 	dish.had_bups = live.size() > 0

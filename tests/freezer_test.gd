@@ -107,6 +107,7 @@ func _run() -> void:
 	TestUtil.check(m._thawing.is_empty() and not m.freezer_shelf.entries[0].has("thawing"), "a dish removed before the world showed it leaves no unfreeze waiting")
 	for i in 3:
 		await process_frame
+	m.game_settings.upkeep_factor = 2.0  # (the game's upkeep changed while the dish was frozen: it comes back into the game as it is now)
 	m.thaw(m.freezer_shelf.entries[0])
 	TestUtil.check(m.freezer_shelf.entries.size() == 1 and m.holds.stills_world(), "an unfrozen dish stays in the freezer until the world shows it")
 	await process_frame
@@ -114,6 +115,9 @@ func _run() -> void:
 	var back: Dish = m.dishes.back()
 	TestUtil.check(m.dishes.size() == 3 and m.freezer_shelf.entries.is_empty() and m._dish_numbers[back] == number, "thawing puts it among the running dishes under its old number")
 	TestUtil.check(back.time == first.time, "it is at the world's time, not the time it was frozen at (%.1f, world %.1f)" % [back.time, first.time])
+	var handed_over: DishBlob = fake.calls_of(SimCommand.KIND_THAW)[-1]["args"]["blob"]
+	TestUtil.check(back.game_settings == m.game_settings and handed_over.spec["upkeep_factor"] == 2.0 and is_equal_approx(fake._dishes[back.row]["spec"].upkeep_factor, 2.0), "it runs with the game's settings as they are now, not as they were when it was frozen")
+	m.game_settings.upkeep_factor = 1.0
 	TestUtil.check(back.population() == bups, "it has the bups it was frozen with (%d, was %d)" % [back.population(), bups])
 	var padded := int((m.world_time() - frozen_at) / DishHistory.INTERVAL)
 	TestUtil.check(padded == 3 and back.history.fine["pop"].size() == history_before + padded, "its history goes level for the time it was away (%d samples, %d before, %d padded)" % [back.history.fine["pop"].size(), history_before, padded])
@@ -127,9 +131,13 @@ func _run() -> void:
 	kept["bloom_due"] = 150.0
 	var burst: float = kept["plankton"][0]["burst_at"]
 	var moved := DishWorld.new()
-	moved.load_blob(kept, 700.0)
+	var of_the_dish := DishSpec.new()
+	of_the_dish.radius = 1000.0
+	of_the_dish.bloom_density = 0.08
+	moved.load_blob(kept, 700.0, of_the_dish)
 	var now := moved.save()
-	TestUtil.check(now["time"] == 700.0 and now["bloom_due"] == 750.0 and now["plankton"][0]["born_at"] == 700.0 and now["plankton"][0]["burst_at"] == burst + 600.0, "what was due at a time moves on with the dish: nothing is overdue when it runs again")
+	TestUtil.check(now["time"] == 700.0 and now["bloom_due"] == 750.0 and now["plankton"][0]["born_at"] == 700.0 and now["plankton"][0]["burst_at"] == burst + 600.0, "what was due at a time moves on with the dish: nothing is overdue when it runs again, and a thaw does not restart the bloom's clock")
+	TestUtil.check(is_equal_approx(moved.bloom_density, 0.08) and is_equal_approx(moved.radius, 1000.0) and not kept.has("bloom_density") and not kept.has("radius"), "the world takes its size and bloom from the dish's spec, and its saved block holds neither")
 	var ids := DishWorld.new(1000.0, 1)
 	for x in [10.0, 20.0, 30.0]:
 		ids.apply({"op": "add_plankton", "pos": Vector2(x, 0.0)})
@@ -137,7 +145,7 @@ func _run() -> void:
 	ids.apply({"op": "remove_plankton", "pos": Vector2(10.0, 0.0), "radius": 1.0})  # (as one that burst: the ids left are 2 and 3)
 	var two := ids.save()
 	var loaded := DishWorld.new()
-	loaded.load_blob(two, 0.0)
+	loaded.load_blob(two, 0.0, of_the_dish)
 	var again := loaded.save()
 	loaded.apply({"op": "add_plankton", "pos": Vector2(40.0, 0.0)})
 	var ids_now: Array = loaded.save()["plankton"].map(func(p: Dictionary) -> int: return p["id"])
@@ -337,7 +345,7 @@ func _save(fake: FakeWorld) -> void:
 	var n_third := third.number
 	var labels := {n_first: m._dish_numbers[first], n_second: m._dish_numbers[second], n_third: m._dish_numbers[third]}
 	var third_world := fake.world_of(third.row)
-	third_world.set_bloom(0.08)
+	third.bloom_density = 0.08  # (the dish's own setting: its spec holds it, and its world is told)
 	third_world.apply({"op": "add_plankton", "pos": Vector2(10.0, 0.0)})
 	fake.reply_frames = 30  # (the freeze has not answered when the save is asked)
 	m.freeze_dish(third)
@@ -363,10 +371,10 @@ func _save(fake: FakeWorld) -> void:
 	var written: Variant = JSON.parse_string(FileAccess.get_file_as_string(SCRATCH))
 	var keys: Array = (written as Dictionary).keys() if written is Dictionary else []
 	keys.sort()
-	TestUtil.check(keys == ["clock", "dishes", "frozen", "goals", "label_of", "labels_given", "main", "next_dish_number", "version"], "a save holds the dishes, the frozen dishes, the clock, the numbering and the goals (%s)" % [keys])
+	TestUtil.check(keys == ["clock", "dishes", "frozen", "goals", "label_of", "labels_given", "main", "next_dish_number", "settings", "version"], "a save holds the dishes, the frozen dishes, the clock, the numbering, the goals and the game's settings (%s)" % [keys])
 	var saved := SaveGame.read(SCRATCH)
 	TestUtil.check(not saved.is_empty() and saved["dishes"].size() == 2 and saved["frozen"].size() == 1 and int(saved["label_of"].size()) == 3, "it holds both running dishes, the frozen one (its freeze answered by the time the save did) and the three labels")
-	TestUtil.check(frozen_blob != null and not frozen_blob.world["plankton"].is_empty() and frozen_blob.world["bloom_density"] > 0.0 and frozen_world_time > 1000.0, "the frozen dish's world block has a plankton and a bloom due, at a time that is not 0")
+	TestUtil.check(frozen_blob != null and not frozen_blob.world["plankton"].is_empty() and frozen_blob.spec["bloom_density"] > 0.0 and is_finite(float(frozen_blob.world["bloom_due"])) and frozen_world_time > 1000.0, "the frozen dish's world block has a plankton and a bloom due, its spec the bloom, at a time that is not 0")
 	TestUtil.check(saved.get("frozen", []).size() == 1 and absf(float(saved["frozen"][0]["frozen_at"]) - (frozen_world_time - game_began_first)) < 1e-6, "its save has the moment the dish was frozen at, on the game's clock (%s, the blob's time %.3f less the game's %.3f)" % [saved["frozen"][0].get("frozen_at"), frozen_world_time, game_began_first])
 	TestUtil.check(saved.get("frozen", []).size() == 1 and (SaveGame.picture_of(saved["frozen"][0]) == null) == (entry["picture"] == null), "the frozen dish's picture is in it when the shelf has one")
 	m.queue_free()
@@ -408,7 +416,7 @@ func _save(fake: FakeWorld) -> void:
 	var world_at_second_save: float = m.world_time()
 	m.save_game()
 	var saved_again := SaveGame.read(SCRATCH)
-	var again_blob: DishBlob = DishCodec.read_blob(saved_again["frozen"][0]["dish"]) if not saved_again.is_empty() and saved_again["frozen"].size() == 1 else null
+	var again_blob: DishBlob = DishCodec.read_blob(saved_again["frozen"][0]["dish"], SaveGame.settings_of(saved_again)) if not saved_again.is_empty() and saved_again["frozen"].size() == 1 else null
 	TestUtil.check(again_blob != null and absf(float(saved_again["frozen"][0]["frozen_at"]) - frozen_at_game) < 1e-6, "a second save writes the same freeze moment on the game's clock (%s, expected %.3f)" % [saved_again["frozen"][0].get("frozen_at") if again_blob != null else "none", frozen_at_game])
 	TestUtil.check(again_blob != null and again_blob.world == frozen_blob.world, "...and the blob's world block as first saved")
 	TestUtil.check(again_blob != null and absf(float(again_blob.host["history"]["history_origin"]) - origin_before) < 1e-6, "...and the history origin as first saved")
@@ -479,7 +487,7 @@ func _refused_thaw() -> void:
 	m.save_game()  # (no frame between: the refusal has not come, and the entry still says thawing)
 	var saved := SaveGame.read(SCRATCH)
 	var frozen: Array = saved.get("frozen", [])
-	var frozen_blob: DishBlob = DishCodec.read_blob(frozen[0]["dish"]) if frozen.size() == 1 else null
+	var frozen_blob: DishBlob = DishCodec.read_blob(frozen[0]["dish"], SaveGame.settings_of(saved)) if frozen.size() == 1 else null
 	TestUtil.check(frozen_blob != null and frozen_blob.number() == world_number and saved.get("dishes", []).size() == 1, "a thaw the memory budget refuses, with the save asked before the screen has seen it, leaves the dish in the save as frozen")
 	m.queue_free()
 	await process_frame

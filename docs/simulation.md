@@ -39,6 +39,12 @@ ViewRenderer (main device): view_* kernels, MultiMesh, picks
 
 ## Architecture
 
+### The game's settings and the dish's
+
+The settings a game holds once (the game scope of `StartConditions.SETTINGS`: nutrient detail, medium, starvation, both husks, upkeep) are one `StartConditions` object, `Main.game_settings`, which every `Dish` holds by reference (`Dish.game_settings`) and reads its game settings from; the dish holds no copy of its own. Goal mode's is `StartConditions.new()`, free mode's what the player chose, and a load restores the save's (`SaveGame.settings_of`). Its nutrient detail is held to `MemoryMode` once, when the game begins (`MemoryMode.within_limits`). The upkeep is the game's: a change reaches every running dish (`Main._apply_costs`), and a dish struck, pipetted or thawed later runs with it. A dish with no game set (a test's, the title screen's, the setup screen's preview) makes its own, a copy of the start it is struck with ([why](adr/0007-the-game-holds-its-settings-once-and-each-dish-simulates-its-own-copy.md)).
+
+The simulation keeps each dish's settings per dish: a spec (`DishSpec`) carries all of them, `Dish.settings_spec` builds it from the dish's own and the game's, and no kernel, layout or device parameter knows of the game. A dish's world takes its size, medium, husk switch and bloom from the spec by one function (`DishWorld.configure`), for a new dish and a thawed one alike; the saved world block holds none of them, and a thaw keeps what the world was due (the bloom's clock too).
+
 ### Threads and the seam
 
 `SimService` (autoload, `scripts/sim/sim_service.gd`) makes the backend once: `GpuSimBackend` when `available()`, else the stub. `SimBackend` is the seam: it declares everything `WorldClient`, its one caller, asks of a backend (the views and screens ask the client, never the backend), each with the answer of a backend that lacks the ability, and a backend overrides what it can do. `tests/fakes` holds the test doubles.
@@ -46,7 +52,7 @@ ViewRenderer (main device): view_* kernels, MultiMesh, picks
 The main thread talks to the simulation only through `WorldClient` (`scripts/sim/world_client.gd`, `WorldClient.shared()`):
 
 - **Commands** go in a queue: `add_dish`, `remove_dish`, `freeze`, `thaw`, `pipette`, `resize`, `set_params`, `edit_world`, `set_time`, `set_view`, `ask`, `inspect`, `save_all`, `discard_frozen` (the family tree lets go of a frozen dish's claims, in order with the dish's freeze in the lineage worker's queue) and others.
-- **`set_params`** carries a copy of the dish's current settings as a `DishSpec` without founders or world (`Dish.settings_spec`, which `strike` also starts the dish with). The simulation takes only the live keys of `StartConditions.SETTINGS` from it, each held to its run range (`DishSpec.take_live`, used by `SimCore.set_params` and the test double alike): the feed, the bloom, the upkeep and the bup limit. The size, the grid, the medium and the three switches are fixed once the dish is in the world, so a spec that differs in them changes nothing, and sending an unchanged setting again changes nothing. The bloom goes to the core's spec and the dish's world (`DishWorld.set_bloom` restarts the bloom's clock only when it turns the bloom on).
+- **`set_params`** carries a copy of the dish's current settings as a `DishSpec` without founders or world (`Dish.settings_spec`, which `strike` also starts the dish with: the dish's own settings, and the game's from `Dish.game_settings`). The simulation takes only the live keys of `StartConditions.SETTINGS` from it, each held to its run range (`DishSpec.take_live`, used by `SimCore.set_params` and the test double alike): the feed, the bloom, the upkeep and the bup limit. The size, the grid, the medium and the three switches are fixed once the dish is in the world, so a spec that differs in them changes nothing, and sending an unchanged setting again changes nothing. The bloom goes to the core's spec and the dish's world (`DishWorld.set_bloom` restarts the bloom's clock only when it turns the bloom on).
 - **Answers** come back as a `SimReply`.
 - **What the world looks like** is the newest `Snapshot` (`latest()`, `snapshot_changed`).
 
@@ -299,7 +305,7 @@ The pool is bounded by what the machine can give the GPU. The pieces:
 
 A freeze reads the dish whole on the simulation thread and takes it out of the world at once; its reply (the `DishBlob` with the dish's part of the family tree) comes from the lineage worker, which exports the dish's lineage in order with the events before it and answers with it before it releases the dish from the store, so with that worker behind it comes late. The screen does not wait for it, and a trash or the end of the game puts `discard_frozen` in the same queue after it. The other dishes, the snapshots, a pipette's answer and an unfrozen dish's showing do not wait for it either ([Results and the family tree](#results-and-the-family-tree)); only the family tree runs behind meanwhile.
 
-A goal game stays single until its last experiment is complete (`Main._all_unlocked`): the pipette, the freezer and a dish's size and bup limit are locked until then, and free mode has them from the start. A goal game's save holds every running and frozen dish (`SaveGame`). A load renumbers past every saved dish and keeps the frozen dishes' blobs as saved (`Main._load_game`). Freezing and thawing: [interface.md](interface.md#the-freezer). Tests and tools: `tests/dishes_test.gd`, `tools/gpu/dishes_check.gd`, `tools/gpu/dishes_perf.gd`.
+A goal game stays single until its last experiment is complete (`Main._all_unlocked`): the pipette, the freezer and a dish's size and bup limit are locked until then, and free mode has them from the start. A goal game's save holds every running and frozen dish and the game's settings once (`SaveGame`; a dish's saved spec holds no game setting, and a load puts the game's into it, `DishCodec.read_blob`). A load renumbers past every saved dish and keeps the frozen dishes' blobs as saved (`Main._load_game`). Freezing and thawing: [interface.md](interface.md#the-freezer). Tests and tools: `tests/dishes_test.gd`, `tools/gpu/dishes_check.gd`, `tools/gpu/dishes_perf.gd`.
 
 ### The pipette
 
@@ -313,7 +319,7 @@ The watch list is one for all dishes (`WatchList.dishes`), the layer buttons are
 
 ### Husks
 
-`Dish.plankton_husks` and `Dish.death_husks` (`StartConditions`, advanced options) make a dying plankton or bup leave a husk instead of a cloud (`pool_husk_*` kernels, a husk buffer in the pool, `Biology.HUSK_SECONDS`).
+The game's `plankton_husks` and `death_husks` (`StartConditions`, advanced options) make a dying plankton or bup leave a husk instead of a cloud (`pool_husk_*` kernels, a husk buffer in the pool, `Biology.HUSK_SECONDS`).
 
 **In the interface.** Husks have a layer (`Layer.HUSKS`, default key M) and a mode of the select tool, both there only while the dish in view can have husks (`Dish.has_husks`; `LayersPanel.sync_from`, `ToolOptions.set_husks_available`). The select tool's Husks mode (and Inspect all) finds a husk by its place, because a husk has no id (`SimCore.husk_near`, `Dish.husk_at`, `husk_details`).
 
@@ -410,7 +416,7 @@ A bup that starves or dies by chance returns `Biology.DEATH_RELEASE` of its body
 
 ### Starvation
 
-`Dish.stationary_phase` (`StartConditions.stationary_phase`, an advanced option in free mode; the `DPF_STATIONARY` flag of the dish) changes what happens to a bup whose reserve is at `MAINTENANCE_FLOOR`.
+The game's `stationary_phase` (`StartConditions.stationary_phase`, an advanced option in free mode; the `DPF_STATIONARY` flag of each dish) changes what happens to a bup whose reserve is at `MAINTENANCE_FLOOR`.
 
 - It stops growing and pays `Biology.STARVE_MAINTENANCE` from its reserve and then from its mass, so it shrinks.
 - It dies at a constant rate that grows with its metabolism gene (`Biology.STARVE_DEATH_RATE`, `STARVE_DEATH_GROWTH_HOURS`), or when it has shrunk to `STARVE_MIN_MASS_SHARE` of its birth mass.

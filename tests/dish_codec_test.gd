@@ -11,11 +11,15 @@ extends SceneTree
 ##   source store exported: the same record count, the same `info` for every id [derived: import_bytes inserts every id of an export].
 ## - Malformed blobs refused: a dict that is of another format, lacks a block, has a block that does not decompress to its size or of the wrong size for
 ##   its part (a record, the dish's state, a grid, a slot, the lineage), a spec out of range in its radius, a world with a missing or
-##   non-finite number: read_blob returns null each time, and the dictionary it was given is as it was (nothing is built on it). A limit,
-##   upkeep, feed or medium out of range is made safe, not refused: limit 0 with 5 bups reads as 5, upkeep 1000 as 100 and 0.4 as 1,
-##   a feed of -3 as 0, a medium of 1000 as 100. Lineage bytes LineageStore.import_bytes cannot read whole are refused: a count with no count of names
+##   non-finite number: read_blob returns null each time, and the dictionary it was given is as it was (nothing is built on it). A limit or
+##   feed out of range is made safe, not refused: limit 0 with 5 bups reads as 5, a feed of -3 as 0. Lineage bytes LineageStore.import_bytes cannot read whole are refused: a count with no count of names
 ##   after it (4 bytes, and a record with none), a name cut short by a byte, a byte past the names; read are none at all, a lineage of
 ##   no records (8 bytes) and one of two records and two names, which the store then holds (the second named "Ada").
+## - The game's settings are the save's, once: the saved spec holds no game or start key (settings_table_test), and read_blob puts
+##   the game's keys into the spec it builds, before it checks the grid (a game with another resolution refuses a grid built for the first). A game
+##   written and read back is the same (SaveGame.settings_of), and the part is read as strictly as a spec: each key missing, or of the wrong kind,
+##   refuses the save (SaveGame.read gives {}), a resolution out of range refuses it, and the other numbers out of range are made safe: upkeep 1000
+##   as 100 and 0.4 as 1, a medium of 1000 as 100.
 ## - Save in a format this reader does not know: a dictionary with "cells", "lineage" as a block and "moved_out" is refused, as is a file
 ##   of version 2: SaveGame.read gives {} for it.
 ## - Save layout: a save of two running dishes (the second in the main view), a frozen one with a 4 x 4 picture, the clock and the numbering reads back as it was written
@@ -33,6 +37,36 @@ const LINEAGE_GOLDEN := "res://tools/gpu/golden/parity/lineage_export.bin.gz"
 const NUMBER := 7
 
 
+## The game the blob below was made in: every game key at a value no default has.
+static func _game() -> StartConditions:
+	var game := StartConditions.new()
+	game.nutrient_resolution = StartConditions.MIN_NUTRIENT_RESOLUTION
+	game.medium_thickness = 2.5
+	game.upkeep_factor = 1.7
+	game.stationary_phase = false
+	game.death_husks = true
+	game.plankton_husks = false
+	return game
+
+
+## `spec` (a spec as a dictionary) as the codec keeps it: without the start's keys (the game's come back from the game).
+static func _as_saved(spec: Dictionary) -> Dictionary:
+	var kept := spec.duplicate()
+	for key in StartConditions.keys_of("start"):
+		kept.erase(key)
+	return kept
+
+
+## `d` with its keys in order: the game's keys come back at the end of a read spec, and a dictionary's hash follows the order.
+static func _sorted(d: Dictionary) -> Dictionary:
+	var keys := d.keys()
+	keys.sort()
+	var out := {}
+	for key: Variant in keys:
+		out[key] = d[key]
+	return out
+
+
 func _init() -> void:
 	var source := _blob()
 	var original := source["blob"] as DishBlob
@@ -41,7 +75,10 @@ func _init() -> void:
 	_round_trip(original, parsed, source["store"])
 	_host_part_round_trips(original)
 	_refusals(written)
+	_saved_world_keys(written)
+	_grid_follows_the_game()
 	_safe_values(original)
+	_game_settings_part(original)
 	_old_formats(written)
 	_goal_tracker_through_a_save(original)
 	_save_layout(original)
@@ -57,16 +94,16 @@ func _init() -> void:
 func _blob() -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 12345
-	var spec := DishSpec.new()
+	var game_keys := {}
+	_game().put_game_into(game_keys)
+	var spec := DishSpec.from_dict(game_keys)
 	spec.number = NUMBER
 	spec.radius = 300.0
-	spec.nutrient_resolution = StartConditions.MIN_NUTRIENT_RESOLUTION
 	spec.bup_limit = 1000
 	spec.seed = 9223372036854775000  # (past a double's 53 bits)
 	spec.step = 4321
 	spec.feed_density = 9.1
 	spec.bloom_density = 2.3
-	spec.upkeep_factor = 1.7
 	var blob := DishBlob.new()
 	blob.spec = spec.to_dict()
 	blob.records = _random_bytes(rng, 5 * GpuLayout.RECORD_BYTES)
@@ -135,13 +172,13 @@ static func _living_ids(export: PackedByteArray) -> PackedInt64Array:
 # ---- round trip ----------------------------------------------------------------------------------------------------------------
 
 func _round_trip(original: DishBlob, parsed: Variant, store: LineageStore) -> void:
-	var back := DishCodec.read_blob(parsed)
+	var back := DishCodec.read_blob(parsed, _game())
 	TestUtil.check(back != null, "the blob reads back after JSON text")
 	if back == null:
 		return
 	for part: String in ["records", "dstate", "conc", "conc2", "dplo", "dphi", "clouds", "husks"]:
 		TestUtil.check(back.get(part) == original.get(part), "%s are the same after a save" % part)
-	TestUtil.check(back.spec == original.spec and back.spec.hash() == original.spec.hash(), "the spec is the same, the 64-bit seed too (%s)" % back.spec.get("seed"))
+	TestUtil.check(back.spec == _as_saved(original.spec) and _sorted(back.spec).hash() == _sorted(_as_saved(original.spec)).hash(), "the spec is the same, the 64-bit seed too (%s), the game's keys put back from the game" % back.spec.get("seed"))
 	TestUtil.check(back.world == original.world and back.world.hash() == original.world.hash(), "the world is the same (plankton, sources, bloom, generator state)")
 	TestUtil.check(back.host["history"] == original.host["history"], "the history is the same")
 	TestUtil.check(back.host["watched"] == original.host["watched"], "the watch list keeps its order")
@@ -185,7 +222,7 @@ func _host_part_round_trips(original: DishBlob) -> void:
 	blob.world = original.world
 	blob.host = part.merged({"lineage": original.host["lineage"]})
 	var parsed: Variant = JSON.parse_string(JSON.stringify(DishCodec.write_blob(blob)))
-	var back := DishCodec.read_blob(parsed)
+	var back := DishCodec.read_blob(parsed, _game())
 	TestUtil.check(back != null, "a blob whose host is a dish's host_part() round-trips")
 	if back == null:
 		return
@@ -238,18 +275,17 @@ func _refusals(written: Dictionary) -> void:
 	for what: String in cases:
 		var d: Dictionary = written.duplicate(true)
 		cases[what].call(d)
-		TestUtil.check(DishCodec.read_blob(d) == null, "refused: %s" % what)
+		TestUtil.check(DishCodec.read_blob(d, _game()) == null, "refused: %s" % what)
 	var wrong_count: Dictionary = written.duplicate(true)
 	var state: PackedByteArray = DishCodec.unpack_bytes(wrong_count["dstate"])
 	state.encode_u32(GpuLayout.DS_COUNT * 4, 6)
 	wrong_count["dstate"] = DishCodec.pack_bytes(state)
-	TestUtil.check(DishCodec.read_blob(wrong_count) == null, "refused: a count in the state that is not the records'")
+	TestUtil.check(DishCodec.read_blob(wrong_count, _game()) == null, "refused: a count in the state that is not the records'")
 	var meta_edits := {
 		"a radius out of range": func(m: Dictionary) -> void: m["spec"]["radius"] = 1.0e9,
 		"a radius that is not finite": func(m: Dictionary) -> void: m["spec"]["radius"] = INF,
 		"a spec number missing": func(m: Dictionary) -> void: m["spec"].erase("bup_limit"),
-		"a spec switch missing": func(m: Dictionary) -> void: m["spec"].erase("death_husks"),
-		"a spec switch that is a number": func(m: Dictionary) -> void: m["spec"]["death_husks"] = 1,
+		"a spec number that is text": func(m: Dictionary) -> void: m["spec"]["feed_density"] = "9",
 		"a world number that is not finite": func(m: Dictionary) -> void: m["world"]["time"] = NAN,
 		"a world number missing": func(m: Dictionary) -> void: m["world"].erase("rng_state"),
 		"a plankton with no place": func(m: Dictionary) -> void: m["world"]["plankton"][0].erase("pos"),
@@ -262,51 +298,115 @@ func _refusals(written: Dictionary) -> void:
 		var meta: Dictionary = bytes_to_var(DishCodec.unpack_bytes(d["meta"]))
 		meta_edits[what].call(meta)
 		d["meta"] = DishCodec.pack_bytes(var_to_bytes(meta))
-		TestUtil.check(DishCodec.read_blob(d) == null, "refused: %s" % what)
+		TestUtil.check(DishCodec.read_blob(d, _game()) == null, "refused: %s" % what)
 	for kept: Array in [[PackedByteArray(), "no lineage"], [_lineage(0, [], 0), "a lineage of no records (8 bytes)"], [_lineage(2, ["bup", "Ada"], 0), "two records and two names"]]:
 		var d: Dictionary = written.duplicate(true)
 		d["lineage"] = DishCodec.pack_bytes(kept[0])
-		TestUtil.check(DishCodec.read_blob(d) != null, "read: lineage bytes of %s" % kept[1])
+		TestUtil.check(DishCodec.read_blob(d, _game()) != null, "read: lineage bytes of %s" % kept[1])
 	var named := LineageStore.new()
 	named.import_bytes(_lineage(2, ["bup", "Ada"], 0), PackedInt64Array(), PackedInt64Array([1, 2]), NUMBER)
 	TestUtil.check(named.has_record(1) and named.has_record(2) and String(named.info(2).get("name", "")) == "Ada", "the store reads every lineage the codec lets through (2 records, the second named Ada: %s)" % [named.info(2)])
 	var before := written.hash()
-	DishCodec.read_blob(written)
+	DishCodec.read_blob(written, _game())
 	TestUtil.check(written.hash() == before, "reading leaves the dictionary as it was")
-	TestUtil.check(DishCodec.read_blob({}) == null and DishCodec.read_blob({"nope": 1}) == null, "refused: garbage")
+	TestUtil.check(DishCodec.read_blob({}, _game()) == null and DishCodec.read_blob({"nope": 1}, _game()) == null, "refused: garbage")
+
+
+## The saved world holds none of what the spec says of it (size, bloom, husks, medium); which keys the saved spec holds is settings_table_test's.
+func _saved_world_keys(written: Dictionary) -> void:
+	var world: Dictionary = (bytes_to_var(DishCodec.unpack_bytes(written["meta"])) as Dictionary)["world"]
+	TestUtil.check(not world.has("radius") and not world.has("bloom_density") and not world.has("plankton_husks") and not world.has("diffusion") and not world.has("handover_len") and not world.has("nutrient_energy"), "the saved world holds none of what the spec says of it (size, bloom, husks, medium)")
+
+
+## The grid is checked against the game's resolution, which the saved spec does not hold: a dish whose grid depends on it reads with the game it was made in
+## and is refused with another.
+func _grid_follows_the_game() -> void:
+	var spec := DishSpec.new()
+	spec.number = NUMBER
+	spec.radius = 1500.0
+	spec.nutrient_resolution = 100
+	spec.bup_limit = 1000
+	var n := DishGrid.squares_across(spec.radius, 100)
+	var blob := DishBlob.new()
+	blob.spec = spec.to_dict()
+	blob.dstate.resize(GpuLayout.DS_WORDS * 4)
+	blob.conc.resize(n * n)
+	blob.conc2.resize(n * n)
+	blob.dplo.resize(n * n * 4)
+	blob.dphi.resize(n * n * 4)
+	blob.world = DishWorld.new(spec.radius, 5).save()
+	blob.host = {"history": DishHistory.new().write(), "watched": PackedInt64Array(), "lineage": PackedByteArray(), "nutrients_placed": 0}
+	var written := DishCodec.write_blob(blob)
+	var same := StartConditions.new()
+	same.nutrient_resolution = 100
+	var finer := StartConditions.new()
+	finer.nutrient_resolution = 200
+	TestUtil.check(DishGrid.squares_across(1500.0, 100) != DishGrid.squares_across(1500.0, 200), "the dish below has a grid that depends on the resolution")
+	TestUtil.check(DishCodec.read_blob(written, same) != null, "a dish reads with the resolution it was made with, which its saved spec does not hold")
+	TestUtil.check(DishCodec.read_blob(written, finer) == null, "refused: a game whose resolution makes another grid than the saved one")
 
 
 func _safe_values(original: DishBlob) -> void:
 	var edited := DishBlob.new()
 	edited.spec = original.spec.duplicate()
 	edited.spec["bup_limit"] = 0
-	edited.spec["upkeep_factor"] = 1000.0
 	edited.spec["feed_density"] = -3.0
-	edited.spec["medium_thickness"] = 1000.0
 	for part: String in ["records", "dstate", "conc", "conc2", "dplo", "dphi", "clouds", "husks", "world", "host"]:
 		edited.set(part, original.get(part))
-	var back := DishCodec.read_blob(DishCodec.write_blob(edited))
-	TestUtil.check(back != null, "out-of-range limit, upkeep, feed and medium are not refused")
+	var back := DishCodec.read_blob(DishCodec.write_blob(edited), _game())
+	TestUtil.check(back != null, "an out-of-range limit and feed are not refused")
 	if back == null:
 		return
 	TestUtil.check(back.spec["bup_limit"] == 5, "a limit of 0 with 5 bups reads as 5 (%s)" % back.spec["bup_limit"])
-	TestUtil.check(back.spec["upkeep_factor"] == 100.0, "an upkeep of 1000 reads as 100 (%s)" % back.spec["upkeep_factor"])
 	TestUtil.check(back.spec["feed_density"] == 0.0, "a feed of -3 reads as 0 (%s)" % back.spec["feed_density"])
-	TestUtil.check(back.spec["medium_thickness"] == StartConditions.MAX_MEDIUM_THICKNESS, "a medium of 1000 reads as %s (%s)" % [StartConditions.MAX_MEDIUM_THICKNESS, back.spec["medium_thickness"]])
-	var low := DishBlob.new()
-	low.spec = original.spec.duplicate()
-	low.spec["upkeep_factor"] = 0.4  # (under the run range's low bound)
-	for part: String in ["records", "dstate", "conc", "conc2", "dplo", "dphi", "clouds", "husks", "world", "host"]:
-		low.set(part, original.get(part))
-	var back_low := DishCodec.read_blob(DishCodec.write_blob(low))
-	TestUtil.check(back_low != null and back_low.spec["upkeep_factor"] == StartConditions.MIN_UPKEEP_FACTOR, "an upkeep of 0.4 reads as %s (%s)" % [StartConditions.MIN_UPKEEP_FACTOR, back_low.spec["upkeep_factor"] if back_low != null else "refused"])
+
+
+## The game's settings in a save: written and read back the same; read as strictly as a spec (a key missing or of the wrong kind refuses the save, a
+## resolution out of range too), and the other numbers out of range made safe.
+func _game_settings_part(original: DishBlob) -> void:
+	var game := _game()
+	var good := TestUtil.single(original, {}, game)
+	TestUtil.check(SaveGame.write(good, SCRATCH), "a save with the game's settings is written")
+	var saved := SaveGame.read(SCRATCH)
+	var back := SaveGame.settings_of(saved) if not saved.is_empty() else null
+	TestUtil.check(back != null and back.game_dict() == game.game_dict(), "the game's settings read back as they were written (%s)" % [back.game_dict() if back != null else "no save"])
+	TestUtil.check(not good["settings"].has("bup_limit") and not good["settings"].has("radius") and good["settings"].size() == StartConditions.keys_of("game").size(), "the save's settings hold the game's keys and no other")
+	var edits := {}
+	for key: String in StartConditions.keys_of("game"):
+		edits["no %s" % key] = func(d: Dictionary) -> void: d["settings"].erase(key)
+		var wrong: Variant = "x" if game.get(key) is bool else "x"
+		edits["%s that is text" % key] = func(d: Dictionary) -> void: d["settings"][key] = wrong
+		if game.get(key) is bool:
+			edits["%s that is a number" % key] = func(d: Dictionary) -> void: d["settings"][key] = 1
+		else:
+			edits["%s that is a switch" % key] = func(d: Dictionary) -> void: d["settings"][key] = true
+	edits["no settings"] = func(d: Dictionary) -> void: d.erase("settings")
+	edits["settings that are a list"] = func(d: Dictionary) -> void: d["settings"] = []
+	edits["a resolution above the run range"] = func(d: Dictionary) -> void: d["settings"]["nutrient_resolution"] = StartConditions.MAX_NUTRIENT_RESOLUTION + 1
+	edits["a resolution below the run range"] = func(d: Dictionary) -> void: d["settings"]["nutrient_resolution"] = StartConditions.MIN_NUTRIENT_RESOLUTION - 1
+	for what: String in edits:
+		var bad: Dictionary = JSON.parse_string(JSON.stringify(good))
+		(edits[what] as Callable).call(bad)
+		TestUtil.check(SaveGame.write(bad, SCRATCH) and SaveGame.read(SCRATCH).is_empty(), "refused: a save with %s" % what)
+	var safe: Dictionary = JSON.parse_string(JSON.stringify(good))
+	safe["settings"]["upkeep_factor"] = 1000.0
+	safe["settings"]["medium_thickness"] = 1000.0
+	SaveGame.write(safe, SCRATCH)
+	var big := SaveGame.settings_of(SaveGame.read(SCRATCH))
+	TestUtil.check(big != null and big.upkeep_factor == StartConditions.MAX_UPKEEP_FACTOR and big.medium_thickness == StartConditions.MAX_MEDIUM_THICKNESS, "an upkeep of 1000 reads as %s and a medium of 1000 as %s" % [StartConditions.MAX_UPKEEP_FACTOR, StartConditions.MAX_MEDIUM_THICKNESS])
+	safe["settings"]["upkeep_factor"] = 0.4
+	safe["settings"]["medium_thickness"] = 0.0
+	SaveGame.write(safe, SCRATCH)
+	var low := SaveGame.settings_of(SaveGame.read(SCRATCH))
+	TestUtil.check(low != null and low.upkeep_factor == StartConditions.MIN_UPKEEP_FACTOR and low.medium_thickness == StartConditions.MIN_MEDIUM_THICKNESS, "an upkeep of 0.4 reads as %s and a medium of 0 as %s" % [StartConditions.MIN_UPKEEP_FACTOR, StartConditions.MIN_MEDIUM_THICKNESS])
+	SaveGame.delete(SCRATCH)
 
 
 # ---- unknown save format ----------------------------------------------------------------------------------------------------------------
 
 func _old_formats(written: Dictionary) -> void:
 	var old := {"next_id": 5, "radius": 300.0, "cells": written["records"], "lineage": written["lineage"], "moved_out": [], "time": 0.0}
-	TestUtil.check(DishCodec.read_blob(old) == null, "refused: a dish save in a format this reader does not know")
+	TestUtil.check(DishCodec.read_blob(old, _game()) == null, "refused: a dish save in a format this reader does not know")
 	var file := FileAccess.open(SCRATCH, FileAccess.WRITE)
 	file.store_string(JSON.stringify({"version": 2, "dish": old, "goals": {}}))
 	file.close()
@@ -319,7 +419,7 @@ func _save_layout(original: DishBlob) -> void:
 	var picture := Image.create_empty(4, 4, false, Image.FORMAT_RGBA8)
 	picture.fill(Color8(64, 128, 192))
 	var frozen_shelf := {"label": 3, "data": {"time": 12.5}, "frozen_at": 77.25, "bups": 5, "picture": ImageTexture.create_from_image(picture)}
-	var good := SaveGame.make([SaveGame.dish_entry(1, original), SaveGame.dish_entry(2, original)], 1, [SaveGame.frozen_entry(frozen_shelf, original, 0.0)], 40.0, 4, 3, {NUMBER: 1, 9: 2}, {"index": 1, "held": 0.0})
+	var good := SaveGame.make([SaveGame.dish_entry(1, original), SaveGame.dish_entry(2, original)], 1, [SaveGame.frozen_entry(frozen_shelf, original, 0.0)], 40.0, 4, 3, {NUMBER: 1, 9: 2}, {"index": 1, "held": 0.0}, _game())
 	TestUtil.check(SaveGame.write(good, SCRATCH), "a save of two running dishes and a frozen one is written")
 	var saved := SaveGame.read(SCRATCH)
 	TestUtil.check(not saved.is_empty() and saved["dishes"].size() == 2 and int(saved["main"]) == 1 and saved["frozen"].size() == 1, "...and read back with its dishes, its main dish and its frozen dish")
@@ -330,7 +430,7 @@ func _save_layout(original: DishBlob) -> void:
 	TestUtil.check(SaveGame.label_of(saved) == {NUMBER: 1, 9: 2} and int(saved["next_dish_number"]) == 4 and int(saved["labels_given"]) == 3 and float(saved["clock"]) == 40.0, "the numbering and the clock come back")
 	TestUtil.check(float(saved["frozen"][0]["time"]) == 12.5 and float(saved["frozen"][0]["frozen_at"]) == 77.25, "the frozen dish's game-clock time and its freeze moment on the game's clock come back")
 	TestUtil.check(SaveGame.picture_of(SaveGame.frozen_entry({"label": 3, "data": {"time": 0.0}, "bups": 0, "picture": null}, original, 0.0)) == null, "a frozen dish with no picture has none")
-	var frozen_blob := DishCodec.read_blob(saved["frozen"][0]["dish"])
+	var frozen_blob := DishCodec.read_blob(saved["frozen"][0]["dish"], _game())
 	var shelf := SaveGame.shelf_entry(saved["frozen"][0], frozen_blob)
 	TestUtil.check(shelf["host"] == frozen_blob.host, "the frozen dish's shelf entry holds every key of the blob's host")
 	shelf["host"]["history"] = {}
@@ -350,6 +450,7 @@ func _save_layout(original: DishBlob) -> void:
 		"a frozen dish with no bups": func(s: Dictionary) -> void: s["frozen"][0].erase("bups"),
 		"a picture that is not a block": func(s: Dictionary) -> void: s["frozen"][0]["picture"] = "x",
 		"a dish of another format": func(s: Dictionary) -> void: s["dishes"][0]["dish"]["format"] = DishCodec.FORMAT - 1,
+		"no settings": func(s: Dictionary) -> void: s.erase("settings"),
 		"a frozen dish of another format": func(s: Dictionary) -> void: s["frozen"][0]["dish"]["format"] = DishCodec.FORMAT + 1,
 		"an entry with no label": func(s: Dictionary) -> void: s["dishes"][1].erase("label"),
 		"an entry with no dish": func(s: Dictionary) -> void: s["dishes"][1].erase("dish"),
@@ -375,12 +476,12 @@ func _save_layout(original: DishBlob) -> void:
 ## temporary file is kept, a further write that fails leaves it, and it is read as the save; a write that succeeds puts the new save at the path, and a delete
 ## takes both. A temporary file that is cut short is no save.
 func _atomic_write(original: DishBlob) -> void:
-	var good := SaveGame.make([SaveGame.dish_entry(1, original)], 0, [], 0.0, 2, 1, {NUMBER: 1}, {})
+	var good := SaveGame.make([SaveGame.dish_entry(1, original)], 0, [], 0.0, 2, 1, {NUMBER: 1}, {}, _game())
 	TestUtil.check(SaveGame.write(good, SCRATCH), "a save is written")
 	var before := FileAccess.get_file_as_string(SCRATCH)
 	var tmp := SCRATCH + ".tmp"
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(tmp))
-	var better := SaveGame.make([SaveGame.dish_entry(1, original)], 0, [], 1.0, 2, 1, {NUMBER: 1}, {})
+	var better := SaveGame.make([SaveGame.dish_entry(1, original)], 0, [], 1.0, 2, 1, {NUMBER: 1}, {}, _game())
 	TestUtil.check(not SaveGame.write(better, SCRATCH), "a write with a folder at the temporary file's path fails")
 	TestUtil.check(FileAccess.get_file_as_string(SCRATCH) == before, "...and the old save is as it was")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp))
@@ -423,7 +524,7 @@ func _goal_tracker_through_a_save(original: DishBlob) -> void:
 	var tracker := GoalTracker.new()
 	tracker.index = 2
 	tracker.held = 1234.5678
-	TestUtil.check(SaveGame.write(TestUtil.single(original, tracker.to_dict()), SCRATCH), "the scratch save is written")
+	TestUtil.check(SaveGame.write(TestUtil.single(original, tracker.to_dict(), _game()), SCRATCH), "the scratch save is written")
 	var saved := SaveGame.read(SCRATCH)
 	TestUtil.check(not saved.is_empty(), "the scratch save is read")
 	if saved.is_empty():
@@ -432,5 +533,5 @@ func _goal_tracker_through_a_save(original: DishBlob) -> void:
 	again.from_dict(saved["goals"])
 	TestUtil.check(again.index == 2, "the goal tracker's index is restored (%d)" % again.index)
 	TestUtil.check(absf(again.held - 1234.5678) < 0.001, "the goal tracker's held time is restored (%s)" % again.held)
-	var back := DishCodec.read_blob(saved["dishes"][0]["dish"])
-	TestUtil.check(back != null and back.records == original.records and back.world == original.world and back.spec == original.spec, "the dish in the save file is the dish that was written")
+	var back := DishCodec.read_blob(saved["dishes"][0]["dish"], SaveGame.settings_of(saved))
+	TestUtil.check(back != null and back.records == original.records and back.world == original.world and back.spec == _as_saved(original.spec), "the dish in the save file is the dish that was written")
