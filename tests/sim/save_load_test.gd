@@ -4,7 +4,9 @@ extends SceneTree
 ##
 ## Expected values [derived from the code: `SimThread._save_all` is `SimCore.gather` plus the dish's world
 ## and its lineage export; DishCodec writes every block bit for bit; a thaw is `SimCore.load_dish` plus the world and the lineage import]:
-## - (the stats section is excluded: a pass's scratch, zero in a dish that has not stepped since its load)
+## - (three sections of the dump are excluded, as they are no part of a saved dish: the stats, a pass's scratch, and the births and deaths,
+##   the events of the last iteration, which the family tree has already taken; all are empty or zero in a dish that has not stepped since
+##   its load)
 ## - a dish with 40 bups, a source and plankton, run at x600 for a while and then paused, saved (`save_all`), written through
 ##   DishCodec and SaveGame to a scratch file, read back, the dish trashed and the saved one loaded (a thaw, as Main/Dish.load_blob do):
 ##   its canonical dump equals the one taken just before the save (CanonicalDump.diff == ""), a second save_all gives the same device
@@ -120,9 +122,11 @@ func _run() -> void:
 	_frames(thread, 5, true)
 	_settle(thread)
 	var after := _dump(thread, 0)
-	# The stats words are the step's own scratch (the step pass writes them each step; a loaded dish has not stepped yet): not saved state.
-	before.erase("stats")
-	after.erase("stats")
+	# Not saved state: the stats words (the step pass writes them each step) and the family events of the last iteration (the family tree has
+	# them, and is compared below). A loaded dish has not stepped yet, so it has neither.
+	for section in ["stats", "births", "deaths"]:
+		before.erase(section)
+		after.erase(section)
 	var line := CanonicalDump.diff(before, after)
 	TestUtil.show(line == "", "the loaded dish's dump equals the one before the save: %s" % (line if line != "" else "same"))
 	var second := _save(thread)
