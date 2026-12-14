@@ -27,7 +27,7 @@
 # Not run here: the timing gates, the tests of the game's screens, and list_agreement_test (it grows a 90 mm dish to about 200,000 bups
 # first, too long for a software GPU).
 #
-# A test counts as passed only when its OK line is in its log; its exit status is not read.
+# A test counts as passed only when its OK line is in its log and no script error is; its exit status is not read.
 name: sim-tests
 on:
   workflow_dispatch:
@@ -105,6 +105,9 @@ jobs:
             echo "::endgroup::"
             if ! grep -q "^OK ${t}_test" "$log"; then
               echo "::error::${t}_test did not print its OK line"
+              failed="$failed ${t}_test"
+            elif grep -q "SCRIPT ERROR" "$log"; then
+              echo "::error::${t}_test has a script error in its log"
               failed="$failed ${t}_test"
             fi
           done
