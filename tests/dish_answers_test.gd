@@ -84,7 +84,7 @@ func _run() -> void:
 	root.add_child(d)
 	d.strike(start)
 	await process_frame
-	TestUtil.check(d.row == 0 and d.has_husks(), "the dish is in the world, with husks on")
+	TestUtil.check(d.row > 0 and d.has_husks(), "the dish is in the world, with husks on")
 	_serve(d, 1000.0, {})
 	_husks(d)
 	_picture(d)

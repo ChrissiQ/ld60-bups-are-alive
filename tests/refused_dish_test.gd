@@ -1,19 +1,19 @@
 extends SceneTree
 ## Run: godot --headless --path . -s tests/refused_dish_test.gd
 ## A dish the simulation refuses for want of room (a new dish, an unfrozen one, a pipette's), on the game screen over FakeWorld: every holder
-## of the dish lets go of it and nothing reads it after it is freed, and a refusal that comes after its row went to another dish is not that
+## of the dish lets go of it and nothing reads it after it is freed, and a refusal that comes after the dish was trashed is not the next
 ## dish's.
 ##
-## Expected values [derived from main.gd, dish.gd and WorldClient: a refusal frees the dish's row (`WorldClient.poll`) and `Main._on_refused`
-## takes the dish out of the set the way a trash does, with no REMOVE_DISH (the world never had it); the simulation stamps each refusal with the
-## epoch the row was handed out under, so one that is of an earlier dish of the row is dropped by the client]:
+## Expected values [derived from main.gd, dish.gd and WorldClient: a refusal lets the dish's number go (`WorldClient.poll`) and
+## `Main._on_refused` takes the dish out of the set the way a trash does, with no REMOVE_DISH (the world never had it); a number is never
+## given out again, so a refusal of a trashed dish reaches no dish of the screen]:
 ##  - The game's own first dish, refused as it is added, stays as the screen's dish with its row free: the screen says why and its number goes
 ##    back to be handed out again.
 ##  - A dish refused as it is added is gone a frame later: not in `dishes` or the strip or the labels, its node freed, its row free in the
 ##    client and no command sent for it but its ADD_DISH; the main view stays where it was and the screen says why.
 ##  - The same when the dish had been brought into the main view before the refusal came: the view goes to a neighbour.
-##  - A refusal of a dish that was trashed and whose row was given to another dish before the refusal came leaves that dish alone: it stays in
-##    the set, keeps its row and is shown by the world as its own.
+##  - A refusal of a dish that was trashed before the refusal came leaves the dish added after it alone: it stays in the set, keeps its own
+##    number and is shown by the world as its own.
 ##  - A refused new dish's number is handed out again (the numbers shown keep no gap for a dish the world never ran).
 ##  - Nothing is left holding the refused dish: a further snapshot changes nothing.
 
@@ -77,16 +77,16 @@ func _run() -> void:
 	m.set_main_dish(first)
 	await process_frame
 
-	# A refusal that comes after the row went to another dish.
+	# A refusal that comes after the dish was trashed.
 	fake.refuse_next(SimCommand.KIND_ADD_DISH)
 	var gone: Dish = m.add_dish(chosen)
 	var row: int = gone.row
 	m.trash_dish(gone)
 	gone.free()  # (a node leaves the tree at the end of the frame; here at once, as a frame later would, before the refusal is taken)
 	var next: Dish = m.add_dish(chosen)
-	TestUtil.check(next.row == row, "the row came to the next dish at once (%d, %d)" % [next.row, row])
+	TestUtil.check(next.row != row, "a trashed dish's number is never given out again (%d, %d)" % [next.row, row])
 	for i in 4:
 		await process_frame
-	TestUtil.check(is_instance_valid(next) and m.dishes.has(next) and next.row == row and WorldClient.shared().rows().has(row), "a refusal of the dish before it does not take the row's new dish (%s)" % [m.dishes.size()])
-	TestUtil.check(m.banner.text != Strings.t("banner.memory_budget") and fake.rows().has(row), "...and says nothing: the world has it")
+	TestUtil.check(is_instance_valid(next) and m.dishes.has(next) and WorldClient.shared().rows().has(next.row), "a refusal of the dish before it does not take the next dish (%s)" % [m.dishes.size()])
+	TestUtil.check(m.banner.text != Strings.t("banner.memory_budget") and fake.rows().has(next.row), "...and says nothing: the world has it")
 	TestUtil.finish(self, "OK refused_dish_test")

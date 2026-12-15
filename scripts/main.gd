@@ -336,8 +336,6 @@ func _load_game(data: Dictionary) -> bool:
 		var blob := running[k]
 		_carry_by(blob, now - float(blob.world.get("time", now)))
 		var d := _put_back(blob, int(data["dishes"][k]["label"]), dish if k == int(data["main"]) else null)
-		if d == null:
-			continue
 		if k == int(data["main"]):
 			main_dish = d
 	if not has_bups and main_dish != null:
@@ -360,8 +358,7 @@ static func _read_blobs(entries: Array, into: Array, game: StartConditions) -> b
 
 
 ## Puts a dish's blob back into the world as a running dish shown by `label`: into `node` when it is given (the scene's own dish, the main
-## view's, which is never freed and is registered even without a row), else into a new parked dish. Null when the world gave the new dish no
-## row (as the graphics memory refusing it: it is freed and the banner shown).
+## view's), else into a new parked dish.
 func _put_back(blob: DishBlob, label: int, node: Dish = null) -> Dish:
 	var d := node if node != null else Dish.new()
 	if node == null:
@@ -369,10 +366,6 @@ func _put_back(blob: DishBlob, label: int, node: Dish = null) -> Dish:
 		add_child(d)
 	d.game_settings = game_settings
 	d.load_blob(blob)
-	if d.row < 0 and node == null:  # (no row at all: as the graphics memory refusing it)
-		d.queue_free()
-		_show_banner(Strings.t("banner.memory_budget"), BANNER_SECONDS, true)
-		return null
 	if node == null:
 		for layer: int in Dish.Layer.values():
 			d.show_layer(layer, dish.layer_shown(layer))
@@ -1165,8 +1158,6 @@ func thaw(entry: Dictionary) -> void:
 	history["history_origin"] = float(history.get("history_origin", 0.0)) + (frozen_world - float(blob.world.get("time", frozen_world)))  # (a blob a load left as saved has its history origin on the clock it was saved on: it moves to this one at the thaw, by the world time the dish was frozen at less the blob's own time)
 	blob.host["history"] = history
 	var d := _put_back(blob, entry["label"])  # (not struck: a new dish under its number would put founders' records under the frozen dish's own ids)
-	if d == null:
-		return
 	entry["thawing"] = true
 	_thawing[d] = entry
 	if not WorldClient.shared().can_simulate():

@@ -3,14 +3,15 @@ extends SceneTree
 ##   tools/run_windowed.sh <out> -- --path . --rendering-driver metal --position 6000,6000 -s tests/sim/leave_game_test.gd
 ##
 ## Expected values [derived: a dish leaves the world when its node leaves the tree (Dish._exit_tree); the menu strikes one dish of
-## StartConditions.new() with `spread_founders` (4 founders, a pool block of 256 slots) in the row the game's first dish held, with the same
-## world number 1; snapshots and pictures made before the dish was added are those of the dish that held the row, so a dish must tell them from its own]:
+## StartConditions.new() with `spread_founders` (4 founders, a pool block of 256 slots) under a number of its own (a number is never given out
+## again), with the same world number 1; snapshots and pictures made before the dish was added are those of the game's dishes, so a dish must
+## tell them from its own]:
 ## G  A free game of 4 dishes (250 founders, 90 mm, a limit of 2,000,000), run at x10,000 until the main dish has 150,000 bups: the world holds
-##    4 dishes, in rows 0 to 3, and at least 150,000 slots are in use.
+##    the game's 4 dishes and their numbers, and at least 150,000 slots are in use.
 ## B  From the frame the menu opens, on every frame (the pipeline still holds states and pictures of the game for some frames): the backdrop's
 ##    population is 0 (nothing of its own seen yet) or 4, never the game's, and a picture its view holds has 4 bups.
-## L  Once the backdrop has shown its 4 bups: the world holds one dish, in row 0, and 256 slots are in use (the game's slots are closed up and
-##    given back), and the backdrop's population is still 4.
+## L  Once the backdrop has shown its 4 bups: the world holds one dish, the backdrop's, and 256 slots are in use (the game's slots are closed up
+##    and given back), and the backdrop's population is still 4.
 
 const DISHES := 4
 const FOUNDERS_BACKDROP := 4
@@ -63,18 +64,22 @@ func _run() -> void:
 		if main.dish.population() >= BIG:
 			break
 	var game: Dictionary = await _world_state()
-	TestUtil.show(game["rows"] == [0, 1, 2, 3] and game["slots"] >= BIG, "G the game's world holds dishes in rows %s and %d slots" % [game["rows"], game["slots"]])
+	var held: Array = main.dishes.map(func(d: Dish) -> int: return d.row)
+	held.sort()
+	TestUtil.show(held == game["rows"] and held.size() == DISHES and game["slots"] >= BIG, "G the game's world holds its %d dishes, in rows %s and %d slots" % [DISHES, game["rows"], game["slots"]])
 
 	change_scene_to_file(Scenes.MENU)
 	var foreign := 0
 	var bad_picture := 0
 	var shown_own := false
 	var seen_pictures := 0
+	var backdrop: Dish = null
 	for i in 600:
 		await _frame()
 		var menu := current_scene
 		if menu == null or menu.scene_file_path != Scenes.MENU:
 			continue
+		backdrop = menu.dish
 		var d: Dish = menu.dish
 		var pop := d.population()
 		if pop != 0 and pop != FOUNDERS_BACKDROP:
@@ -94,7 +99,8 @@ func _run() -> void:
 	TestUtil.show(bad_picture == 0 and seen_pictures > 0, "B every picture its view held was its own, of %d bups (%d of %d were not)" % [FOUNDERS_BACKDROP, bad_picture, seen_pictures])
 	TestUtil.show(shown_own, "L the backdrop shows its %d bups" % FOUNDERS_BACKDROP)
 	var menu_world: Dictionary = await _world_state()
-	TestUtil.show(menu_world["rows"] == [0] and menu_world["slots"] == 256, "L the world holds only the backdrop, in rows %s with %d slots in use" % [menu_world["rows"], menu_world["slots"]])
+	var backdrop_row: int = backdrop.row if is_instance_valid(backdrop) else -1
+	TestUtil.show(menu_world["rows"] == [backdrop_row] and menu_world["slots"] == 256, "L the world holds only the backdrop, in rows %s with %d slots in use" % [menu_world["rows"], menu_world["slots"]])
 	TestUtil.finish(self, "OK leave_game_test")
 
 

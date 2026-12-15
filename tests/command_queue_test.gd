@@ -11,15 +11,16 @@ extends SceneTree
 ##  - SimReply: not done and null at first; `complete(v)` makes it done with v; a second complete changes nothing; an error comes back.
 ##  - CpuSimBackend: cannot simulate; no device name (""); a command's reply is done at once with null and no error; the snapshot is empty
 ##    (seq 0, no dishes); no view source.
-##  - WorldClient on the stub: rows 0, 1 for two dishes; after removing 0 the next dish gets 0 again; a freeze's reply is done at once
-##    (null); a pipette takes the next free row; set_time, ask and set_view send nothing back; `poll` emits nothing for the stub's empty
+##  - WorldClient on the stub: add_dish returns distinct numbers, and none is ever given out again: a number given back by remove_dish or
+##    by freeze is not returned by the next three add_dish, and the dish's ask is let go; a freeze's reply is done at once (null); a
+##    pipette reserves a number of its own; set_time, ask and set_view send nothing back; `poll` emits nothing for the stub's empty
 ##    snapshot.
 ##  - WorldClient on FakeSimBackend: the commands reach the backend in call order with their kinds and arguments (add_dish's row and a
 ##    copy of its spec; set_time's speed, pause and frame; ask's questions; set_view's row); a reply scripted at 2 frames is done after
-##    2 ticks; a served snapshot with seq 1 is emitted once by `poll`, and a refused row in it is freed and emitted. A refusal carried
-##    again by a later snapshot (timing["refused_seq"] the same: the worker carries one until a snapshot with it is acknowledged) is not
-##    emitted again, and the row given to a new dish meanwhile stays that dish's; a later refusal of that row (a newer refused_seq) is.
-##    A refusal that says (timing["refused_epoch"]) it is of a dish the row had before the one it has now is dropped, one of the dish it has is taken.
+##    2 ticks; a served snapshot with seq 1 is emitted once by `poll`, and a refused dish's number is freed, emitted, and never given out
+##    again. A refusal carried again by a later snapshot (timing["refused_seq"] the same: the worker carries one until a snapshot with it
+##    is acknowledged) is not emitted again, and lets no number go; a later refusal (a newer refused_seq) is taken. A refusal stamped
+##    (timing["refused_epoch"]) with the epoch of a removed dish is dropped, one stamped with the dish's own epoch is taken.
 ##  - SimService (the autoload): headless, its world runs on the stub (cannot simulate); `use_backend` swaps in the fake.
 
 
@@ -131,18 +132,24 @@ func _client_on_stub() -> void:
 	var w := WorldClient.new(CpuSimBackend.new())
 	var emitted := [0]
 	w.snapshot_changed.connect(func(_s: Snapshot) -> void: emitted[0] += 1)
+	w.set_time(1.0, false, 1.0 / 60.0)
 	var a := w.add_dish(DishSpec.new())
 	var b := w.add_dish(DishSpec.new())
-	TestUtil.check(a == 0 and b == 1, "rows 0 and 1 (got %d, %d)" % [a, b])
-	w.remove_dish(0)
-	TestUtil.check(w.add_dish(DishSpec.new()) == 0, "a removed row is given again")
-	var fr := w.freeze(1)
+	TestUtil.check(a > 0 and b > 0 and a != b, "add_dish returns distinct numbers (got %d, %d)" % [a, b])
+	w.ask(a, {"fractions": {"fast": ["speed", 30.0]}})
+	w.remove_dish(a)
+	var handed := [w.add_dish(DishSpec.new()), w.add_dish(DishSpec.new()), w.add_dish(DishSpec.new())]
+	TestUtil.check(not handed.has(a) and not w._asked.has(a), "a number given back by remove_dish is never given out again, and its ask is let go (got %s)" % [handed])
+	w.ask(b, {"fractions": {"fast": ["speed", 30.0]}})
+	var fr := w.freeze(b)
 	TestUtil.check(fr.is_done() and fr.value() == null, "a freeze on the stub is done at once")
-	var pr := w.pipette(0, Vector2.ZERO, 100.0)
-	TestUtil.check(pr.is_done() and w.rows() == [0, 1], "a pipette takes the next free row (rows %s)" % [w.rows()])
-	w.set_time(1.0, false, 1.0 / 60.0)
-	w.ask(0, {"fractions": {"fast": ["speed", 30.0]}})
-	w.set_view(0, ViewRequest.new())
+	handed = [w.add_dish(DishSpec.new()), w.add_dish(DishSpec.new()), w.add_dish(DishSpec.new())]
+	TestUtil.check(not handed.has(b) and not w._asked.has(b), "a number given back by freeze is never given out again, and its ask is let go (got %s)" % [handed])
+	var live: int = handed[2]
+	var before := w.rows()
+	var pr := w.pipette(live, Vector2.ZERO, 100.0)
+	TestUtil.check(pr.is_done() and w.rows().size() == before.size() + 1, "a pipette reserves a number of its own (rows %s -> %s)" % [before, w.rows()])
+	w.set_view(live, ViewRequest.new())
 	w.poll()
 	TestUtil.check(emitted[0] == 0, "poll emits nothing for the stub's empty snapshot")
 
@@ -179,6 +186,7 @@ func _client_on_fake() -> void:
 	w.snapshot_changed.connect(func(s: Snapshot) -> void: emitted.append(s.seq))
 	w.refused.connect(func(rw: int, why: String) -> void: gone.append([rw, why]))
 	var again := w.add_dish(DishSpec.new())
+	w.ask(again, {"fractions": {"fast": ["speed", 30.0]}})
 	var snap := Snapshot.new()
 	snap.seq = 1
 	snap.timing = {"refused": {again: "no room"}}
@@ -187,19 +195,21 @@ func _client_on_fake() -> void:
 	w.poll()
 	TestUtil.check(emitted == [1], "a new snapshot is emitted once (got %s)" % [emitted])
 	TestUtil.check(gone == [[again, "no room"]] and not w.rows().has(again), "a refused dish's row is freed and emitted")
+	var handed := [w.add_dish(DishSpec.new()), w.add_dish(DishSpec.new()), w.add_dish(DishSpec.new())]
+	TestUtil.check(not handed.has(again) and not w._asked.has(again), "a number given back by a refusal is never given out again, and its ask is let go (got %s)" % [handed])
 	var refused_row := w.add_dish(DishSpec.new())
 	snap = Snapshot.new()
 	snap.seq = 2
 	snap.timing = {"refused": {refused_row: "no room"}, "refused_seq": {refused_row: 2}}
 	fake.serve(snap)
 	w.poll()
-	var taken := w.add_dish(DishSpec.new())  # (the row is free again: a new dish takes it)
+	var taken := w.add_dish(DishSpec.new())  # (a refused dish's number is never given out again: the new dish has one of its own)
 	snap = Snapshot.new()
 	snap.seq = 3
 	snap.timing = {"refused": {refused_row: "no room"}, "refused_seq": {refused_row: 2}}  # (not yet acknowledged: carried again)
 	fake.serve(snap)
 	w.poll()
-	TestUtil.check(taken == refused_row and gone.size() == 2 and w.rows().has(taken), "a refusal carried again by the next snapshot is not taken twice: the new dish keeps row %d (refusals %s)" % [taken, gone])
+	TestUtil.check(taken != refused_row and gone.size() == 2 and w.rows().has(taken), "a refusal carried again by the next snapshot is not taken twice: the new dish keeps its own number %d (refusals %s)" % [taken, gone])
 	snap = Snapshot.new()
 	snap.seq = 4
 	snap.timing = {"refused": {taken: "no room"}, "refused_seq": {taken: 4}}
@@ -208,19 +218,19 @@ func _client_on_fake() -> void:
 	TestUtil.check(gone.size() == 3 and not w.rows().has(taken), "a later refusal of the same row is taken")
 	var old_epoch := w.epoch_of(taken)
 	w.remove_dish(taken)
-	var reused := w.add_dish(DishSpec.new())  # (the row goes to another dish before the simulation's refusal of the one it had is taken)
+	var after := w.add_dish(DishSpec.new())  # (a removed dish's number is never given out again: the new dish has one of its own)
 	snap = Snapshot.new()
 	snap.seq = 5
-	snap.timing = {"refused": {reused: "no room"}, "refused_seq": {reused: 5}, "refused_epoch": {reused: old_epoch}}
+	snap.timing = {"refused": {after: "no room"}, "refused_seq": {after: 5}, "refused_epoch": {after: old_epoch}}
 	fake.serve(snap)
 	w.poll()
-	TestUtil.check(reused == taken and w.epoch_of(reused) != old_epoch and gone.size() == 3 and w.rows().has(reused), "a refusal of the dish a row had before is dropped: the row stays its new dish's (refusals %s)" % [gone])
+	TestUtil.check(after != taken and w.epoch_of(after) != old_epoch and gone.size() == 3 and w.rows().has(after), "a refusal stamped with the epoch of a removed dish is dropped: the dish the number belongs to is untouched (refusals %s)" % [gone])
 	snap = Snapshot.new()
 	snap.seq = 6
-	snap.timing = {"refused": {reused: "no room"}, "refused_seq": {reused: 6}, "refused_epoch": {reused: w.epoch_of(reused)}}
+	snap.timing = {"refused": {after: "no room"}, "refused_seq": {after: 6}, "refused_epoch": {after: w.epoch_of(after)}}
 	fake.serve(snap)
 	w.poll()
-	TestUtil.check(gone.size() == 4 and not w.rows().has(reused), "...and one of the dish it has is taken")
+	TestUtil.check(gone.size() == 4 and not w.rows().has(after), "...and one stamped with the dish's own epoch is taken")
 	snap = Snapshot.new()
 	snap.seq = 7
 	for s in [1, 2]:
