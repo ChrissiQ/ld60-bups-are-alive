@@ -260,7 +260,7 @@ func submit(cmd: SimCommand) -> void:
 			_set_time(float(a["speed"]), bool(a["paused"]), float(a["real_dt"]))
 		SimCommand.KIND_ASK:
 			if _dishes.has(int(a["row"])):
-				_dishes[int(a["row"])]["asked"] = Array(a["questions"].get("tracked", []))
+				_dishes[int(a["row"])]["asked"] = Array((a["questions"] as DishQuestions).tracked)
 		SimCommand.KIND_SAVE_ALL:
 			var blobs := _save_all()
 			_store_op(func() -> void:  # (a save is answered by the family tree's worker, in order with the freezes asked before it)

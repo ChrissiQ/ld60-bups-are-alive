@@ -142,7 +142,7 @@ var _sources_list: Array[NutrientSource] = []  ## what `sources` hands out
 var _pending_world: DishWorldCopy = null  ## the newest copy of the dish's world, while its sources or plankton are not unpacked yet: each is unpacked when it is read (`sources`, `plankton`)
 var _sources_pending := false  ## the sources of `_pending_world` are not unpacked yet
 var _plankton_pending := false  ## the plankton of `_pending_world` are not unpacked yet
-var _asked := {}  ## the questions last sent (WorldClient.ask)
+var _asked: DishQuestions = null  ## the questions last sent (WorldClient.ask; null: none yet)
 var _fractions := {}  ## name -> [gene, threshold] for each share asked lately (fraction_with_gene_at_least)
 var _probe := Vector2.INF  ## the point of the dish whose medium is asked after (nutrient_reading)
 var _husk_point := Vector2.INF  ## the place the select tool last looked for a husk at (husk_at), and the reach it looked within
@@ -349,7 +349,7 @@ func _reset_runtime_state() -> void:
 	_extinct_signalled = false
 	_state = null
 	_answers = {}
-	_asked = {}
+	_asked = null
 	_fractions = {}
 	_pending_names = {}
 	_world_version = -1
@@ -681,8 +681,13 @@ func _ask() -> void:
 	for id in [selected.bup, pointed_bup]:
 		if id >= 0 and not pinned.has(id):
 			pinned.append(id)
-	var q := {"fractions": _fractions.duplicate(), "tracked": tracked, "pinned": pinned, "probes": [[_probe.x, _probe.y, PROBE_SPEED, PROBE_SENSE]] if _probe.is_finite() else [], "husks": husks}
-	if q != _asked:
+	var q := DishQuestions.new()
+	q.fractions = _fractions.duplicate()
+	q.tracked = tracked
+	q.pinned = pinned
+	q.probes = [[_probe.x, _probe.y, PROBE_SPEED, PROBE_SENSE]] if _probe.is_finite() else []
+	q.husks = husks
+	if _asked == null or not q.same_as(_asked):
 		_asked = q
 		_world().ask(handle, q)
 

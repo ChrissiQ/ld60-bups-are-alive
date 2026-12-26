@@ -167,8 +167,12 @@ func _cycle(n: int, big: int, small: int, thawed: int) -> int:
 	unplank.radius = 50.0
 	_w.edit_world(small, unplank)
 	_w.edit_world(small, WorldEdit.erase(Vector2(-200.0, -200.0), 150.0, 0.5))
-	_w.ask(small, {"fractions": {"fast": ["speed", 20.0 + n % 5]}})
-	_w.ask(big, {"fractions": {"slow": ["speed", 15.0]}})
+	var fast := DishQuestions.new()
+	fast.fractions = {"fast": ["speed", 20.0 + n % 5]}
+	_w.ask(small, fast)
+	var slow := DishQuestions.new()
+	slow.fractions = {"slow": ["speed", 15.0]}
+	_w.ask(big, slow)
 	var view := ViewRequest.new()
 	view.want_field_view = n % 2 == 0
 	view.want_thumbnails = true

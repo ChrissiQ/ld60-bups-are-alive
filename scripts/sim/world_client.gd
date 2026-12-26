@@ -250,15 +250,10 @@ func set_view(dish: int, view: ViewRequest) -> void:
 	_send(SimCommand.KIND_SET_VIEW, {"row": dish, "view": v})
 
 
-## The questions about dish `dish`, kept until asked again and answered every tenth of a second or so: {"fractions": {name: [gene,
-## threshold]}} (up to GpuLayout.FRACTIONS: the share of bups whose gene is at least the threshold, in the dish's DishState.fractions under
-## the same name), "tracked":
-## ids (up to GpuLayout.TRACKED: their records and the steering at each, in the snapshot's answers), "probes": [x, y, speed, sense range]
-## points (dish-local: the way up the gradient there, the chance of steering up it, the concentration, the gradient's size), "husks":
-## [x, y, reach] places (dish-local, up to GpuLayout.HUSK_QUERIES: the nearest live husk within reach of each).
-func ask(dish: int, questions: Dictionary) -> void:
+## The questions about dish `dish`, kept until asked again and answered every tenth of a second or so in the snapshots. What is sent is a copy.
+func ask(dish: int, questions: DishQuestions) -> void:
 	var waiting: Dictionary = _asked.get(dish, {})
-	var now_asked: Array = questions.get("tracked", [])
+	var now_asked := questions.tracked
 	for id in now_asked:
 		if not waiting.has(id):
 			waiting[id] = [_polls, _last_seq, Time.get_ticks_msec()]
@@ -266,7 +261,7 @@ func ask(dish: int, questions: Dictionary) -> void:
 		if not now_asked.has(id):
 			waiting.erase(id)  # (no longer asked: not answered, not timed)
 	_asked[dish] = waiting
-	_send(SimCommand.KIND_ASK, {"row": dish, "questions": questions.duplicate(true)})
+	_send(SimCommand.KIND_ASK, {"row": dish, "questions": questions.copy()})
 
 
 ## Frames, and the last and the longest, from a bup's first question to the first answer about it (the pick latency of the debug log).

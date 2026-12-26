@@ -601,7 +601,10 @@ func _through_thread() -> void:
 	thread.submit(SimCommand.new(SimCommand.KIND_ADD_DISH, {"row": 0, "spec": a}))
 	thread.submit(SimCommand.new(SimCommand.KIND_ADD_DISH, {"row": 1, "spec": b}))
 	var ids := PackedInt64Array([a.founders.size() / GpuLayout.RECORD_BYTES + 4, a.founders.size() / GpuLayout.RECORD_BYTES + 18])  # (the core numbers dish b's founders after a's 20: 21..60)
-	thread.submit(SimCommand.new(SimCommand.KIND_ASK, {"row": 1, "questions": {"tracked": Array(ids), "probes": [[0.0, 0.0, 20.0, 1.0]]}}))
+	var question := DishQuestions.new()
+	question.tracked = Array(ids)
+	question.probes = [[0.0, 0.0, 20.0, 1.0]]
+	thread.submit(SimCommand.new(SimCommand.KIND_ASK, {"row": 1, "questions": question}))
 	_run_for(thread, 20)
 	var freeze := SimReply.new()
 	thread.submit(SimCommand.new(SimCommand.KIND_FREEZE, {"row": 0}, freeze))

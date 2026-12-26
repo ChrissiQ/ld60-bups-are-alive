@@ -36,7 +36,7 @@ extends RefCounted
 ## that shape it. A pass made for something else (a question's answer, a camera that moved, the pointer over a bup) makes only the pictures
 ## whose key has changed, so a hover or a pan on a paused world costs the answers and nothing of the pictures. A paced picture (field,
 ## husks, thumbnails) waits for its pace even when stale. The screen's `ViewRequest.fresh` makes the payload again after it let go of its
-## pictures, and the bups a question pins (`"pinned"`: the selection, the pointed bup) make a payload that has their places.
+## pictures, and the bups a question pins (DishQuestions.pinned: the selection, the pointed bup) make a payload that has their places.
 ##
 ## Shared textures: the core makes them on this device; `texture_handles` gives their native handles (for the main device to import,
 ## after a sync, which every publish has done), and `texture_bound` is how the main side tells each texture it used, on which frame and
@@ -126,7 +126,7 @@ class MappedDish:
 	var world_dirty := false  ## its world copy must go out with the next snapshot
 	var plankton_seen := -1  ## the plankton count the last copy had (-1: none went out)
 	var had_bups := false  ## true once it held a bup (an empty dish that never did is not extinct)
-	var questions: Dictionary = {}  ## the questions asked (see WorldClient.ask)
+	var questions: DishQuestions = null  ## the questions asked (WorldClient.ask; null: none yet)
 	var answers: Dictionary = {}  ## the newest answers: {fractions: {name: share}, tracked: {id: record bytes}, steer: {id: Vector3}, probes: PackedFloat32Array}
 	var answered_msec := NEVER_MSEC  ## when its questions were last answered
 
@@ -647,7 +647,7 @@ func _view_request(quiet := false) -> ViewRequest:
 	v.steer = _view.steer
 	v.haze = _view.haze
 	v.steer_alpha = _view.steer_alpha
-	v.track = PackedInt64Array(dish.questions.get("tracked", []))
+	v.track = PackedInt64Array(dish.questions.tracked) if dish.questions != null else PackedInt64Array()
 	if quiet:
 		# Nothing moved: a picture is made again only if what it shows has changed since (the world, the view's wants, an edit waiting), the
 		# paced ones no earlier than their pace says.
@@ -688,9 +688,9 @@ func _is_current(kind: String, check_edits: bool) -> bool:
 ## the picture's place and length, so a picture is made that has it.
 func _lacks_places() -> bool:
 	var dish: MappedDish = _dishes.get(_view.dish)
-	if dish == null:
+	if dish == null or dish.questions == null:
 		return false
-	for id: Variant in dish.questions.get("pinned", []):
+	for id: Variant in dish.questions.pinned:
 		if not _picture_tracked.has(int(id)):
 			return true
 	return false
@@ -849,29 +849,27 @@ func _take_handles() -> void:
 
 
 ## The questions asked (WorldClient.ask) that are due, at most every ANSWER_MSEC a dish, for the next list (SimCore.answer's form, keyed
-## by handle): the shares ("fractions": name -> [gene, threshold]), the tracked bups' records ("tracked": ids, up to
-## GpuLayout.TRACKED) with the steering at each one's place for its speed and sense range, the field at points ("probes": [x, y, speed,
-## sense range] each, dish-local) and the nearest husks ("husks": [x, y, reach] each). A dish that asks nothing has no answers.
+## by handle). A dish never asked about has no answers; one asked nothing (all five empty) is still answered at its interval.
 func _due_questions() -> Array:
 	var now := Time.get_ticks_msec()
 	var out: Array = []
 	for dish_handle: int in _dishes:
 		var dish := _dishes[dish_handle] as MappedDish
 		var q := dish.questions
-		if q.is_empty():  # (always due: an ask restarts the dish's wait)
+		if q == null:  # (always due: an ask restarts the dish's wait)
 			if not dish.answers.is_empty():
 				dish.answers = {}
 			continue
 		if now - dish.answered_msec < ANSWER_MSEC:
 			continue
 		var probes := PackedFloat32Array()
-		for p: Variant in q.get("probes", []):
+		for p: Variant in q.probes:
 			probes.append_array(PackedFloat32Array(p))
 		var places := PackedFloat32Array()
-		for h: Variant in (q.get("husks", []) as Array).slice(0, GpuLayout.HUSK_QUERIES):
+		for h: Variant in q.husks.slice(0, GpuLayout.HUSK_QUERIES):
 			places.append_array(PackedFloat32Array(h))
-		out.append({"key": dish_handle, "row": dish.core_row, "asked_msec": now, "fractions": q.get("fractions", {}),
-			"tracked": PackedInt64Array(q.get("tracked", [])), "probes": probes, "husks": places})
+		out.append({"key": dish_handle, "row": dish.core_row, "asked_msec": now, "fractions": q.fractions,
+			"tracked": PackedInt64Array(q.tracked), "probes": probes, "husks": places})
 	return out
 
 

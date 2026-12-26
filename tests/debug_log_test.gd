@@ -263,7 +263,9 @@ func _initialize() -> void:
 	# The pick latency: polls from a bup's first question to the first answer about it, from a snapshot taken after the question.
 	var fake := FakeSimBackend.new()
 	var wc := WorldClient.new(fake)
-	wc.ask(0, {"tracked": [7]})  # (asked at poll 0, before any snapshot)
+	var question := DishQuestions.new()
+	question.tracked = [7]
+	wc.ask(0, question)  # (asked at poll 0, before any snapshot)
 	var one := Snapshot.new()
 	one.seq = 1
 	fake.serve(one)

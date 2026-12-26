@@ -12,6 +12,8 @@ extends SceneTree
 ##    off). A click where the hover rests picks it, and the next questions ask after (100.5, 50) within 0.01 µm. While that place has no
 ##    answer of its own the details stay what the hover's answer said; an answer there with none found makes them empty (it leaked away).
 ##    With the Husks layer hidden nothing is looked for.
+##  - Questions: one ask is sent for a change of them and none while they stay the same; what is sent is a copy; two sets are the same only when
+##    all five of their lists are.
 ##  - The husks' picture: a list of 3 transforms makes 3 instances drawn in a room of 1,024 (Dish.HUSK_MIN_CAPACITY) (the headless
 ##    renderer keeps no transforms, so where they are is the windowed check's); a list of 2,000 makes a room of 2,048; the quad is the husk's drawn size (3 µm); the layer hidden, none is drawn; a list for
 ##    another dish is not taken.
@@ -86,6 +88,7 @@ func _run() -> void:
 	TestUtil.check(d.handle > 0 and d.has_husks(), "the dish is in the world, with husks on")
 	_serve(d, 1000.0, {})
 	_husks(d)
+	_asks(d)
 	_picture(d)
 	_probe(d)
 	_sources(d)
@@ -136,7 +139,7 @@ func _husks(d: Dish) -> void:
 	d.hover_at(at)
 	TestUtil.check(d.hovered.husk == Dish.NO_HUSK, "no husk is found before an answer")
 	d._process(0.0)
-	var asked: Array = _b.last(SimCommand.KIND_ASK).get("questions", {}).get("husks", [])
+	var asked: Array = _b.last(SimCommand.KIND_ASK)["questions"].husks
 	TestUtil.check(asked.size() == 1 and is_equal_approx(asked[0][0], 100.0) and is_equal_approx(asked[0][1], 50.0) and is_equal_approx(asked[0][2], 1.5), "the hover asks for the husks within half a husk's size of it (%s)" % [asked])
 	var husk := PackedFloat32Array([100.5, 50.0, 160.0, 30.0, 2.0])
 	_serve(d, 1000.0, {"husks": [{"at": Vector2(100.0, 50.0), "reach": 1.5, "found": husk}]})
@@ -154,7 +157,7 @@ func _husks(d: Dish) -> void:
 	TestUtil.check(d.selected.husk == Vector2(100.5, 50.0), "a click where the hover rests picks the husk")
 	d.clear_hover()
 	d._process(0.0)
-	asked = _b.last(SimCommand.KIND_ASK).get("questions", {}).get("husks", [])
+	asked = _b.last(SimCommand.KIND_ASK)["questions"].husks
 	TestUtil.check(asked.has([100.5, 50.0, Dish.HUSK_HERE]), "the picked husk's place is asked after (%s)" % [asked])
 	_serve(d, 1010.0, {"husks": []})
 	TestUtil.check(not d.husk_details(d.selected.husk).is_empty(), "until its place is answered, the picked husk keeps the details it was found with")
@@ -169,6 +172,30 @@ func _husks(d: Dish) -> void:
 	d.show_layer(Dish.Layer.HUSKS, true)
 	d.clear_selection()
 	d.clear_hover()
+
+
+func _asks(d: Dish) -> void:
+	d.hover_at(d.global_position + Vector2(-40.0, 20.0))
+	d._process(0.0)
+	var asks := func() -> int: return _b.sent.filter(func(c: Array) -> bool: return c[0] == SimCommand.KIND_ASK).size()
+	var before: int = asks.call()
+	d._process(0.0)
+	d._process(0.0)
+	TestUtil.check(asks.call() == before, "nothing is asked again while the questions stay the same (%d, %d)" % [before, asks.call()])
+	var sent: DishQuestions = _b.last(SimCommand.KIND_ASK)["questions"]
+	var was := sent.copy()
+	d._asked.tracked.append(99)
+	d._asked.husks[0][0] = 7.0
+	TestUtil.check(sent.same_as(was) and sent.tracked.is_empty() and is_equal_approx(sent.husks[0][0], -40.0), "what was sent is a copy: the dish's own questions change without it (%s, %s)" % [sent.tracked, sent.husks])
+	d.clear_hover()
+	d._process(0.0)
+	var differ := {"fractions": {"fast": ["speed", 30.0]}, "tracked": [1], "pinned": [1], "probes": [[0.0, 0.0, 20.0, 50.0]], "husks": [[0.0, 0.0, 1.0]]}
+	for field: String in differ:
+		var a := DishQuestions.new()
+		var b := DishQuestions.new()
+		var same := a.same_as(b)
+		b.set(field, differ[field])
+		TestUtil.check(same and not a.same_as(b) and not b.same_as(a) and b.same_as(b.copy()), "questions that differ in %s are not the same" % field)
 
 
 func _picture(d: Dish) -> void:

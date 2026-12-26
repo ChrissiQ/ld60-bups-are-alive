@@ -404,7 +404,9 @@ func _through_thread() -> void:
 	v.want_husks = true
 	thread.submit(SimCommand.new(SimCommand.KIND_SET_VIEW, {"row": 0, "view": v}))
 	var first := Vector2(rows[1], rows[2])
-	thread.submit(SimCommand.new(SimCommand.KIND_ASK, {"row": 0, "questions": {"husks": [[first.x, first.y, 0.01]]}}))
+	var question := DishQuestions.new()
+	question.husks = [[first.x, first.y, 0.01]]
+	thread.submit(SimCommand.new(SimCommand.KIND_ASK, {"row": 0, "questions": question}))
 	var steer_seqs := {}
 	var steer_indexes := {}
 	var index_seqs := {}  ## index -> seqs it held

@@ -127,6 +127,13 @@ func _stub() -> void:
 	b.shutdown()
 
 
+## One question: the share of bups at 30 µm/s or more.
+func _fast() -> DishQuestions:
+	var q := DishQuestions.new()
+	q.fractions = {"fast": ["speed", 30.0]}
+	return q
+
+
 func _client_on_stub() -> void:
 	var w := WorldClient.new(CpuSimBackend.new())
 	var emitted := [0]
@@ -135,11 +142,11 @@ func _client_on_stub() -> void:
 	var a := w.add_dish(DishSpec.new())
 	var b := w.add_dish(DishSpec.new())
 	TestUtil.check(a > 0 and b > 0 and a != b, "add_dish returns distinct numbers (got %d, %d)" % [a, b])
-	w.ask(a, {"fractions": {"fast": ["speed", 30.0]}})
+	w.ask(a, _fast())
 	w.remove_dish(a)
 	var handed := [w.add_dish(DishSpec.new()), w.add_dish(DishSpec.new()), w.add_dish(DishSpec.new())]
 	TestUtil.check(not handed.has(a) and not w._asked.has(a), "a number given back by remove_dish is never given out again, and its ask is let go (got %s)" % [handed])
-	w.ask(b, {"fractions": {"fast": ["speed", 30.0]}})
+	w.ask(b, _fast())
 	var fr := w.freeze(b)
 	TestUtil.check(fr.is_done() and fr.value() == null, "a freeze on the stub is done at once")
 	handed = [w.add_dish(DishSpec.new()), w.add_dish(DishSpec.new()), w.add_dish(DishSpec.new())]
@@ -161,7 +168,7 @@ func _client_on_fake() -> void:
 	var handle := w.add_dish(spec)
 	spec.number = 5
 	w.set_time(2.0, false, 0.016)
-	w.ask(handle, {"fractions": {"fast": ["speed", 30.0]}})
+	w.ask(handle, _fast())
 	var view := ViewRequest.new()
 	view.pixel_um = 3.0
 	w.set_view(handle, view)
@@ -171,7 +178,7 @@ func _client_on_fake() -> void:
 	TestUtil.check(add["row"] == handle and (add["spec"] as DishSpec).number == 4, "add_dish sends its handle and a copy of its spec")
 	var st: Dictionary = fake.calls[1]["args"]
 	TestUtil.check(st["speed"] == 2.0 and st["paused"] == false and st["real_dt"] == 0.016, "set_time's speed, pause and frame")
-	TestUtil.check(fake.calls[2]["args"]["questions"]["fractions"]["fast"] == ["speed", 30.0], "ask's questions")
+	TestUtil.check(fake.calls[2]["args"]["questions"].fractions["fast"] == ["speed", 30.0], "ask's questions")
 	var sv: Dictionary = fake.calls[3]["args"]
 	TestUtil.check(sv["row"] == handle and (sv["view"] as ViewRequest).dish == handle and (sv["view"] as ViewRequest).pixel_um == 3.0, "set_view's handle and view")
 	fake.script_reply(SimCommand.KIND_FREEZE, "blob", 2)
@@ -185,7 +192,7 @@ func _client_on_fake() -> void:
 	w.snapshot_changed.connect(func(s: Snapshot) -> void: emitted.append(s.seq))
 	w.refused.connect(func(rw: int, why: String) -> void: gone.append([rw, why]))
 	var again := w.add_dish(DishSpec.new())
-	w.ask(again, {"fractions": {"fast": ["speed", 30.0]}})
+	w.ask(again, _fast())
 	var snap := Snapshot.new()
 	snap.seq = 1
 	snap.refused = {again: "no room"}
