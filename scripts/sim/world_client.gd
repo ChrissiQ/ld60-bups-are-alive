@@ -5,8 +5,8 @@ extends RefCounted
 ## the caller polls each frame. Nothing here waits.
 ##
 ## Rows: a dish is named by a row this client hands out at once (the next number, which is never given out again); the dish appears in a
-## later snapshot under it. A row is let go of as soon as the dish is removed, frozen or refused, so a snapshot taken before that may still
-## show the old dish under it: a DishState's `number` says which dish it is. A dish the simulation refuses (no room in the memory budget, no
+## later snapshot under it. A row is let go of as soon as the dish is removed, frozen or refused, and what a
+## snapshot or a picture has under a row is always that dish's. A dish the simulation refuses (no room in the memory budget, no
 ## free row) is listed in a snapshot's `refused`, and in every later one until a snapshot that carried it is acknowledged: `poll` lets go of its row
 ## and emits `refused` for it. One whose row is no longer held (taken from an earlier snapshot, or the dish was removed since) is passed over.
 ##
@@ -36,8 +36,6 @@ signal refused(row: int, why: String)
 var backend: SimBackend
 var _used := {}  ## client row -> true
 static var _last_handle := 0  ## the last row handed out (`_reserve`): the next is one more, and no row is ever given out again
-var _epoch := 0  ## how many times a row was handed out (`_reserve`)
-var _epochs := {}  ## client row -> the epoch of the dish it was last handed to: what that dish's snapshots and pictures carry (`epoch_of`)
 var _last_seq := -1
 var display_ms := 0.0  ## the display's frame (ms), from the screen's refresh rate, sent with every set_time for the governor's pacing (0: not known, no pacing)
 var _playout := Playout.new()
@@ -161,7 +159,7 @@ func _init(p_backend: SimBackend) -> void:
 ## [{pos, rate}], plankton: [Vector2]}).
 func add_dish(spec: DishSpec) -> int:
 	var row := _reserve()
-	_send(SimCommand.KIND_ADD_DISH, {"row": row, "epoch": _epochs[row], "spec": spec.copy()})
+	_send(SimCommand.KIND_ADD_DISH, {"row": row, "spec": spec.copy()})
 	return row
 
 
@@ -189,7 +187,7 @@ func discard_frozen(number: int) -> void:
 ## A frozen or saved dish comes back at the world's time; its row now.
 func thaw(blob: DishBlob) -> int:
 	var row := _reserve()
-	_send(SimCommand.KIND_THAW, {"row": row, "epoch": _epochs[row], "blob": blob})
+	_send(SimCommand.KIND_THAW, {"row": row, "blob": blob})
 	return row
 
 
@@ -198,7 +196,7 @@ func thaw(blob: DishBlob) -> int:
 ## when it was refused (the row it held is let go).
 func pipette(row: int, centre: Vector2, radius: float) -> SimReply:
 	var dest := _reserve()
-	return _send(SimCommand.KIND_PIPETTE, {"row": row, "centre": centre, "radius": radius, "new_row": dest, "epoch": _epochs[dest]}, true)
+	return _send(SimCommand.KIND_PIPETTE, {"row": row, "centre": centre, "radius": radius, "new_row": dest}, true)
 
 
 ## The dish's new size about its centre (µm), and with `resolution` > 0 its grid's most grid squares across (SimCore.resize). The reply's value:
@@ -509,16 +507,7 @@ func rows() -> Array:
 func _reserve() -> int:
 	_last_handle += 1
 	_used[_last_handle] = true
-	_epoch += 1
-	_epochs[_last_handle] = _epoch
 	return _last_handle
-
-
-## Which dish holds a row now: each time a row is handed out its epoch is new, and the simulation stamps the states and pictures it makes of the
-## dish with the epoch it was given. A snapshot or a picture made before the dish was added (or of the dish that held the row before) carries
-## another epoch, and a dish ignores it, though its row and its number may be the same (the menu's backdrop is dish 1 of a new game).
-func epoch_of(row: int) -> int:
-	return int(_epochs.get(row, 0))
 
 
 func _send(kind: StringName, args: Dictionary, wants_reply := false) -> SimReply:

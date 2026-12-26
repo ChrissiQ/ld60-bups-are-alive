@@ -31,7 +31,7 @@ extends RefCounted
 ##
 ## Currency: a picture (payload, field, husks, thumbnails) shows the world as of `SimCore.version`, which every change that alters what a
 ## picture shows raises (steps, edits, a dish added, loaded or removed, a pipette, a set field). A picture stays current while its key
-## holds: the same version, the same view row, the same dish epoch, the edits waiting and, for the field and the steering, the settings
+## holds: the same version, the same view row, the edits waiting and, for the field and the steering, the settings
 ## that shape it. A pass made for something else (a question's answer, a camera that moved, the pointer over a bup) makes only the pictures
 ## whose key has changed, so a hover or a pan on a paused world costs the answers and nothing of the pictures. A paced picture (field,
 ## husks, thumbnails) waits for its pace even when stale. The screen's `ViewRequest.fresh` makes the payload again after it let go of its
@@ -76,7 +76,6 @@ var _handles := {}  ## kind -> {generation, handles: Array (native handles), wid
 # The sim thread's own (nothing else reads or writes them).
 var _core: SimCore = null
 var _dishes := {}  ## client row -> the MappedDish there, in the order they were mapped (`_map`, `_unmap`)
-var _epochs_asked := {}  ## client row -> the epoch a command that adds a dish there brought, until the dish is mapped
 var _refused := {}  ## client row -> why, for the next snapshot
 var _view: ViewRequest = null
 var _view_dirty := false  ## the view's wants, scales or row changed since the last publish (a camera that only moved does not count: the pictures do not depend on it)
@@ -106,7 +105,7 @@ var _last_events: Array = [0, 0]  ## the last iteration's births and deaths
 var _refusal := ""  ## why the iterations are being refused (the memory budget), while they are; "" once one runs
 var _refused_k := 0  ## the steps of the last iteration if it was refused (0: it ran)
 var _retry_msec := -1  ## after a refused iteration of one step: when the next is tried (-1: not waiting to try)
-var _pipettes: Array = []  ## pipettes waiting for their new dish's grid, made on the worker pool: {client, number, centre, radius, dest, reply, spec, made, task}
+var _pipettes: Array = []  ## pipettes waiting for their new dish's grid, made on the worker pool: {client, centre, radius, dest, reply, spec, made, task}
 var _tick_usec := 0  ## when the last set_time command was drained
 var _busy_ema := 0.0  ## ms: the iterations' busy time, smoothed
 var _grids := {}  ## the grid a pipette from the main view's dish would give its new dish, made ahead on the worker pool (`_make_grid_ahead`): key (`_grid_key`) -> {task, made}
@@ -122,7 +121,6 @@ class MappedDish:
 
 	var core_row := -1  ## the core's row for it
 	var number := 0  ## the dish's number
-	var epoch := 0  ## the epoch the client gave the dish there (WorldClient.epoch_of)
 	var world: DishWorld = null  ## its DishWorld
 	var world_dirty := false  ## its world copy must go out with the next snapshot
 	var plankton_seen := -1  ## the plankton count the last copy had (-1: none went out)
@@ -524,7 +522,7 @@ func _results(steps: int, d: float, t0: float, samples: Array, res: Dictionary, 
 		births += ds.decode_u32(GpuLayout.DS_BIRTHS * 4)
 		deaths += ds.decode_u32(GpuLayout.DS_DEATHS * 4)
 		rows.append({
-			"row": client, "core_row": cr, "number": dish.number, "epoch": dish.epoch, "count": count,
+			"row": client, "core_row": cr, "number": dish.number, "count": count,
 			"clouds": ds.decode_u32(GpuLayout.DS_CLOUD_SLOTS * 4), "husks": ds.decode_u32(GpuLayout.DS_HUSKS * 4),
 			"lost": ds.decode_u32(GpuLayout.DS_BIRTHS_LOST * 4), "extinct": dish.had_bups and count == 0,
 			"fractions": dish.answers.get("fractions", {}),
@@ -663,10 +661,10 @@ func _view_request(quiet := false) -> ViewRequest:
 	return v
 
 
-## What the view's picture `kind` is made of now: the dish (its row and epoch), the world's version (`SimCore.version`) and, for the field's
+## What the view's picture `kind` is made of now: the dish (its row), the world's version (`SimCore.version`) and, for the field's
 ## pictures, how they are drawn. `pending`: edits are queued, which the next list makes, so the picture it makes is of another version.
 func _view_key(kind: String, pending: bool) -> Array:
-	var key: Array = [_view.row, _epoch_of(_view.row), _core.version, pending]
+	var key: Array = [_view.row, _core.version, pending]
 	if kind == "field":
 		key.append_array([_view.haze, _view.steer, _view.steer_alpha])
 	return key
@@ -676,7 +674,7 @@ func _view_key(kind: String, pending: bool) -> Array:
 ## once, not at its pace, which is for a screen asking again and again about a world that stands still.
 func _world_moved(kind: String) -> bool:
 	var held: Array = _current.get(kind, [])
-	return held.size() > 2 and held[2] != _core.version
+	return held.size() > 1 and held[1] != _core.version
 
 
 func _is_current(kind: String, check_edits: bool) -> bool:
@@ -741,7 +739,6 @@ func _published(v: ViewRequest, out: Dictionary, husks: Variant, t0: float, d: f
 		q.count = shot["count"]
 		q.sim_time = t0 + int(shot["step"]) * d
 		q.row = _view.row
-		q.epoch = _epoch_of(_view.row)
 		q.generation = generation
 		if cpu_handover:
 			q.bytes = shot["bytes"]
@@ -757,7 +754,6 @@ func _published(v: ViewRequest, out: Dictionary, husks: Variant, t0: float, d: f
 		p.count = _core.count(v.row)
 		p.sim_time = governor.clock
 		p.row = _view.row
-		p.epoch = _epoch_of(_view.row)
 		p.generation = generation
 		if cpu_handover:
 			p.bytes = handed["payload"]
@@ -922,17 +918,14 @@ func _handle(cmd: SimCommand) -> void:
 				_speed_marks.clear()
 			return
 		SimCommand.KIND_ADD_DISH:
-			_epochs_asked[int(a["row"])] = int(a.get("epoch", 0))
 			_add_dish(int(a["row"]), a["spec"])
 		SimCommand.KIND_REMOVE_DISH:
 			_remove_dish(int(a["row"]))
 		SimCommand.KIND_FREEZE:
 			_freeze(int(a["row"]), cmd.reply)
 		SimCommand.KIND_THAW:
-			_epochs_asked[int(a["row"])] = int(a.get("epoch", 0))
 			_thaw(int(a["row"]), a["blob"])
 		SimCommand.KIND_PIPETTE:
-			_epochs_asked[int(a["new_row"])] = int(a.get("epoch", 0))
 			_pipette(int(a["row"]), a["centre"], float(a["radius"]), int(a["new_row"]), cmd.reply)
 		SimCommand.KIND_RESIZE:
 			_resize(int(a["row"]), float(a["radius"]), int(a.get("resolution", -1)), cmd.reply)
@@ -945,7 +938,7 @@ func _handle(cmd: SimCommand) -> void:
 				return  # (a camera that only moved: nothing to publish, no pass owed)
 		SimCommand.KIND_ASK:
 			# (a row with no dish is asked only by a dish whose add or thaw was refused, before the refusal reached it: its questions are
-			# dropped, not kept for the next dish given the row)
+			# dropped)
 			var asked: MappedDish = _dishes.get(int(a["row"]))
 			if asked != null:
 				asked.questions = a["questions"]
@@ -1015,7 +1008,7 @@ func _refuse_row(client: int, why: String) -> void:
 	_refused[client] = why
 
 
-## Maps client row `client` to core row `cr`: the row's MappedDish (made if none is there) is given its core row, number and epoch, and its
+## Maps client row `client` to core row `cr`: the row's MappedDish (made if none is there) is given its core row and number, and its
 ## world is to go out with the next snapshot. Returns it.
 func _map(client: int, cr: int) -> MappedDish:
 	var dish: MappedDish = _dishes.get(client)
@@ -1024,7 +1017,6 @@ func _map(client: int, cr: int) -> MappedDish:
 		_dishes[client] = dish
 	dish.core_row = cr
 	dish.number = _core.spec_of(cr).number
-	dish.epoch = _epochs_asked.get(client, 0)
 	dish.world_dirty = true
 	return dish
 
@@ -1039,12 +1031,6 @@ func _core_rows() -> Dictionary:
 	for client: int in _dishes:
 		out[client] = (_dishes[client] as MappedDish).core_row
 	return out
-
-
-## The epoch of the dish mapped at `client` (0: none is).
-func _epoch_of(client: int) -> int:
-	var dish: MappedDish = _dishes.get(client)
-	return dish.epoch if dish != null else 0
 
 
 ## A dish's world at the world's time: its medium (the grid's square), its bloom, and what its spec starts it with ({sources: [{pos, rate}],
@@ -1150,7 +1136,7 @@ func _pipette(client: int, centre: Vector2, radius: float, dest: int, reply: Sim
 	_grids.erase(key)
 	if ahead.is_empty():
 		ahead = _grid_task(spec)
-	_pipettes.append({"client": client, "number": dish.number, "centre": centre, "radius": radius, "dest": dest, "reply": reply, "spec": spec, "made": ahead["made"], "task": ahead["task"]})
+	_pipettes.append({"client": client, "centre": centre, "radius": radius, "dest": dest, "reply": reply, "spec": spec, "made": ahead["made"], "task": ahead["task"]})
 
 
 static func _grid_key(s: DishSpec) -> Array:
@@ -1192,14 +1178,13 @@ func _finish_pipettes() -> void:
 	while not _pipettes.is_empty() and WorkerThreadPool.is_task_completed(_pipettes[0]["task"]):
 		var p: Dictionary = _pipettes.pop_front()
 		WorkerThreadPool.wait_for_task_completion(p["task"])
-		_retarget(p["client"], p["number"], p["centre"], p["radius"], p["dest"], p["reply"], p["spec"], p["made"]["grid"])
+		_retarget(p["client"], p["centre"], p["radius"], p["dest"], p["reply"], p["spec"], p["made"]["grid"])
 		_changed = true
 
 
-func _retarget(client: int, asked_number: int, centre: Vector2, radius: float, dest: int, reply: SimReply, spec: DishSpec, grid: DishGrid) -> void:
-	# The client row can have been freed and given to another dish while the grid was made: the pipette is of the dish it was asked of.
+func _retarget(client: int, centre: Vector2, radius: float, dest: int, reply: SimReply, spec: DishSpec, grid: DishGrid) -> void:
 	var source: MappedDish = _dishes.get(client)
-	if source == null or source.number != asked_number:
+	if source == null:  # (it left the world while the grid was made)
 		_refuse_row(dest, "no such dish")
 		if reply != null:
 			reply.complete(null, "no such dish")

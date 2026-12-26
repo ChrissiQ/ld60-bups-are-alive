@@ -779,8 +779,7 @@ func _on_snapshot(snap: Snapshot) -> void:
 			if d.take_parked(snap) and not had:
 				_to_record.append(d)
 	for d: Dish in _thawing.keys():
-		var ds: DishState = snap.dishes.get(d.row)
-		if d.is_mine(ds):
+		if snap.dishes.has(d.row):
 			_thawed(d)
 
 
