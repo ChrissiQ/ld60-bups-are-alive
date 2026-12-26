@@ -272,7 +272,7 @@ static func _with_handles(p: PayloadInfo, handles: Dictionary) -> PayloadInfo:
 ## Puts the newest list of the dish's husks (Snapshot.husk_view) into the husks' multimesh: its room grows by doubling (at least
 ## Dish.HUSK_MIN_CAPACITY) and only the husks in the list are drawn; each is a quad of the husk's drawn size (the list's transforms have a
 ## unit basis, so a change of zoom needs no new list). Hidden with its layer, or in a dish that cannot have husks.
-func refresh_husks(husk_view: Dictionary) -> void:
+func refresh_husks(husk_view: HuskView) -> void:
 	var shown := dish.layer_shown(Dish.Layer.HUSKS) and dish.has_husks()
 	husks_mesh.visible = shown
 	if not shown:
@@ -281,10 +281,10 @@ func refresh_husks(husk_view: Dictionary) -> void:
 	var size := Vector2.ONE * dish.husk_draw_size()
 	if (husks.mesh as QuadMesh).size != size:
 		(husks.mesh as QuadMesh).size = size
-	if husk_view.is_empty() or int(husk_view["dish"]) != dish.handle or int(husk_view["version"]) == _husk_version:
+	if husk_view.dish != dish.handle or husk_view.version == _husk_version:
 		return
-	_husk_version = int(husk_view["version"])
-	var transforms: PackedFloat32Array = husk_view["transforms"]
+	_husk_version = husk_view.version
+	var transforms := husk_view.transforms
 	var count := transforms.size() / 8
 	var capacity := maxi(Dish.HUSK_MIN_CAPACITY, nearest_po2(count))
 	if husks.instance_count != capacity:

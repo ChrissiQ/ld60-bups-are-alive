@@ -229,8 +229,8 @@ func _all_dishes_and_source(fake: FakeWorld) -> void:
 		await process_frame
 	m.readout.forget(m.vitals)
 	m._update_hud()
-	var totals: Dictionary = WorldClient.shared().latest().totals
-	TestUtil.check(m.dish.population() == 100 and second.population() == 300 and is_equal_approx(float(totals["stats"]["speed"]), 17.5), "dishes of 100 and 300 bups with speeds 10 and 20 make a mean of 17.5 over every bup (%s)" % str(totals.get("stats", {}).get("speed")))
+	var totals := WorldClient.shared().latest().totals
+	TestUtil.check(m.dish.population() == 100 and second.population() == 300 and is_equal_approx(float(totals.stats["speed"]), 17.5), "dishes of 100 and 300 bups with speeds 10 and 20 make a mean of 17.5 over every bup (%s)" % str(totals.stats["speed"]))
 	TestUtil.check(m.all_rows._rows["speed"].value_text == TraitRows.format("speed", 17.5) and m.all_rows._rows["bups"].value_text == "400" and m.all_rows._rows["dishes"].value_text == "2", "the all-dishes section shows it, with 2 dishes and 400 bups")
 	m.toolbar.select_tool(Toolbar.Tool.SOURCE)
 	var at := Vector2(40.0, 30.0)

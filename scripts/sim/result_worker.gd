@@ -188,7 +188,7 @@ func _iteration(item: Dictionary) -> void:
 	snap.payloads = _payloads.map(func(p: Array) -> PayloadInfo: return p[0])
 	snap.payload = published
 	snap.field_view = item["field_view"]
-	snap.husk_view = item.get("husk_view", {})
+	snap.husk_view = item["husk_view"]
 	snap.thumbs = item.get("thumbs")
 	snap.totals = DishState.aggregate(snap.dishes)
 	var timing: Dictionary = (item["timing"] as Dictionary).duplicate()

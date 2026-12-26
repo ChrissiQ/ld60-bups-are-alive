@@ -18,17 +18,17 @@ var probes := PackedFloat32Array()  ## GpuLayout.PROBE_FLOATS a point asked: tha
 var husks: Array = []  ## of {at: Vector2, reach, found: PackedFloat32Array (the nearest live husk within reach: x, y, energy, age, pieces let go; empty for none)}
 
 
-## Every dish of `states` (handle -> DishState) together: {dishes: how many, count: their bups, stats: each of STATS_KEYS but the count
-## averaged over every bup of every dish (a dish counts by its bups; 0 with no bups), extinct: the handles of the dishes that have died out}.
+## Every dish of `states` (handle -> DishState) together.
 ## Worked out once a snapshot, where it is made, so the screen reads it without looking at each dish.
-static func aggregate(states: Dictionary) -> Dictionary:
+static func aggregate(states: Dictionary) -> DishTotals:
+	var out := DishTotals.new()
+	out.dishes = states.size()
 	var total := 0.0
 	var sums := {}
-	var extinct: Array[int] = []
 	for dish: int in states:
 		var ds: DishState = states[dish]
 		if ds.extinct:
-			extinct.append(dish)
+			out.extinct.append(dish)
 		var n := float(ds.count)
 		total += n
 		if n <= 0.0:
@@ -40,4 +40,6 @@ static func aggregate(states: Dictionary) -> Dictionary:
 	for key: String in STATS_KEYS:
 		if key != "count":
 			means[key] = float(sums.get(key, 0.0)) / total if total > 0.0 else 0.0
-	return {"dishes": states.size(), "count": int(total), "stats": means, "extinct": extinct}
+	out.count = int(total)
+	out.stats = means
+	return out

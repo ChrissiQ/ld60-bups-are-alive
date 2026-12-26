@@ -86,7 +86,7 @@ var _payload: PayloadInfo = null
 var _field_view: FieldViewInfo = null
 var _field_version := 0
 var _thumbs: ThumbsInfo = null  ## the newest thumbnails' atlas
-var _husk_view: Dictionary = {}  ## Snapshot.husk_view as last read
+var _husk_view := HuskView.new()  ## Snapshot.husk_view as last read
 var _husk_msec := -1000000
 var _owed_msec := -1  ## a publish left a paced picture (the field's, the husks', the thumbnails') of an older world than the view's: the real time the least pace lets it be made (-1: none is owed); a pass then makes it
 var _game_began := 0.0  ## s: the world time the game began at; the family tree's times count from it (WorldClient.begin_game)
@@ -724,7 +724,11 @@ func _published(v: ViewRequest, out: Dictionary, husks: Variant, t0: float, d: f
 	if v.want_husks:
 		_husk_msec = now
 		if husks != null:
-			_husk_view = {"dish": _view.dish, "version": int(_husk_view.get("version", 0)) + 1, "transforms": husks}
+			var read := HuskView.new()
+			read.dish = _view.dish
+			read.version = _husk_view.version + 1
+			read.transforms = husks
+			_husk_view = read
 	var generation := int((_handles.get("payload", {}) as Dictionary).get("generation", 0))
 	for shot: Dictionary in out.get("shots", []):
 		var q := PayloadInfo.new()

@@ -770,7 +770,7 @@ func _on_snapshot(snap: Snapshot) -> void:
 			due[handle] = true
 	for handle: int in snap.worlds:
 		due[handle] = true
-	for handle: int in snap.totals.get("extinct", []):
+	for handle: int in snap.totals.extinct:
 		due[handle] = true
 	for handle: int in due:
 		var d := _dish_of(handle)
@@ -1510,11 +1510,11 @@ func _update_all_details() -> void:
 	if not all_details.open:
 		return
 	var totals := WorldClient.shared().latest().totals
-	if totals.is_empty():
+	if totals.stats.is_empty():
 		return
-	all_rows.show_stats(totals["stats"])
+	all_rows.show_stats(totals.stats)
 	all_rows.set_lead_text("dishes", UiText.thousands(dishes.size()))
-	all_rows.set_lead_text("bups", UiText.thousands(totals["count"]))
+	all_rows.set_lead_text("bups", UiText.thousands(totals.count))
 
 
 ## The details key: the dish's details section opens or closes.

@@ -83,8 +83,12 @@ func _run() -> void:
 	many.resize(200000 * 8)
 	var spent: Array = []
 	for k in 5:
+		var list := HuskView.new()
+		list.dish = d.handle
+		list.version = 1000000 + k
+		list.transforms = many
 		var t1 := Time.get_ticks_usec()
-		d.drawing.refresh_husks({"dish": d.handle, "version": 1000000 + k, "transforms": many})
+		d.drawing.refresh_husks(list)
 		spent.append((Time.get_ticks_usec() - t1) / 1000.0)
 		await process_frame
 	spent.sort()

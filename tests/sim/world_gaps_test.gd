@@ -426,8 +426,8 @@ func _through_thread() -> void:
 				if not index_seqs.has(fv.steer_index):
 					index_seqs[fv.steer_index] = {}
 				index_seqs[fv.steer_index][fv.steer_seq] = true
-		if not snap.husk_view.is_empty() and int(snap.husk_view["dish"]) == 0:
-			husks_seen[0] = (snap.husk_view["transforms"] as PackedFloat32Array).size() / 8
+		if snap.husk_view.dish == 0:
+			husks_seen[0] = snap.husk_view.transforms.size() / 8
 	_frames(thread, 150, 60.0, false, tell)
 	var reused := index_seqs.values().any(func(s: Dictionary) -> bool: return s.size() >= 2)
 	TestUtil.show(steer_seqs.size() > 8 and reused, "S the steering picture has its texture and publish: %d publishes over %d textures, one reused: %s" % [steer_seqs.size(), steer_indexes.size(), reused])
@@ -473,7 +473,7 @@ func _husks_at_speed() -> void:
 		thread.submit(SimCommand.SetView.new(v))
 		var publish: Array = []
 		var speeds: Array = []
-		var reads := [0, -1]
+		var reads := [0, 0]
 		_frames(thread, 180, 10000.0, false, func(f: int) -> void:
 			var snap: Snapshot = thread.worker.latest()
 			if snap.payload != null:
@@ -481,7 +481,7 @@ func _husks_at_speed() -> void:
 			if f >= 60:
 				publish.append(float(snap.timing.get("publish_ms", 0.0)))
 				speeds.append(snap.achieved_speed)
-			var version := int(snap.husk_view.get("version", -1))
+			var version := snap.husk_view.version
 			if version != reads[1]:
 				reads[1] = version
 				reads[0] += 1)

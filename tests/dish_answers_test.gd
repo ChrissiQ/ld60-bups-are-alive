@@ -58,7 +58,7 @@ func _initialize() -> void:
 	_run()
 
 
-func _serve(d: Dish, time: float, answers: Dictionary, worlds := {}, husk_view := {}) -> void:
+func _serve(d: Dish, time: float, answers: Dictionary, worlds := {}) -> void:
 	var s := Snapshot.new()
 	_seq += 1
 	s.seq = _seq
@@ -73,7 +73,6 @@ func _serve(d: Dish, time: float, answers: Dictionary, worlds := {}, husk_view :
 	ds.husks = answers.get("husks", [])
 	s.dishes[d.handle] = ds
 	s.worlds = worlds
-	s.husk_view = husk_view
 	_b.snap = s
 	d.world.poll()
 
@@ -201,22 +200,30 @@ func _asks(d: Dish) -> void:
 		TestUtil.check(same and not a.same_as(b) and not b.same_as(a) and b.same_as(b.copy()), "questions that differ in %s are not the same" % field)
 
 
+func _husk_view(dish: int, version: int, transforms: PackedFloat32Array) -> HuskView:
+	var out := HuskView.new()
+	out.dish = dish
+	out.version = version
+	out.transforms = transforms
+	return out
+
+
 func _picture(d: Dish) -> void:
 	var t := PackedFloat32Array()
 	for k in 3:
 		t.append_array(PackedFloat32Array([1.0, 0.0, 0.0, 10.0 * k, 0.0, 1.0, 0.0, -5.0 * k]))
-	d.drawing.refresh_husks({"dish": d.handle, "version": 1, "transforms": t})
+	d.drawing.refresh_husks(_husk_view(d.handle, 1, t))
 	var mm := d.drawing.husks_mesh.multimesh
 	TestUtil.check(d.drawing.husks_drawn() == 3 and mm.instance_count == Dish.HUSK_MIN_CAPACITY, "3 husks are drawn (%d of %d)" % [d.drawing.husks_drawn(), mm.instance_count])
 	TestUtil.check((mm.mesh as QuadMesh).size == Vector2.ONE * d.husk_draw_size(), "a husk is drawn at the husk's size (%s)" % (mm.mesh as QuadMesh).size)
 	var many := PackedFloat32Array()
 	many.resize(2000 * 8)
-	d.drawing.refresh_husks({"dish": d.handle, "version": 2, "transforms": many})
+	d.drawing.refresh_husks(_husk_view(d.handle, 2, many))
 	TestUtil.check(d.drawing.husks_drawn() == 2000 and mm.instance_count == 2048, "2,000 husks fit a room of 2,048 (%d)" % mm.instance_count)
-	d.drawing.refresh_husks({"dish": d.handle + 1, "version": 3, "transforms": t})
+	d.drawing.refresh_husks(_husk_view(d.handle + 1, 3, t))
 	TestUtil.check(d.drawing.husks_drawn() == 2000, "another dish's list is not taken")
 	d.show_layer(Dish.Layer.HUSKS, false)
-	d.drawing.refresh_husks({"dish": d.handle, "version": 4, "transforms": t})
+	d.drawing.refresh_husks(_husk_view(d.handle, 4, t))
 	TestUtil.check(d.drawing.husks_drawn() == 0, "with the layer hidden no husk is drawn")
 	d.show_layer(Dish.Layer.HUSKS, true)
 
