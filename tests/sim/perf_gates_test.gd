@@ -655,13 +655,13 @@ func _row_55() -> void:
 	backend.start(PoolLimits.from_settings())
 	var w := WorldClient.new(backend)
 	var spec := filled_spec(1000000, DISH_90MM)
-	var row := w.add_dish(spec)
+	var handle := w.add_dish(spec)
 	var view := ViewRequest.new()
 	view.camera = Rect2(-spec.radius, -spec.radius, 2.0 * spec.radius, 2.0 * spec.radius)
 	view.pixel_um = 2.0 * spec.radius / 1000.0
-	w.set_view(row, view)
+	w.set_view(handle, view)
 	var t0 := Time.get_ticks_msec()
-	while not w.latest().dishes.has(row) and Time.get_ticks_msec() - t0 < WAIT_MSEC:
+	while not w.latest().dishes.has(handle) and Time.get_ticks_msec() - t0 < WAIT_MSEC:
 		w.set_time(10000.0, true, 0.0)
 		w.poll()
 		await process_frame
@@ -682,7 +682,7 @@ func _row_55() -> void:
 		tell.call()
 	var it0 := int(w.latest().timing.get("iterations", 0))
 	var c0 := Time.get_ticks_usec()
-	var reply := w.pipette(row, Vector2.ZERO, 20000.0)
+	var reply := w.pipette(handle, Vector2.ZERO, 20000.0)
 	var call_us := Time.get_ticks_usec() - c0
 	var worst_ms := 0.0
 	var t_before := w.latest().timing
@@ -699,11 +699,11 @@ func _row_55() -> void:
 	var got: Variant = reply.value()
 	var moved: int = int(got.get("moved", -1)) if got is Dictionary else -1
 	var own_pass: float = float(got.get("pass_ms", INF)) if got is Dictionary else INF
-	var adopt := await _adopted(w, row, spec, got, tell)
+	var adopt := await _adopted(w, handle, spec, got, tell)
 	var made := DishGrid.make(spec.radius, spec.nutrient_resolution, spec.patchiness, 4321)
 	var timed := w.inspect(func(core: SimCore, rows: Dictionary) -> Array:
 		var p0 := Time.get_ticks_usec()
-		var res := core.pipette(rows[row], Vector2(30000.0, 0.0), 10000.0, null, made)
+		var res := core.pipette(rows[handle], Vector2(30000.0, 0.0), 10000.0, null, made)
 		return [(Time.get_ticks_usec() - p0) / 1000.0, int(res.get("moved", -1))])
 	while not timed.is_done():
 		await process_frame
@@ -752,7 +752,7 @@ func _adopted(w: WorldClient, row: int, spec: DishSpec, got: Variant, tell: Call
 	source.game_settings.nutrient_resolution = spec.nutrient_resolution
 	source.bup_limit = spec.bup_limit
 	_holder.add_child(source)
-	source.row = row
+	source.handle = row
 	source.park()  # (as Main parks the dish the receiver takes the main view from)
 	ViewRenderer.new(PoolLimits.from_settings().frame_queue_size).release()  # (as in the game, where the source was drawn before: the first view takes the kernels' text, once a run)
 	await process_frame

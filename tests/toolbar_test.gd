@@ -77,16 +77,16 @@ func _settle() -> void:
 
 ## A bup the fake world serves at a world position of the dish the screen shows (a child of `parent`, or a founder); its id.
 func _put(m: Node, world: Vector2, parent := -1) -> int:
-	return fake.add_bups(m.dish.row, [world - m.dish.global_position], parent)[0]
+	return fake.add_bups(m.dish.handle, [world - m.dish.global_position], parent)[0]
 
 
 func _kill(m: Node, id: int) -> void:
-	fake.kill_ids(m.dish.row, PackedInt64Array([id]))
+	fake.kill_ids(m.dish.handle, PackedInt64Array([id]))
 
 
 ## Every bup dies but one far from the middle (a dish with no bup while the game runs is over: it would end the game).
 func _clear(m: Node) -> void:
-	fake.kill_ids(m.dish.row, fake.ids_in(m.dish.row))
+	fake.kill_ids(m.dish.handle, fake.ids_in(m.dish.handle))
 	_put(m, m.dish.global_position + Vector2(0.0, KEEPER_Y))
 
 
@@ -111,8 +111,8 @@ func _clear_sources(m: Node) -> void:
 
 
 func _clear_plankton(m: Node) -> void:
-	fake.world_of(m.dish.row).apply({"op": "remove_plankton", "pos": Vector2.ZERO, "radius": 1.0e9})
-	fake.touch_world(m.dish.row)
+	fake.world_of(m.dish.handle).apply({"op": "remove_plankton", "pos": Vector2.ZERO, "radius": 1.0e9})
+	fake.touch_world(m.dish.handle)
 	await _settle()
 
 
@@ -141,8 +141,8 @@ func _bup_at(m: Node, world: Vector2) -> int:
 		return -1
 	var best := -1
 	var best_d := 6.0
-	for id in fake.ids_in(m.dish.row):
-		var d: float = (fake.place_of(m.dish.row, id) + m.dish.global_position).distance_to(world)
+	for id in fake.ids_in(m.dish.handle):
+		var d: float = (fake.place_of(m.dish.handle, id) + m.dish.global_position).distance_to(world)
 		if d < best_d:
 			best = id
 			best_d = d
@@ -318,7 +318,7 @@ func _initialize() -> void:
 		picks_ok = picks_ok and picks[i].icon != null and picks[i].text == "" and picks[i].tooltip_text == pick_names[i]
 	TestUtil.check(picks_ok, "the select tool has a tray of six icon buttons (no text) named on hover, with Inspect all chosen")
 	var bup: int = m.dish.bup_ids()[0]
-	fake.move_bup(m.dish.row, bup, Vector2(20, 10))
+	fake.move_bup(m.dish.handle, bup, Vector2(20, 10))
 	m.dish.selected.bup = bup  # (a click on a bup needs the picture the GPU draws: a headless run has none, so the bup is selected by its id)
 	await _settle()
 	TestUtil.check(m.inspector.name_row.swatch.visible and m.inspector.name_row.swatch.color.is_equal_approx(Genome.color_of(m.dish.lineage_info(bup))), "a living bup has its picture, in its colour, by its name")
@@ -507,13 +507,13 @@ func _initialize() -> void:
 	TestUtil.check(m.inspector.follow_button.visible and m.inspector.follow_button.text == "Follow", "a selected bup offers a Follow button")
 	m.inspector.follow_button.pressed.emit()
 	TestUtil.check(_in_stage_middle(m, tracked), "Follow centres the view on the bup at once")
-	fake.move_bup(m.dish.row, tracked, Vector2(-120, 80))
+	fake.move_bup(m.dish.handle, tracked, Vector2(-120, 80))
 	await _settle()
 	TestUtil.check(_in_stage_middle(m, tracked) and m.inspector.follow_button.text == "Stop following", "...and the view stays on it as it moves")
 	m.toolbar.zoom_in_button.pressed.emit()
 	TestUtil.check(_in_stage_middle(m, tracked), "...also when zooming")
 	_drag(m, centre, Vector2(30, 0), MOUSE_BUTTON_MIDDLE)
-	fake.move_bup(m.dish.row, tracked, Vector2(100, 100))
+	fake.move_bup(m.dish.handle, tracked, Vector2(100, 100))
 	await _settle()
 	TestUtil.check(m.stage_input.following_id == -1 and not m.camera.position.is_equal_approx(m.dish.bup_world_pos(tracked)), "panning by hand stops following")
 	m.inspector.follow_button.pressed.emit()
@@ -1016,8 +1016,8 @@ func _initialize() -> void:
 	TestUtil.check(m.camera.position.is_equal_approx(cam_erase), "...and a drag with the eraser does not pan")
 	m.toolbar.set_paused(false)
 	for i in Dish.MAX_SOURCES:
-		fake.world_of(m.dish.row).apply({"op": "add_source", "pos": Vector2(i % 50 * 2 - 50, i / 50 * 2 - 20), "rate": 5.0})  # (all within the small dish)
-	fake.touch_world(m.dish.row)
+		fake.world_of(m.dish.handle).apply({"op": "add_source", "pos": Vector2(i % 50 * 2 - 50, i / 50 * 2 - 20), "rate": 5.0})  # (all within the small dish)
+	fake.touch_world(m.dish.handle)
 	await _settle()
 	TestUtil.check(m.dish.sources.size() == Dish.MAX_SOURCES and not m.dish.place_source(m.dish.global_position + Vector2(5, 5), 5.0), "the dish holds at most %d sources" % Dish.MAX_SOURCES)
 	await _clear_sources(m)

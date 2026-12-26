@@ -63,9 +63,9 @@ func _run(dt: float) -> Dictionary:
 	backend.start(PoolLimits.new())
 	var w := WorldClient.new(backend)
 	w.display_ms = 0.0
-	var row := w.add_dish(spec())
+	var handle := w.add_dish(spec())
 	var out := {"ok": false}
-	if not await _until(w, func(s: Snapshot) -> bool: return s.dishes.has(row)):
+	if not await _until(w, func(s: Snapshot) -> bool: return s.dishes.has(handle)):
 		out["note"] = "the dish never appeared (status %s)" % [backend.status()]
 		backend.shutdown()
 		return out
@@ -94,8 +94,8 @@ func _run(dt: float) -> Dictionary:
 	var steps := int(t.get("steps_total", -1))
 	var dropped := float(t.get("dropped_s", -1.0))
 	var r := w.inspect(func(core: SimCore, rows: Dictionary) -> Variant:
-		var ds := core.dstate_row(rows[row])
-		return {"dump": core.canonical_dump(rows[row]), "step": ds.decode_u32(GpuLayout.DS_STEP * 4), "overflow": core.overflow()})
+		var ds := core.dstate_row(rows[handle])
+		return {"dump": core.canonical_dump(rows[handle]), "step": ds.decode_u32(GpuLayout.DS_STEP * 4), "overflow": core.overflow()})
 	while not r.is_done():
 		await process_frame
 	var v: Dictionary = r.value() if r.value() is Dictionary else {}

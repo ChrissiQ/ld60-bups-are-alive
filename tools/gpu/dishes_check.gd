@@ -18,7 +18,7 @@ func _run() -> void:
 	start.spread_founders()
 	var m: Node = TestUtil.game_screen(self, start)
 	for i in 3600:  # (the screen's _ready, its dish and the world's device come a few frames after the script starts)
-		if m.is_node_ready() and m.dish != null and m.dish.row >= 0:
+		if m.is_node_ready() and m.dish != null and m.dish.handle >= 0:
 			break
 		await process_frame
 	for i in 3600:

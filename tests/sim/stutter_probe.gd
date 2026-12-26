@@ -111,7 +111,7 @@ func _run() -> void:
 	var m: Node = TestUtil.game_screen(self, start)
 	for i in 3600:
 		await process_frame
-		if m.is_node_ready() and m.dish != null and m.dish.row >= 0:
+		if m.is_node_ready() and m.dish != null and m.dish.handle >= 0:
 			break
 	for i in 3600:
 		if WorldClient.shared().status().get("ready", false):
@@ -126,7 +126,7 @@ func _run() -> void:
 	for k in (0 if pip else dishes - 1):
 		var d: Dish = m.add_dish(start)
 		for i in 3600:
-			if d != null and d.row >= 0:
+			if d != null and d.handle >= 0:
 				break
 			await process_frame
 		if d != null and not grow:
@@ -484,5 +484,5 @@ func _fill(d: Dish, m: Node, n: int) -> void:
 	spec.stationary_phase = d.game_settings.stationary_phase
 	spec.death_husks = d.game_settings.death_husks
 	spec.plankton_husks = d.game_settings.plankton_husks
-	d.row = WorldClient.shared().add_dish(spec)
+	d.handle = WorldClient.shared().add_dish(spec)
 	d.begin_at(WorldClient.shared().latest().sim_time)

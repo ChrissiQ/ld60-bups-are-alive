@@ -11,8 +11,9 @@ extends RefCounted
 ## blobs) is completed there. A reply that needs only this thread's work (a pipette's, a resize's) is completed by the ResultWorker in order
 ## with the snapshots, and never waits for the family tree.
 ##
-## Rows: the main thread names a dish by its client row (WorldClient hands them out); this thread maps each to the core's row, which the
-## core picks itself, so a refused dish never puts the two out of step. Snapshots, PayloadInfo.row and ViewRequest.row are client rows.
+## Handles and rows: the main thread names a dish by its handle (WorldClient gives them out); this thread maps each to the core's row, which
+## the core picks itself, so a refused dish never puts the two out of step. Snapshots, PayloadInfo.dish and ViewRequest.dish have handles;
+## ViewRequest.row, filled in here, is the core's.
 ##
 ## The loop:
 ##   drain commands (each handled at once: an edit lands at the sim clock when drained); the pipettes whose new dish's grid is ready; the
@@ -31,7 +32,7 @@ extends RefCounted
 ##
 ## Currency: a picture (payload, field, husks, thumbnails) shows the world as of `SimCore.version`, which every change that alters what a
 ## picture shows raises (steps, edits, a dish added, loaded or removed, a pipette, a set field). A picture stays current while its key
-## holds: the same version, the same view row, the edits waiting and, for the field and the steering, the settings
+## holds: the same version, the same dish in view, the edits waiting and, for the field and the steering, the settings
 ## that shape it. A pass made for something else (a question's answer, a camera that moved, the pointer over a bup) makes only the pictures
 ## whose key has changed, so a hover or a pan on a paused world costs the answers and nothing of the pictures. A paced picture (field,
 ## husks, thumbnails) waits for its pace even when stale. The screen's `ViewRequest.fresh` makes the payload again after it let go of its
@@ -41,7 +42,7 @@ extends RefCounted
 ## after a sync, which every publish has done), and `texture_bound` is how the main side tells each texture it used, on which frame and
 ## holding which publish (PayloadInfo.seq, FieldViewInfo.seq), so the core never writes one it may still be reading (SimCore's header).
 
-const KIND_INSPECT := &"inspect"  ## tests and tools: args {call: Callable(core: SimCore, rows: Dictionary client -> core row)}; the reply's value is what it returns
+const KIND_INSPECT := &"inspect"  ## tests and tools: args {call: Callable(core: SimCore, rows: Dictionary handle -> core row)}; the reply's value is what it returns
 const KIND_WORLD_SEED := &"world_seed"  ## args {seed}: the world's seed (new dishes' seeds are drawn from it and their number)
 const KIND_PROBE := &"probe"  ## args {row, points}: the medium at up to GpuLayout.PROBES_MOST points of dish `row` once (WorldClient.probe; SimCore.probe); the reply's value is a PackedFloat32Array, GpuLayout.PROBE_FLOATS a point (empty for a dish that is not running)
 const KIND_IDS_AT := &"ids_at"  ## args {seq, indices}: the ids of the bups at those texels of payload number `seq` (WorldClient.ids_at; SimCore.ids_at); the reply's value is a PackedInt64Array, -1 where unknown
@@ -75,10 +76,10 @@ var _handles := {}  ## kind -> {generation, handles: Array (native handles), wid
 
 # The sim thread's own (nothing else reads or writes them).
 var _core: SimCore = null
-var _dishes := {}  ## client row -> the MappedDish there, in the order they were mapped (`_map`, `_unmap`)
-var _refused := {}  ## client row -> why, for the next snapshot
+var _dishes := {}  ## handle -> the MappedDish there, in the order they were mapped (`_map`, `_unmap`)
+var _refused := {}  ## handle -> why, for the next snapshot
 var _view: ViewRequest = null
-var _view_dirty := false  ## the view's wants, scales or row changed since the last publish (a camera that only moved does not count: the pictures do not depend on it)
+var _view_dirty := false  ## the view's wants, scales or dish changed since the last publish (a camera that only moved does not count: the pictures do not depend on it)
 var _current := {}  ## picture kind ("payload", "field", "husks", "thumbs") -> `_view_key` of what the newest one was made of: a pass of no steps makes only the kinds whose key has changed
 var _picture_tracked := PackedInt64Array()  ## the ids the newest bup picture looked up the places of
 var _passes := 0  ## passes of no steps made, and the ms of the thread they took
@@ -105,7 +106,7 @@ var _last_events: Array = [0, 0]  ## the last iteration's births and deaths
 var _refusal := ""  ## why the iterations are being refused (the memory budget), while they are; "" once one runs
 var _refused_k := 0  ## the steps of the last iteration if it was refused (0: it ran)
 var _retry_msec := -1  ## after a refused iteration of one step: when the next is tried (-1: not waiting to try)
-var _pipettes: Array = []  ## pipettes waiting for their new dish's grid, made on the worker pool: {client, centre, radius, dest, reply, spec, made, task}
+var _pipettes: Array = []  ## pipettes waiting for their new dish's grid, made on the worker pool: {dish_handle, centre, radius, dest, reply, spec, made, task}
 var _tick_usec := 0  ## when the last set_time command was drained
 var _busy_ema := 0.0  ## ms: the iterations' busy time, smoothed
 var _grids := {}  ## the grid a pipette from the main view's dish would give its new dish, made ahead on the worker pool (`_make_grid_ahead`): key (`_grid_key`) -> {task, made}
@@ -115,7 +116,7 @@ var _iterate_usec := 0  ## when the last iteration began
 var _period_ms := 0.0  ## ms between the last two iterations' beginnings (0: not known)
 
 
-## What this thread keeps of one mapped dish: the row's whole entry, made by `_map` and gone with `_unmap`.
+## What this thread keeps of one mapped dish: its whole entry, made by `_map` and gone with `_unmap`.
 class MappedDish:
 	const NEVER_MSEC := -1000000  ## `answered_msec` of a dish whose questions have not been answered since they were asked
 
@@ -363,8 +364,8 @@ func _fits(k: int) -> bool:
 	var slots := 0
 	var bound := 0
 	var delta := maxf(_core.step_length(), governor.delta())  # (the step the next iteration takes, which the core has not been told yet when it grows)
-	for client: int in _dishes:
-		var cr := (_dishes[client] as MappedDish).core_row
+	for dish_handle: int in _dishes:
+		var cr := (_dishes[dish_handle] as MappedDish).core_row
 		var series := SimCore.births_series(_core.count(cr), _core.mass_of(cr), _core.cap_of(cr), k, delta)
 		slots += _align(series[k])
 		for j in k:
@@ -403,15 +404,15 @@ func _iterate(k: int) -> float:
 	plan.questions = _due_questions()
 	plan.view = _view_request()
 	var bursts := {}
-	var before := {}  ## client row -> its world before the window (DishWorld.checkpoint)
-	for client: int in _dishes:
-		var dish := _dishes[client] as MappedDish
+	var before := {}  ## handle -> its world before the window (DishWorld.checkpoint)
+	for dish_handle: int in _dishes:
+		var dish := _dishes[dish_handle] as MappedDish
 		var w := dish.world
-		before[client] = w.checkpoint()
+		before[dish_handle] = w.checkpoint()
 		var ev: Dictionary = w.events(t0, k, d)
 		plan.events[dish.core_row] = ev
 		if (ev["discs"] as PackedFloat64Array).size() > 0 or (ev["husks"] as PackedFloat64Array).size() > 0:
-			bursts[client] = true
+			bursts[dish_handle] = true
 	var start := Time.get_ticks_usec()
 	var res: Dictionary = _core.run(k, d, plan)
 	if _core.failure != "":
@@ -420,8 +421,8 @@ func _iterate(k: int) -> float:
 	var run_ms := (Time.get_ticks_usec() - start) / 1000.0
 	governor.advanced(ran, d, run_ms)
 	if ran == 0:
-		for client: int in before:  # (nothing ran: the window's bursts, releases and arrivals are owed to the next one, as if never asked)
-			(_dishes[client] as MappedDish).world.restore(before[client])
+		for dish_handle: int in before:  # (nothing ran: the window's bursts, releases and arrivals are owed to the next one, as if never asked)
+			(_dishes[dish_handle] as MappedDish).world.restore(before[dish_handle])
 		bursts.clear()
 		var why := "an iteration of %d steps was refused (%s)" % [k, String(res.get("refused", "")) if String(res.get("refused", "")) != "" else "?"]
 		if _refusal == "":
@@ -434,8 +435,8 @@ func _iterate(k: int) -> float:
 		_refusal = ""
 		_refused_k = 0
 	_iterations += 1
-	for client: int in bursts:
-		(_dishes[client] as MappedDish).world_dirty = true
+	for dish_handle: int in bursts:
+		(_dishes[dish_handle] as MappedDish).world_dirty = true
 	var samples: Array = []
 	for i in sampled.size():
 		samples.append([i + 1, t0 + (sampled[i] + 1) * d])
@@ -512,8 +513,8 @@ func _results(steps: int, d: float, t0: float, samples: Array, res: Dictionary, 
 	var rows: Array = []
 	var births := 0
 	var deaths := 0
-	for client: int in _dishes:
-		var dish := _dishes[client] as MappedDish
+	for dish_handle: int in _dishes:
+		var dish := _dishes[dish_handle] as MappedDish
 		var cr := dish.core_row
 		var ds := _core.dstate_row(cr)
 		var count := ds.decode_u32(GpuLayout.DS_COUNT * 4)
@@ -522,7 +523,7 @@ func _results(steps: int, d: float, t0: float, samples: Array, res: Dictionary, 
 		births += ds.decode_u32(GpuLayout.DS_BIRTHS * 4)
 		deaths += ds.decode_u32(GpuLayout.DS_DEATHS * 4)
 		rows.append({
-			"row": client, "core_row": cr, "number": dish.number, "count": count,
+			"row": dish_handle, "core_row": cr, "number": dish.number, "count": count,
 			"clouds": ds.decode_u32(GpuLayout.DS_CLOUD_SLOTS * 4), "husks": ds.decode_u32(GpuLayout.DS_HUSKS * 4),
 			"lost": ds.decode_u32(GpuLayout.DS_BIRTHS_LOST * 4), "extinct": dish.had_bups and count == 0,
 			"fractions": dish.answers.get("fractions", {}),
@@ -536,11 +537,11 @@ func _results(steps: int, d: float, t0: float, samples: Array, res: Dictionary, 
 	_last_events = [births if steps > 0 else 0, deaths if steps > 0 else 0]
 	var readback_ms := (Time.get_ticks_usec() - t_read + int(res.get("read_usec", 0))) / 1000.0
 	var worlds := {}
-	for client: int in _dishes:
-		var dish := _dishes[client] as MappedDish
+	for dish_handle: int in _dishes:
+		var dish := _dishes[dish_handle] as MappedDish
 		var w := dish.world
 		if dish.world_dirty or w.plankton_count() != dish.plankton_seen:
-			worlds[client] = _copy_world(w)
+			worlds[dish_handle] = _copy_world(w)
 			dish.plankton_seen = w.plankton_count()
 		dish.world_dirty = false
 	var refused := _refused
@@ -633,12 +634,12 @@ func _give_bound() -> void:
 ## What the next list publishes: the main view's dish's pictures (null when no dish is in view). The textures the main side has told of
 ## using are given to the core first, so it chooses from the newest.
 func _view_request(quiet := false) -> ViewRequest:
-	if _view == null or not _dishes.has(_view.row):
+	if _view == null or not _dishes.has(_view.dish):
 		_current.clear()
 		return null
 	_give_bound()
 	var now := Time.get_ticks_msec()
-	var dish := _dishes[_view.row] as MappedDish
+	var dish := _dishes[_view.dish] as MappedDish
 	var v := ViewRequest.new()
 	v.row = dish.core_row
 	v.camera = _view.camera
@@ -661,10 +662,10 @@ func _view_request(quiet := false) -> ViewRequest:
 	return v
 
 
-## What the view's picture `kind` is made of now: the dish (its row), the world's version (`SimCore.version`) and, for the field's
+## What the view's picture `kind` is made of now: the dish, the world's version (`SimCore.version`) and, for the field's
 ## pictures, how they are drawn. `pending`: edits are queued, which the next list makes, so the picture it makes is of another version.
 func _view_key(kind: String, pending: bool) -> Array:
-	var key: Array = [_view.row, _core.version, pending]
+	var key: Array = [_view.dish, _core.version, pending]
 	if kind == "field":
 		key.append_array([_view.haze, _view.steer, _view.steer_alpha])
 	return key
@@ -686,7 +687,7 @@ func _is_current(kind: String, check_edits: bool) -> bool:
 ## Whether the screen holds a bup (selected, or pointed out) that the newest bup picture did not look up the place of: its ring is drawn from
 ## the picture's place and length, so a picture is made that has it.
 func _lacks_places() -> bool:
-	var dish: MappedDish = _dishes.get(_view.row)
+	var dish: MappedDish = _dishes.get(_view.dish)
 	if dish == null:
 		return false
 	for id: Variant in dish.questions.get("pinned", []):
@@ -700,7 +701,7 @@ func _lacks_places() -> bool:
 func _take_view(v: ViewRequest) -> bool:
 	var old := _view
 	_view = v
-	if old == null or old.row != v.row or v.fresh:
+	if old == null or old.dish != v.dish or v.fresh:
 		_current.clear()
 		_view_dirty = true
 		return true
@@ -720,7 +721,7 @@ func _take_view(v: ViewRequest) -> bool:
 ## then the last).
 func _published(v: ViewRequest, out: Dictionary, husks: Variant, t0: float, d: float) -> Array:
 	var payloads: Array = []
-	if v == null or _view == null or not _dishes.has(_view.row):
+	if v == null or _view == null or not _dishes.has(_view.dish):
 		_view_dirty = false
 		_owed_msec = -1
 		return payloads
@@ -731,14 +732,14 @@ func _published(v: ViewRequest, out: Dictionary, husks: Variant, t0: float, d: f
 	if v.want_husks:
 		_husk_msec = now
 		if husks != null:
-			_husk_view = {"row": _view.row, "version": int(_husk_view.get("version", 0)) + 1, "transforms": husks}
+			_husk_view = {"dish": _view.dish, "version": int(_husk_view.get("version", 0)) + 1, "transforms": husks}
 	var generation := int((_handles.get("payload", {}) as Dictionary).get("generation", 0))
 	for shot: Dictionary in out.get("shots", []):
 		var q := PayloadInfo.new()
 		q.texture_index = shot["payload"]
 		q.count = shot["count"]
 		q.sim_time = t0 + int(shot["step"]) * d
-		q.row = _view.row
+		q.dish = _view.dish
 		q.generation = generation
 		if cpu_handover:
 			q.bytes = shot["bytes"]
@@ -753,7 +754,7 @@ func _published(v: ViewRequest, out: Dictionary, husks: Variant, t0: float, d: f
 		p.texture_index = out["payload"]
 		p.count = _core.count(v.row)
 		p.sim_time = governor.clock
-		p.row = _view.row
+		p.dish = _view.dish
 		p.generation = generation
 		if cpu_handover:
 			p.bytes = handed["payload"]
@@ -848,14 +849,14 @@ func _take_handles() -> void:
 
 
 ## The questions asked (WorldClient.ask) that are due, at most every ANSWER_MSEC a dish, for the next list (SimCore.answer's form, keyed
-## by client row): the shares ("fractions": name -> [gene, threshold]), the tracked bups' records ("tracked": ids, up to
+## by handle): the shares ("fractions": name -> [gene, threshold]), the tracked bups' records ("tracked": ids, up to
 ## GpuLayout.TRACKED) with the steering at each one's place for its speed and sense range, the field at points ("probes": [x, y, speed,
 ## sense range] each, dish-local) and the nearest husks ("husks": [x, y, reach] each). A dish that asks nothing has no answers.
 func _due_questions() -> Array:
 	var now := Time.get_ticks_msec()
 	var out: Array = []
-	for client: int in _dishes:
-		var dish := _dishes[client] as MappedDish
+	for dish_handle: int in _dishes:
+		var dish := _dishes[dish_handle] as MappedDish
 		var q := dish.questions
 		if q.is_empty():  # (always due: an ask restarts the dish's wait)
 			if not dish.answers.is_empty():
@@ -869,19 +870,19 @@ func _due_questions() -> Array:
 		var places := PackedFloat32Array()
 		for h: Variant in (q.get("husks", []) as Array).slice(0, GpuLayout.HUSK_QUERIES):
 			places.append_array(PackedFloat32Array(h))
-		out.append({"key": client, "row": dish.core_row, "asked_msec": now, "fractions": q.get("fractions", {}),
+		out.append({"key": dish_handle, "row": dish.core_row, "asked_msec": now, "fractions": q.get("fractions", {}),
 			"tracked": PackedInt64Array(q.get("tracked", [])), "probes": probes, "husks": places})
 	return out
 
 
-## The answers the list gave (`answers`: SimCore.run's, by client row) to the questions it was asked: a dish not answered (no set of the
+## The answers the list gave (`answers`: SimCore.run's, by handle) to the questions it was asked: a dish not answered (no set of the
 ## question buffers was left for it) asks again in the next list.
 func _take_answers(questions: Array, answers: Dictionary) -> void:
 	for q: Dictionary in questions:
-		var client: int = q["key"]
-		var dish: MappedDish = _dishes.get(client)
-		if answers.has(client) and dish != null:
-			dish.answers = answers[client]
+		var dish_handle: int = q["key"]
+		var dish: MappedDish = _dishes.get(dish_handle)
+		if answers.has(dish_handle) and dish != null:
+			dish.answers = answers[dish_handle]
 			dish.answered_msec = q["asked_msec"]
 
 
@@ -937,7 +938,7 @@ func _handle(cmd: SimCommand) -> void:
 			if not _take_view(a["view"]):
 				return  # (a camera that only moved: nothing to publish, no pass owed)
 		SimCommand.KIND_ASK:
-			# (a row with no dish is asked only by a dish whose add or thaw was refused, before the refusal reached it: its questions are
+			# (a handle with no dish is asked only by a dish whose add or thaw was refused, before the refusal reached it: its questions are
 			# dropped)
 			var asked: MappedDish = _dishes.get(int(a["row"]))
 			if asked != null:
@@ -982,12 +983,12 @@ func _unsupported(cmd: SimCommand, what: String) -> void:
 		cmd.reply.complete(null, "%s: not a command the simulation thread knows" % what)
 
 
-func _add_dish(client: int, spec: DishSpec) -> void:
+func _add_dish(dish_handle: int, spec: DishSpec) -> void:
 	var cr := _core.add_dish(spec)
 	if cr < 0:
-		_refuse_row(client, _core.errors[-1] if not _core.errors.is_empty() else "no free row")
+		_refuse_dish(dish_handle, _core.errors[-1] if not _core.errors.is_empty() else "no free row")
 		return
-	var dish := _map(client, cr)
+	var dish := _map(dish_handle, cr)
 	dish.world = _new_world(_core.spec_of(cr), spec.world)
 	dish.had_bups = spec.founders.size() > 0
 	if spec.founders.size() > 0:
@@ -1003,33 +1004,33 @@ func _add_dish(client: int, spec: DishSpec) -> void:
 						st.set_custom_name(GpuLayout.id_of(founders, i), BupNames.clean(names[i])))
 
 
-## A dish asked for at client row `client` is refused: the next snapshot says so.
-func _refuse_row(client: int, why: String) -> void:
-	_refused[client] = why
+## The dish asked for under `dish_handle` is refused: the next snapshot says so.
+func _refuse_dish(dish_handle: int, why: String) -> void:
+	_refused[dish_handle] = why
 
 
-## Maps client row `client` to core row `cr`: the row's MappedDish (made if none is there) is given its core row and number, and its
+## Maps the handle `dish_handle` to core row `cr`: its MappedDish (made if none is there) is given its core row and number, and its
 ## world is to go out with the next snapshot. Returns it.
-func _map(client: int, cr: int) -> MappedDish:
-	var dish: MappedDish = _dishes.get(client)
+func _map(dish_handle: int, cr: int) -> MappedDish:
+	var dish: MappedDish = _dishes.get(dish_handle)
 	if dish == null:
 		dish = MappedDish.new()
-		_dishes[client] = dish
+		_dishes[dish_handle] = dish
 	dish.core_row = cr
 	dish.number = _core.spec_of(cr).number
 	dish.world_dirty = true
 	return dish
 
 
-func _unmap(client: int) -> void:
-	_dishes.erase(client)
+func _unmap(dish_handle: int) -> void:
+	_dishes.erase(dish_handle)
 
 
-## The mapped dishes' core rows by client row, in the order they were mapped.
+## The mapped dishes' core rows by handle, in the order they were mapped.
 func _core_rows() -> Dictionary:
 	var out := {}
-	for client: int in _dishes:
-		out[client] = (_dishes[client] as MappedDish).core_row
+	for dish_handle: int in _dishes:
+		out[dish_handle] = (_dishes[dish_handle] as MappedDish).core_row
 	return out
 
 
@@ -1051,13 +1052,13 @@ func _minutes() -> int:
 	return int((governor.clock - _game_began) / 60.0)
 
 
-func _remove_dish(client: int) -> void:
-	var dish: MappedDish = _dishes.get(client)
+func _remove_dish(dish_handle: int) -> void:
+	var dish: MappedDish = _dishes.get(dish_handle)
 	if dish == null:
 		return
 	var number := dish.number
 	var live := _core.remove_dish(dish.core_row)
-	_unmap(client)
+	_unmap(dish_handle)
 	var minutes := _minutes()
 	lineage.push_op(func(st: Object) -> void:
 		if st != null:
@@ -1067,8 +1068,8 @@ func _remove_dish(client: int) -> void:
 ## Freeze: the dish is read whole and leaves the world; then, after the events before it, the lineage worker exports its lineage into the
 ## blob and completes the reply with the blob, and only then releases the dish from the store (the blob is complete once exported, and the
 ## release of a big dish takes about as long as its export). The other dishes and the snapshots go on meanwhile.
-func _freeze(client: int, reply: SimReply) -> void:
-	var dish: MappedDish = _dishes.get(client)
+func _freeze(dish_handle: int, reply: SimReply) -> void:
+	var dish: MappedDish = _dishes.get(dish_handle)
 	if dish == null:
 		if reply != null:
 			reply.complete(null, "no such dish")
@@ -1078,7 +1079,7 @@ func _freeze(client: int, reply: SimReply) -> void:
 	var blob := _core.gather(cr)
 	var live := _core.remove_dish(cr)
 	blob.world = dish.world.save()
-	_unmap(client)
+	_unmap(dish_handle)
 	var minutes := _minutes()
 	lineage.push_op(func(st: Object) -> void:
 		if st != null:
@@ -1094,12 +1095,12 @@ func _freeze(client: int, reply: SimReply) -> void:
 
 ## Thaw or load: the dish comes back at the world's time, and the lineage worker merges its lineage into the store (an idempotent merge).
 ## The dish runs and shows at once; its records reach the store when the lineage worker gets to them.
-func _thaw(client: int, blob: DishBlob) -> void:
+func _thaw(dish_handle: int, blob: DishBlob) -> void:
 	var cr := _core.load_dish(blob)
 	if cr < 0:
-		_refuse_row(client, _core.errors[-1] if not _core.errors.is_empty() else "no free row")
+		_refuse_dish(dish_handle, _core.errors[-1] if not _core.errors.is_empty() else "no free row")
 		return
-	var dish := _map(client, cr)
+	var dish := _map(dish_handle, cr)
 	var w: DishWorld
 	if blob.world.is_empty():
 		w = _new_world(_core.spec_of(cr), {})
@@ -1117,16 +1118,16 @@ func _thaw(client: int, blob: DishBlob) -> void:
 			st.import_bytes(data, watched, live, number))
 
 
-## The pipette's retarget into a new dish like the source, at client row `dest`. The new dish's grid (its landscape takes a while
+## The pipette's retarget into a new dish like the source, under the handle `dest`. The new dish's grid (its landscape takes a while
 ## in script: 135 ms for 100 grid squares across) is the one made ahead for the main view's dish when it is that one (`_make_grid_ahead`), or else
 ## made on the worker pool now while the dishes run on; the retarget is the first thing done once it is ready, between iterations. The reply
 ## ({new_row, number, moved, ids, pass_ms, lineage}) comes from the result worker, before the snapshot of the next iteration; the store gives
 ## the moved bups their new home when the lineage worker gets to it, which `lineage` (its ticket: WorldClient.lineage_has, `moved`) tells. A command
 ## about the source drained before then (a freeze, a trash) is done first.
-func _pipette(client: int, centre: Vector2, radius: float, dest: int, reply: SimReply) -> void:
-	var dish: MappedDish = _dishes.get(client)
+func _pipette(dish_handle: int, centre: Vector2, radius: float, dest: int, reply: SimReply) -> void:
+	var dish: MappedDish = _dishes.get(dish_handle)
 	if dish == null:
-		_refuse_row(dest, "no such dish")
+		_refuse_dish(dest, "no such dish")
 		if reply != null:
 			reply.complete(null, "no such dish")
 		return
@@ -1136,7 +1137,7 @@ func _pipette(client: int, centre: Vector2, radius: float, dest: int, reply: Sim
 	_grids.erase(key)
 	if ahead.is_empty():
 		ahead = _grid_task(spec)
-	_pipettes.append({"client": client, "centre": centre, "radius": radius, "dest": dest, "reply": reply, "spec": spec, "made": ahead["made"], "task": ahead["task"]})
+	_pipettes.append({"dish_handle": dish_handle, "centre": centre, "radius": radius, "dest": dest, "reply": reply, "spec": spec, "made": ahead["made"], "task": ahead["task"]})
 
 
 static func _grid_key(s: DishSpec) -> Array:
@@ -1161,9 +1162,9 @@ func _make_grid_ahead() -> void:
 		if WorkerThreadPool.is_task_completed(_grids[key]["task"]):
 			continue
 		busy = true
-	if busy or _view == null or not _dishes.has(_view.row):
+	if busy or _view == null or not _dishes.has(_view.dish):
 		return
-	var spec := _core.receiver_spec((_dishes[_view.row] as MappedDish).core_row, false)
+	var spec := _core.receiver_spec((_dishes[_view.dish] as MappedDish).core_row, false)
 	var key := _grid_key(spec)
 	for old: Array in _grids.keys():
 		if old != key:
@@ -1178,14 +1179,14 @@ func _finish_pipettes() -> void:
 	while not _pipettes.is_empty() and WorkerThreadPool.is_task_completed(_pipettes[0]["task"]):
 		var p: Dictionary = _pipettes.pop_front()
 		WorkerThreadPool.wait_for_task_completion(p["task"])
-		_retarget(p["client"], p["centre"], p["radius"], p["dest"], p["reply"], p["spec"], p["made"]["grid"])
+		_retarget(p["dish_handle"], p["centre"], p["radius"], p["dest"], p["reply"], p["spec"], p["made"]["grid"])
 		_changed = true
 
 
-func _retarget(client: int, centre: Vector2, radius: float, dest: int, reply: SimReply, spec: DishSpec, grid: DishGrid) -> void:
-	var source: MappedDish = _dishes.get(client)
+func _retarget(dish_handle: int, centre: Vector2, radius: float, dest: int, reply: SimReply, spec: DishSpec, grid: DishGrid) -> void:
+	var source: MappedDish = _dishes.get(dish_handle)
 	if source == null:  # (it left the world while the grid was made)
-		_refuse_row(dest, "no such dish")
+		_refuse_dish(dest, "no such dish")
 		if reply != null:
 			reply.complete(null, "no such dish")
 		return
@@ -1193,7 +1194,7 @@ func _retarget(client: int, centre: Vector2, radius: float, dest: int, reply: Si
 	var res := _core.pipette(source.core_row, centre, radius, spec, grid)
 	var pass_ms := (Time.get_ticks_usec() - t0) / 1000.0
 	if res.is_empty():
-		_refuse_row(dest, _core.errors[-1] if not _core.errors.is_empty() else "the pipette was refused")
+		_refuse_dish(dest, _core.errors[-1] if not _core.errors.is_empty() else "the pipette was refused")
 		if reply != null:
 			reply.complete(null, _refused[dest])
 		return
@@ -1214,8 +1215,8 @@ func _retarget(client: int, centre: Vector2, radius: float, dest: int, reply: Si
 
 
 ## A running dish's settings (`sent`, a DishSpec): the core's spec takes its live settings (SimCore.set_params), and the dish's world its bloom.
-func _set_params(client: int, sent: DishSpec) -> void:
-	var dish: MappedDish = _dishes.get(client)
+func _set_params(dish_handle: int, sent: DishSpec) -> void:
+	var dish: MappedDish = _dishes.get(dish_handle)
 	if dish == null:
 		return
 	_core.set_params(dish.core_row, sent)
@@ -1226,8 +1227,8 @@ func _set_params(client: int, sent: DishSpec) -> void:
 ## when smaller its sources and plankton past the new edge gone; the bups the edge passed died, so their deaths go to the family tree in
 ## event order. The reply: {row, removed}, or an error when the budget refused it (the dish is then as it was); it comes from the result
 ## worker, in order with the snapshots, without waiting for the family tree.
-func _resize(client: int, radius: float, resolution: int, reply: SimReply) -> void:
-	var dish: MappedDish = _dishes.get(client)
+func _resize(dish_handle: int, radius: float, resolution: int, reply: SimReply) -> void:
+	var dish: MappedDish = _dishes.get(dish_handle)
 	if dish == null:
 		if reply != null:
 			reply.complete(null, "no such dish")
@@ -1260,11 +1261,11 @@ func _resize(client: int, radius: float, resolution: int, reply: SimReply) -> vo
 	var removed: int = res["removed"]
 	worker.push_op(func() -> void:
 		if reply != null:
-			reply.complete({"row": client, "removed": removed}))
+			reply.complete({"row": dish_handle, "removed": removed}))
 
 
-func _edit(client: int, e: WorldEdit) -> void:
-	var dish: MappedDish = _dishes.get(client)
+func _edit(dish_handle: int, e: WorldEdit) -> void:
+	var dish: MappedDish = _dishes.get(dish_handle)
 	if dish == null:
 		return
 	if e.is_field_edit():
@@ -1275,13 +1276,13 @@ func _edit(client: int, e: WorldEdit) -> void:
 
 
 ## Every running dish read whole (and kept running), its lineage exported (no claims: the dish runs on) by the lineage worker after the
-## events before it, the blobs in client-row order; the reply comes once the last export is done.
+## events before it, the blobs in the order of their handles; the reply comes once the last export is done.
 func _save_all(reply: SimReply) -> void:
 	var blobs: Array = []
-	var clients: Array = _dishes.keys()
-	clients.sort()
-	for client: int in clients:
-		var dish := _dishes[client] as MappedDish
+	var handles: Array = _dishes.keys()
+	handles.sort()
+	for dish_handle: int in handles:
+		var dish := _dishes[dish_handle] as MappedDish
 		var blob := _core.gather(dish.core_row)
 		blob.world = dish.world.save()
 		var live := _core.live_ids(dish.core_row)

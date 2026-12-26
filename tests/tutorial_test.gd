@@ -66,7 +66,7 @@ func _initialize() -> void:
 			if tour.index > 0 and "bup" in key and "Click" in key:
 				TestUtil.check(m.camera.zoom.x > was_zoom.x, "the step that asks for a click on a bup has the camera close to it (%s, was %s, step %d)" % [m.camera.zoom, was_zoom, tour.index])
 				var fake := WorldClient.shared().backend as FakeWorld
-				var bup_at: Vector2 = m.dish.global_position + fake.place_of(m.dish.row, m._tutorial_bup)
+				var bup_at: Vector2 = m.dish.global_position + fake.place_of(m.dish.handle, m._tutorial_bup)
 				for i in 10:
 					if m.camera.position.distance_to(bup_at) < 0.5:
 						break

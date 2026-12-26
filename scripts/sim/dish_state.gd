@@ -14,17 +14,17 @@ var cloud_count := 0
 var husk_count := 0
 
 
-## Every dish of `states` (row -> DishState) together: {dishes: how many, count: their bups, stats: each of STATS_KEYS but the count
-## averaged over every bup of every dish (a dish counts by its bups; 0 with no bups), extinct: the rows of the dishes that have died out}.
+## Every dish of `states` (handle -> DishState) together: {dishes: how many, count: their bups, stats: each of STATS_KEYS but the count
+## averaged over every bup of every dish (a dish counts by its bups; 0 with no bups), extinct: the handles of the dishes that have died out}.
 ## Worked out once a snapshot, where it is made, so the screen reads it without looking at each dish.
 static func aggregate(states: Dictionary) -> Dictionary:
 	var total := 0.0
 	var sums := {}
 	var extinct: Array[int] = []
-	for row: int in states:
-		var ds: DishState = states[row]
+	for dish: int in states:
+		var ds: DishState = states[dish]
 		if ds.extinct:
-			extinct.append(row)
+			extinct.append(dish)
 		var n := float(ds.count)
 		total += n
 		if n <= 0.0:

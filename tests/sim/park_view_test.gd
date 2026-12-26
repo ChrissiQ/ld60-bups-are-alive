@@ -80,7 +80,7 @@ func _run() -> void:
 			if theirs_ids.has(id):
 				foreign.append(id)
 		var p := view.payload()
-		if p.count > 0 and p.row != a.row:
+		if p.count > 0 and p.dish != a.handle:
 			drew_stale += 1
 	TestUtil.show(foreign.is_empty(), "U no answer names dish 2's bups after dish 1 comes back (%d did: %s)" % [foreign.size(), foreign.slice(0, 5)])
 	TestUtil.show(any_bup == 0, "U no answer names a bup where dish 1 has none (%d did)" % any_bup)

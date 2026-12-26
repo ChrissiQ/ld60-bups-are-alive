@@ -14,7 +14,7 @@ extends SceneTree
 ##    With the Husks layer hidden nothing is looked for.
 ##  - The husks' picture: a list of 3 transforms makes 3 instances drawn in a room of 1,024 (Dish.HUSK_MIN_CAPACITY) (the headless
 ##    renderer keeps no transforms, so where they are is the windowed check's); a list of 2,000 makes a room of 2,048; the quad is the husk's drawn size (3 µm); the layer hidden, none is drawn; a list for
-##    another row is not taken.
+##    another dish is not taken.
 ##  - The probe: an answer of way (0.6, 0.8), chance 0.7, concentration 1e-3, gradient's size 1e-5 reads as (1e-3, 6e-6, 8e-6); the point's
 ##    text says it rises to the south-east (y down: 53 degrees rounds to the eighth "se") by 1.0 x 100 = 100% per 100 µm, not "flat"; a
 ##    size of 0 reads as flat.
@@ -24,7 +24,7 @@ extends SceneTree
 ##    unit's disc is 0.
 ##  - WorldClient.begin_game(123) sends one begin_game command with game_began 123 and first_number 1; begin_game(124, 9) one with first_number 9.
 ##  - The game screen (over FakeWorld) sends begin_game, with its game_began, before its first add_dish. Starting again after the last dish
-##    (dish 3) died out: a remove_dish of its row, then begin_game, then an add_dish of number 1; Main's next number is 2.
+##    (dish 3) died out: a remove_dish of it, then begin_game, then an add_dish of number 1; Main's next number is 2.
 
 
 class Backend:
@@ -65,8 +65,8 @@ func _serve(d: Dish, time: float, answers: Dictionary, worlds := {}, husk_view :
 	ds.number = d.number
 	ds.count = 10
 	ds.husk_count = 5
-	s.dishes[d.row] = ds
-	s.answers[d.row] = answers
+	s.dishes[d.handle] = ds
+	s.answers[d.handle] = answers
 	s.worlds = worlds
 	s.husk_view = husk_view
 	_b.snap = s
@@ -83,7 +83,7 @@ func _run() -> void:
 	root.add_child(d)
 	d.strike(start)
 	await process_frame
-	TestUtil.check(d.row > 0 and d.has_husks(), "the dish is in the world, with husks on")
+	TestUtil.check(d.handle > 0 and d.has_husks(), "the dish is in the world, with husks on")
 	_serve(d, 1000.0, {})
 	_husks(d)
 	_picture(d)
@@ -113,7 +113,7 @@ func _game_starts() -> void:
 	var first_add := kinds.find(SimCommand.KIND_ADD_DISH)
 	var began: Dictionary = fake.calls[begin]["args"] if begin >= 0 else {}
 	TestUtil.check(begin >= 0 and begin < first_add and is_equal_approx(float(began.get("game_began", -1.0)), m.game_began), "the game screen tells the world when the game began (%s) before it asks for its dish (begin %d, add %d)" % [began, begin, first_add])
-	var old_row: int = m.dish.row
+	var old_handle: int = m.dish.handle
 	m._dish_numbers[m.dish] = 3  # (as though dishes 2 and 3 had come and gone, and dish 3 was the last)
 	m.dish.number = 3
 	m._next_dish_number = 4
@@ -125,7 +125,7 @@ func _game_starts() -> void:
 	begin = kinds.find(SimThread.KIND_BEGIN_GAME)
 	var added := kinds.find(SimCommand.KIND_ADD_DISH)
 	var spec: DishSpec = fake.calls[mark + added]["args"]["spec"] if added >= 0 else null
-	TestUtil.check(removed >= 0 and int(fake.calls[mark + removed]["args"]["row"]) == old_row and removed < begin and begin < added, "starting again: the old dish leaves the world, then the game begins, then the new dish is asked for (%s)" % [kinds])
+	TestUtil.check(removed >= 0 and int(fake.calls[mark + removed]["args"]["row"]) == old_handle and removed < begin and begin < added, "starting again: the old dish leaves the world, then the game begins, then the new dish is asked for (%s)" % [kinds])
 	TestUtil.check(spec != null and spec.number == 1 and m._dish_numbers[m.dish] == 1 and m._next_dish_number == 2 and m._labels_given == 1, "starting again numbers the dish 1 (in the world and on screen) and the next 2 (%s, %d)" % [spec.number if spec != null else -1, m._next_dish_number])
 	m.queue_free()
 	await process_frame
@@ -175,18 +175,18 @@ func _picture(d: Dish) -> void:
 	var t := PackedFloat32Array()
 	for k in 3:
 		t.append_array(PackedFloat32Array([1.0, 0.0, 0.0, 10.0 * k, 0.0, 1.0, 0.0, -5.0 * k]))
-	d.drawing.refresh_husks({"row": d.row, "version": 1, "transforms": t})
+	d.drawing.refresh_husks({"dish": d.handle, "version": 1, "transforms": t})
 	var mm := d.drawing.husks_mesh.multimesh
 	TestUtil.check(d.drawing.husks_drawn() == 3 and mm.instance_count == Dish.HUSK_MIN_CAPACITY, "3 husks are drawn (%d of %d)" % [d.drawing.husks_drawn(), mm.instance_count])
 	TestUtil.check((mm.mesh as QuadMesh).size == Vector2.ONE * d.husk_draw_size(), "a husk is drawn at the husk's size (%s)" % (mm.mesh as QuadMesh).size)
 	var many := PackedFloat32Array()
 	many.resize(2000 * 8)
-	d.drawing.refresh_husks({"row": d.row, "version": 2, "transforms": many})
+	d.drawing.refresh_husks({"dish": d.handle, "version": 2, "transforms": many})
 	TestUtil.check(d.drawing.husks_drawn() == 2000 and mm.instance_count == 2048, "2,000 husks fit a room of 2,048 (%d)" % mm.instance_count)
-	d.drawing.refresh_husks({"row": d.row + 1, "version": 3, "transforms": t})
-	TestUtil.check(d.drawing.husks_drawn() == 2000, "another row's list is not taken")
+	d.drawing.refresh_husks({"dish": d.handle + 1, "version": 3, "transforms": t})
+	TestUtil.check(d.drawing.husks_drawn() == 2000, "another dish's list is not taken")
 	d.show_layer(Dish.Layer.HUSKS, false)
-	d.drawing.refresh_husks({"row": d.row, "version": 4, "transforms": t})
+	d.drawing.refresh_husks({"dish": d.handle, "version": 4, "transforms": t})
 	TestUtil.check(d.drawing.husks_drawn() == 0, "with the layer hidden no husk is drawn")
 	d.show_layer(Dish.Layer.HUSKS, true)
 
@@ -209,7 +209,7 @@ func _sources(d: Dish) -> void:
 	copy.version = 7
 	copy.time = 1000.0
 	copy.sources = [{"id": 1, "pos": Vector2(20.0, 0.0), "rate": 6.0, "emitted": 100.0}]
-	_serve(d, 1000.0, {}, {d.row: copy})
+	_serve(d, 1000.0, {}, {d.handle: copy})
 	TestUtil.check(d.sources.size() == 1 and is_equal_approx(d.source_details(d.sources[0])["emitted"], 100.0), "a source's release so far is the copy's")
 	_serve(d, 1120.0, {})
 	TestUtil.check(is_equal_approx(d.source_details(d.sources[0])["emitted"], 112.0), "two minutes later it has released its rate's worth more (%.2f)" % d.source_details(d.sources[0])["emitted"])

@@ -375,7 +375,7 @@ func draw_into(camera: Rect2, pixel_um: float, target: RID, capacity: int, multi
 	var dens := density_ready()
 	var mode := 1 if dens else 0
 	var den_size := Vector2i(maxi(ceili(camera.size.x / pixel_um - 0.001), 1), maxi(ceili(camera.size.y / pixel_um - 0.001), 1)) if dens else Vector2i.ZERO
-	var view_key := [camera, pixel_um, _payload.row, _imports["payload"]["generation"], mode]
+	var view_key := [camera, pixel_um, _payload.dish, _imports["payload"]["generation"], mode]
 	var slots := count
 	# (the last count is used while the bups have not grown by more than the half it is rounded up by: a burst of births draws them all)
 	if not _visible.is_empty() and _visible["key"] == view_key and count - int(_visible["bups"]) <= int(_visible["count"]) / 2:

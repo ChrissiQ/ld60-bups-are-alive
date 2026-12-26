@@ -213,7 +213,7 @@ func refresh(delta: float) -> void:
 
 ## The picture of a dish as the atlas last had it (an image of its tile), or null when there is none (a headless run draws nothing).
 func picture_of(dish: Dish) -> Image:
-	return _atlas.picture(dish.row) if dish != null else null
+	return _atlas.picture(dish.handle) if dish != null else null
 
 
 ## The dishes came or went: the count, whether the strip shows, the tabs' width and which are made.
@@ -280,7 +280,7 @@ func _bind(tab: Button, i: int) -> void:
 	tab.custom_minimum_size.x = _tab_width
 	var thumb := tab.icon as DishThumb
 	thumb.atlas = _atlas.texture()
-	thumb.region = _atlas.region(dish.row)
+	thumb.region = _atlas.region(dish.handle)
 	tab.set_pressed_no_signal(dish == _lit)
 	tab.queue_redraw()
 

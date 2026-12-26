@@ -111,7 +111,7 @@ func _start() -> StartConditions:
 
 func _run() -> void:
 	for i in 3600:  # (the script starts before the autoloads are ready: the screen's _ready, and its dish, come a few frames later)
-		if main == null or (main.is_node_ready() and main.dish != null and main.dish.row >= 0):
+		if main == null or (main.is_node_ready() and main.dish != null and main.dish.handle >= 0):
 			break
 		await process_frame
 	var w := WorldClient.shared()
@@ -193,18 +193,18 @@ func settle() -> void:
 
 
 func gather(d: Dish) -> DishBlob:
-	var row := d.row
-	return await inspect(func(core: SimCore, rows: Dictionary) -> DishBlob: return core.gather(rows[row]) if rows.has(row) else null)
+	var handle := d.handle
+	return await inspect(func(core: SimCore, rows: Dictionary) -> DishBlob: return core.gather(rows[handle]) if rows.has(handle) else null)
 
 
 func dstate(d: Dish) -> PackedByteArray:
-	var row := d.row
-	return await inspect(func(core: SimCore, rows: Dictionary) -> PackedByteArray: return core.dstate_row(rows[row]) if rows.has(row) else PackedByteArray())
+	var handle := d.handle
+	return await inspect(func(core: SimCore, rows: Dictionary) -> PackedByteArray: return core.dstate_row(rows[handle]) if rows.has(handle) else PackedByteArray())
 
 
 func live_ids(d: Dish) -> Array:
-	var row := d.row
-	var ids: PackedInt64Array = await inspect(func(core: SimCore, rows: Dictionary) -> PackedInt64Array: return core.live_ids(rows[row]) if rows.has(row) else PackedInt64Array())
+	var handle := d.handle
+	var ids: PackedInt64Array = await inspect(func(core: SimCore, rows: Dictionary) -> PackedInt64Array: return core.live_ids(rows[handle]) if rows.has(handle) else PackedInt64Array())
 	var out := Array(ids)
 	out.sort()
 	return out
@@ -419,7 +419,7 @@ func _pipettes(source: Dish) -> void:
 		holds_before[id] = store.holds(id)
 	var records_before: int = store.record_count()
 
-	var source_row := source.row
+	var source_handle := source.handle
 	main._answer_old_dish("freeze")
 	for i in 600:
 		if not main.freezer_shelf.entries.is_empty() and not main._waits(main.freezer_shelf.entries[0]):
@@ -428,7 +428,7 @@ func _pipettes(source: Dish) -> void:
 	pause()
 	await settle()
 	TestUtil.show(main.dishes.all(func(dd: Dish) -> bool: return dd.number != source_number) and main.freezer_shelf.entries.size() == 1 and _same_chains(store, receiver_chains) == 0, "frozen, the source left the running dishes; the receiver's chains unchanged")
-	var pool_rows: Array = await inspect(func(core: SimCore, rows: Dictionary) -> Array: return [rows.has(source_row), core.running_rows().size()])
+	var pool_rows: Array = await inspect(func(core: SimCore, rows: Dictionary) -> Array: return [rows.has(source_handle), core.running_rows().size()])
 	TestUtil.show(not pool_rows[0] and pool_rows[1] == main.dishes.size(), "the frozen dish's row left the pool (still mapped %s; %d dishes run in the pool, %d on the screen)" % [pool_rows[0], pool_rows[1], main.dishes.size()])
 	var entry: Dictionary = main.freezer_shelf.entries[0]
 	main.thaw(entry)

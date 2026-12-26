@@ -3,7 +3,8 @@ extends RefCounted
 ## What the main view wants published: the dish in it, its camera (dish-local), the scale, and whether the field's
 ## pictures, its husks and the thumbnails are wanted this time. `steer` is the selected swimmer's speed and sense range for the steering picture.
 
-var row := -1
+var dish := -1  ## the handle of the dish in view (WorldClient.set_view)
+var row := -1  ## the core's row for it, which the sim thread fills in for SimCore
 var camera := Rect2()
 var pixel_um := 1.0
 var want_payload := true  ## the bups' picture is wanted (false: only what the other wants say, as when the one the view holds is still the dish's)

@@ -37,10 +37,10 @@ func _run() -> void:
 
 ## The source's [emitted units, energy its emitter keeps] from its DishWorld on the sim thread.
 func _count(d: Dish) -> Array:
-	var row := d.row
+	var handle := d.handle
 	var thread: Variant = g.world.backend.get("thread")
 	return await g.inspect(func(_core: SimCore, _rows: Dictionary) -> Array:
-		var dish: Variant = thread._dishes.get(row)
+		var dish: Variant = thread._dishes.get(handle)
 		var w: DishWorld = dish.world if dish != null else null
 		if w == null or w._sources.is_empty():
 			return [0.0, 0.0]

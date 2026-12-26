@@ -53,7 +53,7 @@ func _run() -> void:
 	var at: Array = []
 	for i in 6:
 		at.append(Vector2(i * 4.0, 0.0))
-	fake.add_bups(home.row, at)
+	fake.add_bups(home.handle, at)
 	await process_frame
 	m.pipette(home.global_position + Vector2(8.0, 0.0), 30.0)
 	m.set_main_dish(other)
@@ -67,7 +67,7 @@ func _run() -> void:
 	m._answer_old_dish("keep")
 	# The same pipette with the player still on the dish it was made in: the view follows the bups.
 	m.set_main_dish(home)
-	fake.add_bups(home.row, at)
+	fake.add_bups(home.handle, at)
 	await process_frame
 	m.pipette(home.global_position + Vector2(8.0, 0.0), 30.0)
 	for i in 8:
@@ -78,7 +78,7 @@ func _run() -> void:
 	# A dish out of view that dies out.
 	m.set_main_dish(home)
 	var dying: Dish = m.dishes.filter(func(d: Dish) -> bool: return d != home)[0]
-	fake.kill(dying.row)
+	fake.kill(dying.handle)
 	for i in 8:
 		await process_frame
 	TestUtil.check(m._extinct_queue.has(dying) and m.paused and m.banner.text == Strings.t("hud.banner_dish_extinct", [m._dish_numbers[dying]]), "a dish out of view that dies out pauses the game and says which")
@@ -90,7 +90,7 @@ func _run() -> void:
 
 	# The dish in view dying out is the one shown, and its neighbour comes into view when play resumes.
 	var before: int = m.dishes.size()
-	fake.kill(home.row)
+	fake.kill(home.handle)
 	for i in 8:
 		await process_frame
 	TestUtil.check(m._extinct_queue.has(home) and m.dish == home and m.paused, "the dish in view dying out is the one shown")

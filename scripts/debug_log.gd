@@ -154,9 +154,9 @@ static func backend(dish: Dish) -> Dictionary:
 ## The births this dish has had refused at the pool's edge, as the newest snapshot counts them (-1: the dish is not in the world).
 static func _births_refused(dish: Dish) -> int:
 	var world := WorldClient.shared()
-	if world == null or dish.row < 0:
+	if world == null or dish.handle < 0:
 		return -1
-	var state: DishState = world.latest().dishes.get(dish.row)
+	var state: DishState = world.latest().dishes.get(dish.handle)
 	return state.overflow if state != null else -1
 
 
@@ -174,7 +174,7 @@ static func _draw_slots(dish: Dish) -> Dictionary:
 ## (`Dish.nutrient_reading`) follows one point and answers a frame later, so it cannot read many points at once.
 static func read_medium(dish: Dish, tree: SceneTree) -> Dictionary:
 	var world := WorldClient.shared()
-	if dish == null or dish.row < 0 or world == null:
+	if dish == null or dish.handle < 0 or world == null:
 		return {}
 	var points := PackedVector2Array()
 	for fraction: float in RIM_FRACTIONS:
@@ -188,7 +188,7 @@ static func read_medium(dish: Dish, tree: SceneTree) -> Dictionary:
 		var asked := PackedFloat32Array()
 		for p in points.slice(first, first + GpuLayout.PROBES_MOST):
 			asked.append_array([p.x, p.y, Dish.PROBE_SPEED, Dish.PROBE_SENSE])
-		replies.append(world.probe(dish.row, asked))
+		replies.append(world.probe(dish.handle, asked))
 	for i in MEDIUM_WAIT_FRAMES:
 		if replies.all(func(r: SimReply) -> bool: return r.is_done()):
 			break

@@ -105,7 +105,7 @@ func _run() -> void:
 		count = int(m.MAX_DISHES)
 	for i in 3600:
 		await process_frame
-		if m.is_node_ready() and m.dish != null and m.dish.row >= 0:
+		if m.is_node_ready() and m.dish != null and m.dish.handle >= 0:
 			break
 	for i in 3600:
 		if WorldClient.shared().status().get("ready", false):
@@ -120,14 +120,14 @@ func _run() -> void:
 		_fill(m.dish, m, 100000, _perf.DISH_45MM)
 		for i in 3600:
 			await process_frame
-			if m.dish._state != null and m.dish.row >= 0:
+			if m.dish._state != null and m.dish.handle >= 0:
 				break
 	if gate_ab:
 		count = 1 if scenario == "A" else 7
 		_fill(m.dish, m, big_bups, _perf.DISH_90MM)
 		for i in 3600:
 			await process_frame
-			if m.dish._state != null and m.dish.row >= 0:
+			if m.dish._state != null and m.dish.handle >= 0:
 				break
 		var small := StartConditions.new()
 		small.bups = 4
@@ -142,7 +142,7 @@ func _run() -> void:
 			if d == null:
 				break
 			for i in 3600:
-				if d.row >= 0:
+				if d.handle >= 0:
 					break
 				await process_frame
 			_fill(d, m, 12000, _perf.DISH_45MM)
@@ -244,5 +244,5 @@ func _fill(d: Dish, m: Node, n: int, radius: float) -> void:
 	spec.stationary_phase = d.game_settings.stationary_phase
 	spec.death_husks = d.game_settings.death_husks
 	spec.plankton_husks = d.game_settings.plankton_husks
-	d.row = WorldClient.shared().add_dish(spec)
+	d.handle = WorldClient.shared().add_dish(spec)
 	d.begin_at(WorldClient.shared().latest().sim_time)

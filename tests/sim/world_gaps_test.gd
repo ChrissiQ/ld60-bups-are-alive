@@ -397,7 +397,7 @@ func _through_thread() -> void:
 	src.amount = 6.0
 	thread.submit(SimCommand.new(SimCommand.KIND_EDIT_WORLD, {"row": 0, "edit": src}))
 	var v := ViewRequest.new()
-	v.row = 0
+	v.dish = 0
 	v.camera = Rect2(-3000.0, -3000.0, 6000.0, 6000.0)
 	v.pixel_um = 6.0
 	v.want_field_view = true
@@ -424,7 +424,7 @@ func _through_thread() -> void:
 				if not index_seqs.has(fv.steer_index):
 					index_seqs[fv.steer_index] = {}
 				index_seqs[fv.steer_index][fv.steer_seq] = true
-		if not snap.husk_view.is_empty() and int(snap.husk_view["row"]) == 0:
+		if not snap.husk_view.is_empty() and int(snap.husk_view["dish"]) == 0:
 			husks_seen[0] = (snap.husk_view["transforms"] as PackedFloat32Array).size() / 8
 	_frames(thread, 150, 60.0, false, tell)
 	var reused := index_seqs.values().any(func(s: Dictionary) -> bool: return s.size() >= 2)
@@ -464,7 +464,7 @@ func _husks_at_speed() -> void:
 	var out := {}
 	for wanted in [false, true]:
 		var v := ViewRequest.new()
-		v.row = 0
+		v.dish = 0
 		v.camera = Rect2(-45000.0, -45000.0, 90000.0, 90000.0)
 		v.pixel_um = 90.0
 		v.want_husks = wanted

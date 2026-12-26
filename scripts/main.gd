@@ -95,8 +95,8 @@ var _old_dish: Dish  ## the dish a pipette took bups from, while the question ab
 var _pipette_pending := {}  ## a pipette waiting for the simulation's answer: {reply, source}
 var _thawing := {}  ## Dish -> its freezer entry: an unfrozen dish the simulation has not shown yet (its entry stays in the freezer until it has; a refusal puts it back as it was)
 var _freezing: Array[Dictionary] = []  ## the freezer entries whose freeze the simulation has not answered yet (the dishes are out of the world; their rows say "freezing")
-var _by_row := {}  ## world row -> the running dish in it (`_dish_in_row`)
-var _by_row_count := -1  ## how many dishes ran when `_by_row` was made
+var _by_handle := {}  ## handle -> the running dish it names (`_dish_of`)
+var _by_handle_count := -1  ## how many dishes ran when `_by_handle` was made
 var _to_record: Array = []  ## parked dishes holding history samples not yet recorded, oldest first (`_record_parked_history`; untyped: one may be freed meanwhile)
 var _save_pending: SimReply = null  ## a save waiting for the simulation's dishes (the goal's: the quit save waits for them instead)
 var _left_empty: Dish = null  ## the last running dish, empty while dishes are frozen: the game cannot be played until an unfrozen dish takes its place (`_leave_empty`)
@@ -426,7 +426,7 @@ func _set_paused(is_paused: bool) -> void:
 func save_game(now := true) -> void:
 	if free_mode:
 		return
-	if not dishes.any(func(d: Dish) -> bool: return d.population() > 0 and d.row >= 0) and freezer_shelf.entries.is_empty():
+	if not dishes.any(func(d: Dish) -> bool: return d.population() > 0 and d.handle >= 0) and freezer_shelf.entries.is_empty():
 		return
 	var reply := WorldClient.shared().save_all()
 	if now:
@@ -624,7 +624,7 @@ func debug_state() -> Dictionary:
 		"world_time": world_time(),
 		"game_time": world_time() - game_began,
 		"waiting_for_sim": holds.stills_world(),
-		"dishes": dishes.map(func(d: Dish) -> Dictionary: return {"number": _dish_numbers[d], "world_number": d.number, "bups": d.population(), "time": d.time, "history_origin": d.history.origin, "row": d.row, "husks": d.husk_count()}),
+		"dishes": dishes.map(func(d: Dish) -> Dictionary: return {"number": _dish_numbers[d], "world_number": d.number, "bups": d.population(), "time": d.time, "history_origin": d.history.origin, "row": d.handle, "husks": d.husk_count()}),
 		"freezer": freezer_shelf.entries.map(func(entry: Dictionary) -> Dictionary: return {"number": entry["label"], "world_number": entry["number"], "bups": entry["bups"], "frozen_at": entry["data"].get("time", 0.0)}),
 	}
 
@@ -765,21 +765,21 @@ func _finish_replies() -> void:
 ## place of the last running dish if that one had died out).
 func _on_snapshot(snap: Snapshot) -> void:
 	var due := {}  # (the parked dishes hear only what they must not miss: new history samples, a new copy of their world, dying out)
-	for row: int in snap.history:
-		if not (snap.history[row] as Array).is_empty():
-			due[row] = true
-	for row: int in snap.worlds:
-		due[row] = true
-	for row: int in snap.totals.get("extinct", []):
-		due[row] = true
-	for row: int in due:
-		var d := _dish_in_row(row)
+	for handle: int in snap.history:
+		if not (snap.history[handle] as Array).is_empty():
+			due[handle] = true
+	for handle: int in snap.worlds:
+		due[handle] = true
+	for handle: int in snap.totals.get("extinct", []):
+		due[handle] = true
+	for handle: int in due:
+		var d := _dish_of(handle)
 		if d != null and d.is_parked():
 			var had := d.has_unrecorded()
 			if d.take_parked(snap) and not had:
 				_to_record.append(d)
 	for d: Dish in _thawing.keys():
-		if snap.dishes.has(d.row):
+		if snap.dishes.has(d.handle):
 			_thawed(d)
 
 
@@ -799,17 +799,17 @@ func _record_parked_history() -> void:
 		_to_record = _to_record.slice(k)
 
 
-## The running dish in world row `row` (null: none). The table is made again after a dish came, went or lost its row (`_by_row_count` -1),
-## and when a dish it has is in another row now.
-func _dish_in_row(row: int) -> Dish:
-	var found: Variant = _by_row.get(row)  # (untyped: a dish freed since the table was made is no Dish)
-	if _by_row_count != dishes.size() or (found != null and (not is_instance_valid(found) or (found as Dish).row != row)):
-		_by_row.clear()
-		_by_row_count = dishes.size()
+## The running dish named `handle` (null: none). The table is made again after a dish came, went or lost its handle (`_by_handle_count` -1),
+## and when a dish it has goes by another handle now.
+func _dish_of(handle: int) -> Dish:
+	var found: Variant = _by_handle.get(handle)  # (untyped: a dish freed since the table was made is no Dish)
+	if _by_handle_count != dishes.size() or (found != null and (not is_instance_valid(found) or (found as Dish).handle != handle)):
+		_by_handle.clear()
+		_by_handle_count = dishes.size()
 		for each in dishes:
-			if each.row >= 0:
-				_by_row[each.row] = each
-		found = _by_row.get(row)
+			if each.handle >= 0:
+				_by_handle[each.handle] = each
+		found = _by_handle.get(handle)
 	return found
 
 
@@ -832,7 +832,7 @@ func _on_refused(d: Dish) -> void:
 	if thawed:
 		(_thawing[d] as Dictionary).erase("thawing")
 		_thawing.erase(d)
-	_by_row_count = -1  # (the rows' table is made again)
+	_by_handle_count = -1  # (the handles' table is made again)
 	if not thawed and _dish_numbers.get(d, 0) == _labels_given:
 		_labels_given -= 1  # (the newest number goes back to be handed out again: a dish the world never ran leaves no gap in the numbers)
 	if dishes.has(d) and dishes.size() > 1:
@@ -939,7 +939,7 @@ func _register_dish(d: Dish, label := -1) -> void:
 	if label < 0:
 		label = _take_label()
 	dishes.append(d)
-	_by_row_count = -1  # (the rows' table is made again)
+	_by_handle_count = -1  # (the handles' table is made again)
 	_dish_numbers[d] = label
 	_label_of[d.number] = label
 	if d != dish:
@@ -1051,7 +1051,7 @@ func _remove_dish(d: Dish) -> void:
 	if d == dish:
 		set_main_dish(_neighbour(d))
 	dishes.erase(d)
-	_by_row_count = -1  # (the rows' table is made again)
+	_by_handle_count = -1  # (the handles' table is made again)
 	_dish_numbers.erase(d)
 	_extinct_queue.erase(d)
 	if _thawing.has(d):

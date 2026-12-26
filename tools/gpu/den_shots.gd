@@ -60,7 +60,7 @@ func _run() -> void:
 	var t0 := Time.get_ticks_msec()
 	for i in 6000:
 		await process_frame
-		if m.is_node_ready() and m.dish != null and m.dish.row >= 0 and i > 5:
+		if m.is_node_ready() and m.dish != null and m.dish.handle >= 0 and i > 5:
 			break
 	m.toolbar.set_paused(true)
 	while Time.get_ticks_msec() - t0 < WAIT_MSEC:

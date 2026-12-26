@@ -51,9 +51,9 @@ func _run() -> void:
 
 
 func _on_snapshot(snap: Snapshot) -> void:
-	if dish == null or dish.row < 0:
+	if dish == null or dish.handle < 0:
 		return
-	for s: Dictionary in snap.history.get(dish.row, []):
+	for s: Dictionary in snap.history.get(dish.handle, []):
 		if times.is_empty() or float(s["time"]) > float(times[-1]):
 			times.append(float(s["time"]))
 

@@ -15,8 +15,8 @@ extends SceneTree
 ##    by freeze is not returned by the next three add_dish, and the dish's ask is let go; a freeze's reply is done at once (null); a
 ##    pipette reserves a number of its own; set_time, ask and set_view send nothing back; `poll` emits nothing for the stub's empty
 ##    snapshot.
-##  - WorldClient on FakeSimBackend: the commands reach the backend in call order with their kinds and arguments (add_dish's row and a
-##    copy of its spec; set_time's speed, pause and frame; ask's questions; set_view's row); a reply scripted at 2 frames is done after
+##  - WorldClient on FakeSimBackend: the commands reach the backend in call order with their kinds and arguments (add_dish's handle and a
+##    copy of its spec; set_time's speed, pause and frame; ask's questions; set_view's handle); a reply scripted at 2 frames is done after
 ##    2 ticks; a served snapshot with seq 1 is emitted once by `poll`, and a refused dish's number is freed, emitted, and never given out
 ##    again. A refusal carried again by a later snapshot (the worker carries one until a snapshot with it is acknowledged) is emitted
 ##    once, and one of a dish already removed is not emitted; neither lets another dish's number go.
@@ -145,9 +145,9 @@ func _client_on_stub() -> void:
 	handed = [w.add_dish(DishSpec.new()), w.add_dish(DishSpec.new()), w.add_dish(DishSpec.new())]
 	TestUtil.check(not handed.has(b) and not w._asked.has(b), "a number given back by freeze is never given out again, and its ask is let go (got %s)" % [handed])
 	var live: int = handed[2]
-	var before := w.rows()
+	var before := w.handles()
 	var pr := w.pipette(live, Vector2.ZERO, 100.0)
-	TestUtil.check(pr.is_done() and w.rows().size() == before.size() + 1, "a pipette reserves a number of its own (rows %s -> %s)" % [before, w.rows()])
+	TestUtil.check(pr.is_done() and w.handles().size() == before.size() + 1, "a pipette reserves a number of its own (%s -> %s)" % [before, w.handles()])
 	w.set_view(live, ViewRequest.new())
 	w.poll()
 	TestUtil.check(emitted[0] == 0, "poll emits nothing for the stub's empty snapshot")
@@ -158,24 +158,24 @@ func _client_on_fake() -> void:
 	var w := WorldClient.new(fake)
 	var spec := DishSpec.new()
 	spec.number = 4
-	var row := w.add_dish(spec)
+	var handle := w.add_dish(spec)
 	spec.number = 5
 	w.set_time(2.0, false, 0.016)
-	w.ask(row, {"fractions": {"fast": ["speed", 30.0]}})
+	w.ask(handle, {"fractions": {"fast": ["speed", 30.0]}})
 	var view := ViewRequest.new()
 	view.pixel_um = 3.0
-	w.set_view(row, view)
+	w.set_view(handle, view)
 	var kinds := fake.calls.map(func(c: Dictionary) -> StringName: return c["kind"])
 	TestUtil.check(kinds == [SimCommand.KIND_ADD_DISH, SimCommand.KIND_SET_TIME, SimCommand.KIND_ASK, SimCommand.KIND_SET_VIEW], "commands in call order (got %s)" % [kinds])
 	var add: Dictionary = fake.calls[0]["args"]
-	TestUtil.check(add["row"] == row and (add["spec"] as DishSpec).number == 4, "add_dish sends its row and a copy of its spec")
+	TestUtil.check(add["row"] == handle and (add["spec"] as DishSpec).number == 4, "add_dish sends its handle and a copy of its spec")
 	var st: Dictionary = fake.calls[1]["args"]
 	TestUtil.check(st["speed"] == 2.0 and st["paused"] == false and st["real_dt"] == 0.016, "set_time's speed, pause and frame")
 	TestUtil.check(fake.calls[2]["args"]["questions"]["fractions"]["fast"] == ["speed", 30.0], "ask's questions")
 	var sv: Dictionary = fake.calls[3]["args"]
-	TestUtil.check(sv["row"] == row and (sv["view"] as ViewRequest).row == row and (sv["view"] as ViewRequest).pixel_um == 3.0, "set_view's row and view")
+	TestUtil.check(sv["row"] == handle and (sv["view"] as ViewRequest).dish == handle and (sv["view"] as ViewRequest).pixel_um == 3.0, "set_view's handle and view")
 	fake.script_reply(SimCommand.KIND_FREEZE, "blob", 2)
-	var r := w.freeze(row)
+	var r := w.freeze(handle)
 	fake.tick()
 	var after_one := r.is_done()
 	fake.tick()
@@ -193,22 +193,22 @@ func _client_on_fake() -> void:
 	w.poll()
 	w.poll()
 	TestUtil.check(emitted == [1], "a new snapshot is emitted once (got %s)" % [emitted])
-	TestUtil.check(gone == [[again, "no room"]] and not w.rows().has(again), "a refused dish's row is freed and emitted")
+	TestUtil.check(gone == [[again, "no room"]] and not w.handles().has(again), "a refused dish's handle is freed and emitted")
 	var handed := [w.add_dish(DishSpec.new()), w.add_dish(DishSpec.new()), w.add_dish(DishSpec.new())]
 	TestUtil.check(not handed.has(again) and not w._asked.has(again), "a number given back by a refusal is never given out again, and its ask is let go (got %s)" % [handed])
-	var refused_row := w.add_dish(DishSpec.new())
+	var refused_handle := w.add_dish(DishSpec.new())
 	snap = Snapshot.new()
 	snap.seq = 2
-	snap.refused = {refused_row: "no room"}
+	snap.refused = {refused_handle: "no room"}
 	fake.serve(snap)
 	w.poll()
 	var live := w.add_dish(DishSpec.new())
 	snap = Snapshot.new()
 	snap.seq = 3
-	snap.refused = {refused_row: "no room"}  # (not yet acknowledged: carried again)
+	snap.refused = {refused_handle: "no room"}  # (not yet acknowledged: carried again)
 	fake.serve(snap)
 	w.poll()
-	TestUtil.check(gone == [[again, "no room"], [refused_row, "no room"]] and w.rows().has(live), "a refusal carried by two snapshots is emitted once (refusals %s)" % [gone])
+	TestUtil.check(gone == [[again, "no room"], [refused_handle, "no room"]] and w.handles().has(live), "a refusal carried by two snapshots is emitted once (refusals %s)" % [gone])
 	var removed := w.add_dish(DishSpec.new())
 	w.remove_dish(removed)
 	gone.clear()
@@ -217,14 +217,14 @@ func _client_on_fake() -> void:
 	snap.refused = {removed: "no room"}
 	fake.serve(snap)
 	w.poll()
-	TestUtil.check(gone.is_empty() and w.rows().has(live), "a refusal of a dish already removed is not emitted (refusals %s)" % [gone])
+	TestUtil.check(gone.is_empty() and w.handles().has(live), "a refusal of a dish already removed is not emitted (refusals %s)" % [gone])
 	snap = Snapshot.new()
 	snap.seq = 5
 	for s in [1, 2]:
 		var p := PayloadInfo.new()
 		p.seq = s
 		p.sim_time = 20.0 * s
-		p.row = row
+		p.dish = handle
 		snap.payloads.append(p)
 	fake.serve(snap)
 	for i in 4:

@@ -66,9 +66,9 @@ func _run() -> void:
 
 ## Husks put into the dish as its world's events of one step (rows: step, x, y, energy), run on the sim thread.
 func _put(rows: PackedFloat64Array) -> void:
-	var row := dish.row
+	var handle := dish.handle
 	await g.inspect(func(core: SimCore, map: Dictionary) -> int:
 		var plan := IterationPlan.new()
-		plan.events = {map[row]: {"discs": PackedFloat64Array(), "husks": rows, "puffs": PackedFloat64Array(), "deposits": PackedFloat64Array()}}
+		plan.events = {map[handle]: {"discs": PackedFloat64Array(), "husks": rows, "puffs": PackedFloat64Array(), "deposits": PackedFloat64Array()}}
 		core.run(1, Governor.MAX_STEP, plan)
 		return 0)

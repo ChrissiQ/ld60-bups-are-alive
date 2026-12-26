@@ -29,9 +29,9 @@ var _acked := 0
 
 ## Worker-thread state.
 var _seq := 0
-var _history := {}  ## row -> Array of {time, stats, seq}
-var _worlds := {}  ## row -> [DishWorldCopy, seq]
-var _refused := {}  ## row -> [why, seq]
+var _history := {}  ## dish -> Array of {time, stats, seq}
+var _worlds := {}  ## dish -> [DishWorldCopy, seq]
+var _refused := {}  ## dish -> [why, seq]
 var _payloads: Array = []  ## [PayloadInfo, seq] of each publish not yet acknowledged, oldest first
 var _payload_seq := -1  ## the publish last listed
 
@@ -147,7 +147,7 @@ func _iteration(item: Dictionary) -> void:
 	snap.lineage_ticket = int(item.get("lineage_ticket", 0))
 	var stats: PackedByteArray = item["stats"]
 	for r: Dictionary in item["rows"]:
-		var row: int = r["row"]
+		var dish: int = r["row"]
 		var ds := DishState.new()
 		ds.number = r["number"]
 		ds.count = r["count"]
@@ -158,24 +158,24 @@ func _iteration(item: Dictionary) -> void:
 		ds.overflow = r["lost"]
 		ds.cloud_count = r["clouds"]
 		ds.husk_count = r["husks"]
-		snap.dishes[row] = ds
-		snap.answers[row] = r.get("answers", {"tracked": {}, "steer": {}, "probes": PackedFloat32Array(), "husks": []})
+		snap.dishes[dish] = ds
+		snap.answers[dish] = r.get("answers", {"tracked": {}, "steer": {}, "probes": PackedFloat32Array(), "husks": []})
 		for s: Array in item["samples"]:
-			if not _history.has(row):
-				_history[row] = []
-			_history[row].append({"time": s[1], "stats": stats_at(stats, r["core_row"], s[0]), "seq": _seq})
+			if not _history.has(dish):
+				_history[dish] = []
+			_history[dish].append({"time": s[1], "stats": stats_at(stats, r["core_row"], s[0]), "seq": _seq})
 	var worlds: Dictionary = item["worlds"]
-	for row: int in worlds:
-		_worlds[row] = [worlds[row], _seq]
+	for dish: int in worlds:
+		_worlds[dish] = [worlds[dish], _seq]
 	var refused: Dictionary = item["refused"]
-	for row: int in refused:
-		_refused[row] = [refused[row], _seq]
-	for row: int in _refused:
-		snap.refused[row] = _refused[row][0]
-	for row: int in _history:
-		snap.history[row] = (_history[row] as Array).map(func(h: Dictionary) -> Dictionary: return {"time": h["time"], "stats": h["stats"]})
-	for row: int in _worlds:
-		snap.worlds[row] = _worlds[row][0]
+	for dish: int in refused:
+		_refused[dish] = [refused[dish], _seq]
+	for dish: int in _refused:
+		snap.refused[dish] = _refused[dish][0]
+	for dish: int in _history:
+		snap.history[dish] = (_history[dish] as Array).map(func(h: Dictionary) -> Dictionary: return {"time": h["time"], "stats": h["stats"]})
+	for dish: int in _worlds:
+		snap.worlds[dish] = _worlds[dish][0]
 	var published: PayloadInfo = item["payload"]
 	for p: PayloadInfo in item.get("payloads", [published] if published != null else []):
 		if p.seq > _payload_seq:
@@ -202,18 +202,18 @@ func _iteration(item: Dictionary) -> void:
 
 
 func _drop_acked(acked: int) -> void:
-	for row: int in _history.keys():
-		var kept: Array = (_history[row] as Array).filter(func(h: Dictionary) -> bool: return int(h["seq"]) > acked)
+	for dish: int in _history.keys():
+		var kept: Array = (_history[dish] as Array).filter(func(h: Dictionary) -> bool: return int(h["seq"]) > acked)
 		if kept.is_empty():
-			_history.erase(row)
+			_history.erase(dish)
 		else:
-			_history[row] = kept
-	for row: int in _worlds.keys():
-		if int(_worlds[row][1]) <= acked:
-			_worlds.erase(row)
-	for row: int in _refused.keys():
-		if int(_refused[row][1]) <= acked:
-			_refused.erase(row)
+			_history[dish] = kept
+	for dish: int in _worlds.keys():
+		if int(_worlds[dish][1]) <= acked:
+			_worlds.erase(dish)
+	for dish: int in _refused.keys():
+		if int(_refused[dish][1]) <= acked:
+			_refused.erase(dish)
 	_payloads = _payloads.filter(func(p: Array) -> bool: return int(p[1]) > acked)
 
 

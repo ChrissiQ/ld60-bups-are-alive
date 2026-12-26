@@ -4,11 +4,12 @@ extends RefCounted
 ## at once; what the simulation did comes back in snapshots (`latest`, and `snapshot_changed` from `poll`) and in replies (SimReply) that
 ## the caller polls each frame. Nothing here waits.
 ##
-## Rows: a dish is named by a row this client hands out at once (the next number, which is never given out again); the dish appears in a
-## later snapshot under it. A row is let go of as soon as the dish is removed, frozen or refused, and what a
-## snapshot or a picture has under a row is always that dish's. A dish the simulation refuses (no room in the memory budget, no
-## free row) is listed in a snapshot's `refused`, and in every later one until a snapshot that carried it is acknowledged: `poll` lets go of its row
-## and emits `refused` for it. One whose row is no longer held (taken from an earlier snapshot, or the dish was removed since) is passed over.
+## Handles: a dish is named by a handle this client gives out at once, a number of 1 or more that is never given out again in a run of the
+## program (docs/adr/0008-a-dish-is-named-by-a-handle-that-is-never-given-out-again.md; -1 means no dish); the dish appears in a later
+## snapshot under it, and what a snapshot or a picture has under a handle is always that dish's. A handle is let go of as soon as the dish
+## is removed, frozen or refused. A dish the simulation refuses (no room in the memory budget, no free row in the core) is listed in a
+## snapshot's `refused`, and in every later one until a snapshot that carried it is acknowledged: `poll` lets go of its handle and emits
+## `refused` for it. One whose handle is no longer held (taken from an earlier snapshot, or the dish was removed since) is passed over.
 ##
 ## The main view's picture is played out on a clock of simulated time of its own (`Playout`), a little behind the newest publish that has
 ## arrived (`shown_payload`, `shown_share`): the picture shown is the first whose simulated time is at or past the clock, and the view draws
@@ -31,21 +32,21 @@ const WAITING_MOST := GpuLayout.PICTURES_MOST + 2  ## publishes seen and not yet
 const PICTURE_WINDOW_MSEC := 1000  ## how far back `picture_rate` counts
 
 signal snapshot_changed(snap: Snapshot)
-signal refused(row: int, why: String)
+signal refused(dish: int, why: String)
 
 var backend: SimBackend
-var _used := {}  ## client row -> true
-static var _last_handle := 0  ## the last row handed out (`_reserve`): the next is one more, and no row is ever given out again
+var _used := {}  ## the handles held -> true
+static var _last_handle := 0  ## the last handle given out (`_reserve`), by any client of this run: the next is one more
 var _last_seq := -1
 var display_ms := 0.0  ## the display's frame (ms), from the screen's refresh rate, sent with every set_time for the governor's pacing (0: not known, no pacing)
 var _playout := Playout.new()
-var _view_row := -1  ## the main view's dish (`set_view`; -1: not told, nothing is dropped)
+var _view_dish := -1  ## the main view's dish (`set_view`; -1: not told, nothing is dropped)
 var _last_poll_usec := -1
 var _new_pictures: Array = []  ## [msec, poll, sim time] of each frame that showed the main view a new publish, the last PICTURE_WINDOW_MSEC
 var _arrivals: Array = []  ## msec of each publish that arrived, the last PICTURE_WINDOW_MSEC
 var _known_publish := -1  ## the newest publish seen
 var _polls := 0  ## frames polled so far (the question latency counts in these)
-var _asked := {}  ## row -> {bup id: [poll, snapshot seq, msec] of its first question not yet answered}
+var _asked := {}  ## dish -> {bup id: [poll, snapshot seq, msec] of its first question not yet answered}
 var _pick_latency := {"last": 0, "max": 0, "last_ms": 0.0}  ## frames and ms from a bup's first question to its first answer
 var _paused := false  ## as the last `set_time` said
 var _moved: Array = []  ## [ticket, {id: true}, dish number] of each pipette whose retarget the family tree has not done yet (`moved`)
@@ -155,26 +156,26 @@ func _init(p_backend: SimBackend) -> void:
 	display_ms = 1000.0 / hz if hz > 0.0 else 1000.0 / 60.0
 
 
-## Adds a dish; its row now. The dish's founders, seed and world are in `spec` (`spec.world`: {sources:
+## Adds a dish; its handle. The dish's founders, seed and world are in `spec` (`spec.world`: {sources:
 ## [{pos, rate}], plankton: [Vector2]}).
 func add_dish(spec: DishSpec) -> int:
-	var row := _reserve()
-	_send(SimCommand.KIND_ADD_DISH, {"row": row, "spec": spec.copy()})
-	return row
+	var dish := _reserve()
+	_send(SimCommand.KIND_ADD_DISH, {"row": dish, "spec": spec.copy()})
+	return dish
 
 
 ## Trash: the dish leaves the world and the store keeps only what other dishes still need of its lineage.
-func remove_dish(row: int) -> void:
-	_send(SimCommand.KIND_REMOVE_DISH, {"row": row})
-	_used.erase(row)
-	_asked.erase(row)
+func remove_dish(dish: int) -> void:
+	_send(SimCommand.KIND_REMOVE_DISH, {"row": dish})
+	_used.erase(dish)
+	_asked.erase(dish)
 
 
 ## The dish leaves the world; the reply's value is its DishBlob (with its lineage in `host["lineage"]`).
-func freeze(row: int) -> SimReply:
-	var r := _send(SimCommand.KIND_FREEZE, {"row": row}, true)
-	_used.erase(row)
-	_asked.erase(row)
+func freeze(dish: int) -> SimReply:
+	var r := _send(SimCommand.KIND_FREEZE, {"row": dish}, true)
+	_used.erase(dish)
+	_asked.erase(dish)
 	return r
 
 
@@ -184,42 +185,42 @@ func discard_frozen(number: int) -> void:
 	_send(SimThread.KIND_DISCARD_FROZEN, {"number": number})
 
 
-## A frozen or saved dish comes back at the world's time; its row now.
+## A frozen or saved dish comes back at the world's time; its handle.
 func thaw(blob: DishBlob) -> int:
-	var row := _reserve()
-	_send(SimCommand.KIND_THAW, {"row": row, "blob": blob})
-	return row
+	var dish := _reserve()
+	_send(SimCommand.KIND_THAW, {"row": dish, "blob": blob})
+	return dish
 
 
-## The bups of dish `row` within `radius` µm of `centre` (dish-local) move, alive and with their ids, into a new dish like it. The reply's
+## The bups of dish `dish` within `radius` µm of `centre` (dish-local) move, alive and with their ids, into a new dish like it. The reply's
 ## value: {new_row, number (the new dish's), moved, ids, lineage (the ticket of the family tree's retarget: `moved`)}; null with an error
-## when it was refused (the row it held is let go).
-func pipette(row: int, centre: Vector2, radius: float) -> SimReply:
+## when it was refused (its handle is let go of).
+func pipette(dish: int, centre: Vector2, radius: float) -> SimReply:
 	var dest := _reserve()
-	return _send(SimCommand.KIND_PIPETTE, {"row": row, "centre": centre, "radius": radius, "new_row": dest}, true)
+	return _send(SimCommand.KIND_PIPETTE, {"row": dish, "centre": centre, "radius": radius, "new_row": dest}, true)
 
 
 ## The dish's new size about its centre (µm), and with `resolution` > 0 its grid's most grid squares across (SimCore.resize). The reply's value:
 ## {row, removed (the bups past a smaller dish's edge, which died)}; null with an error when the memory budget refused it.
-func resize(row: int, radius: float, resolution := -1) -> SimReply:
-	return _send(SimCommand.KIND_RESIZE, {"row": row, "radius": radius, "resolution": resolution}, true)
+func resize(dish: int, radius: float, resolution := -1) -> SimReply:
+	return _send(SimCommand.KIND_RESIZE, {"row": dish, "radius": radius, "resolution": resolution}, true)
 
 
 ## Changes a running dish's settings from its next step: `spec` holds them (a DishSpec without founders or world, as `Dish.settings_spec`
 ## builds it), and the simulation takes the live ones (DishSpec.take_live). What is sent is a copy.
-func set_params(row: int, spec: DishSpec) -> void:
-	_send(SimCommand.KIND_SET_PARAMS, {"row": row, "spec": spec.copy()})
+func set_params(dish: int, spec: DishSpec) -> void:
+	_send(SimCommand.KIND_SET_PARAMS, {"row": dish, "spec": spec.copy()})
 
 
 ## Places or removes a source, plankton, a drop of nutrient or an erasing disc (dish-local).
-func edit_world(row: int, e: WorldEdit) -> void:
+func edit_world(dish: int, e: WorldEdit) -> void:
 	var c := WorldEdit.new()
 	c.kind = e.kind
 	c.position = e.position
 	c.amount = e.amount
 	c.radius = e.radius
 	c.id = e.id
-	_send(SimCommand.KIND_EDIT_WORLD, {"row": row, "edit": c})
+	_send(SimCommand.KIND_EDIT_WORLD, {"row": dish, "edit": c})
 
 
 ## Once a frame: the speed, whether the game is paused, and the frame's real length (s). The simulation owes speed x the frame (capped)
@@ -229,15 +230,15 @@ func set_time(speed: float, paused: bool, real_dt: float) -> void:
 	_send(SimCommand.KIND_SET_TIME, {"speed": speed, "paused": paused, "real_dt": real_dt, "display_ms": display_ms})
 
 
-## The dish in the main view (`row`), its camera and scale, and which pictures it wants.
-func set_view(row: int, view: ViewRequest) -> void:
-	if row != _view_row:
-		_view_row = row
-		_playout.queue = _of_row(_playout.queue, row)
+## The dish in the main view (`dish`), its camera and scale, and which pictures it wants.
+func set_view(dish: int, view: ViewRequest) -> void:
+	if dish != _view_dish:
+		_view_dish = dish
+		_playout.queue = _of_dish(_playout.queue, dish)
 		if _playout.queue.is_empty():
 			_playout.reset()
 	var v := ViewRequest.new()
-	v.row = row
+	v.dish = dish
 	v.camera = view.camera
 	v.pixel_um = view.pixel_um
 	v.fresh = view.fresh
@@ -247,17 +248,17 @@ func set_view(row: int, view: ViewRequest) -> void:
 	v.steer = view.steer
 	v.haze = view.haze
 	v.steer_alpha = view.steer_alpha
-	_send(SimCommand.KIND_SET_VIEW, {"row": row, "view": v})
+	_send(SimCommand.KIND_SET_VIEW, {"row": dish, "view": v})
 
 
-## The questions about dish `row`, kept until asked again and answered every tenth of a second or so: {"fractions": {name: [gene,
+## The questions about dish `dish`, kept until asked again and answered every tenth of a second or so: {"fractions": {name: [gene,
 ## threshold]}} (up to GpuLayout.FRACTIONS: the share of bups whose gene is at least the threshold, in the dish's DishState.fractions under
 ## the same name), "tracked":
 ## ids (up to GpuLayout.TRACKED: their records and the steering at each, in the snapshot's answers), "probes": [x, y, speed, sense range]
 ## points (dish-local: the way up the gradient there, the chance of steering up it, the concentration, the gradient's size), "husks":
 ## [x, y, reach] places (dish-local, up to GpuLayout.HUSK_QUERIES: the nearest live husk within reach of each).
-func ask(row: int, questions: Dictionary) -> void:
-	var waiting: Dictionary = _asked.get(row, {})
+func ask(dish: int, questions: Dictionary) -> void:
+	var waiting: Dictionary = _asked.get(dish, {})
 	var now_asked: Array = questions.get("tracked", [])
 	for id in now_asked:
 		if not waiting.has(id):
@@ -265,8 +266,8 @@ func ask(row: int, questions: Dictionary) -> void:
 	for id in waiting.keys():
 		if not now_asked.has(id):
 			waiting.erase(id)  # (no longer asked: not answered, not timed)
-	_asked[row] = waiting
-	_send(SimCommand.KIND_ASK, {"row": row, "questions": questions.duplicate(true)})
+	_asked[dish] = waiting
+	_send(SimCommand.KIND_ASK, {"row": dish, "questions": questions.duplicate(true)})
 
 
 ## Frames, and the last and the longest, from a bup's first question to the first answer about it (the pick latency of the debug log).
@@ -274,7 +275,7 @@ func pick_latency() -> Dictionary:
 	return _pick_latency.duplicate()
 
 
-## Every running dish as a DishBlob (each with its own lineage), in row order; the dishes run on.
+## Every running dish as a DishBlob (each with its own lineage), in the order of their handles; the dishes run on.
 func save_all() -> SimReply:
 	return _send(SimCommand.KIND_SAVE_ALL, {}, true)
 
@@ -291,10 +292,10 @@ func set_world_seed(seed_value: int) -> void:
 	_send(SimThread.KIND_WORLD_SEED, {"seed": seed_value})
 
 
-## The medium at `points` of dish `row`, read once (x, y, speed, sense range a point, dish-local; up to GpuLayout.PROBES_MOST points): the
+## The medium at `points` of dish `dish`, read once (x, y, speed, sense range a point, dish-local; up to GpuLayout.PROBES_MOST points): the
 ## reply's value is a PackedFloat32Array of GpuLayout.PROBE_FLOATS a point, as `ask`'s probes are answered.
-func probe(row: int, points: PackedFloat32Array) -> SimReply:
-	return _send(SimThread.KIND_PROBE, {"row": row, "points": points}, true)
+func probe(dish: int, points: PackedFloat32Array) -> SimReply:
+	return _send(SimThread.KIND_PROBE, {"row": dish, "points": points}, true)
 
 
 ## The ids of the bups at texels `indices` of the payload published as number `seq` (PayloadInfo.seq), when the pictures are handed over
@@ -304,7 +305,7 @@ func ids_at(seq: int, indices: PackedInt32Array) -> SimReply:
 	return _send(SimThread.KIND_IDS_AT, {"seq": seq, "indices": indices}, true)
 
 
-## Tests and tools: `call(core: SimCore, rows: client row -> core row)` runs on the sim thread between iterations; the reply's value is what
+## Tests and tools: `call(core: SimCore, rows: handle -> core row)` runs on the sim thread between iterations; the reply's value is what
 ## it returns. Never for the game.
 func inspect(call: Callable) -> SimReply:
 	return _send(SimThread.KIND_INSPECT, {"call": call}, true)
@@ -350,7 +351,7 @@ func shown_share() -> float:
 	return 1.0 if _paused or _playout.shown == null else _playout.share
 
 
-## Once a frame on the main thread: a newer snapshot is acknowledged and emitted, the rows of refused dishes are let go of, and the playout
+## Once a frame on the main thread: a newer snapshot is acknowledged and emitted, the handles of refused dishes are let go of, and the playout
 ## moves on a frame.
 func poll() -> void:
 	_polls += 1
@@ -362,7 +363,7 @@ func poll() -> void:
 			if p.seq > _known_publish:
 				arrived.append(p)
 				_known_publish = p.seq
-	arrived = _of_row(arrived, _view_row)
+	arrived = _of_dish(arrived, _view_dish)
 	var usec := Time.get_ticks_usec()
 	var dt := (usec - _last_poll_usec) / 1e6 if _last_poll_usec >= 0 else 0.0
 	_last_poll_usec = usec
@@ -380,11 +381,11 @@ func poll() -> void:
 	_last_seq = snap.seq
 	backend.ack(snap.seq)
 	_time_answers(snap)
-	for row: int in snap.refused:
-		if not _used.erase(row):
+	for dish: int in snap.refused:
+		if not _used.erase(dish):
 			continue  # (taken from an earlier snapshot, or the dish was removed since)
-		_asked.erase(row)
-		refused.emit(row, String(snap.refused[row]))
+		_asked.erase(dish)
+		refused.emit(dish, String(snap.refused[dish]))
 	snapshot_changed.emit(snap)
 
 
@@ -406,9 +407,9 @@ func picture_rate() -> Dictionary:
 		"skipped": _playout.skipped, "lag": lag()}
 
 
-## The publishes of `pictures` that are of dish `row` (all of them for a row of -1).
-static func _of_row(pictures: Array, row: int) -> Array:
-	return pictures if row < 0 else pictures.filter(func(p: PayloadInfo) -> bool: return p.row == row)
+## The publishes of `pictures` that are of dish `dish` (all of them for -1).
+static func _of_dish(pictures: Array, dish: int) -> Array:
+	return pictures if dish < 0 else pictures.filter(func(p: PayloadInfo) -> bool: return p.dish == dish)
 
 
 func _forget_pictures(now: int) -> void:
@@ -420,11 +421,11 @@ func _forget_pictures(now: int) -> void:
 
 ## Times the answers of `snap` (a snapshot taken after a question was sent: its seq is past the one current then) against the questions waiting.
 func _time_answers(snap: Snapshot) -> void:
-	for row: int in snap.answers:
-		var waiting: Dictionary = _asked.get(row, {})
+	for dish: int in snap.answers:
+		var waiting: Dictionary = _asked.get(dish, {})
 		if waiting.is_empty():
 			continue
-		var answered: Dictionary = (snap.answers[row] as Dictionary).get("tracked", {})
+		var answered: Dictionary = (snap.answers[dish] as Dictionary).get("tracked", {})
 		for id in answered.keys():
 			if not waiting.has(id) or snap.seq <= int(waiting[id][1]):
 				continue
@@ -497,8 +498,8 @@ func _forget_moved() -> void:
 		_moved.pop_front()
 
 
-## The rows handed out and still held (a dish removed, frozen or refused lets its row go; none is handed out again).
-func rows() -> Array:
+## The handles given out and still held (a dish removed, frozen or refused lets its handle go).
+func handles() -> Array:
 	var r := _used.keys()
 	r.sort()
 	return r
