@@ -88,7 +88,7 @@ static func _snap(thread: SimThread) -> Snapshot:
 
 
 static func _refused(thread: SimThread) -> bool:
-	return String(_snap(thread).timing.get("refused_iteration", "")) != ""
+	return _snap(thread).timing.refused_iteration != ""
 
 
 ## Frames until `test` holds of the newest snapshot or `msec` has passed.
@@ -109,13 +109,13 @@ func _resumes_by_itself() -> void:
 	thread.submit(SimCommand.AddDish.new(0, _spec(1, s)))
 	var held := _held(thread)
 	limits.memory_budget_bytes = held
-	TestUtil.show(_until(thread, 3000, func(sn: Snapshot) -> bool: return String(sn.timing.get("refused_iteration", "")) != ""), "the iterations are refused with the budget at what the pool holds")
+	TestUtil.show(_until(thread, 3000, func(sn: Snapshot) -> bool: return sn.timing.refused_iteration != ""), "the iterations are refused with the budget at what the pool holds")
 	var clock := _snap(thread).sim_time
 	_frames(thread, 600)
 	TestUtil.show(_refused(thread) and _snap(thread).sim_time == clock, "...and the world stands still while they are (clock %.1f, was %.1f)" % [_snap(thread).sim_time, clock])
 	limits.memory_budget_bytes = 6 * GIB  # (what the memory watch does when the machine has room again: no command)
-	var ran := _until(thread, 1500, func(sn: Snapshot) -> bool: return String(sn.timing.get("refused_iteration", "")) == "" and sn.sim_time > clock + 300.0)
-	TestUtil.show(ran, "with room again the world runs by itself (clock %.1f, was %.1f; refused '%s')" % [_snap(thread).sim_time, clock, _snap(thread).timing.get("refused_iteration", "")])
+	var ran := _until(thread, 1500, func(sn: Snapshot) -> bool: return sn.timing.refused_iteration == "" and sn.sim_time > clock + 300.0)
+	TestUtil.show(ran, "with room again the world runs by itself (clock %.1f, was %.1f; refused '%s')" % [_snap(thread).sim_time, clock, _snap(thread).timing.refused_iteration])
 	thread.stop()
 
 
@@ -130,11 +130,11 @@ func _watch_told() -> void:
 	var held := _held(thread)
 	TestUtil.show(not watch.waiting, "the memory watch is not told to wait while the world runs")
 	limits.memory_budget_bytes = held
-	_until(thread, 3000, func(sn: Snapshot) -> bool: return String(sn.timing.get("refused_iteration", "")) != "")
+	_until(thread, 3000, func(sn: Snapshot) -> bool: return sn.timing.refused_iteration != "")
 	_frames(thread, 300)
 	TestUtil.show(watch.waiting, "...it is while the iterations are refused")
 	limits.memory_budget_bytes = 6 * GIB
-	_until(thread, 2000, func(sn: Snapshot) -> bool: return String(sn.timing.get("refused_iteration", "")) == "")
+	_until(thread, 2000, func(sn: Snapshot) -> bool: return sn.timing.refused_iteration == "")
 	_frames(thread, 300)
 	TestUtil.show(not watch.waiting, "...and not once they run again")
 	thread.stop()
@@ -148,11 +148,11 @@ func _paused() -> void:
 	thread.submit(SimCommand.AddDish.new(0, _spec(1, s)))
 	var held := _held(thread)
 	limits.memory_budget_bytes = held
-	_until(thread, 3000, func(sn: Snapshot) -> bool: return String(sn.timing.get("refused_iteration", "")) != "")
+	_until(thread, 3000, func(sn: Snapshot) -> bool: return sn.timing.refused_iteration != "")
 	TestUtil.show(_refused(thread), "a world over the budget is refused")
-	var quiet := _until(thread, 500, func(sn: Snapshot) -> bool: return String(sn.timing.get("refused_iteration", "")) == "", true)
-	TestUtil.show(quiet, "paused, it waits for nothing: the snapshot says nothing (refused '%s')" % _snap(thread).timing.get("refused_iteration", ""))
-	var again := _until(thread, 1500, func(sn: Snapshot) -> bool: return String(sn.timing.get("refused_iteration", "")) != "")
+	var quiet := _until(thread, 500, func(sn: Snapshot) -> bool: return sn.timing.refused_iteration == "", true)
+	TestUtil.show(quiet, "paused, it waits for nothing: the snapshot says nothing (refused '%s')" % _snap(thread).timing.refused_iteration)
+	var again := _until(thread, 1500, func(sn: Snapshot) -> bool: return sn.timing.refused_iteration != "")
 	TestUtil.show(again, "resumed, still over the budget, it is refused again")
 	thread.stop()
 
@@ -168,7 +168,7 @@ func _leaver_makes_room(freeze: bool) -> void:
 		thread.submit(SimCommand.AddDish.new(k, _spec(k + 1, s)))
 	var held := _held(thread)
 	limits.memory_budget_bytes = held
-	TestUtil.show(_until(thread, 3000, func(sn: Snapshot) -> bool: return String(sn.timing.get("refused_iteration", "")) != ""), "%s: two dishes with the budget at what the pool holds are refused" % what)
+	TestUtil.show(_until(thread, 3000, func(sn: Snapshot) -> bool: return sn.timing.refused_iteration != ""), "%s: two dishes with the budget at what the pool holds are refused" % what)
 	var clock := _snap(thread).sim_time
 	if freeze:
 		var reply := SimReply.new()

@@ -95,7 +95,7 @@ func run_for(d: Dish, seconds: float, speed: float) -> void:
 ## ran with (1 while the machine keeps up with steps of a display frame of simulated time).
 func step_bound(speed: float) -> float:
 	var snap := world.latest()
-	var stretch := float(snap.timing.get("stretch", 1.0)) if snap != null else 1.0
+	var stretch := snap.timing.stretch if snap != null else 1.0
 	return minf(Governor.MAX_STEP, Governor.shortest_step(speed, world.display_ms) * maxf(stretch, 1.0))
 
 

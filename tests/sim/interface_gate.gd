@@ -177,9 +177,9 @@ func _run() -> void:
 		if m.dish.hovered.bup >= 0:
 			hover_frames += 1
 		if gate_e:
-			var timing: Dictionary = WorldClient.shared().latest().timing
-			steps_ms.append(float(timing.get("step_ms_ema", 0.0)))
-			iter_ms.append(float(timing.get("iteration_ms", 0.0)))
+			var timing := WorldClient.shared().latest().timing
+			steps_ms.append(timing.step_ms_ema)
+			iter_ms.append(timing.iteration_ms)
 	var wall := (Time.get_ticks_usec() - wall0) / 1e6
 	var size_end := DisplayServer.window_get_size()
 	TestUtil.show(size_start == WINDOW_SIZE and size_end == WINDOW_SIZE, "the run is the baseline's scene: the window %d x %d throughout (%s at the start of the frames, %s at the end)" % [WINDOW_SIZE.x, WINDOW_SIZE.y, size_start, size_end])

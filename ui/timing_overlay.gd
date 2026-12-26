@@ -69,8 +69,7 @@ func refresh() -> void:
 	_write("frames", Strings.t("debug.overlay_frames_value", ["%.0f" % Engine.get_frames_per_second()]))
 	_write("late", Strings.t("debug.overlay_late_value", [int(round(late_share(world.display_ms if world != null else 0.0) * 100.0))]))
 	_write("main_thread", Strings.t("debug.overlay_main_thread_value", ["%.1f" % FrameRecord.process_p95(FrameRecord.WINDOW_MSEC)]))
-	var timing: Dictionary = world.latest().timing if world != null else {}
-	show_memory(memory_figures(timing))
+	show_memory(memory_figures(world.latest().timing if world != null else SimTiming.new()))
 
 
 ## Writes the memory rows from `figures` (`memory_figures`) and hides those it has no entry for.
@@ -87,13 +86,13 @@ func show_memory(figures: Dictionary) -> void:
 ## The memory rows a snapshot's `timing` can fill: row name -> [bytes used, bytes of the whole]. `pool` and `need` are against the pool's
 ## working budget; `card` is the card's own usage against the budget the system gives the process (a card with memory of its own that
 ## reports both); `system` is the memory in use against the installed memory where the graphics memory is the system's. No entry: not known.
-static func memory_figures(timing: Dictionary) -> Dictionary:
+static func memory_figures(timing: SimTiming) -> Dictionary:
 	var out := {}
-	var budget := float(timing.get("memory_budget_bytes", 0))
+	var budget := timing.memory_budget_bytes
 	if budget > 0.0:
-		out["pool"] = [float(timing.get("memory_fraction", 0.0)) * budget, budget]
-		out["need"] = [float(timing.get("memory_need_fraction", 0.0)) * budget, budget]
-	var machine: Dictionary = (timing.get("machine", {}) as Dictionary).get("machine", {})
+		out["pool"] = [timing.memory_fraction * budget, budget]
+		out["need"] = [timing.memory_need_fraction * budget, budget]
+	var machine: Dictionary = timing.machine.get("machine", {})
 	var shared := int(machine.get("shared", MachineMemory.UNKNOWN))
 	var card_budget := int(machine.get("card_budget", MachineMemory.UNKNOWN))
 	var card_usage := int(machine.get("card_usage", MachineMemory.UNKNOWN))

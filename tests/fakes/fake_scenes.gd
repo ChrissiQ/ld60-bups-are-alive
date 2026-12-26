@@ -70,5 +70,10 @@ static func snapshot(dish_count: int, bups_per_dish: int, tracked := 2) -> Snaps
 	for row in dish_count:
 		snap.thumbs.tiles[row] = row
 	snap.totals = DishState.aggregate(snap.dishes)
-	snap.timing = {"iteration_ms": 25.0, "steps": 1, "step_ms_ema": 0.6, "duty": 0.5, "sync_ms": 0.1, "publish_ms": 0.1, "lineage_ms": 0.0}
+	snap.timing.iteration_ms = 25.0
+	snap.timing.steps = 1
+	snap.timing.step_ms_ema = 0.6
+	snap.timing.duty = 0.5
+	snap.timing.sync_ms = 0.1
+	snap.timing.publish_ms = 0.1
 	return snap

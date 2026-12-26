@@ -479,7 +479,7 @@ func _husks_at_speed() -> void:
 			if snap.payload != null:
 				thread.texture_bound("payload", snap.payload.texture_index, f + 1, snap.payload.seq)
 			if f >= 60:
-				publish.append(float(snap.timing.get("publish_ms", 0.0)))
+				publish.append(snap.timing.publish_ms)
 				speeds.append(snap.achieved_speed)
 			var version := snap.husk_view.version
 			if version != reads[1]:

@@ -16,5 +16,5 @@ var thumbs: ThumbsInfo = null  ## the newest thumbnails' atlas (null before the 
 var totals := DishTotals.new()  ## every running dish together, worked out where the snapshot is made (DishState.aggregate)
 var husk_view := HuskView.new()  ## the main view's husks as last read
 var worlds: Dictionary = {}  ## dish -> DishWorldCopy (only when it changed)
-var timing: Dictionary = {}  ## iteration_ms, steps, step_ms_ema, duty, sync_ms, publish_ms; worker_queue; the family tree's lineage_ms, lineage_queue, lineage_queue_bytes, lineage_behind_s
+var timing := SimTiming.new()
 var lineage_ticket := 0  ## every family-tree step asked for before this snapshot's iteration (its events, a thaw's import, a pipette's retarget) is in the store once the family tree has done this many (WorldClient.lineage_done); 0: nothing to wait for

@@ -112,12 +112,12 @@ static func classify(m: MachineMemory) -> String:
 	return MACHINE_ENOUGH
 
 
-## The memory warning a timing dictionary (a snapshot's) calls for: WARN_STALLED while an iteration is refused for want of room (the
+## The memory warning a snapshot's timing calls for: WARN_STALLED while an iteration is refused for want of room (the
 ## simulation waits), WARN_NEAR while what the running dishes need (what they use and the room their next growth asks for, `SimArena.need_bytes`,
 ## not what the pool holds, which falls back only as the pool shrinks) is WARN_FRACTION of the budget or more, else "".
-static func warning_state(timing: Dictionary) -> String:
-	if String(timing.get("refused_iteration", "")) != "":
+static func warning_state(timing: SimTiming) -> String:
+	if timing.refused_iteration != "":
 		return WARN_STALLED
-	if float(timing.get("memory_need_fraction", 0.0)) >= WARN_FRACTION:
+	if timing.memory_need_fraction >= WARN_FRACTION:
 		return WARN_NEAR
 	return ""

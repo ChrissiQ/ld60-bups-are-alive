@@ -244,15 +244,15 @@ func _measure(m: Node, w: WorldClient, main_dish: Dish, seconds: float, tag: Str
 					stalls += 1
 				speeds.append(step / maxf(pl.last_dt, 1e-4))
 			last_drawn = drawn
-		var t: Dictionary = w.latest().timing
-		var n := int(t.get("iterations", 0))
+		var t := w.latest().timing
+		var n := t.iterations
 		iter_at.append(n)
 		if n != seen:
 			seen = n
-			iters.append(float(t.get("iteration_ms", 0.0)))
-			timings.append(t.duplicate())
-			sync.append(float(t.get("sync_ms", 0.0)))
-			most.append(float(t.get("submit_ms_most", 0.0)))
+			iters.append(t.iteration_ms)
+			timings.append(t.to_dict())
+			sync.append(t.sync_ms)
+			most.append(t.submit_ms_most)
 	var wall := (Time.get_ticks_usec() - wall0) / 1e6
 	var reached: float = (w.latest().sim_time - clock0) / wall
 	var late := frames.filter(func(f: float) -> bool: return f > 1.5 * display_ms).size()
@@ -270,14 +270,14 @@ func _measure(m: Node, w: WorldClient, main_dish: Dish, seconds: float, tag: Str
 	var c := most.duplicate()
 	c.sort()
 	print("STUTTER iterations %d: iteration p50 %.1f max %.1f ms; in submits p50 %.1f max %.1f ms; longest submit p50 %.1f p95 %.1f max %.1f ms" % [iters.size(), _q(a, 0.5), a[-1] if not a.is_empty() else 0.0, _q(b, 0.5), b[-1] if not b.is_empty() else 0.0, _q(c, 0.5), _q(c, 0.95), c[-1] if not c.is_empty() else 0.0])
-	timings.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return float(x.get("iteration_ms", 0.0)) > float(y.get("iteration_ms", 0.0)))
+	timings.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return x["iteration_ms"] > y["iteration_ms"])
 	for k in mini(3, timings.size()):
 		var t: Dictionary = timings[k]
 		var parts := ""
 		for key: String in t:
 			if t[key] is float or t[key] is int:
 				parts += " %s=%.1f" % [key, float(t[key])]
-		print("STUTTER longest iteration %d:%s; phases %s" % [k + 1, parts, str(t.get("ph", {}))])
+		print("STUTTER longest iteration %d:%s" % [k + 1, parts])
 	var names := ["poll and snapshot", "other autoloads", "Main's own _process", "Main's children (dishes, interface)"]
 	for j in 4:
 		var col: Array = segs.map(func(x: Array) -> float: return x[j])
@@ -320,8 +320,8 @@ func _measure(m: Node, w: WorldClient, main_dish: Dish, seconds: float, tag: Str
 		col.sort()
 	print("STUTTER outside the process step p50 %.2f p95 %.2f p99 %.2f ms, in late frames p50 %.2f max %.2f ms; viewport GPU p50 %.2f p95 %.2f p99 %.2f max %.2f ms, in late frames p50 %.2f; viewport CPU p50 %.2f p95 %.2f ms" % [_q(rest, 0.5), _q(rest, 0.95), _q(rest, 0.99), _q(rest_late, 0.5), rest_late[-1] if not rest_late.is_empty() else 0.0, _q(gpus, 0.5), _q(gpus, 0.95), _q(gpus, 0.99), gpus[-1] if not gpus.is_empty() else 0.0, _q(gpu_late, 0.5), _q(cpus, 0.5), _q(cpus, 0.95)])
 	print("STUTTER plankton in each dish %s" % str(m.dishes.map(func(d: Dish) -> int: return d.plankton.size())))
-	var tm: Dictionary = w.latest().timing
-	print("STUTTER pool in use %s; dish husks %s; step_cost_ms %.1f" % [str(tm.get("pool_in_use", {})), str(m.dishes.map(func(d: Dish) -> int: return d.husk_count())), float(tm.get("step_cost_ms", 0.0))])
+	var tm := w.latest().timing
+	print("STUTTER pool in use %s; dish husks %s; step_cost_ms %.1f" % [str(tm.pool_in_use), str(m.dishes.map(func(d: Dish) -> int: return d.husk_count())), tm.step_cost_ms])
 	print("STUTTER main thread process time p50 %.2f p95 %.2f p99 %.2f max %.2f ms; late frames whose process time (that frame's or the next's) passed a display frame: %d of %d" % [_q(proc_sorted, 0.5), _q(proc_sorted, 0.95), _q(proc_sorted, 0.99), proc_sorted[-1] if not proc_sorted.is_empty() else 0.0, late_proc, late_all])
 
 
@@ -413,8 +413,8 @@ func _phase(m: Node, w: WorldClient, seconds: float, dump: String, bups: int, ki
 		_t0 = Time.get_ticks_usec()
 		await _measure(m, w, m.dish, seconds, "%s_%s" % [kind, "moving" if moving else "still"], dump, bups, false)
 		var wall := (Time.get_ticks_usec() - _t0) / 1e6
-		var t: Dictionary = w.latest().timing
-		print("STUTTER %s %s: snapshots %.1f per second; pointer reached %d of the frames; sim thread passes %s, pass_ms %s, recent_iterations %s" % [kind, "moving" if moving else "still", float(w.latest().seq - _seq0) / wall, _pointer_hits, str(t.get("passes", "n/a")), str(t.get("pass_ms", "n/a")), str(t.get("recent_iterations", "n/a"))])
+		var t := w.latest().timing
+		print("STUTTER %s %s: snapshots %.1f per second; pointer reached %d of the frames; sim thread passes %s, pass_ms %s" % [kind, "moving" if moving else "still", float(w.latest().seq - _seq0) / wall, _pointer_hits, str(t.passes), str(t.pass_ms)])
 	_pointer_frame = -1
 
 
@@ -458,9 +458,9 @@ func _grow(m: Node, d: Dish, limit: float) -> void:
 
 
 func _report_memory(w: WorldClient, tag: String) -> void:
-	var tm: Dictionary = w.latest().timing
-	var mc: Dictionary = (tm.get("machine", {}) as Dictionary).get("machine", {})
-	print("STUTTER memory %s: pool held fraction %.2f need %.2f; card usage %.2f of budget %.2f GB; pool bytes %.2f GB; in use %s" % [tag, float(tm.get("memory_fraction", 0.0)), float(tm.get("memory_need_fraction", 0.0)), float(mc.get("card_usage", 0)) / 1e9, float(mc.get("card_budget", 0)) / 1e9, float((tm.get("pool", {}) as Dictionary).get("bytes", 0)) / 1e9, str(tm.get("pool_in_use", {}))])
+	var tm := w.latest().timing
+	var mc: Dictionary = tm.machine.get("machine", {})
+	print("STUTTER memory %s: pool held fraction %.2f need %.2f; card usage %.2f of budget %.2f GB; pool bytes %.2f GB; in use %s" % [tag, tm.memory_fraction, tm.memory_need_fraction, float(mc.get("card_usage", 0)) / 1e9, float(mc.get("card_budget", 0)) / 1e9, float(tm.pool.get("bytes", 0)) / 1e9, str(tm.pool_in_use)])
 
 
 static func _q(sorted: Array, q: float) -> float:

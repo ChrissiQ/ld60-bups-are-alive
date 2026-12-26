@@ -93,7 +93,7 @@ var _game_began := 0.0  ## s: the world time the game began at; the family tree'
 var _texture_rids := {}  ## kind -> the RIDs the handles were taken from
 var _texture_generation := 0
 var _births_per_step := 0.0
-var _last_timing := {}
+var _last_timing := SimTiming.new()
 var _last_events: Array = [0, 0]  ## the last iteration's births and deaths
 var _refusal := ""  ## why the iterations are being refused (the memory budget), while they are; "" once one runs
 var _refused_k := 0  ## the steps of the last iteration if it was refused (0: it ran)
@@ -436,13 +436,25 @@ func _iterate(k: int) -> float:
 	var busy := (Time.get_ticks_usec() - start) / 1000.0
 	# (sync_ms is the submit and wait in which the card runs the steps, the answers and the pictures, with the field's own submits when a
 	# step's diffusion rounds are split, and submit_ms_most the longest of those submits and waits; answer_ms, readback_ms and publish_ms are the host's own time on each, before the list and after the sync)
-	_last_timing = {
-		"iteration_ms": busy, "steps": ran, "step_ms_ema": governor.step_ms_ema, "stretch": governor.stretch, "step_cost_ms": governor.step_cost_ms, "fixed_ms": governor.fixed_ms, "duty": governor.duty,
-		"sync_ms": float(res.get("gpu_usec", 0)) / 1000.0, "submit_ms_most": float(res.get("submit_usec_most", 0)) / 1000.0, "record_ms": float(res.get("record_usec", 0)) / 1000.0,
-		"publish_ms": item["publish_ms"], "readback_ms": item["readback_ms"], "answer_ms": item["answer_ms"],
-		"rest_ms": governor.rest_ms(busy), "run_ms": run_ms,
-		"births": _last_events[0], "deaths": _last_events[1],
-	}
+	_last_timing = SimTiming.new()
+	_last_timing.iteration_ms = busy
+	_last_timing.steps = ran
+	_last_timing.step_ms_ema = governor.step_ms_ema
+	_last_timing.stretch = governor.stretch
+	_last_timing.step_cost_ms = governor.step_cost_ms
+	_last_timing.fixed_ms = governor.fixed_ms
+	_last_timing.duty = governor.duty
+	_last_timing.sync_ms = float(res.get("gpu_usec", 0)) / 1000.0
+	_last_timing.submit_ms_most = float(res.get("submit_usec_most", 0)) / 1000.0
+	_last_timing.record_ms = float(res.get("record_usec", 0)) / 1000.0
+	_last_timing.publish_ms = item["publish_ms"]
+	_last_timing.readback_ms = item["readback_ms"]
+	_last_timing.answer_ms = item["answer_ms"]
+	_last_timing.rest_ms = governor.rest_ms(busy)
+	_last_timing.run_ms = run_ms
+	_last_timing.births = _last_events[0]
+	_last_timing.deaths = _last_events[1]
+
 	item["timing"] = _timing()
 	_hand_on(item)
 	_changed = false
@@ -548,27 +560,28 @@ func _results(steps: int, d: float, t0: float, samples: Array, res: Dictionary, 
 	}
 
 
-func _timing() -> Dictionary:
-	var t := _last_timing.duplicate()
-	t["owed_s"] = governor.owed()
-	t["dropped_s"] = governor.dropped
-	t["steps_total"] = governor.steps_total
-	t["clock"] = governor.clock
-	t["delta"] = governor.delta()
-	t["iterations"] = _iterations
-	t["passes"] = _passes
-	t["pass_ms"] = _pass_ms
-	t["device"] = _status.get("device", "")
-	t["refused_iteration"] = _refusal if _refusal != "" else _core.draw_refusal
-	t["pool"] = _core.arena.report()
-	t["pool_in_use"] = _core.in_use()
-	t["memory_fraction"] = _core.arena.memory_fraction()
-	t["memory_budget_bytes"] = limits.memory_budget_bytes
-	t["memory_need_fraction"] = float(_core.need_bytes()) / maxf(float(limits.memory_budget_bytes), 1.0)
-	t["machine"] = limits.watch.report() if limits.watch != null else {}
-	t["next_growth_bytes"] = _core.arena.next_growth_bytes()
-	t["overflow"] = _core.overflow()
-	t["syncs_unfinished"] = _core.unfinished
+## A copy each time: the result worker writes its own figures into the one it is handed.
+func _timing() -> SimTiming:
+	var t := _last_timing.copy()
+	t.owed_s = governor.owed()
+	t.dropped_s = governor.dropped
+	t.steps_total = governor.steps_total
+	t.clock = governor.clock
+	t.delta = governor.delta()
+	t.iterations = _iterations
+	t.passes = _passes
+	t.pass_ms = _pass_ms
+	t.device = _status.get("device", "")
+	t.refused_iteration = _refusal if _refusal != "" else _core.draw_refusal
+	t.pool = _core.arena.report()
+	t.pool_in_use = _core.in_use()
+	t.memory_fraction = _core.arena.memory_fraction()
+	t.memory_budget_bytes = limits.memory_budget_bytes
+	t.memory_need_fraction = float(_core.need_bytes()) / maxf(float(limits.memory_budget_bytes), 1.0)
+	t.machine = limits.watch.report() if limits.watch != null else {}
+	t.next_growth_bytes = _core.arena.next_growth_bytes()
+	t.overflow = _core.overflow()
+	t.syncs_unfinished = _core.unfinished
 	return t
 
 

@@ -97,7 +97,7 @@ func _initialize() -> void:
 			last_seq = snap.seq
 			last_seq_usec = now
 		elif (now - last_seq_usec) / 1e6 > WATCHDOG_S:
-			TestUtil.show(false, "a new snapshot within %.0f s (none for %.1f s at %.0f s; status %s; timing %s)" % [WATCHDOG_S, (now - last_seq_usec) / 1e6, elapsed, _backend.status(), snap.timing])
+			TestUtil.show(false, "a new snapshot within %.0f s (none for %.1f s at %.0f s; status %s; timing %s)" % [WATCHDOG_S, (now - last_seq_usec) / 1e6, elapsed, _backend.status(), snap.timing.to_dict()])
 			dead = true
 			break
 		if not _check_replies(now):
@@ -113,7 +113,7 @@ func _initialize() -> void:
 	var final := _w.latest()
 	print("ran %.0f s: %d snapshots, world %.0f s (x%.0f), longest gap between snapshots %.2f s, %d replies (%d late), dropped %.0f s, lineage %d records" % [
 		(Time.get_ticks_usec() - start) / 1e6, final.seq, final.sim_time, final.sim_time / maxf((Time.get_ticks_usec() - start) / 1e6, 1.0),
-		longest_gap, _replies, _late, float(final.timing.get("dropped_s", 0.0)), _backend.lineage().record_count()])
+		longest_gap, _replies, _late, final.timing.dropped_s, _backend.lineage().record_count()])
 	print(load("res://tests/sim/perf_gates_test.gd").frame_figures(frames))
 	if not dead:
 		var r := _w.inspect(func(core: SimCore, _rows: Dictionary) -> Variant: return core.overflow())

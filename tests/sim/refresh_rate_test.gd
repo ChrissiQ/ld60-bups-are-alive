@@ -81,18 +81,18 @@ func _run(dt: float) -> Dictionary:
 	var fed := 0.0
 	for f: float in frames:
 		var due := int(floor(fed / step + Governor.OWED_TOLERANCE))
-		if not await _until(w, func(s: Snapshot) -> bool: return int(s.timing.get("steps_total", 0)) >= due):
+		if not await _until(w, func(s: Snapshot) -> bool: return s.timing.steps_total >= due):
 			break
 		w.set_time(1.0, false, f)
 		fed += f
-	var reached := await _until(w, func(s: Snapshot) -> bool: return int(s.timing.get("steps_total", 0)) >= N)
+	var reached := await _until(w, func(s: Snapshot) -> bool: return s.timing.steps_total >= N)
 	w.set_time(1.0, false, dt)
-	reached = reached and await _until(w, func(s: Snapshot) -> bool: return int(s.timing.get("steps_total", 0)) >= N + 1)
+	reached = reached and await _until(w, func(s: Snapshot) -> bool: return s.timing.steps_total >= N + 1)
 	await process_frame
 	w.set_time(1.0, true, 0.0)
-	var t: Dictionary = w.latest().timing
-	var steps := int(t.get("steps_total", -1))
-	var dropped := float(t.get("dropped_s", -1.0))
+	var t := w.latest().timing
+	var steps := t.steps_total
+	var dropped := t.dropped_s
 	var r := w.inspect(func(core: SimCore, rows: Dictionary) -> Variant:
 		var ds := core.dstate_row(rows[handle])
 		return {"dump": core.canonical_dump(rows[handle]), "step": ds.decode_u32(GpuLayout.DS_STEP * 4), "overflow": core.overflow()})
@@ -100,8 +100,8 @@ func _run(dt: float) -> Dictionary:
 		await process_frame
 	var v: Dictionary = r.value() if r.value() is Dictionary else {}
 	out["dump"] = v.get("dump", {})
-	out["note"] = "world steps %d, dish step %s, step %.6f s, dropped %.6f s, overflow %s, iterations %s" % [steps, v.get("step"), float(t.get("delta", 0.0)), dropped, v.get("overflow"), t.get("iterations")]
-	out["ok"] = reached and steps == N + 1 and int(v.get("step", -1)) == N + 1 and dropped == 0.0 and is_equal_approx(float(t.get("delta", 0.0)), step) and int(v.get("overflow", 1)) == 0
+	out["note"] = "world steps %d, dish step %s, step %.6f s, dropped %.6f s, overflow %s, iterations %s" % [steps, v.get("step"), t.delta, dropped, v.get("overflow"), t.iterations]
+	out["ok"] = reached and steps == N + 1 and int(v.get("step", -1)) == N + 1 and dropped == 0.0 and is_equal_approx(t.delta, step) and int(v.get("overflow", 1)) == 0
 	backend.shutdown()
 	return out
 

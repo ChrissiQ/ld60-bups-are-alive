@@ -554,7 +554,10 @@ func _publish(t0: float) -> void:
 			d["world_sent"] = d["world_version"]
 			snap.worlds[dish] = _copy_of(d["world"], d["world_version"])
 	snap.totals = DishState.aggregate(snap.dishes)
-	snap.timing = {"refused_iteration": refusing_iteration, "memory_fraction": memory_fraction, "memory_need_fraction": need_fraction, "next_growth_bytes": 123}
+	snap.timing.refused_iteration = refusing_iteration
+	snap.timing.memory_fraction = memory_fraction
+	snap.timing.memory_need_fraction = need_fraction
+	snap.timing.next_growth_bytes = 123
 	snap.refused = _refused
 	_refused = {}
 	_snapshot = snap

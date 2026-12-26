@@ -191,14 +191,14 @@ func _iteration(item: Dictionary) -> void:
 	snap.husk_view = item["husk_view"]
 	snap.thumbs = item.get("thumbs")
 	snap.totals = DishState.aggregate(snap.dishes)
-	var timing: Dictionary = (item["timing"] as Dictionary).duplicate()
-	timing["worker_queue"] = queued()
+	var timing: SimTiming = item["timing"]
+	timing.worker_queue = queued()
 	if lineage != null:
 		var f := lineage.figures()
-		timing["lineage_ms"] = f["events_ms"]  # (the last iteration whose events the family tree has applied: it may be behind this one)
-		timing["lineage_queue"] = f["queue"]
-		timing["lineage_queue_bytes"] = f["bytes"]
-		timing["lineage_behind_s"] = maxf(float(item["sim_time"]) - float(item.get("game_began", 0.0)) - float(f["time"]), 0.0) if f["queue"] > 0 else 0.0
+		timing.lineage_ms = f["events_ms"]  # (the last iteration whose events the family tree has applied: it may be behind this one)
+		timing.lineage_queue = f["queue"]
+		timing.lineage_queue_bytes = f["bytes"]
+		timing.lineage_behind_s = maxf(float(item["sim_time"]) - float(item.get("game_began", 0.0)) - float(f["time"]), 0.0) if f["queue"] > 0 else 0.0
 	snap.timing = timing
 	_snap_mutex.lock()
 	_snapshot = snap

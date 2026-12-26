@@ -119,7 +119,7 @@ func _initialize() -> void:
 	TestUtil.check(stalled["warning"] == PoolLimits.WARN_STALLED and m.banner.text == Strings.t("banner.memory_stalled") and Strings.t("banner.memory_stalled") != Strings.t("banner.memory_budget"), "refused iterations: the log says stalled and the banner has its own words, not the action's")
 	canned.refusing_iteration = ""
 	canned.need_fraction = PoolLimits.WARN_FRACTION - 0.01  # (the pool still holds 0.99: no warning)
-	TestUtil.check(PoolLimits.warning_state({"memory_need_fraction": PoolLimits.WARN_FRACTION}) == PoolLimits.WARN_NEAR and PoolLimits.warning_state({"memory_need_fraction": PoolLimits.WARN_FRACTION - 0.001}) == "", "the threshold is at 0.90 exactly")
+	TestUtil.check(PoolLimits.warning_state(_need(PoolLimits.WARN_FRACTION)) == PoolLimits.WARN_NEAR and PoolLimits.warning_state(_need(PoolLimits.WARN_FRACTION - 0.001)) == "", "the threshold is at 0.90 exactly")
 	m.call("_show_banner", "", 0.0)
 	for i in 4:
 		await process_frame
@@ -150,25 +150,27 @@ func _initialize() -> void:
 		TestUtil.check(shown.strip_edges() != "" and (shown[0].is_valid_int() or shown[0] == "x"), "...which starts with a number (%s)" % shown)
 	# The memory rows: a discrete card gives the pool, need and card rows; a shared-memory machine the pool, need and system rows; an unknown figure hides its row.
 	var gib := int(TimingOverlay.GIB)
-	var base := {"memory_budget_bytes": 12 * gib, "memory_fraction": 0.5, "memory_need_fraction": 0.25}
-	var card_timing := base.duplicate()
-	card_timing["machine"] = {"machine": {"shared": 0, "card_budget": 8 * gib, "card_usage": 2 * gib, "physical": 32 * gib, "available": 16 * gib}}
+	var base := _need(0.25)
+	base.memory_budget_bytes = 12 * gib
+	base.memory_fraction = 0.5
+	var card_timing := base.copy()
+	card_timing.machine = {"machine": {"shared": 0, "card_budget": 8 * gib, "card_usage": 2 * gib, "physical": 32 * gib, "available": 16 * gib}}
 	var f := TimingOverlay.memory_figures(card_timing)
 	TestUtil.check(f.has("pool") and f.has("need") and f.has("card") and not f.has("system"), "a card with usage and budget shows its row, not the system's")
 	overlay.show_memory(f)
 	TestUtil.check(overlay._values["pool"].text == "6.00 of 12.00 GB (50%)" and overlay._values["need"].text == "3.00 of 12.00 GB (25%)" and overlay._values["card"].text == "2.00 of 8.00 GB (25%)", "the memory rows read in gigabytes (%s | %s | %s)" % [overlay._values["pool"].text, overlay._values["need"].text, overlay._values["card"].text])
 	TestUtil.check(overlay._values["pool"].visible and overlay._captions["card"].visible and not overlay._values["system"].visible and not overlay._captions["system"].visible, "the known rows show, the system row is hidden")
-	var shared_timing := base.duplicate()
-	shared_timing["machine"] = {"machine": {"shared": 1, "card_budget": -1, "card_usage": -1, "physical": 16 * gib, "available": 4 * gib}}
+	var shared_timing := base.copy()
+	shared_timing.machine = {"machine": {"shared": 1, "card_budget": -1, "card_usage": -1, "physical": 16 * gib, "available": 4 * gib}}
 	f = TimingOverlay.memory_figures(shared_timing)
 	overlay.show_memory(f)
 	TestUtil.check(f.has("system") and not f.has("card") and overlay._values["system"].text == "12.00 of 16.00 GB (75%)" and not overlay._values["card"].visible, "shared graphics memory shows the system's memory in use")
-	var unknown_timing := base.duplicate()
-	unknown_timing["machine"] = {"machine": {"shared": 0, "card_budget": 8 * gib, "card_usage": -1, "physical": -1, "available": -1}}
+	var unknown_timing := base.copy()
+	unknown_timing.machine = {"machine": {"shared": 0, "card_budget": 8 * gib, "card_usage": -1, "physical": -1, "available": -1}}
 	f = TimingOverlay.memory_figures(unknown_timing)
 	overlay.show_memory(f)
 	TestUtil.check(not f.has("card") and not f.has("system") and not overlay._values["card"].visible and not overlay._values["system"].visible, "a device row whose figure is unknown is hidden")
-	overlay.show_memory(TimingOverlay.memory_figures({}))
+	overlay.show_memory(TimingOverlay.memory_figures(SimTiming.new()))
 	TestUtil.check(not overlay._values["pool"].visible and not overlay._values["need"].visible, "with no budget known the pool rows are hidden")
 	TestUtil.check(overlay.late_share(16.7) >= 0.0 and overlay.late_share(16.7) <= 1.0, "the late share is a share")
 	overlay._frames = [[0, 10], [0, 40], [0, 20], [0, 25]]
@@ -280,3 +282,10 @@ func _initialize() -> void:
 	wc.poll()  # (poll 2: the answer arrives)
 	TestUtil.check(wc.pick_latency()["last"] == 2 and wc.pick_latency()["max"] == 2, "the answer came two polls after the question (%s)" % wc.pick_latency())
 	TestUtil.finish(self, "DEBUG LOG TESTS OK")
+
+
+## A timing in which the running dishes need `fraction` of the budget.
+static func _need(fraction: float) -> SimTiming:
+	var out := SimTiming.new()
+	out.memory_need_fraction = fraction
+	return out

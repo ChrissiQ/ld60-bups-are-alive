@@ -33,7 +33,7 @@ extends SceneTree
 ##    pool holds: `run` returns 0 steps, OVERFLOW_BUDGET is set, WORLD's overflow 0, the error names the cloud slots, the dish's dump is
 ##    unchanged; the same with 1,500 plankton husks names the husk slots; with the budget raised again the step runs (the flag stays).
 ##    Through SimThread: 8,000 founders in a pool of 16,384 slots with the budget at the bytes it holds: the iterations are refused, the
-##    thread reports it once (status errors 1, the snapshot's timing["refused_iteration"] set), and a freeze still replies with its blob.
+##    thread reports it once (status errors 1, the snapshot's timing.refused_iteration set), and a freeze still replies with its blob.
 ##    Over a second of x600 frames while refused, the world is tried at most 1000 / SimThread.REFUSED_RETRY_MSEC + 1 = 5 times a second
 ##    [derived: after a refusal of one step the thread waits for a command that may make room or the retry time; a frame's set_time is
 ##    not such a command].
@@ -401,9 +401,9 @@ func _memory_fraction() -> void:
 	var held := core.arena.bytes_now()
 	var need := core.need_bytes()
 	core.limits.memory_budget_bytes = int(need / 0.95)
-	TestUtil.show(PoolLimits.warning_state({"memory_need_fraction": float(need) / core.limits.memory_budget_bytes}) == PoolLimits.WARN_NEAR, "M a budget just above what the dish needs (%.3f of it) warns" % (float(need) / core.limits.memory_budget_bytes))
+	TestUtil.show(PoolLimits.warning_state(_need(float(need) / core.limits.memory_budget_bytes)) == PoolLimits.WARN_NEAR, "M a budget just above what the dish needs (%.3f of it) warns" % (float(need) / core.limits.memory_budget_bytes))
 	core.limits.memory_budget_bytes = need * 2
-	TestUtil.show(PoolLimits.warning_state({"memory_need_fraction": float(need) / core.limits.memory_budget_bytes}) == "", "M twice what it needs gives no warning")
+	TestUtil.show(PoolLimits.warning_state(_need(float(need) / core.limits.memory_budget_bytes)) == "", "M twice what it needs gives no warning")
 	core.limits.memory_budget_bytes = held
 	TestUtil.show(is_equal_approx(core.arena.memory_fraction(), 1.0) and core.arena.next_growth_bytes() > 0 and not core.arena.fits(core.arena.slot_cap * 2, 0, 0, 0, 0), "M at the whole budget the fraction is 1 and the next growth (%d bytes) does not fit" % core.arena.next_growth_bytes())
 	core.release()
@@ -472,7 +472,7 @@ func _give_back() -> void:
 	control.run(1, 20.0)
 	var held := core.arena.bytes_now()
 	var share := float(core.need_bytes()) / core.limits.memory_budget_bytes
-	TestUtil.show(core.arena.memory_fraction() > 0.9 and share < 0.5 and PoolLimits.warning_state({"memory_need_fraction": share}) == "",
+	TestUtil.show(core.arena.memory_fraction() > 0.9 and share < 0.5 and PoolLimits.warning_state(_need(share)) == "",
 		"G the pool holds %.2f of the budget and the dishes need %.2f of it: no warning" % [core.arena.memory_fraction(), share])
 	core.freeze(b)
 	var after_freeze := float(core.need_bytes()) / core.limits.memory_budget_bytes
@@ -509,7 +509,7 @@ func _give_back_through_thread() -> void:
 		var s := Scenario.small(20000, 3000.0).seed(91 + k)
 		s.bup_limit = 60000
 		thread.submit(SimCommand.AddDish.new(k, _spec(k + 1, s)))
-	_timing_until(thread, func(t: Dictionary) -> bool: return int(t.get("iterations", 0)) >= 0 and t.has("pool") and int(t["pool_in_use"]["slots"]) >= 40000)
+	_timing_until(thread, func(t: SimTiming) -> bool: return int(t.pool_in_use.get("slots", 0)) >= 40000)
 	OS.delay_msec(500)  # (the dishes' first pictures are made, so the need counts them)
 	var squeeze := SimReply.new()
 	thread.submit(SimCommand.Inspect.new(func(core: SimCore, _rows: Dictionary) -> Array:
@@ -521,27 +521,27 @@ func _give_back_through_thread() -> void:
 		return [core.arena.bytes_now(), core.limits.memory_budget_bytes], squeeze))
 	_wait(squeeze)
 	var figures: Array = squeeze.value()
-	var near := _timing_until(thread, func(t: Dictionary) -> bool: return PoolLimits.warning_state(t) == PoolLimits.WARN_NEAR)
-	TestUtil.show(not near.is_empty(), "G through SimThread, two dishes need 0.95 of the budget: the snapshot warns near")
+	var near := _timing_until(thread, func(t: SimTiming) -> bool: return PoolLimits.warning_state(t) == PoolLimits.WARN_NEAR)
+	TestUtil.show(near != null, "G through SimThread, two dishes need 0.95 of the budget: the snapshot warns near")
 	var freeze := SimReply.new()
 	thread.submit(SimCommand.Freeze.new(1, freeze))
 	_wait(freeze)
-	var cleared := _timing_until(thread, func(t: Dictionary) -> bool: return PoolLimits.warning_state(t) == "" and float(t["memory_need_fraction"]) < 0.9)
-	TestUtil.show(not cleared.is_empty(), "G paused, the warning is gone within 3 s of the freeze (need share %.2f)" % float(cleared.get("memory_need_fraction", -1.0)))
-	var fell := _timing_until(thread, func(t: Dictionary) -> bool: return int(t["pool"]["bytes"]) < 0.6 * int(figures[0]))
-	TestUtil.show(not fell.is_empty(), "G paused, the pool's bytes fall from %d (now %d)" % [int(figures[0]), int(thread.worker.latest().timing["pool"]["bytes"])])
+	var cleared := _timing_until(thread, func(t: SimTiming) -> bool: return PoolLimits.warning_state(t) == "" and t.memory_need_fraction < 0.9)
+	TestUtil.show(cleared != null, "G paused, the warning is gone within 3 s of the freeze (need share %.2f)" % (cleared.memory_need_fraction if cleared != null else -1.0))
+	var fell := _timing_until(thread, func(t: SimTiming) -> bool: return int(t.pool["bytes"]) < 0.6 * int(figures[0]))
+	TestUtil.show(fell != null, "G paused, the pool's bytes fall from %d (now %d)" % [int(figures[0]), int(thread.worker.latest().timing.pool["bytes"])])
 	thread.stop()
 
 
-## The newest snapshot's timing once `test` holds of it (within 3 s), else an empty dictionary.
-func _timing_until(thread: SimThread, test: Callable) -> Dictionary:
+## The newest snapshot's timing once `test` holds of it (within 3 s), else null.
+func _timing_until(thread: SimThread, test: Callable) -> SimTiming:
 	var until := Time.get_ticks_msec() + 3000
 	while Time.get_ticks_msec() < until:
 		var snap: Snapshot = thread.worker.latest()
-		if snap != null and not snap.timing.is_empty() and bool(test.call(snap.timing)):
+		if snap != null and snap.seq > 0 and bool(test.call(snap.timing)):
 			return snap.timing
 		OS.delay_msec(20)
-	return {}
+	return null
 
 
 func _spec_small() -> DishSpec:
@@ -574,7 +574,7 @@ func _refused_through_thread() -> void:
 	var refusals := errors.filter(func(e: String) -> bool: return e.contains("refused"))
 	var snap: Snapshot = thread.worker.latest()
 	TestUtil.show(refusals.size() == 1, "O through SimThread the refusal is reported once (%d errors: %s)" % [errors.size(), errors])
-	TestUtil.show(snap != null and String(snap.timing.get("refused_iteration", "")).contains("refused"), "O the snapshot says the iterations are refused")
+	TestUtil.show(snap != null and snap.timing.refused_iteration.contains("refused"), "O the snapshot says the iterations are refused")
 	var tries := _refused_tries_a_second(thread)
 	TestUtil.show(tries <= 1000.0 / SimThread.REFUSED_RETRY_MSEC + 1.0, "O a refused world is tried again at most every %d ms, not spun on: %.1f tries a second over 1 s of x600 frames [measured]" % [SimThread.REFUSED_RETRY_MSEC, tries])
 	var freeze := SimReply.new()
@@ -634,12 +634,12 @@ func _through_thread() -> void:
 	var held: Array = feed.value() if feed.value() is Array else [-1.0, -1.0, -1.0]
 	TestUtil.show(is_equal_approx(float(held[0]), 7.0) and is_equal_approx(float(held[1]), 1.5), "S set_params' feed and bloom reach the core (%s)" % [held])
 	TestUtil.show(is_equal_approx(float(held[2]), 1.5), "S set_params' bloom reaches the dish's world (%s)" % [held[2]])
-	var iterations_before := int(thread.worker.latest().timing.get("iterations", 0))
+	var iterations_before := thread.worker.latest().timing.iterations
 	var pip := SimReply.new()
 	thread.submit(SimCommand.Pipette.new(1, Vector2.ZERO, 700.0, 2, pip))
 	_run_for(thread, 30, pip)
 	var value: PipetteResult = pip.value() if pip.value() is PipetteResult else PipetteResult.new()
-	var iterations_after := int(thread.worker.latest().timing.get("iterations", 0))
+	var iterations_after := thread.worker.latest().timing.iterations
 	TestUtil.show(pip.error() == "" and value.moved > 0 and value.dish == 2, "S a pipette through the thread moved %d bups into dish %d (%s)" % [value.moved, value.dish, pip.error()])
 	print("S iterations while the pipette's grid was made: %d" % (iterations_after - iterations_before))
 	_run_for(thread, 10)
@@ -674,11 +674,11 @@ static func _bloom_of(thread: SimThread, core: SimCore, client: int, core_row: i
 ## The iterations a refused world is tried (SimThread's `iterations`, which counts refused ones too) a second, over a second of x600
 ## frames as the game sends them.
 static func _refused_tries_a_second(thread: SimThread) -> float:
-	var before := int(thread.worker.latest().timing.get("iterations", 0))
+	var before := thread.worker.latest().timing.iterations
 	var t0 := Time.get_ticks_msec()
 	_run_for(thread, 60)
 	OS.delay_msec(50)
-	var after := int(thread.worker.latest().timing.get("iterations", 0))
+	var after := thread.worker.latest().timing.iterations
 	return (after - before) * 1000.0 / maxf(Time.get_ticks_msec() - t0, 1.0)
 
 
@@ -695,3 +695,10 @@ static func _wait(reply: SimReply) -> void:
 	var until := Time.get_ticks_msec() + 20000
 	while not reply.is_done() and Time.get_ticks_msec() < until:
 		OS.delay_msec(5)
+
+
+## A timing in which the running dishes need `fraction` of the budget.
+static func _need(fraction: float) -> SimTiming:
+	var out := SimTiming.new()
+	out.memory_need_fraction = fraction
+	return out

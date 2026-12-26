@@ -3,8 +3,10 @@ extends SceneTree
 ## The fake's canned snapshots have the real `Snapshot`'s shape, and the fake's own machinery works.
 ## Expected values [derived from the real Snapshot and its client]:
 ##  - every member of `Snapshot` (read from the script) is present in a canned snapshot with the declared type: seq/sim_time/
-##    achieved_speed/paused: int/float/float/bool, dishes/history/worlds/timing: Dictionary, payloads: Array, totals/husk_view/payload/field_view/thumbs: objects of
-##    DishTotals/HuskView/PayloadInfo/FieldViewInfo/ThumbsInfo; `Snapshot` has exactly 15 members;
+##    achieved_speed/paused: int/float/float/bool, dishes/history/worlds: Dictionary, payloads: Array, timing/totals/husk_view/payload/field_view/thumbs: objects of
+##    SimTiming/DishTotals/HuskView/PayloadInfo/FieldViewInfo/ThumbsInfo; `Snapshot` has exactly 15 members;
+##  - a new SimTiming has a stretch of 1; `to_dict` has every field; a copy is another object. No script reads the timing, the husk list or
+##    the totals by a key: on an object `get("misspelt")` compiles and gives null;
 ##  - a DishState's stats keys equal the keys of the population statistics the game reads, in order (measured once: count, speed, sense, metabolism, size,
 ##    harm, mutations, mutator, donor, key, generation = 11);
 ##  - a tracked answer is GpuLayout.ANSWER_BYTES (96) bytes; a record GpuLayout.RECORD_BYTES (128); records(3) is 384 bytes with ids 1..3;
@@ -19,7 +21,7 @@ extends SceneTree
 const SNAPSHOT_MEMBERS := {
 	"seq": TYPE_INT, "sim_time": TYPE_FLOAT, "achieved_speed": TYPE_FLOAT, "paused": TYPE_BOOL, "dishes": TYPE_DICTIONARY,
 	"history": TYPE_DICTIONARY, "refused": TYPE_DICTIONARY, "payload": TYPE_OBJECT, "payloads": TYPE_ARRAY, "field_view": TYPE_OBJECT, "thumbs": TYPE_OBJECT, "totals": TYPE_OBJECT,
-	"husk_view": TYPE_OBJECT, "worlds": TYPE_DICTIONARY, "timing": TYPE_DICTIONARY, "lineage_ticket": TYPE_INT,
+	"husk_view": TYPE_OBJECT, "worlds": TYPE_DICTIONARY, "timing": TYPE_OBJECT, "lineage_ticket": TYPE_INT,
 }
 
 
@@ -33,6 +35,8 @@ class StoreProbe:
 
 func _init() -> void:
 	_shape()
+	_timing()
+	_no_figure_read_as_a_key()
 	_stats_keys()
 	_records()
 	_serve()
@@ -58,6 +62,45 @@ func _shape() -> void:
 	TestUtil.check(blank.husk_view is HuskView and blank.husk_view.dish == -1 and blank.totals is DishTotals and blank.totals.stats.is_empty(), "a new snapshot has no husk list and no totals")
 	var fresh := DishState.new()
 	TestUtil.check(fresh.tracked == {} and fresh.steer == {} and fresh.probes == PackedFloat32Array() and fresh.husks == [], "a new dish state has no answers")
+
+
+func _timing() -> void:
+	var t := SimTiming.new()
+	TestUtil.check(t.stretch == 1.0 and t.steps == 0 and t.refused_iteration == "" and t.pool == {}, "a new timing has a stretch of 1 and nothing else")
+	var fields := []
+	for p: Dictionary in (SimTiming as Script).get_script_property_list():
+		if p["usage"] & PROPERTY_USAGE_SCRIPT_VARIABLE:
+			fields.append(p["name"])
+	TestUtil.check(fields.size() == 41 and t.to_dict().keys() == fields, "to_dict has every field (%d of %d)" % [t.to_dict().size(), fields.size()])
+	t.steps = 3
+	var c := t.copy()
+	c.steps = 4
+	c.device = "other"
+	TestUtil.check(t.steps == 3 and t.device == "" and t.copy().to_dict() == t.to_dict(), "a changed copy leaves the first unchanged")
+
+
+func _no_figure_read_as_a_key() -> void:
+	var by_key := RegEx.create_from_string("\\b(timing|husk_view|totals)\\)*" + "(\\.get\\(|\\[)")
+	var found := []
+	var looked := 0
+	for folder in ["res://scripts", "res://ui", "res://tests", "res://tools"]:
+		for path in _scripts_in(folder):
+			looked += 1
+			var lines := FileAccess.get_file_as_string(path).split("\n")
+			for i in lines.size():
+				if by_key.search(lines[i]) != null:
+					found.append("%s:%d" % [path, i + 1])
+	TestUtil.check(looked > 100 and found.is_empty(), "no script reads a snapshot's timing, husk list or totals by a key (%d read: %s)" % [looked, found])
+
+
+func _scripts_in(folder: String) -> PackedStringArray:
+	var out := PackedStringArray()
+	for file in DirAccess.get_files_at(folder):
+		if file.ends_with(".gd"):
+			out.append(folder.path_join(file))
+	for sub in DirAccess.get_directories_at(folder):
+		out.append_array(_scripts_in(folder.path_join(sub)))
+	return out
 
 
 func _stats_keys() -> void:
