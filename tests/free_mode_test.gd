@@ -24,9 +24,9 @@ func _settle() -> void:
 		await process_frame
 
 
-## The dish the newest ADD_DISH asked for.
+## The dish the newest AddDish asked for.
 func _spec() -> DishSpec:
-	return fake.calls_of(SimCommand.KIND_ADD_DISH)[-1]["args"]["spec"]
+	return fake.calls_of(SimCommand.AddDish)[-1].spec
 
 
 ## One word of each founder's record in `spec`.
@@ -40,8 +40,8 @@ func _founder_words(spec: DishSpec, word: int) -> Array:
 
 func _edits(kind: WorldEdit.Kind) -> Array[WorldEdit]:
 	var out: Array[WorldEdit] = []
-	for c in fake.calls_of(SimCommand.KIND_EDIT_WORLD):
-		var e: WorldEdit = c["args"]["edit"]
+	for c in fake.calls_of(SimCommand.EditWorld):
+		var e: WorldEdit = c.edit
 		if e.kind == kind:
 			out.append(e)
 	return out
@@ -375,17 +375,17 @@ func _initialize() -> void:
 	var growing := _make_dish()
 	growing.strike(TestUtil.small_start())
 	await _settle()
-	var resizes_before := fake.calls_of(SimCommand.KIND_RESIZE).size()
+	var resizes_before := fake.calls_of(SimCommand.Resize).size()
 	growing.resize_to(1500.0)
-	var resizes := fake.calls_of(SimCommand.KIND_RESIZE)
-	TestUtil.check(growing.radius == 1500.0 and resizes.size() == resizes_before + 1 and is_equal_approx(resizes[-1]["args"]["radius"], 1500.0), "resize_to asks the world for the new size and the dish follows")
+	var resizes := fake.calls_of(SimCommand.Resize)
+	TestUtil.check(growing.radius == 1500.0 and resizes.size() == resizes_before + 1 and is_equal_approx(resizes[-1].radius, 1500.0), "resize_to asks the world for the new size and the dish follows")
 	growing.resize_to(999999.0)
 	TestUtil.check(growing.radius == StartConditions.MAX_DISH_RADIUS, "...and never outgrows the largest")
 	growing.resize_to(10.0)
 	TestUtil.check(growing.radius == StartConditions.MIN_DISH_RADIUS, "...and never goes below the smallest dish")
 	growing.feed_density = 8.0
 	growing.bloom_density = 0.25
-	var sent: DishSpec = fake.calls_of(SimCommand.KIND_SET_PARAMS)[-1]["args"]["spec"]
+	var sent: DishSpec = fake.calls_of(SimCommand.SetParams)[-1].spec
 	var held: DishSpec = fake._dishes[growing.handle]["spec"]
 	TestUtil.check(sent.feed_density == 8.0 and sent.bloom_density == 0.25 and sent.bup_limit == growing.bup_limit and sent.upkeep_factor == growing.game_settings.upkeep_factor and sent.founders.is_empty() and sent.world.is_empty(), "a setting's change sends the dish's settings as a spec, with no founders and no world")
 	TestUtil.check(held.feed_density == 8.0 and is_equal_approx(held.bloom_density, 0.25) and is_equal_approx(fake.world_of(growing.handle).bloom_density, 0.25), "...and the world takes the live ones, the bloom into the dish's world too")
@@ -394,11 +394,11 @@ func _initialize() -> void:
 	growing.game_settings.medium_thickness = 3.0
 	TestUtil.check(growing.settings_spec().medium_thickness == 3.0, "...and follows the game when it changes")
 	growing.game_settings.medium_thickness = asked.medium_thickness
-	var sends := fake.calls_of(SimCommand.KIND_SET_PARAMS).size()
+	var sends := fake.calls_of(SimCommand.SetParams).size()
 	growing.game_settings.death_husks = not growing.game_settings.death_husks
 	growing.game_settings.plankton_husks = not growing.game_settings.plankton_husks
 	growing.game_settings.stationary_phase = not growing.game_settings.stationary_phase
-	TestUtil.check(fake.calls_of(SimCommand.KIND_SET_PARAMS).size() == sends and held.death_husks != growing.game_settings.death_husks, "...but the three switches are never sent to a running dish")
+	TestUtil.check(fake.calls_of(SimCommand.SetParams).size() == sends and held.death_husks != growing.game_settings.death_husks, "...but the three switches are never sent to a running dish")
 	growing.game_settings.death_husks = not growing.game_settings.death_husks
 	growing.game_settings.plankton_husks = not growing.game_settings.plankton_husks
 	growing.game_settings.stationary_phase = not growing.game_settings.stationary_phase
@@ -407,12 +407,12 @@ func _initialize() -> void:
 	growing.resize_to(3000.0)
 	TestUtil.check(is_equal_approx(growing.bloom_per_day(), 0.25 * PI * 9.0), "growing again gives the bloom more plankton a day with the area")
 	await _settle()
-	fake.refuse_next(SimCommand.KIND_RESIZE)
+	fake.refuse_next(SimCommand.Resize)
 	growing.resize_to(4000.0)
 	var asked_size := growing.radius
 	await _settle()
 	TestUtil.check(asked_size == 4000.0 and growing.radius == 3000.0, "a resize the world refuses (the memory budget) puts the dish back to the size it has there (%s, asked %s)" % [growing.radius, asked_size])
-	fake.refuse_next(SimCommand.KIND_RESIZE)
+	fake.refuse_next(SimCommand.Resize)
 	growing.resize_to(3500.0)
 	growing.resize_to(2500.0)
 	await _settle()

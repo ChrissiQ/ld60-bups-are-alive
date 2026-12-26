@@ -4,7 +4,7 @@ extends SceneTree
 ##   tools/run_windowed.sh <out> -- --path . --rendering-driver metal --position 6000,6000 -s tests/sim/refusal_test.gd
 ##
 ## Expected values [derived from SimThread: an iteration SimCore refuses runs no step and the world is tried again, half the steps and then one
-## step every REFUSED_RETRY_MSEC or at once after a command that may make room (`_plan_steps`, ROOM_KINDS); the snapshot says
+## step every REFUSED_RETRY_MSEC or at once after a command that may make room (`_plan_steps`, `SimCommand.may_make_room`); the snapshot says
 ## `refused_iteration` while the world is refused and a world that does not want to run (paused, or with no dish) waits for nothing]:
 ##  - 8,000 founders in a 3,000 um dish with the budget at the bytes the pool holds: the iterations are refused (clock at 0, the snapshot says
 ##    so, one error). With the budget raised again, and no command but the frames' set_time (the memory watch raises it on a timer in the
@@ -62,7 +62,7 @@ static func _wait(reply: SimReply) -> void:
 static func _frames(thread: SimThread, msec: int, paused := false) -> void:
 	var until := Time.get_ticks_msec() + msec
 	while Time.get_ticks_msec() < until:
-		thread.submit(SimCommand.new(SimCommand.KIND_SET_TIME, {"speed": 600.0, "paused": paused, "real_dt": 1.0 / 60.0}))
+		thread.submit(SimCommand.SetTime.new(600.0, paused, 1.0 / 60.0))
 		OS.delay_msec(16)
 
 
@@ -77,8 +77,8 @@ static func _start(limits: PoolLimits) -> SimThread:
 
 static func _held(thread: SimThread) -> int:
 	var r := SimReply.new()
-	thread.submit(SimCommand.new(SimThread.KIND_INSPECT, {"call": func(core: SimCore, _rows: Dictionary) -> int:
-		return core.arena.bytes_now()}, r))
+	thread.submit(SimCommand.Inspect.new(func(core: SimCore, _rows: Dictionary) -> int:
+		return core.arena.bytes_now(), r))
 	_wait(r)
 	return int(r.value())
 
@@ -106,7 +106,7 @@ func _resumes_by_itself() -> void:
 	var thread := _start(limits)
 	var s := Scenario.small(8000, 3000.0).seed(51)
 	s.bup_limit = 1000000
-	thread.submit(SimCommand.new(SimCommand.KIND_ADD_DISH, {"row": 0, "spec": _spec(1, s)}))
+	thread.submit(SimCommand.AddDish.new(0, _spec(1, s)))
 	var held := _held(thread)
 	limits.memory_budget_bytes = held
 	TestUtil.show(_until(thread, 3000, func(sn: Snapshot) -> bool: return String(sn.timing.get("refused_iteration", "")) != ""), "the iterations are refused with the budget at what the pool holds")
@@ -126,7 +126,7 @@ func _watch_told() -> void:
 	limits.watch = watch
 	var s := Scenario.small(8000, 3000.0).seed(52)
 	s.bup_limit = 1000000
-	thread.submit(SimCommand.new(SimCommand.KIND_ADD_DISH, {"row": 0, "spec": _spec(1, s)}))
+	thread.submit(SimCommand.AddDish.new(0, _spec(1, s)))
 	var held := _held(thread)
 	TestUtil.show(not watch.waiting, "the memory watch is not told to wait while the world runs")
 	limits.memory_budget_bytes = held
@@ -145,7 +145,7 @@ func _paused() -> void:
 	var thread := _start(limits)
 	var s := Scenario.small(8000, 3000.0).seed(54)
 	s.bup_limit = 1000000
-	thread.submit(SimCommand.new(SimCommand.KIND_ADD_DISH, {"row": 0, "spec": _spec(1, s)}))
+	thread.submit(SimCommand.AddDish.new(0, _spec(1, s)))
 	var held := _held(thread)
 	limits.memory_budget_bytes = held
 	_until(thread, 3000, func(sn: Snapshot) -> bool: return String(sn.timing.get("refused_iteration", "")) != "")
@@ -165,17 +165,17 @@ func _leaver_makes_room(freeze: bool) -> void:
 	for k in 2:
 		var s := Scenario.small(8000, 3000.0).seed(57 + k)
 		s.bup_limit = 1000000
-		thread.submit(SimCommand.new(SimCommand.KIND_ADD_DISH, {"row": k, "spec": _spec(k + 1, s)}))
+		thread.submit(SimCommand.AddDish.new(k, _spec(k + 1, s)))
 	var held := _held(thread)
 	limits.memory_budget_bytes = held
 	TestUtil.show(_until(thread, 3000, func(sn: Snapshot) -> bool: return String(sn.timing.get("refused_iteration", "")) != ""), "%s: two dishes with the budget at what the pool holds are refused" % what)
 	var clock := _snap(thread).sim_time
 	if freeze:
 		var reply := SimReply.new()
-		thread.submit(SimCommand.new(SimCommand.KIND_FREEZE, {"row": 1}, reply))
+		thread.submit(SimCommand.Freeze.new(1, reply))
 		_wait(reply)
 	else:
-		thread.submit(SimCommand.new(SimCommand.KIND_REMOVE_DISH, {"row": 1}))
+		thread.submit(SimCommand.RemoveDish.new(1))
 	var ran := _until(thread, 1500, func(sn: Snapshot) -> bool: return sn.sim_time > clock + 100.0)  # (the dish that stayed may outgrow the budget again, as it grows)
 	TestUtil.show(ran, "...%s of one makes room for the other and the world runs with no change of the budget (clock %.1f, was %.1f)" % [what, _snap(thread).sim_time, clock])
 	thread.stop()
@@ -207,9 +207,9 @@ func _stale_refusal() -> void:
 	var small := Scenario.small(30, 600.0).seed(56)
 	var first := _spec(1, big)
 	var second := _spec(2, small)
-	thread.submit(SimCommand.new(SimCommand.KIND_ADD_DISH, {"row": 7, "spec": first}))
-	thread.submit(SimCommand.new(SimCommand.KIND_REMOVE_DISH, {"row": 7}))
-	thread.submit(SimCommand.new(SimCommand.KIND_ADD_DISH, {"row": 8, "spec": second}))
+	thread.submit(SimCommand.AddDish.new(7, first))
+	thread.submit(SimCommand.RemoveDish.new(7))
+	thread.submit(SimCommand.AddDish.new(8, second))
 	TestUtil.show(_until(thread, 3000, func(sn: Snapshot) -> bool: return sn.refused.has(7)), "the dish that is past the budget is refused")
 	var snap := _snap(thread)
 	TestUtil.show(not snap.refused.has(8), "...and the one after it is not (refused %s)" % [snap.refused])

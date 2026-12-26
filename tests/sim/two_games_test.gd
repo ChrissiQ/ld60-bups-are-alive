@@ -53,14 +53,14 @@ static func _start(store: Object) -> SimThread:
 
 static func _frames(thread: SimThread, frames: int, speed: float, paused := false) -> void:
 	for f in frames:
-		thread.submit(SimCommand.new(SimCommand.KIND_SET_TIME, {"speed": speed, "paused": paused, "real_dt": 1.0 / 60.0}))
+		thread.submit(SimCommand.SetTime.new(speed, paused, 1.0 / 60.0))
 		OS.delay_msec(16)
 
 
 ## Waits until the sim thread has drained what was sent and the workers have done what that queued.
 static func _settle(thread: SimThread) -> void:
 	var r := SimReply.new()
-	thread.submit(SimCommand.new(SimThread.KIND_INSPECT, {"call": func(_core: SimCore, _rows: Dictionary) -> int: return 0}, r))
+	thread.submit(SimCommand.Inspect.new(func(_core: SimCore, _rows: Dictionary) -> int: return 0, r))
 	_wait(r)
 	var until := Time.get_ticks_msec() + 5000
 	while thread.queued() > 0 and Time.get_ticks_msec() < until:
@@ -70,14 +70,14 @@ static func _settle(thread: SimThread) -> void:
 
 static func _next_id(thread: SimThread) -> int:
 	var r := SimReply.new()
-	thread.submit(SimCommand.new(SimThread.KIND_INSPECT, {"call": func(core: SimCore, _rows: Dictionary) -> int: return core.next_id()}, r))
+	thread.submit(SimCommand.Inspect.new(func(core: SimCore, _rows: Dictionary) -> int: return core.next_id(), r))
 	_wait(r)
 	return int(r.value()) if r.value() != null else -1
 
 
 static func _pipette_number(thread: SimThread, row: int, new_row: int) -> int:
 	var pip := SimReply.new()
-	thread.submit(SimCommand.new(SimCommand.KIND_PIPETTE, {"row": row, "centre": Vector2.ZERO, "radius": 150.0, "new_row": new_row}, pip))
+	thread.submit(SimCommand.Pipette.new(row, Vector2.ZERO, 150.0, new_row, pip))
 	_frames(thread, 5, 600.0, true)
 	_wait(pip)
 	return (pip.value() as PipetteResult).number if pip.value() is PipetteResult else -1
@@ -91,7 +91,7 @@ func _games() -> void:
 	# Game 1.
 	var first := _spec(1, 1500.0)
 	first.founders = Scenario.small(30, 1500.0).seed(61).founder_records(1)
-	thread.submit(SimCommand.new(SimCommand.KIND_ADD_DISH, {"row": 0, "spec": first}))
+	thread.submit(SimCommand.AddDish.new(0, first))
 	_frames(thread, 240, 600.0)
 	_frames(thread, 5, 600.0, true)
 	_settle(thread)
@@ -102,17 +102,17 @@ func _games() -> void:
 	var numbers := [_pipette_number(thread, 0, 1)]
 	TestUtil.show(numbers == [2], "game 1's pipette makes dish 2 (%s)" % [numbers])
 	for row in 2:
-		thread.submit(SimCommand.new(SimCommand.KIND_REMOVE_DISH, {"row": row}))
+		thread.submit(SimCommand.RemoveDish.new(row))
 	_frames(thread, 10, 600.0, true)
 	_settle(thread)
 	TestUtil.show(store.record_count() == 0 and store.claim_count() == 0 and store.tombstone_count() == 0, "with every dish trashed the tree keeps nothing (%d records, %d claims, %d tombstones)" % [store.record_count(), store.claim_count(), store.tombstone_count()])
 
 	# Game 2 in the same process.
 	var t: float = thread.worker.latest().sim_time
-	thread.submit(SimCommand.new(SimThread.KIND_BEGIN_GAME, {"game_began": t}))
+	thread.submit(SimCommand.BeginGame.new(t))
 	var second := _spec(1, 1500.0)
 	second.founders = Scenario.small(30, 1500.0).seed(62).founder_records(1)
-	thread.submit(SimCommand.new(SimCommand.KIND_ADD_DISH, {"row": 0, "spec": second}))
+	thread.submit(SimCommand.AddDish.new(0, second))
 	_settle(thread)
 	var founder_ids := {}
 	for i in 30:
@@ -151,12 +151,12 @@ func _games() -> void:
 
 	# A game begun over a dish that still runs keeps counting ids.
 	var before := _next_id(thread)
-	thread.submit(SimCommand.new(SimThread.KIND_BEGIN_GAME, {"game_began": float(thread.worker.latest().sim_time)}))
+	thread.submit(SimCommand.BeginGame.new(float(thread.worker.latest().sim_time)))
 	_settle(thread)
 	TestUtil.show(_next_id(thread) >= before, "a game begun over a running dish does not start the ids again (%d, was %d)" % [_next_id(thread), before])
 	var third := _spec(3, 1500.0)
 	third.founders = Scenario.small(10, 1500.0).seed(63).founder_records(1)
-	thread.submit(SimCommand.new(SimCommand.KIND_ADD_DISH, {"row": 2, "spec": third}))
+	thread.submit(SimCommand.AddDish.new(2, third))
 	_settle(thread)
 	var lowest := 1 << 62
 	for i in 10:

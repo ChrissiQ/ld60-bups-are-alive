@@ -504,27 +504,27 @@ func _give_back_through_thread() -> void:
 	var until := Time.get_ticks_msec() + 20000
 	while not thread.status()["ready"] and Time.get_ticks_msec() < until:
 		OS.delay_msec(10)
-	thread.submit(SimCommand.new(SimCommand.KIND_SET_TIME, {"speed": 1.0, "paused": true, "real_dt": 1.0 / 60.0}))
+	thread.submit(SimCommand.SetTime.new(1.0, true, 1.0 / 60.0))
 	for k in 2:
 		var s := Scenario.small(20000, 3000.0).seed(91 + k)
 		s.bup_limit = 60000
-		thread.submit(SimCommand.new(SimCommand.KIND_ADD_DISH, {"row": k, "spec": _spec(k + 1, s)}))
+		thread.submit(SimCommand.AddDish.new(k, _spec(k + 1, s)))
 	_timing_until(thread, func(t: Dictionary) -> bool: return int(t.get("iterations", 0)) >= 0 and t.has("pool") and int(t["pool_in_use"]["slots"]) >= 40000)
 	OS.delay_msec(500)  # (the dishes' first pictures are made, so the need counts them)
 	var squeeze := SimReply.new()
-	thread.submit(SimCommand.new(SimThread.KIND_INSPECT, {"call": func(core: SimCore, _rows: Dictionary) -> Array:
+	thread.submit(SimCommand.Inspect.new(func(core: SimCore, _rows: Dictionary) -> Array:
 		core.arena.ensure_slots(400000)
 		core.arena.ensure_clouds(200000)
 		core._after_growth()
 		core._need_bytes = -1
 		core.limits.memory_budget_bytes = int(core.need_bytes() / 0.95)
-		return [core.arena.bytes_now(), core.limits.memory_budget_bytes]}, squeeze))
+		return [core.arena.bytes_now(), core.limits.memory_budget_bytes], squeeze))
 	_wait(squeeze)
 	var figures: Array = squeeze.value()
 	var near := _timing_until(thread, func(t: Dictionary) -> bool: return PoolLimits.warning_state(t) == PoolLimits.WARN_NEAR)
 	TestUtil.show(not near.is_empty(), "G through SimThread, two dishes need 0.95 of the budget: the snapshot warns near")
 	var freeze := SimReply.new()
-	thread.submit(SimCommand.new(SimCommand.KIND_FREEZE, {"row": 1}, freeze))
+	thread.submit(SimCommand.Freeze.new(1, freeze))
 	_wait(freeze)
 	var cleared := _timing_until(thread, func(t: Dictionary) -> bool: return PoolLimits.warning_state(t) == "" and float(t["memory_need_fraction"]) < 0.9)
 	TestUtil.show(not cleared.is_empty(), "G paused, the warning is gone within 3 s of the freeze (need share %.2f)" % float(cleared.get("memory_need_fraction", -1.0)))
@@ -560,14 +560,14 @@ func _refused_through_thread() -> void:
 		OS.delay_msec(10)
 	var s := Scenario.small(8000, 3000.0).seed(51)
 	s.bup_limit = 1000000
-	thread.submit(SimCommand.new(SimCommand.KIND_ADD_DISH, {"row": 0, "spec": _spec(1, s)}))
+	thread.submit(SimCommand.AddDish.new(0, _spec(1, s)))
 	var squeeze := SimReply.new()
-	thread.submit(SimCommand.new(SimThread.KIND_INSPECT, {"call": func(core: SimCore, _rows: Dictionary) -> int:
+	thread.submit(SimCommand.Inspect.new(func(core: SimCore, _rows: Dictionary) -> int:
 		core.limits.memory_budget_bytes = core.arena.bytes_now()
-		return core.arena.bytes_now()}, squeeze))
+		return core.arena.bytes_now(), squeeze))
 	_wait(squeeze)
 	for f in 30:
-		thread.submit(SimCommand.new(SimCommand.KIND_SET_TIME, {"speed": 600.0, "paused": false, "real_dt": 1.0 / 60.0}))
+		thread.submit(SimCommand.SetTime.new(600.0, false, 1.0 / 60.0))
 		OS.delay_msec(16)
 	OS.delay_msec(300)
 	var errors: Array = thread.status()["errors"]
@@ -578,7 +578,7 @@ func _refused_through_thread() -> void:
 	var tries := _refused_tries_a_second(thread)
 	TestUtil.show(tries <= 1000.0 / SimThread.REFUSED_RETRY_MSEC + 1.0, "O a refused world is tried again at most every %d ms, not spun on: %.1f tries a second over 1 s of x600 frames [measured]" % [SimThread.REFUSED_RETRY_MSEC, tries])
 	var freeze := SimReply.new()
-	thread.submit(SimCommand.new(SimCommand.KIND_FREEZE, {"row": 0}, freeze))
+	thread.submit(SimCommand.Freeze.new(0, freeze))
 	_wait(freeze)
 	TestUtil.show(freeze.is_done() and freeze.error() == "" and freeze.value() is DishBlob and (freeze.value() as DishBlob).count() == 8000, "O a freeze still replies with the dish's blob (%s)" % [freeze.error()])
 	thread.stop()
@@ -598,16 +598,16 @@ func _through_thread() -> void:
 		OS.delay_msec(10)
 	var a := _spec(1, Scenario.small(20, 1500.0).seed(71))
 	var b := _spec(2, Scenario.small(40, 1500.0).seed(72))
-	thread.submit(SimCommand.new(SimCommand.KIND_ADD_DISH, {"row": 0, "spec": a}))
-	thread.submit(SimCommand.new(SimCommand.KIND_ADD_DISH, {"row": 1, "spec": b}))
+	thread.submit(SimCommand.AddDish.new(0, a))
+	thread.submit(SimCommand.AddDish.new(1, b))
 	var ids := PackedInt64Array([a.founders.size() / GpuLayout.RECORD_BYTES + 4, a.founders.size() / GpuLayout.RECORD_BYTES + 18])  # (the core numbers dish b's founders after a's 20: 21..60)
 	var question := DishQuestions.new()
 	question.tracked = Array(ids)
 	question.probes = [[0.0, 0.0, 20.0, 1.0]]
-	thread.submit(SimCommand.new(SimCommand.KIND_ASK, {"row": 1, "questions": question}))
+	thread.submit(SimCommand.Ask.new(1, question))
 	_run_for(thread, 20)
 	var freeze := SimReply.new()
-	thread.submit(SimCommand.new(SimCommand.KIND_FREEZE, {"row": 0}, freeze))
+	thread.submit(SimCommand.Freeze.new(0, freeze))
 	_wait(freeze)
 	var blob: DishBlob = freeze.value()
 	var lineage: PackedByteArray = blob.host.get("lineage", PackedByteArray()) if blob != null else PackedByteArray()
@@ -628,16 +628,16 @@ func _through_thread() -> void:
 	sent.bup_limit = b.bup_limit
 	sent.feed_density = 7.0
 	sent.bloom_density = 1.5
-	thread.submit(SimCommand.new(SimCommand.KIND_SET_PARAMS, {"row": 1, "spec": sent}))
+	thread.submit(SimCommand.SetParams.new(1, sent))
 	var feed := SimReply.new()
-	thread.submit(SimCommand.new(SimThread.KIND_INSPECT, {"call": func(core: SimCore, rows: Dictionary) -> Array: return _bloom_of(thread, core, 1, rows[1])}, feed))
+	thread.submit(SimCommand.Inspect.new(func(core: SimCore, rows: Dictionary) -> Array: return _bloom_of(thread, core, 1, rows[1]), feed))
 	_wait(feed)
 	var held: Array = feed.value() if feed.value() is Array else [-1.0, -1.0, -1.0]
 	TestUtil.show(is_equal_approx(float(held[0]), 7.0) and is_equal_approx(float(held[1]), 1.5), "S set_params' feed and bloom reach the core (%s)" % [held])
 	TestUtil.show(is_equal_approx(float(held[2]), 1.5), "S set_params' bloom reaches the dish's world (%s)" % [held[2]])
 	var iterations_before := int(thread.worker.latest().timing.get("iterations", 0))
 	var pip := SimReply.new()
-	thread.submit(SimCommand.new(SimCommand.KIND_PIPETTE, {"row": 1, "centre": Vector2.ZERO, "radius": 700.0, "new_row": 2}, pip))
+	thread.submit(SimCommand.Pipette.new(1, Vector2.ZERO, 700.0, 2, pip))
 	_run_for(thread, 30, pip)
 	var value: PipetteResult = pip.value() if pip.value() is PipetteResult else PipetteResult.new()
 	var iterations_after := int(thread.worker.latest().timing.get("iterations", 0))
@@ -647,20 +647,20 @@ func _through_thread() -> void:
 	var ds: DishState = thread.worker.latest().dishes.get(2)
 	TestUtil.show(ds != null and ds.count > 0, "S the new dish is in a later snapshot (%d bups)" % (ds.count if ds != null else -1))
 	var born := SimReply.new()
-	thread.submit(SimCommand.new(SimThread.KIND_INSPECT, {"call": func(core: SimCore, rows: Dictionary) -> Array: return _bloom_of(thread, core, 2, rows[2])}, born))
+	thread.submit(SimCommand.Inspect.new(func(core: SimCore, rows: Dictionary) -> Array: return _bloom_of(thread, core, 2, rows[2]), born))
 	_wait(born)
 	var made: Array = born.value() if born.value() is Array else [-1.0, -1.0, -1.0]
 	TestUtil.show(is_equal_approx(float(made[1]), 1.5) and is_equal_approx(float(made[2]), 1.5), "S a pipette's new dish has the bloom set, in its spec and its world (%s)" % [made])
 	var rs := SimReply.new()
-	thread.submit(SimCommand.new(SimCommand.KIND_RESIZE, {"row": 1, "radius": 400.0}, rs))
+	thread.submit(SimCommand.Resize.new(1, 400.0, -1, rs))
 	_wait(rs)
 	var radius := SimReply.new()
-	thread.submit(SimCommand.new(SimThread.KIND_INSPECT, {"call": func(core: SimCore, rows: Dictionary) -> float: return core.spec_of(rows[1]).radius}, radius))
+	thread.submit(SimCommand.Inspect.new(func(core: SimCore, rows: Dictionary) -> float: return core.spec_of(rows[1]).radius, radius))
 	_wait(radius)
 	var removed: int = rs.value() if rs.value() is int else 0
 	TestUtil.show(removed > 0 and is_equal_approx(float(radius.value()), 400.0), "S resizing through the thread removed %d bups; the spec says %s um" % [removed, radius.value()])
 	var frozen := SimReply.new()
-	thread.submit(SimCommand.new(SimCommand.KIND_FREEZE, {"row": 1}, frozen))
+	thread.submit(SimCommand.Freeze.new(1, frozen))
 	_wait(frozen)
 	var frozen_spec: Dictionary = (frozen.value() as DishBlob).spec if frozen.value() is DishBlob else {}
 	TestUtil.show(is_equal_approx(float(frozen_spec.get("bloom_density", -1.0)), 1.5), "S a freeze after the bloom was set has it in its spec (%s)" % [frozen_spec.get("bloom_density")])
@@ -686,7 +686,7 @@ static func _refused_tries_a_second(thread: SimThread) -> float:
 ## Frames of x600 for `frames` sixtieths of a second (until `reply` is done, when one is given).
 static func _run_for(thread: SimThread, frames: int, reply: SimReply = null) -> void:
 	for f in frames:
-		thread.submit(SimCommand.new(SimCommand.KIND_SET_TIME, {"speed": 600.0, "paused": false, "real_dt": 1.0 / 60.0}))
+		thread.submit(SimCommand.SetTime.new(600.0, false, 1.0 / 60.0))
 		OS.delay_msec(16)
 	if reply != null:
 		_wait(reply)

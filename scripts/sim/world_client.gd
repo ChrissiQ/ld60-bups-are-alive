@@ -160,20 +160,20 @@ func _init(p_backend: SimBackend) -> void:
 ## [{pos, rate}], plankton: [Vector2]}).
 func add_dish(spec: DishSpec) -> int:
 	var dish := _reserve()
-	_send(SimCommand.KIND_ADD_DISH, {"row": dish, "spec": spec.copy()})
+	_send(SimCommand.AddDish.new(dish, spec.copy()))
 	return dish
 
 
 ## Trash: the dish leaves the world and the store keeps only what other dishes still need of its lineage.
 func remove_dish(dish: int) -> void:
-	_send(SimCommand.KIND_REMOVE_DISH, {"row": dish})
+	_send(SimCommand.RemoveDish.new(dish))
 	_used.erase(dish)
 	_asked.erase(dish)
 
 
 ## The dish leaves the world; the reply's value is its DishBlob (with its lineage in `host["lineage"]`).
 func freeze(dish: int) -> SimReply:
-	var r := _send(SimCommand.KIND_FREEZE, {"row": dish}, true)
+	var r := _send(SimCommand.Freeze.new(dish), true)
 	_used.erase(dish)
 	_asked.erase(dish)
 	return r
@@ -182,13 +182,13 @@ func freeze(dish: int) -> SimReply:
 ## A frozen dish is trashed (or left behind with the game): the family tree lets go of what it kept for it. The simulation does it in order with the
 ## dish's freeze, so one still on its way out of the world is let go of when it has arrived.
 func discard_frozen(number: int) -> void:
-	_send(SimThread.KIND_DISCARD_FROZEN, {"number": number})
+	_send(SimCommand.DiscardFrozen.new(number))
 
 
 ## A frozen or saved dish comes back at the world's time; its handle.
 func thaw(blob: DishBlob) -> int:
 	var dish := _reserve()
-	_send(SimCommand.KIND_THAW, {"row": dish, "blob": blob})
+	_send(SimCommand.Thaw.new(dish, blob))
 	return dish
 
 
@@ -196,19 +196,19 @@ func thaw(blob: DishBlob) -> int:
 ## value is a PipetteResult; null with an error when it was refused (its handle is let go of).
 func pipette(dish: int, centre: Vector2, radius: float) -> SimReply:
 	var dest := _reserve()
-	return _send(SimCommand.KIND_PIPETTE, {"row": dish, "centre": centre, "radius": radius, "new_row": dest}, true)
+	return _send(SimCommand.Pipette.new(dish, centre, radius, dest), true)
 
 
 ## The dish's new size about its centre (µm), and with `resolution` > 0 its grid's most grid squares across (SimCore.resize). The reply's value:
 ## how many bups past a smaller dish's edge died; null with an error when the memory budget refused it.
 func resize(dish: int, radius: float, resolution := -1) -> SimReply:
-	return _send(SimCommand.KIND_RESIZE, {"row": dish, "radius": radius, "resolution": resolution}, true)
+	return _send(SimCommand.Resize.new(dish, radius, resolution), true)
 
 
 ## Changes a running dish's settings from its next step: `spec` holds them (a DishSpec without founders or world, as `Dish.settings_spec`
 ## builds it), and the simulation takes the live ones (DishSpec.take_live). What is sent is a copy.
 func set_params(dish: int, spec: DishSpec) -> void:
-	_send(SimCommand.KIND_SET_PARAMS, {"row": dish, "spec": spec.copy()})
+	_send(SimCommand.SetParams.new(dish, spec.copy()))
 
 
 ## Places or removes a source, plankton, a drop of nutrient or an erasing disc (dish-local).
@@ -219,14 +219,14 @@ func edit_world(dish: int, e: WorldEdit) -> void:
 	c.amount = e.amount
 	c.radius = e.radius
 	c.id = e.id
-	_send(SimCommand.KIND_EDIT_WORLD, {"row": dish, "edit": c})
+	_send(SimCommand.EditWorld.new(dish, c))
 
 
 ## Once a frame: the speed, whether the game is paused, and the frame's real length (s). The simulation owes speed x the frame (capped)
 ## and steps by the speed's step length, never by the frame's; the frame's length also sets its duty.
 func set_time(speed: float, paused: bool, real_dt: float) -> void:
 	_paused = paused
-	_send(SimCommand.KIND_SET_TIME, {"speed": speed, "paused": paused, "real_dt": real_dt, "display_ms": display_ms})
+	_send(SimCommand.SetTime.new(speed, paused, real_dt, display_ms))
 
 
 ## The dish in the main view (`dish`), its camera and scale, and which pictures it wants.
@@ -247,7 +247,7 @@ func set_view(dish: int, view: ViewRequest) -> void:
 	v.steer = view.steer
 	v.haze = view.haze
 	v.steer_alpha = view.steer_alpha
-	_send(SimCommand.KIND_SET_VIEW, {"row": dish, "view": v})
+	_send(SimCommand.SetView.new(v))
 
 
 ## The questions about dish `dish`, kept until asked again and answered every tenth of a second or so in the snapshots. What is sent is a copy.
@@ -261,7 +261,7 @@ func ask(dish: int, questions: DishQuestions) -> void:
 		if not now_asked.has(id):
 			waiting.erase(id)  # (no longer asked: not answered, not timed)
 	_asked[dish] = waiting
-	_send(SimCommand.KIND_ASK, {"row": dish, "questions": questions.copy()})
+	_send(SimCommand.Ask.new(dish, questions.copy()))
 
 
 ## Frames, and the last and the longest, from a bup's first question to the first answer about it (the pick latency of the debug log).
@@ -271,38 +271,38 @@ func pick_latency() -> Dictionary:
 
 ## Every running dish as a DishBlob (each with its own lineage), in the order of their handles; the dishes run on.
 func save_all() -> SimReply:
-	return _send(SimCommand.KIND_SAVE_ALL, {}, true)
+	return _send(SimCommand.SaveAll.new(), true)
 
 
 ## A new game begins (sent before its first dish is asked for): the dishes' numbers start again (`SimCore.begin_game`'s `first_number`), and the
 ## family tree's times count from `game_began` (the world time the game began at: Main.game_began), so a bup's birth and death read on the game's
 ## clock, and a loaded game's go on from the times its save kept.
 func begin_game(game_began: float, first_number := 1) -> void:
-	_send(SimThread.KIND_BEGIN_GAME, {"game_began": game_began, "first_number": first_number})
+	_send(SimCommand.BeginGame.new(game_began, first_number))
 
 
 ## The world's seed (a new dish's seed is drawn from it and its number when its spec has none).
 func set_world_seed(seed_value: int) -> void:
-	_send(SimThread.KIND_WORLD_SEED, {"seed": seed_value})
+	_send(SimCommand.WorldSeed.new(seed_value))
 
 
 ## The medium at `points` of dish `dish`, read once (x, y, speed, sense range a point, dish-local; up to GpuLayout.PROBES_MOST points): the
 ## reply's value is a PackedFloat32Array of GpuLayout.PROBE_FLOATS a point, as `ask`'s probes are answered.
 func probe(dish: int, points: PackedFloat32Array) -> SimReply:
-	return _send(SimThread.KIND_PROBE, {"row": dish, "points": points}, true)
+	return _send(SimCommand.Probe.new(dish, points), true)
 
 
 ## The ids of the bups at texels `indices` of the payload published as number `seq` (PayloadInfo.seq), when the pictures are handed over
 ## as bytes and so carry no ids: the reply's value is a PackedInt64Array, an id each, -1 for a texel of a payload the simulation no longer
 ## holds (it keeps the last SimCore.ID_RING).
 func ids_at(seq: int, indices: PackedInt32Array) -> SimReply:
-	return _send(SimThread.KIND_IDS_AT, {"seq": seq, "indices": indices}, true)
+	return _send(SimCommand.IdsAt.new(seq, indices), true)
 
 
 ## Tests and tools: `call(core: SimCore, rows: handle -> core row)` runs on the sim thread between iterations; the reply's value is what
 ## it returns. Never for the game.
 func inspect(call: Callable) -> SimReply:
-	return _send(SimThread.KIND_INSPECT, {"call": call}, true)
+	return _send(SimCommand.Inspect.new(call), true)
 
 
 func latest() -> Snapshot:
@@ -505,7 +505,8 @@ func _reserve() -> int:
 	return _last_handle
 
 
-func _send(kind: StringName, args: Dictionary, wants_reply := false) -> SimReply:
-	var reply: SimReply = SimReply.new() if wants_reply else null
-	backend.submit(SimCommand.new(kind, args, reply))
-	return reply
+func _send(cmd: SimCommand, wants_reply := false) -> SimReply:
+	if wants_reply:
+		cmd.reply = SimReply.new()
+	backend.submit(cmd)
+	return cmd.reply

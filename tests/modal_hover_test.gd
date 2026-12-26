@@ -46,7 +46,7 @@ func _initialize() -> void:
 		await process_frame
 	var asked := false
 	for c in fake.calls.slice(sent):
-		if c["kind"] == SimCommand.KIND_ASK and not (c["args"]["questions"] as DishQuestions).tracked.is_empty():
+		if c is SimCommand.Ask and not (c.questions as DishQuestions).tracked.is_empty():
 			asked = true
 	TestUtil.check(not asked and not _looking(m.dish), "...and the dish asks about nothing under it")
 	m.old_dish_dialog.hide()

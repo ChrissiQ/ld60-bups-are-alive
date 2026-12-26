@@ -14,14 +14,14 @@ extends SceneTree
 ##    all-dishes section, with 2 dishes and 400 bups [derived].
 ##  - The source tool: a click selects nothing at once (the world's copy has not come), and the source placed once it has (1-2 frames).
 ##  - Dishes are shown by 1 to Main.MAX_DISHES (999) in turn. With 998 running and one frozen every number is held: add and pipette are refused
-##    with banner.dish_limit, the dish actions show the warning, and nothing changes (dish count, next world number, no ADD_DISH or PIPETTE
+##    with banner.dish_limit, the dish actions show the warning, and nothing changes (dish count, next world number, no AddDish or Pipette
 ##    sent). Trashing dish 8 (after the frozen 7) frees 8: the next dish is shown by 8, not 7, its founders' ids are none of the ids alive
 ##    before, its world number is its own, and no number is above 999. The frozen dish unfreezes with every number in use (999 running).
 ##    Trashing the 501st dish of the strip frees its number for a pipette: while its answer is awaited no dish can be added, and its new
 ##    dish is shown by that number.
 ##  - The dishes have one clock: their times are equal after any frame, and both move while the game runs.
 ##  - A dish that dies out (FakeWorld.kill) out of view: the game pauses on it with banner "DISH 2 EXTINCT", one `extinct`
-##    signal however many snapshots say so; resuming sends one REMOVE_DISH for it and deletes it; the view goes to the dish before it
+##    signal however many snapshots say so; resuming sends one RemoveDish for it and deletes it; the view goes to the dish before it
 ##    (or back to the one being looked at); number 2 is not reused (not all 999 have been handed out).
 ##  - The last dish dying out ends the game: the end dialog, and neither the pause button nor Space resumes; starting again strikes
 ##    a dish afresh (bups once a snapshot shows it).
@@ -31,8 +31,8 @@ extends SceneTree
 ##    has had: the family tree's home of the moved bups) and shown by a number of its own, at the world's time, its history from
 ##    then; the child keeps its id, its name and its line [parent, child] and its place on the watch list (now the new dish's); the old
 ##    dish's question is up; the panel's line names the new dish; the old dish's lineage says 1 bup of the parent's line lives in dish 2.
-##    The new dish is sent its source's settings (bloom 0.25, feed 7) in one SET_PARAMS.
-##    A circle with no bups makes no dish: one REMOVE_DISH for the empty new dish and "No bups there". A pipette the memory budget refuses
+##    The new dish is sent its source's settings (bloom 0.25, feed 7) in one SetParams.
+##    A circle with no bups makes no dish: one RemoveDish for the empty new dish and "No bups there". A pipette the memory budget refuses
 ##    shows banner.memory_budget once and makes no dish.
 ##  - With the timer at 1 h and 1 s to go, at x100 (1.67 s a frame) the game pauses for the pipette within 20 frames and says so;
 ##    Space and a speed button do not resume; an empty pipette does not; one that moves bups holds the game until its question is answered,
@@ -92,8 +92,8 @@ func _run() -> void:
 	await process_frame
 	m.set_main_dish(first)
 	await process_frame
-	var views := fake.calls_of(SimCommand.KIND_SET_VIEW)
-	TestUtil.check(not views.is_empty() and int(views[-1]["args"]["row"]) == first.handle, "a dish back in view tells the world afresh what it shows (the last view asked is its row)")
+	var views := fake.calls_of(SimCommand.SetView)
+	TestUtil.check(not views.is_empty() and int(views[-1].view.dish) == first.handle, "a dish back in view tells the world afresh what it shows (the last view asked is of it)")
 
 	# A dish that dies out: the game pauses on it and says so; resuming deletes it and goes to the dish before it.
 	var third: Dish = m.add_dish(chosen)
@@ -108,14 +108,14 @@ func _run() -> void:
 	TestUtil.check(m.paused and m.dish == other and m.banner.text == Strings.t(EXTINCT_BANNER, [2]), "a dish that dies out out of view: the game pauses, shows it and says which (%s)" % m.banner.text)
 	TestUtil.check(m.dishes.size() == 3 and not m.toolbar.resume_locked, "...and it stays until play is resumed")
 	TestUtil.check(signals[0] == 1, "it says so once, though every snapshot since has it extinct (%d)" % signals[0])
-	var removes_before := fake.calls_of(SimCommand.KIND_REMOVE_DISH).size()
+	var removes_before := fake.calls_of(SimCommand.RemoveDish).size()
 	m.toolbar.set_paused(false)
 	TestUtil.check(m.dishes.has(other), "(resuming deletes it a moment later)")
 	for i in 3:
 		await process_frame
-	var removed := fake.calls_of(SimCommand.KIND_REMOVE_DISH).slice(removes_before)
+	var removed := fake.calls_of(SimCommand.RemoveDish).slice(removes_before)
 	TestUtil.check(m.dishes.size() == 2 and not is_instance_valid(other), "resuming deletes the dish")
-	TestUtil.check(removed.size() == 1 and removed[0]["args"]["row"] == other_handle and not fake.handles().has(other_handle), "...and takes it out of the world: one REMOVE_DISH for it")
+	TestUtil.check(removed.size() == 1 and removed[0].dish == other_handle and not fake.handles().has(other_handle), "...and takes it out of the world: one RemoveDish for it")
 	TestUtil.check(m.dish == first and m.banner.text == "" and not m.paused, "the view goes to the dish before it, the banner clears and play goes on")
 	TestUtil.check(m.dish_strip.count() == 2 and m._dish_numbers.values().has(3) and not m._dish_numbers.values().has(2), "its number is not shown, nor reused before every number has been handed out")
 	fake.kill(first.handle)
@@ -184,7 +184,7 @@ func _run() -> void:
 
 
 ## The game holds its settings once: every dish holds that object, a change of the upkeep reaches every running dish at once, and a dish added later runs
-## with it. A dish's settings are sent to its world (SET_PARAMS) and the fake keeps the spec it was last given.
+## with it. A dish's settings are sent to its world (SetParams) and the fake keeps the spec it was last given.
 func _game_settings_once(fake: FakeWorld, chosen: StartConditions) -> void:
 	var m: Node = TestUtil.game_screen(self, chosen)
 	await process_frame
@@ -198,7 +198,9 @@ func _game_settings_once(fake: FakeWorld, chosen: StartConditions) -> void:
 	TestUtil.check(is_equal_approx(fake._dishes[first.handle]["spec"].upkeep_factor, 2.5) and is_equal_approx(fake._dishes[other.handle]["spec"].upkeep_factor, 2.5), "the upkeep reaches every running dish's world (x%s and x%s)" % [fake._dishes[first.handle]["spec"].upkeep_factor, fake._dishes[other.handle]["spec"].upkeep_factor])
 	var later: Dish = m.add_dish(chosen)
 	TestUtil.check(later.game_settings == m.game_settings and is_equal_approx(fake._dishes[later.handle]["spec"].upkeep_factor, 2.5), "a dish added later runs with the game's upkeep")
-	var shared := fake.calls.filter(func(c: Dictionary) -> bool: return (c["args"] as Dictionary).values().any(func(v: Variant) -> bool: return v is Object and (v == m.game_settings or v == first or v == later)))
+	var shared := fake.calls.filter(func(c: SimCommand) -> bool: return c.get_property_list().any(func(p: Dictionary) -> bool:
+		var v: Variant = c.get(p["name"])
+		return v is Object and (v == m.game_settings or v == first or v == later)))
 	TestUtil.check(shared.is_empty() and not fake.calls.is_empty(), "no command to the world holds the game's settings (or a dish): what it is sent is built for it (%d of %d do)" % [shared.size(), fake.calls.size()])
 	m.queue_free()
 	await process_frame
@@ -265,8 +267,8 @@ func _limit(fake: FakeWorld, chosen: StartConditions) -> void:
 	TestUtil.check(m.dishes.size() == m.MAX_DISHES - 1 and m.freezer_shelf.entries.size() == 1 and m.freezer_shelf.entries[0]["label"] == frozen_label, "%d dishes run and dish %d is frozen, keeping its number" % [m.dishes.size(), frozen_label])
 	TestUtil.check(m.card_actions.limit_row.visible and m.freezer_shelf.actions.limit_row.visible, "the dish actions warn that every number is in use")
 	var number_before: int = m._next_dish_number
-	var adds := fake.calls_of(SimCommand.KIND_ADD_DISH).size()
-	var pipettes := fake.calls_of(SimCommand.KIND_PIPETTE).size()
+	var adds := fake.calls_of(SimCommand.AddDish).size()
+	var pipettes := fake.calls_of(SimCommand.Pipette).size()
 	m.banner.text = ""
 	TestUtil.check(m.add_dish(chosen) == null and m.banner.text == Strings.t("banner.dish_limit"), "adding a dish is refused with the banner (%s)" % m.banner.text)
 	m.banner.text = ""
@@ -274,7 +276,7 @@ func _limit(fake: FakeWorld, chosen: StartConditions) -> void:
 	TestUtil.check(m._pipette_pending.is_empty() and m.banner.text == Strings.t("banner.dish_limit"), "a pipette is refused with the banner")
 	for i in 2:
 		await process_frame
-	TestUtil.check(m.dishes.size() == m.MAX_DISHES - 1 and m._next_dish_number == number_before and fake.calls_of(SimCommand.KIND_ADD_DISH).size() == adds and fake.calls_of(SimCommand.KIND_PIPETTE).size() == pipettes, "...and neither changed anything")
+	TestUtil.check(m.dishes.size() == m.MAX_DISHES - 1 and m._next_dish_number == number_before and fake.calls_of(SimCommand.AddDish).size() == adds and fake.calls_of(SimCommand.Pipette).size() == pipettes, "...and neither changed anything")
 	m._next_dish_number = GpuLayout.EV_DISH_MASK + 1
 	m.banner.text = ""
 	TestUtil.check(m.add_dish(chosen) == null and m.banner.text == Strings.t("banner.dish_numbers"), "a dish number past what an event holds is refused with its own banner (%s)" % m.banner.text)
@@ -315,7 +317,7 @@ func _limit(fake: FakeWorld, chosen: StartConditions) -> void:
 	await process_frame
 	var bups_at: Vector2 = fake.place_of(m.dish.handle, fake.ids_in(m.dish.handle)[0])
 	m.pipette(bups_at, 30.0)
-	TestUtil.check(fake.calls_of(SimCommand.KIND_PIPETTE).size() == pipettes + 1 and m.add_dish(chosen) == null, "a pipette is sent, and while it is awaited no dish can take its number")
+	TestUtil.check(fake.calls_of(SimCommand.Pipette).size() == pipettes + 1 and m.add_dish(chosen) == null, "a pipette is sent, and while it is awaited no dish can take its number")
 	for i in 3:
 		await process_frame
 	TestUtil.check(m.dishes.size() == m.MAX_DISHES and m._old_dish != null and m._dish_numbers[m.dish] == freed_too, "...and its dish is shown by the freed number %d (%d)" % [freed_too, m._dish_numbers.get(m.dish, -1)])
@@ -372,14 +374,14 @@ func _pipette(m: Node, fake: FakeWorld, chosen: StartConditions) -> void:
 	first.feed_density = 7.0
 	m.pipette(first.global_position + Vector2(18.0, 0.0), 30.0)
 	TestUtil.check(m.holds.stills_world() and m.dishes.size() == 1 and m.hud_layer.process_mode == Node.PROCESS_MODE_DISABLED and m.paused == was_paused, "the pipette's answer comes later: meanwhile the game waits quietly (the pause button as it was)")
-	TestUtil.check(fake.calls_of(SimCommand.KIND_PIPETTE).size() == 1 and fake.calls_of(SimCommand.KIND_PIPETTE)[0]["args"]["centre"] == Vector2(18.0, 0.0), "the simulation is asked to move the bups within the circle (dish-local)")
+	TestUtil.check(fake.calls_of(SimCommand.Pipette).size() == 1 and fake.calls_of(SimCommand.Pipette)[0].centre == Vector2(18.0, 0.0), "the simulation is asked to move the bups within the circle (dish-local)")
 	var early: Dish = m.add_dish(chosen)  # (a dish added before the answer: it must not take the new dish's number)
 	await process_frame
-	TestUtil.check(fake.calls_of(SimCommand.KIND_SET_TIME)[-1]["args"]["paused"], "the world stands still while the pipette's answer is awaited")
+	TestUtil.check(fake.calls_of(SimCommand.SetTime)[-1].paused, "the world stands still while the pipette's answer is awaited")
 	await process_frame
 	var made: Dish = m.dish
-	var sent := fake.calls_of(SimCommand.KIND_SET_PARAMS).filter(func(c: Dictionary) -> bool: return c["args"]["row"] == made.handle)
-	TestUtil.check(sent.size() == 1 and sent[0]["args"]["spec"].bloom_density == 0.25 and sent[0]["args"]["spec"].feed_density == 7.0 and sent[0]["args"]["spec"].bup_limit == first.bup_limit, "the new dish is sent its source's settings once, and never others (a bloom sent as off and on again would start anew): %d sent" % sent.size())
+	var sent := fake.calls_of(SimCommand.SetParams).filter(func(c: SimCommand) -> bool: return c.dish == made.handle)
+	TestUtil.check(sent.size() == 1 and sent[0].spec.bloom_density == 0.25 and sent[0].spec.feed_density == 7.0 and sent[0].spec.bup_limit == first.bup_limit, "the new dish is sent its source's settings once, and never others (a bloom sent as off and on again would start anew): %d sent" % sent.size())
 	TestUtil.check(made.game_settings == m.game_settings, "the dish a pipette makes holds the game's settings, the same object (not a copy)")
 	TestUtil.check(made != first and made != early and m.dishes.size() == 3 and made.number == fake.store.info(child)["home"] and early.number != made.number and m._dish_numbers[early] != m._dish_numbers[made], "the pipette makes a dish of the world number the simulation answers, and the dish added meanwhile another, each shown by its own number (%d, %d)" % [m._dish_numbers.get(made, -1), m._dish_numbers.get(early, -1)])
 	m.trash_dish(early)
@@ -421,13 +423,13 @@ func _pipette(m: Node, fake: FakeWorld, chosen: StartConditions) -> void:
 	m.set_main_dish(first)
 	var elsewhere: Dictionary = m.lineage.alive_elsewhere(first.lineage_chain(parent))
 	TestUtil.check(elsewhere.get(parent, []) == [[1, m._dish_numbers[made]]], "a lineage entry says how many bups of that line are alive in another dish (%s)" % [elsewhere])
-	var removes_before := fake.calls_of(SimCommand.KIND_REMOVE_DISH).size()
+	var removes_before := fake.calls_of(SimCommand.RemoveDish).size()
 	m.pipette(first.global_position + Vector2(5000.0, 5000.0), 30.0)
 	await process_frame
 	await process_frame
-	var removed := fake.calls_of(SimCommand.KIND_REMOVE_DISH).slice(removes_before)
+	var removed := fake.calls_of(SimCommand.RemoveDish).slice(removes_before)
 	TestUtil.check(m.dishes.size() == 3 and removed.size() == 1 and m.banner.text == Strings.t("hud.banner_pipette_empty"), "a circle with no bups makes no dish (its empty new dish leaves the world)")
-	fake.refuse_next(SimCommand.KIND_PIPETTE)
+	fake.refuse_next(SimCommand.Pipette)
 	m.pipette(first.global_position, 250.0)
 	for i in 3:
 		await process_frame

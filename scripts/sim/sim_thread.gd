@@ -42,12 +42,6 @@ extends RefCounted
 ## after a sync, which every publish has done), and `texture_bound` is how the main side tells each texture it used, on which frame and
 ## holding which publish (PayloadInfo.seq, FieldViewInfo.seq), so the core never writes one it may still be reading (SimCore's header).
 
-const KIND_INSPECT := &"inspect"  ## tests and tools: args {call: Callable(core: SimCore, rows: Dictionary handle -> core row)}; the reply's value is what it returns
-const KIND_WORLD_SEED := &"world_seed"  ## args {seed}: the world's seed (new dishes' seeds are drawn from it and their number)
-const KIND_PROBE := &"probe"  ## args {row, points}: the medium at up to GpuLayout.PROBES_MOST points of dish `row` once (WorldClient.probe; SimCore.probe); the reply's value is a PackedFloat32Array, GpuLayout.PROBE_FLOATS a point (empty for a dish that is not running)
-const KIND_IDS_AT := &"ids_at"  ## args {seq, indices}: the ids of the bups at those texels of payload number `seq` (WorldClient.ids_at; SimCore.ids_at); the reply's value is a PackedInt64Array, -1 where unknown
-const KIND_DISCARD_FROZEN := &"discard_frozen"  ## args {number}: a frozen dish is trashed or left behind (WorldClient.discard_frozen): the family tree lets go of its claims, after any freeze of it still in the lineage worker's queue
-const KIND_BEGIN_GAME := &"begin_game"  ## args {game_began, first_number}: a new game (WorldClient.begin_game): the numbers start again, the family tree's times count from it
 const HUSK_VIEW_MSEC := 100  ## the least real time between two reads of the main dish's husks (dish.gd's HUSK_REFRESH_MSEC)
 const FIELD_VIEW_MSEC := 100  ## the least real time between two field pictures (dish.gd's HAZE_REFRESH_MSEC)
 const THUMBS_MSEC := 1000  ## the least real time between two thumbnail atlases
@@ -57,8 +51,6 @@ const REST_SLICE_USEC := 1000
 const SPIN_SHARE := 0.5  ## with one step a frame, an iteration that fills at least this share of the display's frame keeps the thread spinning between frames
 const REFUSED_RETRY_MSEC := 250  ## a world whose iteration of one step was refused is tried again after this long, or at once after a command that may make room
 const TEXTURE_KINDS := ["payload", "ids", "haze", "steer", "thumbs"]
-## The commands that may give a world over the memory budget room (fewer bups or dishes, a lower limit, a smaller dish; a test's budget).
-const ROOM_KINDS := [SimCommand.KIND_REMOVE_DISH, SimCommand.KIND_FREEZE, SimCommand.KIND_RESIZE, SimCommand.KIND_SET_PARAMS, KIND_INSPECT]
 
 var limits: PoolLimits
 var store: Object = null  ## the LineageStore the lineage worker writes (null: none)
@@ -907,78 +899,94 @@ static func _copy_world(w: DishWorld) -> DishWorldCopy:
 # ---- commands ------------------------------------------------------------------------------------------------------------------------
 
 func _handle(cmd: SimCommand) -> void:
-	var a := cmd.args
-	match cmd.kind:
-		SimCommand.KIND_SET_TIME:
-			_tick_usec = Time.get_ticks_usec()
-			governor.frame(float(a.get("real_dt", 0.0)) * 1000.0, float(a.get("display_ms", 0.0)))
-			governor.set_time(float(a.get("speed", 1.0)), bool(a.get("paused", false)), float(a.get("real_dt", 0.0)))
-			if governor.paused:
-				_speed_marks.clear()
-			return
-		SimCommand.KIND_ADD_DISH:
-			_add_dish(int(a["row"]), a["spec"])
-		SimCommand.KIND_REMOVE_DISH:
-			_remove_dish(int(a["row"]))
-		SimCommand.KIND_FREEZE:
-			_freeze(int(a["row"]), cmd.reply)
-		SimCommand.KIND_THAW:
-			_thaw(int(a["row"]), a["blob"])
-		SimCommand.KIND_PIPETTE:
-			_pipette(int(a["row"]), a["centre"], float(a["radius"]), int(a["new_row"]), cmd.reply)
-		SimCommand.KIND_RESIZE:
-			_resize(int(a["row"]), float(a["radius"]), int(a.get("resolution", -1)), cmd.reply)
-		SimCommand.KIND_SET_PARAMS:
-			_set_params(int(a["row"]), a["spec"])
-		SimCommand.KIND_EDIT_WORLD:
-			_edit(int(a["row"]), a["edit"])
-		SimCommand.KIND_SET_VIEW:
-			if not _take_view(a["view"]):
-				return  # (a camera that only moved: nothing to publish, no pass owed)
-		SimCommand.KIND_ASK:
-			# (a handle with no dish is asked only by a dish whose add or thaw was refused, before the refusal reached it: its questions are
-			# dropped)
-			var asked: MappedDish = _dishes.get(int(a["row"]))
-			if asked != null:
-				asked.questions = a["questions"]
-				asked.answered_msec = MappedDish.NEVER_MSEC
-		SimCommand.KIND_SAVE_ALL:
-			_save_all(cmd.reply)
-		KIND_WORLD_SEED:
-			_core.world_seed = int(a["seed"])
-		KIND_BEGIN_GAME:
-			_core.begin_game(int(a.get("first_number", 1)))
-			_game_began = float(a["game_began"])
-		KIND_DISCARD_FROZEN:
-			var number := int(a["number"])
-			lineage.push_op(func(st: Object) -> void:
-				if st != null:
-					st.discard_frozen(number))
-			return  # (it changes nothing the snapshot shows: none is owed)
-		KIND_PROBE:
-			if cmd.reply != null:
-				var probed: MappedDish = _dishes.get(a["row"])
-				cmd.reply.complete(_core.probe(probed.core_row, a["points"]) if probed != null else PackedFloat32Array())
-			return  # (it changes nothing: no snapshot is owed)
-		KIND_IDS_AT:
-			if cmd.reply != null:
-				cmd.reply.complete(_core.ids_at(int(a["seq"]), a["indices"]) if _core.cpu_handover else PackedInt64Array())
-			return  # (it changes nothing: no snapshot is owed)
-		KIND_INSPECT:
-			var value: Variant = (a["call"] as Callable).call(_core, _core_rows())
-			if cmd.reply != null:
-				cmd.reply.complete(value)
-		_:
-			_unsupported(cmd, String(cmd.kind))
-	if cmd.kind in ROOM_KINDS and _retry_msec > 0:
+	if cmd is SimCommand.SetTime:
+		var c := cmd as SimCommand.SetTime
+		_tick_usec = Time.get_ticks_usec()
+		governor.frame(c.real_dt * 1000.0, c.display_ms)
+		governor.set_time(c.speed, c.paused, c.real_dt)
+		if governor.paused:
+			_speed_marks.clear()
+		return
+	elif cmd is SimCommand.AddDish:
+		var c := cmd as SimCommand.AddDish
+		_add_dish(c.dish, c.spec)
+	elif cmd is SimCommand.RemoveDish:
+		var c := cmd as SimCommand.RemoveDish
+		_remove_dish(c.dish)
+	elif cmd is SimCommand.Freeze:
+		var c := cmd as SimCommand.Freeze
+		_freeze(c.dish, c.reply)
+	elif cmd is SimCommand.Thaw:
+		var c := cmd as SimCommand.Thaw
+		_thaw(c.dish, c.blob)
+	elif cmd is SimCommand.Pipette:
+		var c := cmd as SimCommand.Pipette
+		_pipette(c.dish, c.centre, c.radius, c.new_dish, c.reply)
+	elif cmd is SimCommand.Resize:
+		var c := cmd as SimCommand.Resize
+		_resize(c.dish, c.radius, c.resolution, c.reply)
+	elif cmd is SimCommand.SetParams:
+		var c := cmd as SimCommand.SetParams
+		_set_params(c.dish, c.spec)
+	elif cmd is SimCommand.EditWorld:
+		var c := cmd as SimCommand.EditWorld
+		_edit(c.dish, c.edit)
+	elif cmd is SimCommand.SetView:
+		var c := cmd as SimCommand.SetView
+		if not _take_view(c.view):
+			return  # (a camera that only moved: nothing to publish, no pass owed)
+	elif cmd is SimCommand.Ask:
+		var c := cmd as SimCommand.Ask
+		# (a handle with no dish is asked only by a dish whose add or thaw was refused, before the refusal reached it: its questions are
+		# dropped)
+		var asked: MappedDish = _dishes.get(c.dish)
+		if asked != null:
+			asked.questions = c.questions
+			asked.answered_msec = MappedDish.NEVER_MSEC
+	elif cmd is SimCommand.SaveAll:
+		_save_all(cmd.reply)
+	elif cmd is SimCommand.WorldSeed:
+		var c := cmd as SimCommand.WorldSeed
+		_core.world_seed = c.seed_value
+	elif cmd is SimCommand.BeginGame:
+		var c := cmd as SimCommand.BeginGame
+		_core.begin_game(c.first_number)
+		_game_began = c.game_began
+	elif cmd is SimCommand.DiscardFrozen:
+		var c := cmd as SimCommand.DiscardFrozen
+		var number := c.number
+		lineage.push_op(func(st: Object) -> void:
+			if st != null:
+				st.discard_frozen(number))
+		return  # (it changes nothing the snapshot shows: none is owed)
+	elif cmd is SimCommand.Probe:
+		var c := cmd as SimCommand.Probe
+		if c.reply != null:
+			var probed: MappedDish = _dishes.get(c.dish)
+			c.reply.complete(_core.probe(probed.core_row, c.points) if probed != null else PackedFloat32Array())
+		return  # (it changes nothing: no snapshot is owed)
+	elif cmd is SimCommand.IdsAt:
+		var c := cmd as SimCommand.IdsAt
+		if c.reply != null:
+			c.reply.complete(_core.ids_at(c.seq, c.indices) if _core.cpu_handover else PackedInt64Array())
+		return  # (it changes nothing: no snapshot is owed)
+	elif cmd is SimCommand.Inspect:
+		var c := cmd as SimCommand.Inspect
+		var value: Variant = c.call.call(_core, _core_rows())
+		if c.reply != null:
+			c.reply.complete(value)
+	else:
+		_unsupported(cmd)
+	if cmd.may_make_room() and _retry_msec > 0:
 		_retry_msec = 0  # (a refused world is tried again at once: this may have made room)
 	_changed = true
 
 
-func _unsupported(cmd: SimCommand, what: String) -> void:
-	_error("%s: not a command the simulation thread knows" % what)
+func _unsupported(cmd: SimCommand) -> void:
+	var why := "%s: not a command the simulation thread knows" % SimCommand.name_of(cmd)
+	_error(why)
 	if cmd.reply != null:
-		cmd.reply.complete(null, "%s: not a command the simulation thread knows" % what)
+		cmd.reply.complete(null, why)
 
 
 func _add_dish(dish_handle: int, spec: DishSpec) -> void:

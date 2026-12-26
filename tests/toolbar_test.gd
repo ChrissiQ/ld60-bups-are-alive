@@ -119,8 +119,8 @@ func _clear_plankton(m: Node) -> void:
 ## The edits of one kind the screen has asked of the world, oldest first.
 func _edits(kind: WorldEdit.Kind) -> Array[WorldEdit]:
 	var out: Array[WorldEdit] = []
-	for c in fake.calls_of(SimCommand.KIND_EDIT_WORLD):
-		var e: WorldEdit = c["args"]["edit"]
+	for c in fake.calls_of(SimCommand.EditWorld):
+		var e: WorldEdit = c.edit
 		if e.kind == kind:
 			out.append(e)
 	return out
@@ -860,8 +860,8 @@ func _initialize() -> void:
 	TestUtil.check(is_equal_approx(m.dish.radius, radius_then), "a size is taken only once the slider has been still for a moment")
 	await create_timer(m.pause_menu.DISH_SETTLE_SECONDS + 0.2).timeout
 	TestUtil.check(is_equal_approx(m.dish.radius, 2000.0) and m.dish.population() == bups_then, "choosing a larger dish enlarges it and keeps every bup (radius %.0f from %.0f, %d bups from %d)" % [m.dish.radius, radius_then, m.dish.population(), bups_then])
-	var resizes := fake.calls_of(SimCommand.KIND_RESIZE)
-	TestUtil.check(resizes.size() == 1 and is_equal_approx(float(resizes[0]["args"]["radius"]), 2000.0) and _edits(WorldEdit.Kind.ERASE).is_empty(), "...by one resize of the world to 2000 µm, which takes no nutrient out")
+	var resizes := fake.calls_of(SimCommand.Resize)
+	TestUtil.check(resizes.size() == 1 and is_equal_approx(float(resizes[0].radius), 2000.0) and _edits(WorldEdit.Kind.ERASE).is_empty(), "...by one resize of the world to 2000 µm, which takes no nutrient out")
 	m.pause_menu.limit_row.slider.value = m.pause_menu.limit_row.slider.min_value + 500.0
 	TestUtil.check(m.dish.bup_limit == int(m.pause_menu.limit_row.slider.min_value) + 500, "choosing a limit changes it")
 	await _key(KEY_ESCAPE)

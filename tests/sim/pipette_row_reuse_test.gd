@@ -36,7 +36,7 @@ func _wait(reply: SimReply) -> void:
 
 func _frames(thread: SimThread, frames: int, paused: bool) -> void:
 	for f in frames:
-		thread.submit(SimCommand.new(SimCommand.KIND_SET_TIME, {"speed": 600.0, "paused": paused, "real_dt": 1.0 / 60.0}))
+		thread.submit(SimCommand.SetTime.new(600.0, paused, 1.0 / 60.0))
 		OS.delay_msec(16)
 
 
@@ -48,23 +48,23 @@ func _run() -> void:
 	var until := Time.get_ticks_msec() + 20000
 	while not thread.status()["ready"] and Time.get_ticks_msec() < until:
 		OS.delay_msec(10)
-	thread.submit(SimCommand.new(SimCommand.KIND_ADD_DISH, {"row": 0, "spec": _dish(1, 1500.0, 30)}))
+	thread.submit(SimCommand.AddDish.new(0, _dish(1, 1500.0, 30)))
 	_frames(thread, 20, false)
 	var pip := SimReply.new()
-	thread.submit(SimCommand.new(SimCommand.KIND_PIPETTE, {"row": 0, "centre": Vector2.ZERO, "radius": 600.0, "new_row": 1}, pip))
-	thread.submit(SimCommand.new(SimCommand.KIND_REMOVE_DISH, {"row": 0}))
-	thread.submit(SimCommand.new(SimCommand.KIND_ADD_DISH, {"row": 2, "spec": _dish(5, 900.0, 25)}))
+	thread.submit(SimCommand.Pipette.new(0, Vector2.ZERO, 600.0, 1, pip))
+	thread.submit(SimCommand.RemoveDish.new(0))
+	thread.submit(SimCommand.AddDish.new(2, _dish(5, 900.0, 25)))
 	_wait(pip)
 	var value: Variant = pip.value()
 	var moved := (value as PipetteResult).moved if value is PipetteResult else 0
 	TestUtil.show(moved == 0, "the pipette asked of the trashed dish moves nothing (moved %d, error '%s')" % [moved, pip.error()])
 	_frames(thread, 10, true)
 	var counts := SimReply.new()
-	thread.submit(SimCommand.new(SimThread.KIND_INSPECT, {"call": func(core: SimCore, rows: Dictionary) -> Array:
+	thread.submit(SimCommand.Inspect.new(func(core: SimCore, rows: Dictionary) -> Array:
 		var out: Array = []
 		for client: int in rows:
 			out.append([client, core.count(rows[client])])
-		return out}, counts))
+		return out, counts))
 	_wait(counts)
 	TestUtil.show(counts.value() is Array and (counts.value() as Array).size() == 1 and (counts.value() as Array).has([2, 25]), "dish 5 holds its 25 bups and is alone in the world (%s)" % [counts.value()])
 	thread.stop()

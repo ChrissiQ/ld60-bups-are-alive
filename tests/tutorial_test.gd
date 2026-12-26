@@ -71,7 +71,7 @@ func _initialize() -> void:
 					if m.camera.position.distance_to(bup_at) < 0.5:
 						break
 					await process_frame
-				var asked: Array = fake.calls_of(SimCommand.KIND_ASK)[-1]["args"]["questions"].tracked
+				var asked: Array = fake.calls_of(SimCommand.Ask)[-1].questions.tracked
 				TestUtil.check(asked.has(m._tutorial_bup) and m.camera.position.distance_to(bup_at) < 0.5 and m.dish.selected.bup < 0, "the bup it asks for is asked after (not selected), and the camera goes to where the world says it is (%s, the bup at %s)" % [m.camera.position, bup_at])
 				m.dish.selected.bup = m._tutorial_bup  # (a pointer pick needs the picture the GPU draws: a headless run has none)
 			elif "eye" in key:

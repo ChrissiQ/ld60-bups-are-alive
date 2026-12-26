@@ -8,6 +8,8 @@ extends SceneTree
 ##    2,000, each writer's in its own order; a reader waiting in `wait` wakes on a push. After 10,000 pushes drained with no wait (a
 ##    running sim thread drains between iterations without waiting), one `wait` returns at once and the next sleeps until a push 60 ms
 ##    later (40 ms or more) [derived: a push posts only when no post is waiting, so 9,999 earlier pushes leave one post and one wait returns at once].
+##  - SimCommand: 18 classes; SimThread._handle and FakeWorld.submit each have a branch for every one (read in their text: `_handle` needs a
+##    GPU); RemoveDish, Freeze, Resize, SetParams and Inspect may make room, the other 13 not.
 ##  - SimReply: not done and null at first; `complete(v)` makes it done with v; a second complete changes nothing; an error comes back.
 ##  - CpuSimBackend: cannot simulate; no device name (""); a command's reply is done at once with null and no error; the snapshot is empty
 ##    (seq 0, no dishes); no view source.
@@ -15,7 +17,7 @@ extends SceneTree
 ##    by freeze is not returned by the next three add_dish, and the dish's ask is let go; a freeze's reply is done at once (null); a
 ##    pipette reserves a number of its own; set_time, ask and set_view send nothing back; `poll` emits nothing for the stub's empty
 ##    snapshot.
-##  - WorldClient on FakeSimBackend: the commands reach the backend in call order with their kinds and arguments (add_dish's handle and a
+##  - WorldClient on FakeSimBackend: the commands reach the backend in call order with their arguments (add_dish's handle and a
 ##    copy of its spec; set_time's speed, pause and frame; ask's questions; set_view's handle); a reply scripted at 2 frames is done after
 ##    2 ticks; a served snapshot with seq 1 is emitted once by `poll`, and a refused dish's number is freed, emitted, and never given out
 ##    again. A refusal carried again by a later snapshot (the worker carries one until a snapshot with it is acknowledged) is emitted
@@ -29,6 +31,8 @@ func _initialize() -> void:
 	_queue_wait()
 	_queue_posts()
 	_reply()
+	_every_command_is_handled()
+	_commands_that_make_room()
 	_stub()
 	_client_on_stub()
 	_client_on_fake()
@@ -38,11 +42,11 @@ func _initialize() -> void:
 
 func _queue_order() -> void:
 	var q := CommandQueue.new()
-	for k in [&"a", &"b", &"c"]:
-		q.push(SimCommand.new(k))
+	var sent: Array[SimCommand] = [SimCommand.RemoveDish.new(1), SimCommand.RemoveDish.new(2), SimCommand.RemoveDish.new(3)]
+	for cmd in sent:
+		q.push(cmd)
 	TestUtil.check(q.size() == 3, "three queued")
-	var kinds := q.drain().map(func(c: SimCommand) -> StringName: return c.kind)
-	TestUtil.check(kinds == [&"a", &"b", &"c"], "drained in push order (got %s)" % [kinds])
+	TestUtil.check(q.drain() == sent, "drained in push order")
 	TestUtil.check(q.drain().is_empty() and q.size() == 0, "empty after a drain")
 
 
@@ -53,7 +57,7 @@ func _queue_threads() -> void:
 		var t := Thread.new()
 		t.start(func() -> void:
 			for i in 1000:
-				q.push(SimCommand.new(&"n", {"writer": w, "i": i})))
+				q.push(SimCommand.IdsAt.new(w, PackedInt32Array([i]))))
 		writers.append(t)
 	var got: Array[SimCommand] = []
 	while got.size() < 2000:
@@ -64,11 +68,10 @@ func _queue_threads() -> void:
 	got.append_array(q.drain())
 	var next := [0, 0]
 	var in_order := true
-	for c in got:
-		var w: int = c.args["writer"]
-		if c.args["i"] != next[w]:
+	for c: SimCommand.IdsAt in got:  # (`seq` is the writer, the index its place)
+		if c.indices[0] != next[c.seq]:
 			in_order = false
-		next[w] = int(c.args["i"]) + 1
+		next[c.seq] = c.indices[0] + 1
 	TestUtil.check(got.size() == 2000 and in_order, "two writers: all 2,000 arrive, each writer's in order (got %d, in order %s)" % [got.size(), in_order])
 
 
@@ -81,7 +84,7 @@ func _queue_wait() -> void:
 		woke[0] = true)
 	OS.delay_msec(20)
 	var before: bool = woke[0]
-	q.push(SimCommand.new(&"x"))
+	q.push(SimCommand.SaveAll.new())
 	t.wait_to_finish()
 	TestUtil.check(not before and woke[0], "a waiting reader sleeps until a push wakes it")
 
@@ -89,19 +92,19 @@ func _queue_wait() -> void:
 func _queue_posts() -> void:
 	var q := CommandQueue.new()
 	for i in 10000:
-		q.push(SimCommand.new(&"n"))
+		q.push(SimCommand.SaveAll.new())
 	q.drain()
 	q.wait()  # (the one post the pushes left)
 	var late := Thread.new()
 	late.start(func() -> void:
 		OS.delay_msec(60)
-		q.push(SimCommand.new(&"late")))
+		q.push(SimCommand.RemoveDish.new(1)))
 	var t0 := Time.get_ticks_usec()
 	q.wait()
 	var waited_ms := (Time.get_ticks_usec() - t0) / 1000.0
 	late.wait_to_finish()
 	var got := q.drain()
-	TestUtil.check(waited_ms >= 40.0 and got.size() == 1 and got[0].kind == &"late", "after 10,000 pushes drained without a wait, the second wait sleeps until the next push (%.1f ms)" % waited_ms)
+	TestUtil.check(waited_ms >= 40.0 and got.size() == 1 and got[0] is SimCommand.RemoveDish, "after 10,000 pushes drained without a wait, the second wait sleeps until the next push (%.1f ms)" % waited_ms)
 
 
 func _reply() -> void:
@@ -116,11 +119,52 @@ func _reply() -> void:
 	TestUtil.check(e.is_done() and e.error() == "refused", "an error comes back")
 
 
+## The classes of SimCommand: name -> script.
+func _command_classes() -> Dictionary:
+	var out := {}
+	var constants := (SimCommand as GDScript).get_script_constant_map()
+	for key: String in constants:
+		if constants[key] is GDScript and (constants[key] as GDScript).get_base_script() == SimCommand:
+			out[key] = constants[key]
+	return out
+
+
+func _every_command_is_handled() -> void:
+	var classes := _command_classes()
+	TestUtil.check(classes.size() == 18, "SimCommand has 18 commands (%d: %s)" % [classes.size(), classes.keys()])
+	var bodies := {"SimThread._handle": _body("res://scripts/sim/sim_thread.gd", "func _handle("), "FakeWorld.submit": _body("res://tests/fakes/fake_world.gd", "func submit(")}
+	for where: String in bodies:
+		var missing := classes.keys().filter(func(key: String) -> bool: return RegEx.create_from_string("is SimCommand\\.%s\\b" % key).search(bodies[where]) == null)
+		TestUtil.check(missing.is_empty(), "%s has a branch for every command (missing %s)" % [where, missing])
+
+
+## The text of a script's function that begins with `head`, up to the next function.
+func _body(path: String, head: String) -> String:
+	var text := FileAccess.get_file_as_string(path)
+	var from := text.find(head)
+	return text.substr(from, text.find("\nfunc ", from) - from) if from >= 0 else ""
+
+
+func _commands_that_make_room() -> void:
+	var makes := []
+	var classes := _command_classes()
+	var made: Array[SimCommand] = [SimCommand.AddDish.new(1, null), SimCommand.RemoveDish.new(1), SimCommand.Freeze.new(1), SimCommand.Thaw.new(1, null),
+		SimCommand.Pipette.new(1, Vector2.ZERO, 1.0, 2), SimCommand.Resize.new(1, 1.0), SimCommand.SetParams.new(1, null), SimCommand.EditWorld.new(1, null),
+		SimCommand.SetTime.new(1.0, false, 0.0), SimCommand.SetView.new(null), SimCommand.Ask.new(1, null), SimCommand.SaveAll.new(), SimCommand.Inspect.new(Callable()),
+		SimCommand.WorldSeed.new(1), SimCommand.Probe.new(1, PackedFloat32Array()), SimCommand.IdsAt.new(1, PackedInt32Array()), SimCommand.DiscardFrozen.new(1), SimCommand.BeginGame.new(0.0)]
+	for cmd in made:
+		classes.erase(SimCommand.name_of(cmd))
+		if cmd.may_make_room():
+			makes.append(SimCommand.name_of(cmd))
+	TestUtil.check(classes.is_empty() and makes == ["RemoveDish", "Freeze", "Resize", "SetParams", "Inspect"], "the commands that may make room (%s; not looked at: %s)" % [makes, classes.keys()])
+	TestUtil.check(SimCommand.name_of(SimCommand.new()) == "a command" and not SimCommand.new().may_make_room(), "a command of no class has no name")
+
+
 func _stub() -> void:
 	var b := CpuSimBackend.new()
 	TestUtil.check(not b.can_simulate() and b.device_name() == "", "the stub cannot simulate and names no device")
 	var r := SimReply.new()
-	b.submit(SimCommand.new(SimCommand.KIND_FREEZE, {"row": 0}, r))
+	b.submit(SimCommand.Freeze.new(1, r))
 	TestUtil.check(r.is_done() and r.value() == null and r.error() == "", "the stub completes a reply at once with nothing")
 	var s := b.latest()
 	TestUtil.check(s.seq == 0 and s.dishes.is_empty(), "the stub's snapshot is empty")
@@ -172,16 +216,16 @@ func _client_on_fake() -> void:
 	var view := ViewRequest.new()
 	view.pixel_um = 3.0
 	w.set_view(handle, view)
-	var kinds := fake.calls.map(func(c: Dictionary) -> StringName: return c["kind"])
-	TestUtil.check(kinds == [SimCommand.KIND_ADD_DISH, SimCommand.KIND_SET_TIME, SimCommand.KIND_ASK, SimCommand.KIND_SET_VIEW], "commands in call order (got %s)" % [kinds])
-	var add: Dictionary = fake.calls[0]["args"]
-	TestUtil.check(add["row"] == handle and (add["spec"] as DishSpec).number == 4, "add_dish sends its handle and a copy of its spec")
-	var st: Dictionary = fake.calls[1]["args"]
-	TestUtil.check(st["speed"] == 2.0 and st["paused"] == false and st["real_dt"] == 0.016, "set_time's speed, pause and frame")
-	TestUtil.check(fake.calls[2]["args"]["questions"].fractions["fast"] == ["speed", 30.0], "ask's questions")
-	var sv: Dictionary = fake.calls[3]["args"]
-	TestUtil.check(sv["row"] == handle and (sv["view"] as ViewRequest).dish == handle and (sv["view"] as ViewRequest).pixel_um == 3.0, "set_view's handle and view")
-	fake.script_reply(SimCommand.KIND_FREEZE, "blob", 2)
+	var kinds := fake.calls.map(SimCommand.name_of)
+	TestUtil.check(kinds == ["AddDish", "SetTime", "Ask", "SetView"], "commands in call order (got %s)" % [kinds])
+	var add: SimCommand.AddDish = fake.calls[0]
+	TestUtil.check(add.dish == handle and add.spec.number == 4, "add_dish sends its handle and a copy of its spec")
+	var st: SimCommand.SetTime = fake.calls[1]
+	TestUtil.check(st.speed == 2.0 and not st.paused and st.real_dt == 0.016, "set_time's speed, pause and frame")
+	TestUtil.check((fake.calls[2] as SimCommand.Ask).questions.fractions["fast"] == ["speed", 30.0], "ask's questions")
+	var sv: SimCommand.SetView = fake.calls[3]
+	TestUtil.check(sv.view.dish == handle and sv.view.pixel_um == 3.0, "set_view's handle and view")
+	fake.script_reply(SimCommand.Freeze, "blob", 2)
 	var r := w.freeze(handle)
 	fake.tick()
 	var after_one := r.is_done()

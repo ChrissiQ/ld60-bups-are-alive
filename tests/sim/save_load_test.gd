@@ -36,14 +36,14 @@ func _wait(reply: SimReply) -> void:
 
 func _frames(thread: SimThread, frames: int, paused: bool) -> void:
 	for f in frames:
-		thread.submit(SimCommand.new(SimCommand.KIND_SET_TIME, {"speed": 600.0, "paused": paused, "real_dt": 1.0 / 60.0}))
+		thread.submit(SimCommand.SetTime.new(600.0, paused, 1.0 / 60.0))
 		OS.delay_msec(16)
 
 
 ## After every command sent so far has been done and what the workers hold has been applied.
 func _settle(thread: SimThread) -> void:
 	var r := SimReply.new()
-	thread.submit(SimCommand.new(SimThread.KIND_INSPECT, {"call": func(_core: SimCore, _rows: Dictionary) -> int: return 0}, r))
+	thread.submit(SimCommand.Inspect.new(func(_core: SimCore, _rows: Dictionary) -> int: return 0, r))
 	_wait(r)
 	var until := Time.get_ticks_msec() + 5000
 	while thread.queued() > 0 and Time.get_ticks_msec() < until:
@@ -53,15 +53,15 @@ func _settle(thread: SimThread) -> void:
 
 func _dump(thread: SimThread, client: int) -> Dictionary:
 	var r := SimReply.new()
-	thread.submit(SimCommand.new(SimThread.KIND_INSPECT, {"call": func(core: SimCore, rows: Dictionary) -> Variant:
-		return core.canonical_dump(rows[client])}, r))
+	thread.submit(SimCommand.Inspect.new(func(core: SimCore, rows: Dictionary) -> Variant:
+		return core.canonical_dump(rows[client]), r))
 	_wait(r)
 	return CanonicalDump.coerce(r.value())
 
 
 func _save(thread: SimThread) -> Array:
 	var r := SimReply.new()
-	thread.submit(SimCommand.new(SimCommand.KIND_SAVE_ALL, {}, r))
+	thread.submit(SimCommand.SaveAll.new(r))
 	_wait(r)
 	return r.value() if r.value() is Array else []
 
@@ -90,7 +90,7 @@ func _run() -> void:
 	spec.bloom_density = 2.0
 	spec.founders = Scenario.small(40, 600.0).seed(77).founder_records(1)
 	spec.world = {"sources": [{"pos": Vector2(100, 50), "rate": 6.0}], "plankton": [Vector2(-200, 100), Vector2(150, -250)]}
-	thread.submit(SimCommand.new(SimCommand.KIND_ADD_DISH, {"row": 0, "spec": spec}))
+	thread.submit(SimCommand.AddDish.new(0, spec))
 	_frames(thread, 60, false)
 	_frames(thread, 5, true)
 	_settle(thread)
@@ -116,11 +116,11 @@ func _run() -> void:
 	if back == null:
 		thread.stop()
 		return
-	thread.submit(SimCommand.new(SimCommand.KIND_REMOVE_DISH, {"row": 0}))
+	thread.submit(SimCommand.RemoveDish.new(0))
 	_frames(thread, 5, true)
 	_settle(thread)
 	TestUtil.show(store.record_count() == 0, "the trashed dish leaves the store empty (%d records)" % store.record_count())
-	thread.submit(SimCommand.new(SimCommand.KIND_THAW, {"row": 0, "blob": back}))
+	thread.submit(SimCommand.Thaw.new(0, back))
 	_frames(thread, 5, true)
 	_settle(thread)
 	var after := _dump(thread, 0)
@@ -162,7 +162,7 @@ func _run() -> void:
 	empty_spec.patchiness = 0.0
 	empty_spec.nutrient_density = 32.0
 	empty_spec.bloom_density = 2.0
-	thread.submit(SimCommand.new(SimCommand.KIND_ADD_DISH, {"row": 1, "spec": empty_spec}))
+	thread.submit(SimCommand.AddDish.new(1, empty_spec))
 	_frames(thread, 5, true)
 	_settle(thread)
 	var both := _save(thread)
@@ -184,10 +184,10 @@ func _run() -> void:
 		thread.stop()
 		return
 	var seq_before := thread.worker.latest().seq if thread.worker.latest() != null else 0
-	thread.submit(SimCommand.new(SimCommand.KIND_REMOVE_DISH, {"row": 1}))
+	thread.submit(SimCommand.RemoveDish.new(1))
 	_frames(thread, 5, true)
 	_settle(thread)
-	thread.submit(SimCommand.new(SimCommand.KIND_THAW, {"row": 1, "blob": back2}))
+	thread.submit(SimCommand.Thaw.new(1, back2))
 	_frames(thread, 5, true)
 	var snap: Snapshot = null
 	until = Time.get_ticks_msec() + 5000
