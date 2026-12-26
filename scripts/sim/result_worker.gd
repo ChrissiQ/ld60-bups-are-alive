@@ -158,8 +158,12 @@ func _iteration(item: Dictionary) -> void:
 		ds.overflow = r["lost"]
 		ds.cloud_count = r["clouds"]
 		ds.husk_count = r["husks"]
+		var answers: Dictionary = r["answers"]
+		ds.tracked = answers.get("tracked", {})
+		ds.steer = answers.get("steer", {})
+		ds.probes = answers.get("probes", PackedFloat32Array())
+		ds.husks = answers.get("husks", [])
 		snap.dishes[dish] = ds
-		snap.answers[dish] = r.get("answers", {"tracked": {}, "steer": {}, "probes": PackedFloat32Array(), "husks": []})
 		for s: Array in item["samples"]:
 			if not _history.has(dish):
 				_history[dish] = []

@@ -120,11 +120,11 @@ func _steering() -> void:
 		dish.selected.bup = pooled
 		await g.answer_now()
 		for wait in ANSWER_FRAMES_MOST:  # (this checks the value; how soon an answer comes is parity_pick_latency_test's)
-			if (dish._answers.get("steer", {}) as Dictionary).has(pooled):
+			if dish._state != null and dish._state.steer.has(pooled):
 				break
 			await g.frame()
 		var got := dish.bup_steering(pooled)
-		var tracked := ((dish._answers.get("steer", {}) as Dictionary).has(pooled))
+		var tracked := dish._state != null and dish._state.steer.has(pooled)
 		var off := maxf(absf(got.x - want.x), maxf(absf(got.y - want.y), absf(got.z - want.z)))
 		worst = maxf(worst, off)
 		bups += 1

@@ -133,7 +133,6 @@ static var watch_epoch := 0  ## bumped with every dish's watch_version: the watc
 var watch_version := 0  ## bumped whenever the list changes, so its panel can rebuild only then
 
 var _state: DishState = null  ## what the newest snapshot says of the dish (null until one has it)
-var _answers := {}  ## the newest answers to its questions: {tracked: {id: record bytes}, steer: {id: Vector3}, probes: PackedFloat32Array}
 var _world_version := -1  ## the copy of the dish's world last taken
 var _sources_by_id := {}  ## a source's id in the dish's world -> its NutrientSource (kept, so a selection survives a new copy)
 var _plankton_by_id := {}  ## a plankton's id in the dish's world -> its Plankton, likewise
@@ -348,7 +347,6 @@ func _reset_runtime_state() -> void:
 	_click_at = Vector2.INF
 	_extinct_signalled = false
 	_state = null
-	_answers = {}
 	_asked = null
 	_fractions = {}
 	_pending_names = {}
@@ -582,7 +580,6 @@ func _on_snapshot(snap: Snapshot) -> void:
 	var copy: DishWorldCopy = snap.worlds.get(handle)
 	if copy != null and copy.version != _world_version:
 		_hold_world(copy)
-	_answers = snap.answers.get(handle, {})
 	_flush_names()
 	if ds.extinct and not _extinct_signalled:
 		_extinct_signalled = true
@@ -808,17 +805,15 @@ func bup_ids() -> PackedInt64Array:
 ## Everything about a living bup the dish asks after (the selected and the hovered: see `_ask`), from its record in the newest answer
 ## (RecordCodec.info_from_record): its position is relative to the dish centre. Empty for a bup not asked after, or until it is answered.
 func bup_info(id: int) -> Dictionary:
-	var tracked: Dictionary = _answers.get("tracked", {})
-	if id < 0 or not tracked.has(id):
+	if id < 0 or _state == null or not _state.tracked.has(id):
 		return {}
-	var record: PackedByteArray = (tracked[id] as PackedByteArray).duplicate()
+	var record: PackedByteArray = (_state.tracked[id] as PackedByteArray).duplicate()
 	record.resize(GpuLayout.RECORD_BYTES)  # (the answer leaves out the chemotaxis memory, which the panel does not read)
 	if _constants.is_empty():
 		_constants = SimConstants.build()
 	var store := lineage_store()
 	var family: Dictionary = store.info(id) if store != null else {}
-	var steer: Vector3 = (_answers.get("steer", {}) as Dictionary).get(id, Vector3(0.0, 0.0, 0.5))
-	return RecordCodec.info_from_record(record, 0, _constants, int(family.get("born", 0)), steer.z, game_settings.upkeep_factor)
+	return RecordCodec.info_from_record(record, 0, _constants, int(family.get("born", 0)), bup_steering(id).z, game_settings.upkeep_factor)
 
 
 ## The bup's position in the world, like the sources'.
@@ -852,7 +847,8 @@ func _bup_radius(id: int, _pixel_um: float) -> float:
 
 ## Which way the bup's drift tends where it is and how surely (the newest answer's steering: x, y the way, z the chance).
 func bup_steering(id: int) -> Vector3:
-	return (_answers.get("steer", {}) as Dictionary).get(id, Vector3(0.0, 0.0, 0.5))
+	var unsteered := Vector3(0.0, 0.0, 0.5)
+	return _state.steer.get(id, unsteered) if _state != null else unsteered
 
 
 ## The nutrient at a point of the dish: the concentration, and the gradient's x and y. The point is asked after from now on; the
@@ -860,9 +856,9 @@ func bup_steering(id: int) -> Vector3:
 func nutrient_reading(local: Vector2) -> Vector3:
 	if not _probe.is_finite() or _probe.distance_to(local) > PROBE_MOVE:
 		_probe = local
-	var p: Variant = _answers.get("probes")
-	if not (p is PackedFloat32Array and p.size() >= GpuLayout.PROBE_FLOATS):
+	if _state == null or _state.probes.size() < GpuLayout.PROBE_FLOATS:
 		return Vector3.ZERO
+	var p := _state.probes
 	return Vector3(p[3], p[0] * p[4], p[1] * p[4])  # (the probe gives the way up as a unit vector, and the gradient's size)
 
 
@@ -1292,7 +1288,7 @@ func husk_at(world_pos: Vector2, slack: float = 0.0) -> Vector2:
 		_husk_reach = reach
 	var best := NO_HUSK
 	var best_d2 := reach * reach
-	for a: Dictionary in _answers.get("husks", []):
+	for a: Dictionary in (_state.husks if _state != null else []):
 		var found: PackedFloat32Array = a["found"]
 		if found.size() < 5:
 			continue
@@ -1311,7 +1307,7 @@ func husk_at(world_pos: Vector2, slack: float = 0.0) -> Vector2:
 func husk_details(local: Vector2) -> Dictionary:
 	var found := PackedFloat32Array()
 	var gone := false
-	for a: Dictionary in _answers.get("husks", []):
+	for a: Dictionary in (_state.husks if _state != null else []):
 		var f: PackedFloat32Array = a["found"]
 		if f.size() >= 5 and Vector2(f[0], f[1]).distance_to(local) <= HUSK_HERE:
 			found = f

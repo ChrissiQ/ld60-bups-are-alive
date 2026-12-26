@@ -9,7 +9,7 @@ extends SceneTree
 func _item(dish: int, sample_time: float, worlds: Dictionary) -> Dictionary:
 	return {
 		"kind": "iteration", "steps": 0, "sim_time": 0.0, "achieved": 1.0, "paused": false, "stats": PackedByteArray(),
-		"rows": [{"row": dish, "number": dish + 4, "count": 1, "core_row": 0, "fractions": {}, "extinct": false, "lost": 0, "clouds": 0, "husks": 0}],
+		"rows": [{"row": dish, "number": dish + 4, "count": 1, "core_row": 0, "fractions": {}, "extinct": false, "lost": 0, "clouds": 0, "husks": 0, "answers": {}}],
 		"samples": [[0, sample_time]], "worlds": worlds, "refused": {}, "payload": null, "field_view": null, "timing": {},
 	}
 

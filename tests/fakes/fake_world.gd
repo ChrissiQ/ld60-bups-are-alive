@@ -549,7 +549,7 @@ func _publish(t0: float) -> void:
 		for id: int in d["asked"]:
 			if d["bups"].has(id):
 				tracked[id] = _record(id, d["bups"][id], d["over"].get(id, {})).slice(0, GpuLayout.ANSWER_BYTES)
-		snap.answers[dish] = {"tracked": tracked, "steer": {}, "probes": PackedFloat32Array()}
+		ds.tracked = tracked
 		if d["world_version"] != d["world_sent"]:
 			d["world_sent"] = d["world_version"]
 			snap.worlds[dish] = _copy_of(d["world"], d["world_version"])

@@ -415,12 +415,12 @@ func _forget_pictures(now: int) -> void:
 
 ## Times the answers of `snap` (a snapshot taken after a question was sent: its seq is past the one current then) against the questions waiting.
 func _time_answers(snap: Snapshot) -> void:
-	for dish: int in snap.answers:
-		var waiting: Dictionary = _asked.get(dish, {})
-		if waiting.is_empty():
+	for dish: int in _asked:
+		var waiting: Dictionary = _asked[dish]
+		var ds: DishState = snap.dishes.get(dish)
+		if waiting.is_empty() or ds == null:
 			continue
-		var answered: Dictionary = (snap.answers[dish] as Dictionary).get("tracked", {})
-		for id in answered.keys():
+		for id: int in ds.tracked:
 			if not waiting.has(id) or snap.seq <= int(waiting[id][1]):
 				continue
 			var frames := _polls - int(waiting[id][0])

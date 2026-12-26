@@ -12,6 +12,10 @@ var extinct := false
 var overflow := 0  ## births refused at the pool's edge
 var cloud_count := 0
 var husk_count := 0
+var tracked: Dictionary = {}  ## the newest answers to its questions (DishQuestions), here and below: id -> PackedByteArray (GpuLayout.ANSWER_BYTES)
+var steer: Dictionary = {}  ## id -> Vector3: the way up the gradient at the bup, x and y, and its chance of steering up it
+var probes := PackedFloat32Array()  ## GpuLayout.PROBE_FLOATS a point asked: that way, x and y, the chance, the concentration, the gradient's size
+var husks: Array = []  ## of {at: Vector2, reach, found: PackedFloat32Array (the nearest live husk within reach: x, y, energy, age, pieces let go; empty for none)}
 
 
 ## Every dish of `states` (handle -> DishState) together: {dishes: how many, count: their bups, stats: each of STATS_KEYS but the count

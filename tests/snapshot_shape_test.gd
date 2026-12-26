@@ -3,8 +3,8 @@ extends SceneTree
 ## The fake's canned snapshots have the real `Snapshot`'s shape, and the fake's own machinery works.
 ## Expected values [derived from the real Snapshot and its client]:
 ##  - every member of `Snapshot` (read from the script) is present in a canned snapshot with the declared type: seq/sim_time/
-##    achieved_speed/paused: int/float/float/bool, dishes/history/answers/worlds/timing/totals: Dictionary, payloads: Array, husk_view: Dictionary, payload/field_view/thumbs: objects of
-##    PayloadInfo/FieldViewInfo/ThumbsInfo; `Snapshot` has exactly 16 members;
+##    achieved_speed/paused: int/float/float/bool, dishes/history/worlds/timing/totals: Dictionary, payloads: Array, husk_view: Dictionary, payload/field_view/thumbs: objects of
+##    PayloadInfo/FieldViewInfo/ThumbsInfo; `Snapshot` has exactly 15 members;
 ##  - a DishState's stats keys equal the keys of the population statistics the game reads, in order (measured once: count, speed, sense, metabolism, size,
 ##    harm, mutations, mutator, donor, key, generation = 11);
 ##  - a tracked answer is GpuLayout.ANSWER_BYTES (96) bytes; a record GpuLayout.RECORD_BYTES (128); records(3) is 384 bytes with ids 1..3;
@@ -18,7 +18,7 @@ extends SceneTree
 
 const SNAPSHOT_MEMBERS := {
 	"seq": TYPE_INT, "sim_time": TYPE_FLOAT, "achieved_speed": TYPE_FLOAT, "paused": TYPE_BOOL, "dishes": TYPE_DICTIONARY,
-	"history": TYPE_DICTIONARY, "answers": TYPE_DICTIONARY, "refused": TYPE_DICTIONARY, "payload": TYPE_OBJECT, "payloads": TYPE_ARRAY, "field_view": TYPE_OBJECT, "thumbs": TYPE_OBJECT, "totals": TYPE_DICTIONARY,
+	"history": TYPE_DICTIONARY, "refused": TYPE_DICTIONARY, "payload": TYPE_OBJECT, "payloads": TYPE_ARRAY, "field_view": TYPE_OBJECT, "thumbs": TYPE_OBJECT, "totals": TYPE_DICTIONARY,
 	"husk_view": TYPE_DICTIONARY, "worlds": TYPE_DICTIONARY, "timing": TYPE_DICTIONARY, "lineage_ticket": TYPE_INT,
 }
 
@@ -54,6 +54,8 @@ func _shape() -> void:
 		TestUtil.check(typeof(snap.get(name)) == SNAPSHOT_MEMBERS[name], "canned snapshot's %s has the declared type" % name)
 	TestUtil.check(snap.payload is PayloadInfo and snap.field_view is FieldViewInfo and snap.thumbs is ThumbsInfo, "payload, field_view and thumbs are the real classes")
 	TestUtil.check(snap.dishes.size() == 3 and snap.dishes[2] is DishState and (snap.dishes[2] as DishState).number == 3, "three dishes, numbered 1..3")
+	var fresh := DishState.new()
+	TestUtil.check(fresh.tracked == {} and fresh.steer == {} and fresh.probes == PackedFloat32Array() and fresh.husks == [], "a new dish state has no answers")
 
 
 func _stats_keys() -> void:
@@ -74,7 +76,7 @@ func _records() -> void:
 	TestUtil.check([GpuLayout.id_of(recs, 0), GpuLayout.id_of(recs, 1), GpuLayout.id_of(recs, 2)] == [1, 2, 3], "ids 1..3")
 	TestUtil.check(recs.decode_float(GpuLayout.R_SPEED * 4) == 10.0, "a gene word is where GpuLayout says")
 	var snap := FakeScenes.snapshot(1, 5, 2)
-	var tracked: Dictionary = snap.answers[0]["tracked"]
+	var tracked: Dictionary = (snap.dishes[0] as DishState).tracked
 	TestUtil.check(tracked.size() == 2 and (tracked[1] as PackedByteArray).size() == GpuLayout.ANSWER_BYTES, "tracked answers are ANSWER_BYTES")
 
 

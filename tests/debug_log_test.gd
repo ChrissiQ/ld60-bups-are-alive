@@ -273,7 +273,9 @@ func _initialize() -> void:
 	TestUtil.check(wc.pick_latency()["max"] == 0, "no answer, no latency yet")
 	var two := Snapshot.new()
 	two.seq = 2
-	two.answers[0] = {"tracked": {7: PackedByteArray([0])}}
+	var answered := DishState.new()
+	answered.tracked = {7: PackedByteArray([0])}
+	two.dishes[0] = answered
 	fake.serve(two)
 	wc.poll()  # (poll 2: the answer arrives)
 	TestUtil.check(wc.pick_latency()["last"] == 2 and wc.pick_latency()["max"] == 2, "the answer came two polls after the question (%s)" % wc.pick_latency())

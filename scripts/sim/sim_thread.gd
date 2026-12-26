@@ -519,7 +519,7 @@ func _results(steps: int, d: float, t0: float, samples: Array, res: Dictionary, 
 			"clouds": ds.decode_u32(GpuLayout.DS_CLOUD_SLOTS * 4), "husks": ds.decode_u32(GpuLayout.DS_HUSKS * 4),
 			"lost": ds.decode_u32(GpuLayout.DS_BIRTHS_LOST * 4), "extinct": dish.had_bups and count == 0,
 			"fractions": dish.answers.get("fractions", {}),
-			"answers": _answers_of(dish),
+			"answers": dish.answers,
 		})
 	if steps > 0:
 		_births_per_step = maxf(float(births) / steps, _births_per_step * 0.9)
@@ -874,12 +874,6 @@ func _take_answers(questions: Array, answers: Dictionary) -> void:
 		if answers.has(dish_handle) and dish != null:
 			dish.answers = answers[dish_handle]
 			dish.answered_msec = q["asked_msec"]
-
-
-## What a snapshot answers for a dish (Snapshot.answers' row).
-func _answers_of(dish: MappedDish) -> Dictionary:
-	var a := dish.answers
-	return {"tracked": a.get("tracked", {}), "steer": a.get("steer", {}), "probes": a.get("probes", PackedFloat32Array()), "husks": a.get("husks", [])}
 
 
 static func _copy_world(w: DishWorld) -> DishWorldCopy:

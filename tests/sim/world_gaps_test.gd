@@ -433,7 +433,7 @@ func _through_thread() -> void:
 	TestUtil.show(steer_seqs.size() > 8 and reused, "S the steering picture has its texture and publish: %d publishes over %d textures, one reused: %s" % [steer_seqs.size(), steer_indexes.size(), reused])
 	TestUtil.show(made.value() == 300 and husks_seen[0] == 300, "S the snapshots list row 0's 300 husks (%s, %d)" % [made.value(), husks_seen[0]])
 	var snap: Snapshot = thread.worker.latest()
-	var answers: Array = (snap.answers.get(0, {}) as Dictionary).get("husks", [])
+	var answers: Array = (snap.dishes.get(0, DishState.new()) as DishState).husks
 	var f: PackedFloat32Array = answers[0]["found"] if answers.size() == 1 else PackedFloat32Array()
 	TestUtil.show(f.size() == 5 and Vector2(f[0], f[1]) == Vector2(float(first.x), float(first.y)) and f[2] == 50.0, "S asked after a husk's place, the answer finds it (%s)" % [f])
 	_frames(thread, 5, 60.0, true)

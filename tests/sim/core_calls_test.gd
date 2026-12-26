@@ -617,13 +617,12 @@ func _through_thread() -> void:
 		all_in = all_in and exported.has(GpuLayout.id_of(blob.records, i))
 	TestUtil.show(lineage.size() > 8 and all_in, "S a frozen dish's lineage through the thread: %d bytes, %d ids, every live id in it" % [lineage.size(), exported.size()])
 	var snap: Snapshot = thread.worker.latest()
-	var ans: Dictionary = snap.answers.get(1, {})
-	var tracked: Dictionary = ans.get("tracked", {})
-	var right := tracked.size() == 2
+	var ans: DishState = snap.dishes.get(1, DishState.new())
+	var right := ans.tracked.size() == 2
 	for id: int in ids:
-		var r: PackedByteArray = tracked.get(id, PackedByteArray())
-		right = right and r.size() == GpuLayout.ANSWER_BYTES and SimCore._answer_id(r) == id and (ans.get("steer", {}) as Dictionary).get(id) is Vector3
-	TestUtil.show(right and (ans.get("probes", PackedFloat32Array()) as PackedFloat32Array).size() == GpuLayout.PROBE_FLOATS, "S the snapshot answers the tracked bups (%d), their steering and the probe" % tracked.size())
+		var r: PackedByteArray = ans.tracked.get(id, PackedByteArray())
+		right = right and r.size() == GpuLayout.ANSWER_BYTES and SimCore._answer_id(r) == id and ans.steer.get(id) is Vector3
+	TestUtil.show(right and ans.probes.size() == GpuLayout.PROBE_FLOATS, "S the snapshot answers the tracked bups (%d), their steering and the probe" % ans.tracked.size())
 	var sent := DishSpec.new()
 	sent.bup_limit = b.bup_limit
 	sent.feed_density = 7.0

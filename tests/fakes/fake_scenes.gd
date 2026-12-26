@@ -57,7 +57,7 @@ static func snapshot(dish_count: int, bups_per_dish: int, tracked := 2) -> Snaps
 	for i in tracked:
 		by_id[i + 1] = recs.slice(i * GpuLayout.RECORD_BYTES, i * GpuLayout.RECORD_BYTES + GpuLayout.ANSWER_BYTES)
 	if dish_count > 0:
-		snap.answers[0] = {"tracked": by_id, "probes": [], "steer": {}}
+		(snap.dishes[0] as DishState).tracked = by_id
 	snap.payload = PayloadInfo.new()
 	snap.payload.texture_index = 0
 	snap.payload.count = bups_per_dish
