@@ -513,7 +513,7 @@ func _numbers_and_clock() -> void:
 		thread.submit(SimCommand.new(SimCommand.KIND_PIPETTE, {"row": 0, "centre": Vector2.ZERO, "radius": 600.0, "new_row": dest}, pip))
 		_frames(thread, 5, 600.0)
 		_wait(pip)
-		numbers.append(int((pip.value() as Dictionary).get("number", -1)) if pip.value() is Dictionary else -1)
+		numbers.append((pip.value() as PipetteResult).number if pip.value() is PipetteResult else -1)
 	TestUtil.show(numbers == [2, 3], "N the first game's pipettes make dishes 2 and 3 (%s)" % [numbers])
 	for row in 3:
 		thread.submit(SimCommand.new(SimCommand.KIND_REMOVE_DISH, {"row": row}))
@@ -534,7 +534,7 @@ func _numbers_and_clock() -> void:
 	thread.submit(SimCommand.new(SimCommand.KIND_PIPETTE, {"row": 0, "centre": Vector2.ZERO, "radius": 150.0, "new_row": 1}, pip))
 	_frames(thread, 5, 600.0, true)
 	_wait(pip)
-	var number := int((pip.value() as Dictionary).get("number", -1)) if pip.value() is Dictionary else -1
+	var number := (pip.value() as PipetteResult).number if pip.value() is PipetteResult else -1
 	TestUtil.show(number == 2, "N a new game's first pipette makes dish 2 (%d)" % number)
 	_frames(thread, 20, 600.0)
 	_frames(thread, 5, 600.0, true)

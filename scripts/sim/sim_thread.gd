@@ -1121,7 +1121,7 @@ func _thaw(dish_handle: int, blob: DishBlob) -> void:
 ## The pipette's retarget into a new dish like the source, under the handle `dest`. The new dish's grid (its landscape takes a while
 ## in script: 135 ms for 100 grid squares across) is the one made ahead for the main view's dish when it is that one (`_make_grid_ahead`), or else
 ## made on the worker pool now while the dishes run on; the retarget is the first thing done once it is ready, between iterations. The reply
-## ({new_row, number, moved, ids, pass_ms, lineage}) comes from the result worker, before the snapshot of the next iteration; the store gives
+## (a PipetteResult) comes from the result worker, before the snapshot of the next iteration; the store gives
 ## the moved bups their new home when the lineage worker gets to it, which `lineage` (its ticket: WorldClient.lineage_has, `moved`) tells. A command
 ## about the source drained before then (a freeze, a trash) is done first.
 func _pipette(dish_handle: int, centre: Vector2, radius: float, dest: int, reply: SimReply) -> void:
@@ -1209,9 +1209,16 @@ func _retarget(dish_handle: int, centre: Vector2, radius: float, dest: int, repl
 	var ticket := lineage.push_op(func(st: Object) -> void:
 		if st != null and ids.size() > 0:
 			st.retarget_ids(ids, number))
+	var result := PipetteResult.new()
+	result.dish = dest
+	result.number = number
+	result.moved = moved
+	result.ids = ids
+	result.lineage = ticket
+	result.pass_ms = pass_ms
 	worker.push_op(func() -> void:
 		if reply != null:
-			reply.complete({"new_row": dest, "number": number, "moved": moved, "ids": ids, "pass_ms": pass_ms, "lineage": ticket}))
+			reply.complete(result))
 
 
 ## A running dish's settings (`sent`, a DishSpec): the core's spec takes its live settings (SimCore.set_params), and the dish's world its bloom.
@@ -1225,7 +1232,7 @@ func _set_params(dish_handle: int, sent: DishSpec) -> void:
 
 ## A running dish's new size (and, with `resolution` > 0, its grid's most grid squares across): SimCore.resize, its world's size and medium, and
 ## when smaller its sources and plankton past the new edge gone; the bups the edge passed died, so their deaths go to the family tree in
-## event order. The reply: {row, removed}, or an error when the budget refused it (the dish is then as it was); it comes from the result
+## event order. The reply: how many were removed, or an error when the budget refused it (the dish is then as it was); it comes from the result
 ## worker, in order with the snapshots, without waiting for the family tree.
 func _resize(dish_handle: int, radius: float, resolution: int, reply: SimReply) -> void:
 	var dish: MappedDish = _dishes.get(dish_handle)
@@ -1261,7 +1268,7 @@ func _resize(dish_handle: int, radius: float, resolution: int, reply: SimReply) 
 	var removed: int = res["removed"]
 	worker.push_op(func() -> void:
 		if reply != null:
-			reply.complete({"row": dish_handle, "removed": removed}))
+			reply.complete(removed))
 
 
 func _edit(dish_handle: int, e: WorldEdit) -> void:

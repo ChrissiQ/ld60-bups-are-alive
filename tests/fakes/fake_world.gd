@@ -298,7 +298,7 @@ func _edit_world(dish: int, e: WorldEdit) -> void:
 	d["world_version"] += 1
 
 
-## The dish's new radius: the bups past a smaller dish's edge die. The reply as SimCore.resize gives it.
+## The dish's new radius: the bups past a smaller dish's edge die. Returns how many (null: no such dish).
 func _resize(dish: int, radius: float) -> Variant:
 	if not _dishes.has(dish):
 		return null
@@ -311,7 +311,7 @@ func _resize(dish: int, radius: float) -> Variant:
 	kill_ids(dish, out)
 	(d["world"] as DishWorld).radius = radius
 	d["world_version"] += 1
-	return {"row": dish, "removed": out.size()}
+	return out.size()
 
 
 func _set_params(dish: int, sent: DishSpec) -> void:
@@ -476,7 +476,13 @@ func _pipette(dish: int, centre: Vector2, radius: float, dest: int, reply: SimRe
 			source["bups"].erase(id)
 	_dishes[dest] = _entry(spec, moved)
 	var ticket := _store_op(func() -> void: store.retarget_ids(ids, number))
-	_answer(reply, {"new_row": dest, "number": number, "moved": ids.size(), "ids": ids, "lineage": ticket})
+	var result := PipetteResult.new()
+	result.dish = dest
+	result.number = number
+	result.moved = ids.size()
+	result.ids = ids
+	result.lineage = ticket
+	_answer(reply, result)
 
 
 func _save_all() -> Array:

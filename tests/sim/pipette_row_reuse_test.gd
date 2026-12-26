@@ -56,7 +56,7 @@ func _run() -> void:
 	thread.submit(SimCommand.new(SimCommand.KIND_ADD_DISH, {"row": 2, "spec": _dish(5, 900.0, 25)}))
 	_wait(pip)
 	var value: Variant = pip.value()
-	var moved := int((value as Dictionary).get("moved", 0)) if value is Dictionary else 0
+	var moved := (value as PipetteResult).moved if value is PipetteResult else 0
 	TestUtil.show(moved == 0, "the pipette asked of the trashed dish moves nothing (moved %d, error '%s')" % [moved, pip.error()])
 	_frames(thread, 10, true)
 	var counts := SimReply.new()

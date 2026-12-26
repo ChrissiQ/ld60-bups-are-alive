@@ -140,10 +140,10 @@ func _cycle(n: int, big: int, small: int, thawed: int) -> int:
 		_w.remove_dish(thawed)
 	var pr := _w.pipette(small, Vector2.ZERO, 900.0)
 	_expect("pipette", pr, func(v: Variant) -> bool:
-		if not (v is Dictionary):
+		if not (v is PipetteResult):
 			return false
-		var fr := _w.freeze(int(v["new_row"]))
-		var number := int(v["number"])
+		var fr := _w.freeze(v.dish)
+		var number: int = v.number
 		_expect("freeze", fr, func(b: Variant) -> bool:
 			if not (b is DishBlob) or (b as DishBlob).number() != number:
 				return false

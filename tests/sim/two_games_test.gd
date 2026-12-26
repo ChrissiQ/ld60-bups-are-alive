@@ -80,7 +80,7 @@ static func _pipette_number(thread: SimThread, row: int, new_row: int) -> int:
 	thread.submit(SimCommand.new(SimCommand.KIND_PIPETTE, {"row": row, "centre": Vector2.ZERO, "radius": 150.0, "new_row": new_row}, pip))
 	_frames(thread, 5, 600.0, true)
 	_wait(pip)
-	return int((pip.value() as Dictionary).get("number", -1)) if pip.value() is Dictionary else -1
+	return (pip.value() as PipetteResult).number if pip.value() is PipetteResult else -1
 
 
 func _games() -> void:

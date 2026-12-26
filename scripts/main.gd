@@ -901,35 +901,34 @@ func _finish_pipette() -> void:
 		return
 	var source: Dish = _pipette_pending["source"]
 	var reply: SimReply = _pipette_pending["reply"]
-	var got: Variant = reply.value()
+	var got: PipetteResult = reply.value()
 	_pipette_pending = {}
 	_sync_reply_hold()
 	if got == null:
 		if dishes.has(source) and reply.error() != "":  # (the stub backend, CpuSimBackend, answers with nothing and no error: nothing ran)
 			_show_banner(Strings.t("banner.memory_budget"), BANNER_SECONDS, true)
 		return
-	if int(got["moved"]) == 0 or not dishes.has(source):
-		WorldClient.shared().remove_dish(int(got["new_row"]))
+	if got.moved == 0 or not dishes.has(source):
+		WorldClient.shared().remove_dish(got.dish)
 		_show_banner(Strings.t("hud.banner_pipette_empty"), BANNER_BRIEF_SECONDS)
 		return
-	var number := int(got["number"])
-	_next_dish_number = maxi(_next_dish_number, number + 1)
-	WorldClient.shared().moved(got["ids"], number, int(got.get("lineage", 0)))  # (their homes in the family tree follow when it gets to the retarget)
+	_next_dish_number = maxi(_next_dish_number, got.number + 1)
+	WorldClient.shared().moved(got.ids, got.number, got.lineage)  # (their homes in the family tree follow when it gets to the retarget)
 	var receiver := Dish.new()
 	receiver.visible = false  # (it comes into view below; what it draws is made then)
 	add_child(receiver)
-	receiver.adopt(int(got["new_row"]), number, source)
+	receiver.adopt(got.dish, got.number, source)
 	for layer: int in Dish.Layer.values():
 		receiver.show_layer(layer, dish.layer_shown(layer))
 	_register_dish(receiver)
-	for id: int in got["ids"]:  # (the same bup in its new dish: a watched one stays on the watch list, now as one of that dish's)
+	for id: int in got.ids:  # (the same bup in its new dish: a watched one stays on the watch list, now as one of that dish's)
 		if source.is_watched(id):
 			source.unwatch_bup(id)
 			receiver.watch_bup(id)
 	if dish == source:  # (the view follows the bups to their new dish, unless the player chose another dish while the answer was awaited)
 		set_main_dish(receiver)
 	toolbar.select_tool(Toolbar.Tool.SELECT)  # (the pipette is done: the next click inspects)
-	_ask_about_old_dish(source, int(got["moved"]), receiver)  # (play, which the pipette's timer was holding, goes on once that is answered)
+	_ask_about_old_dish(source, got.moved, receiver)  # (play, which the pipette's timer was holding, goes on once that is answered)
 
 
 ## Takes a dish into the set under the number it is shown by (`label`; -1: a new one, `_take_label`; a dish out of the freezer comes back under the

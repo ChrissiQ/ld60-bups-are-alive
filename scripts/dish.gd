@@ -520,7 +520,7 @@ func freeze() -> SimReply:
 
 
 ## The pipette: the bups within `disc_radius` of the world point move, alive and with their ids, into a new dish like this one.
-## The reply's value: {new_row, number, moved, ids, pass_ms: the retarget pass on the sim thread} (null when refused). The screen makes
+## The reply's value is a PipetteResult (null when refused). The screen makes
 ## the new dish's node with `adopt`.
 func pipette(world_pos: Vector2, disc_radius: float) -> SimReply:
 	if handle < 0:
@@ -529,7 +529,7 @@ func pipette(world_pos: Vector2, disc_radius: float) -> SimReply:
 	return _world().pipette(handle, world_pos - global_position, disc_radius)
 
 
-## Takes a dish the simulation already made (a pipette's new dish at `new_row`, numbered `new_number`) as this node's, with the settings of
+## Takes a dish the simulation already made (a pipette's new dish, named `new_handle` and numbered `new_number`) as this node's, with the settings of
 ## `like` (the dish it was made like). They are sent once, whole: one at a time, the first sends would hold values this node had before, and a
 ## bloom sent as off and then on starts its clock again.
 func adopt(new_handle: int, new_number: int, like: Dish) -> void:

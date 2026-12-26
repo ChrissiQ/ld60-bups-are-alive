@@ -193,15 +193,14 @@ func thaw(blob: DishBlob) -> int:
 
 
 ## The bups of dish `dish` within `radius` µm of `centre` (dish-local) move, alive and with their ids, into a new dish like it. The reply's
-## value: {new_row, number (the new dish's), moved, ids, lineage (the ticket of the family tree's retarget: `moved`)}; null with an error
-## when it was refused (its handle is let go of).
+## value is a PipetteResult; null with an error when it was refused (its handle is let go of).
 func pipette(dish: int, centre: Vector2, radius: float) -> SimReply:
 	var dest := _reserve()
 	return _send(SimCommand.KIND_PIPETTE, {"row": dish, "centre": centre, "radius": radius, "new_row": dest}, true)
 
 
 ## The dish's new size about its centre (µm), and with `resolution` > 0 its grid's most grid squares across (SimCore.resize). The reply's value:
-## {row, removed (the bups past a smaller dish's edge, which died)}; null with an error when the memory budget refused it.
+## how many bups past a smaller dish's edge died; null with an error when the memory budget refused it.
 func resize(dish: int, radius: float, resolution := -1) -> SimReply:
 	return _send(SimCommand.KIND_RESIZE, {"row": dish, "radius": radius, "resolution": resolution}, true)
 
@@ -458,7 +457,7 @@ func lineage() -> Object:
 	return backend.lineage()
 
 
-## Whether the family tree has done the steps up to `ticket` (Snapshot.lineage_ticket, a pipette reply's "lineage"): a record missing
+## Whether the family tree has done the steps up to `ticket` (Snapshot.lineage_ticket, PipetteResult.lineage): a record missing
 ## after them is gone, before them not known yet. A backend whose family tree never runs behind has always done them.
 func lineage_has(ticket: int) -> bool:
 	return backend.lineage_done() >= ticket

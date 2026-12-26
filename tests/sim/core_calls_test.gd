@@ -41,7 +41,7 @@ extends SceneTree
 ##    replies with lineage bytes of more than 8 and lineage ids holding every live id of its blob; for a second dish of 40 founders,
 ##    asking for two of its ids and a probe gives, in a later snapshot, their records (ANSWER_BYTES each, the right ids), a steering
 ##    Vector3 each and GpuLayout.PROBE_FLOATS (5) floats for the probe; set_params' feed and bloom reach the core's spec and the bloom the dish's
-##    world; a pipette of a 700 µm disc replies with moved > 0 and new_row 2 while the iterations run on (the new dish's grid is made on the
+##    world; a pipette of a 700 µm disc replies with moved > 0 and the new dish 2 while the iterations run on (the new dish's grid is made on the
 ##    worker pool), and dish 2 is in a later snapshot with that count, its spec and its world with the bloom set; resizing the second dish to
 ##    400 µm replies with removed > 0 and the core's spec says 400; a freeze of it has the bloom in its spec.
 ## G  a dish that leaves gives its memory back at once, and the warning follows what the dishes need: two dishes of 20,000 bups (limit
@@ -636,9 +636,9 @@ func _through_thread() -> void:
 	var pip := SimReply.new()
 	thread.submit(SimCommand.new(SimCommand.KIND_PIPETTE, {"row": 1, "centre": Vector2.ZERO, "radius": 700.0, "new_row": 2}, pip))
 	_run_for(thread, 30, pip)
-	var value: Dictionary = pip.value() if pip.value() is Dictionary else {}
+	var value: PipetteResult = pip.value() if pip.value() is PipetteResult else PipetteResult.new()
 	var iterations_after := int(thread.worker.latest().timing.get("iterations", 0))
-	TestUtil.show(pip.error() == "" and int(value.get("moved", 0)) > 0 and int(value.get("new_row", -1)) == 2, "S a pipette through the thread moved %d bups into row %d (%s)" % [int(value.get("moved", 0)), int(value.get("new_row", -1)), pip.error()])
+	TestUtil.show(pip.error() == "" and value.moved > 0 and value.dish == 2, "S a pipette through the thread moved %d bups into dish %d (%s)" % [value.moved, value.dish, pip.error()])
 	print("S iterations while the pipette's grid was made: %d" % (iterations_after - iterations_before))
 	_run_for(thread, 10)
 	var ds: DishState = thread.worker.latest().dishes.get(2)
@@ -654,8 +654,8 @@ func _through_thread() -> void:
 	var radius := SimReply.new()
 	thread.submit(SimCommand.new(SimThread.KIND_INSPECT, {"call": func(core: SimCore, rows: Dictionary) -> float: return core.spec_of(rows[1]).radius}, radius))
 	_wait(radius)
-	var rv: Dictionary = rs.value() if rs.value() is Dictionary else {}
-	TestUtil.show(int(rv.get("removed", 0)) > 0 and is_equal_approx(float(radius.value()), 400.0), "S resizing through the thread removed %d bups; the spec says %s um" % [int(rv.get("removed", 0)), radius.value()])
+	var removed: int = rs.value() if rs.value() is int else 0
+	TestUtil.show(removed > 0 and is_equal_approx(float(radius.value()), 400.0), "S resizing through the thread removed %d bups; the spec says %s um" % [removed, radius.value()])
 	var frozen := SimReply.new()
 	thread.submit(SimCommand.new(SimCommand.KIND_FREEZE, {"row": 1}, frozen))
 	_wait(frozen)

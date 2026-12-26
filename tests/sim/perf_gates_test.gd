@@ -697,8 +697,8 @@ func _row_55() -> void:
 	var t := w.latest().timing
 	var iterations := int(t.get("iterations", 0)) - it0
 	var got: Variant = reply.value()
-	var moved: int = int(got.get("moved", -1)) if got is Dictionary else -1
-	var own_pass: float = float(got.get("pass_ms", INF)) if got is Dictionary else INF
+	var moved: int = got.moved if got is PipetteResult else -1
+	var own_pass: float = got.pass_ms if got is PipetteResult else INF
 	var adopt := await _adopted(w, handle, spec, got, tell)
 	var made := DishGrid.make(spec.radius, spec.nutrient_resolution, spec.patchiness, 4321)
 	var timed := w.inspect(func(core: SimCore, rows: Dictionary) -> Array:
@@ -738,7 +738,7 @@ func _clear_holder() -> void:
 ## The screen's side of a pipette's reply: Dish nodes for the source (out of the main view) and the receiver (adopted from the reply, in the
 ## main view, as Main._finish_pipette makes it); [adopt's ms, the worst frame of the 20 after it in ms].
 func _adopted(w: WorldClient, row: int, spec: DishSpec, got: Variant, tell: Callable) -> Array:
-	if not (got is Dictionary):
+	if not (got is PipetteResult):
 		return [INF, INF]
 	var camera := Camera2D.new()
 	_holder.add_child(camera)
@@ -761,7 +761,7 @@ func _adopted(w: WorldClient, row: int, spec: DishSpec, got: Variant, tell: Call
 	receiver.world = w
 	_holder.add_child(receiver)
 	var a0 := Time.get_ticks_usec()
-	receiver.adopt(int(got["new_row"]), int(got["number"]), source)
+	receiver.adopt(got.dish, got.number, source)
 	var adopt_ms := (Time.get_ticks_usec() - a0) / 1000.0
 	var worst := 0.0
 	for i in 20:
