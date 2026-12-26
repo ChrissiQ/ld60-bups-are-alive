@@ -19,8 +19,8 @@ extends SceneTree
 ##    no step runs while the iterations are refused, so a refusal closes them with no step (`SimCore._close_gaps`) and asks again]. The dish
 ##    that stayed may outgrow the budget as it grows, so the world is not asked to stay unrefused. A frozen dish is thawed into the room its
 ##    freeze left (the budget at the bytes held): the dish is added, not refused.
-##  - A dish refused as it is added (its limit alone is past the budget) with its row freed and given to another dish before the snapshot: the
-##    snapshot says the refusal is of the epoch the first dish was asked under, not the second's, and the second dish runs.
+##  - A dish refused as it is added (its limit alone is past the budget), removed and followed by another before the snapshot: the snapshot's
+##    `refused` names the first and not the second, and the second dish runs.
 
 const GIB := 1024 * 1024 * 1024
 
@@ -207,12 +207,12 @@ func _stale_refusal() -> void:
 	var small := Scenario.small(30, 600.0).seed(56)
 	var first := _spec(1, big)
 	var second := _spec(2, small)
-	thread.submit(SimCommand.new(SimCommand.KIND_ADD_DISH, {"row": 0, "epoch": 7, "spec": first}))
-	thread.submit(SimCommand.new(SimCommand.KIND_REMOVE_DISH, {"row": 0}))
-	thread.submit(SimCommand.new(SimCommand.KIND_ADD_DISH, {"row": 0, "epoch": 8, "spec": second}))
-	TestUtil.show(_until(thread, 3000, func(sn: Snapshot) -> bool: return (sn.timing.get("refused", {}) as Dictionary).has(0)), "the dish that is past the budget is refused")
-	var timing := _snap(thread).timing
-	TestUtil.show((timing.get("refused_epoch", {}) as Dictionary).get(0, -1) == 7, "...the snapshot says it is the dish asked for under epoch 7 (%s)" % [timing.get("refused_epoch", {})])
-	var ds: DishState = _snap(thread).dishes.get(0)
-	TestUtil.show(ds != null and ds.epoch == 8 and ds.count > 0, "...and the dish that has the row is the second (epoch %s)" % [ds.epoch if ds != null else -1])
+	thread.submit(SimCommand.new(SimCommand.KIND_ADD_DISH, {"row": 7, "spec": first}))
+	thread.submit(SimCommand.new(SimCommand.KIND_REMOVE_DISH, {"row": 7}))
+	thread.submit(SimCommand.new(SimCommand.KIND_ADD_DISH, {"row": 8, "spec": second}))
+	TestUtil.show(_until(thread, 3000, func(sn: Snapshot) -> bool: return sn.refused.has(7)), "the dish that is past the budget is refused")
+	var snap := _snap(thread)
+	TestUtil.show(not snap.refused.has(8), "...and the one after it is not (refused %s)" % [snap.refused])
+	var ds: DishState = snap.dishes.get(8)
+	TestUtil.show(ds != null and ds.count > 0, "...which runs (count %d)" % (ds.count if ds != null else -1))
 	thread.stop()

@@ -45,7 +45,6 @@ var _snapshot := Snapshot.new()
 var _pending: Array[Dictionary] = []  ## {reply, value, error, due}
 var _refuse := {}  ## kind -> true: the next command of that kind is refused
 var _refused := {}  ## row -> why, for the next snapshot
-var _refused_epochs := {}  ## row -> the epoch the refused command carried (the simulation says which dish of the row it refused)
 var _frame := 0
 var _worker_ops: Array[Callable] = []  ## the family tree's work held back, in the order it was asked
 var _lineage_pushed := 0  ## the family tree's work asked for, in all (each one's ticket)
@@ -336,10 +335,9 @@ func _answer(reply: SimReply, value: Variant, error := "") -> void:
 		_pending.append({"reply": reply, "value": value, "error": error, "due": _frame + reply_frames})
 
 
-## Refuses what a command put under `row`, for the next snapshot: it says the epoch the row was handed out under, as the simulation does.
+## Refuses what a command put under `row`, for the next snapshot.
 func _refuse_row(row: int, why: String) -> void:
 	_refused[row] = why
-	_refused_epochs[row] = int(_epochs.get(row, 0))
 
 
 func _add(row: int, spec: DishSpec) -> void:
@@ -543,9 +541,9 @@ func _publish(t0: float) -> void:
 			d["world_sent"] = d["world_version"]
 			snap.worlds[row] = _copy_of(d["world"], d["world_version"])
 	snap.totals = DishState.aggregate(snap.dishes)
-	snap.timing = {"refused": _refused, "refused_epoch": _refused_epochs, "refused_iteration": refusing_iteration, "memory_fraction": memory_fraction, "memory_need_fraction": need_fraction, "next_growth_bytes": 123}
+	snap.timing = {"refused_iteration": refusing_iteration, "memory_fraction": memory_fraction, "memory_need_fraction": need_fraction, "next_growth_bytes": 123}
+	snap.refused = _refused
 	_refused = {}
-	_refused_epochs = {}
 	_snapshot = snap
 
 

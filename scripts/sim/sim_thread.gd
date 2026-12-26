@@ -78,7 +78,6 @@ var _core: SimCore = null
 var _dishes := {}  ## client row -> the MappedDish there, in the order they were mapped (`_map`, `_unmap`)
 var _epochs_asked := {}  ## client row -> the epoch a command that adds a dish there brought, until the dish is mapped
 var _refused := {}  ## client row -> why, for the next snapshot
-var _refused_epochs := {}  ## client row -> the epoch the refused command brought (`_epochs_asked`), so that a refusal that comes after the row went to another dish is known for the old one's
 var _view: ViewRequest = null
 var _view_dirty := false  ## the view's wants, scales or row changed since the last publish (a camera that only moved does not count: the pictures do not depend on it)
 var _current := {}  ## picture kind ("payload", "field", "husks", "thumbs") -> `_view_key` of what the newest one was made of: a pass of no steps makes only the kinds whose key has changed
@@ -547,14 +546,12 @@ func _results(steps: int, d: float, t0: float, samples: Array, res: Dictionary, 
 			dish.plankton_seen = w.plankton_count()
 		dish.world_dirty = false
 	var refused := _refused
-	var refused_epochs := _refused_epochs
 	_refused = {}
-	_refused_epochs = {}
 	var t_pub := Time.get_ticks_usec()
 	var payloads := _published(plan.view, res.get("published", {}), res.get("husk_list"), t0, d)
 	return {
 		"steps": steps, "delta": d, "t0": t0, "sim_time": governor.clock, "achieved": _achieved(), "paused": governor.paused,
-		"births": eb, "deaths": ed, "rows": rows, "stats": stats, "samples": samples, "worlds": worlds, "refused": refused, "refused_epochs": refused_epochs,
+		"births": eb, "deaths": ed, "rows": rows, "stats": stats, "samples": samples, "worlds": worlds, "refused": refused,
 		"payload": _payload, "payloads": payloads, "field_view": _field_view, "thumbs": _thumbs, "husk_view": _husk_view, "readback_ms": readback_ms,
 		"publish_ms": (Time.get_ticks_usec() - t_pub + int(res.get("publish_usec", 0))) / 1000.0, "answer_ms": answer_ms, "game_began": _game_began,
 	}
@@ -1013,10 +1010,9 @@ func _add_dish(client: int, spec: DishSpec) -> void:
 						st.set_custom_name(GpuLayout.id_of(founders, i), BupNames.clean(names[i])))
 
 
-## A dish asked for at client row `client` is refused: the next snapshot says so, with the epoch of the asking.
+## A dish asked for at client row `client` is refused: the next snapshot says so.
 func _refuse_row(client: int, why: String) -> void:
 	_refused[client] = why
-	_refused_epochs[client] = _epochs_asked.get(client, 0)
 
 
 ## Maps client row `client` to core row `cr`: the row's MappedDish (made if none is there) is given its core row, number and epoch, and its

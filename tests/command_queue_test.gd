@@ -18,9 +18,8 @@ extends SceneTree
 ##  - WorldClient on FakeSimBackend: the commands reach the backend in call order with their kinds and arguments (add_dish's row and a
 ##    copy of its spec; set_time's speed, pause and frame; ask's questions; set_view's row); a reply scripted at 2 frames is done after
 ##    2 ticks; a served snapshot with seq 1 is emitted once by `poll`, and a refused dish's number is freed, emitted, and never given out
-##    again. A refusal carried again by a later snapshot (timing["refused_seq"] the same: the worker carries one until a snapshot with it
-##    is acknowledged) is not emitted again, and lets no number go; a later refusal (a newer refused_seq) is taken. A refusal stamped
-##    (timing["refused_epoch"]) with the epoch of a removed dish is dropped, one stamped with the dish's own epoch is taken.
+##    again. A refusal carried again by a later snapshot (the worker carries one until a snapshot with it is acknowledged) is emitted
+##    once, and one of a dish already removed is not emitted; neither lets another dish's number go.
 ##  - SimService (the autoload): headless, its world runs on the stub (cannot simulate); `use_backend` swaps in the fake.
 
 
@@ -189,7 +188,7 @@ func _client_on_fake() -> void:
 	w.ask(again, {"fractions": {"fast": ["speed", 30.0]}})
 	var snap := Snapshot.new()
 	snap.seq = 1
-	snap.timing = {"refused": {again: "no room"}}
+	snap.refused = {again: "no room"}
 	fake.serve(snap)
 	w.poll()
 	w.poll()
@@ -200,39 +199,27 @@ func _client_on_fake() -> void:
 	var refused_row := w.add_dish(DishSpec.new())
 	snap = Snapshot.new()
 	snap.seq = 2
-	snap.timing = {"refused": {refused_row: "no room"}, "refused_seq": {refused_row: 2}}
+	snap.refused = {refused_row: "no room"}
 	fake.serve(snap)
 	w.poll()
-	var taken := w.add_dish(DishSpec.new())  # (a refused dish's number is never given out again: the new dish has one of its own)
+	var live := w.add_dish(DishSpec.new())
 	snap = Snapshot.new()
 	snap.seq = 3
-	snap.timing = {"refused": {refused_row: "no room"}, "refused_seq": {refused_row: 2}}  # (not yet acknowledged: carried again)
+	snap.refused = {refused_row: "no room"}  # (not yet acknowledged: carried again)
 	fake.serve(snap)
 	w.poll()
-	TestUtil.check(taken != refused_row and gone.size() == 2 and w.rows().has(taken), "a refusal carried again by the next snapshot is not taken twice: the new dish keeps its own number %d (refusals %s)" % [taken, gone])
+	TestUtil.check(gone == [[again, "no room"], [refused_row, "no room"]] and w.rows().has(live), "a refusal carried by two snapshots is emitted once (refusals %s)" % [gone])
+	var removed := w.add_dish(DishSpec.new())
+	w.remove_dish(removed)
+	gone.clear()
 	snap = Snapshot.new()
 	snap.seq = 4
-	snap.timing = {"refused": {taken: "no room"}, "refused_seq": {taken: 4}}
+	snap.refused = {removed: "no room"}
 	fake.serve(snap)
 	w.poll()
-	TestUtil.check(gone.size() == 3 and not w.rows().has(taken), "a later refusal of the same row is taken")
-	var old_epoch := w.epoch_of(taken)
-	w.remove_dish(taken)
-	var after := w.add_dish(DishSpec.new())  # (a removed dish's number is never given out again: the new dish has one of its own)
+	TestUtil.check(gone.is_empty() and w.rows().has(live), "a refusal of a dish already removed is not emitted (refusals %s)" % [gone])
 	snap = Snapshot.new()
 	snap.seq = 5
-	snap.timing = {"refused": {after: "no room"}, "refused_seq": {after: 5}, "refused_epoch": {after: old_epoch}}
-	fake.serve(snap)
-	w.poll()
-	TestUtil.check(after != taken and w.epoch_of(after) != old_epoch and gone.size() == 3 and w.rows().has(after), "a refusal stamped with the epoch of a removed dish is dropped: the dish the number belongs to is untouched (refusals %s)" % [gone])
-	snap = Snapshot.new()
-	snap.seq = 6
-	snap.timing = {"refused": {after: "no room"}, "refused_seq": {after: 6}, "refused_epoch": {after: w.epoch_of(after)}}
-	fake.serve(snap)
-	w.poll()
-	TestUtil.check(gone.size() == 4 and not w.rows().has(after), "...and one stamped with the dish's own epoch is taken")
-	snap = Snapshot.new()
-	snap.seq = 7
 	for s in [1, 2]:
 		var p := PayloadInfo.new()
 		p.seq = s

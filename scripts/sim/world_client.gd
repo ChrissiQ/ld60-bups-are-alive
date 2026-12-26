@@ -7,9 +7,8 @@ extends RefCounted
 ## Rows: a dish is named by a row this client hands out at once (the next number, which is never given out again); the dish appears in a
 ## later snapshot under it. A row is let go of as soon as the dish is removed, frozen or refused, so a snapshot taken before that may still
 ## show the old dish under it: a DishState's `number` says which dish it is. A dish the simulation refuses (no room in the memory budget, no
-## free row) is listed in a snapshot's timing["refused"], and in every later one until a snapshot that carried it is acknowledged: `poll` frees its row
-## and emits `refused` once for it, by the snapshot that first carried it (timing["refused_seq"]; a backend without that key carries each refusal once). A refusal
-## says which dish of the row it refused (timing["refused_epoch"], `epoch_of`): one that comes after the row went to another dish is dropped.
+## free row) is listed in a snapshot's `refused`, and in every later one until a snapshot that carried it is acknowledged: `poll` lets go of its row
+## and emits `refused` for it. One whose row is no longer held (taken from an earlier snapshot, or the dish was removed since) is passed over.
 ##
 ## The main view's picture is played out on a clock of simulated time of its own (`Playout`), a little behind the newest publish that has
 ## arrived (`shown_payload`, `shown_share`): the picture shown is the first whose simulated time is at or past the clock, and the view draws
@@ -47,7 +46,6 @@ var _last_poll_usec := -1
 var _new_pictures: Array = []  ## [msec, poll, sim time] of each frame that showed the main view a new publish, the last PICTURE_WINDOW_MSEC
 var _arrivals: Array = []  ## msec of each publish that arrived, the last PICTURE_WINDOW_MSEC
 var _known_publish := -1  ## the newest publish seen
-var _refusals_taken := {}  ## row -> the snapshot that first carried the last refusal of it that was taken (timing["refused_seq"])
 var _polls := 0  ## frames polled so far (the question latency counts in these)
 var _asked := {}  ## row -> {bup id: [poll, snapshot seq, msec] of its first question not yet answered}
 var _pick_latency := {"last": 0, "max": 0, "last_ms": 0.0}  ## frames and ms from a bup's first question to its first answer
@@ -354,7 +352,7 @@ func shown_share() -> float:
 	return 1.0 if _paused or _playout.shown == null else _playout.share
 
 
-## Once a frame on the main thread: a newer snapshot is acknowledged and emitted, the rows of refused dishes are freed, and the playout
+## Once a frame on the main thread: a newer snapshot is acknowledged and emitted, the rows of refused dishes are let go of, and the playout
 ## moves on a frame.
 func poll() -> void:
 	_polls += 1
@@ -384,19 +382,11 @@ func poll() -> void:
 	_last_seq = snap.seq
 	backend.ack(snap.seq)
 	_time_answers(snap)
-	var gone: Dictionary = snap.timing.get("refused", {})
-	var first_carried: Dictionary = snap.timing.get("refused_seq", {})
-	var of_epoch: Dictionary = snap.timing.get("refused_epoch", {})
-	for row: int in gone:
-		var at := int(first_carried.get(row, snap.seq))
-		if at <= int(_refusals_taken.get(row, -1)):
-			continue  # (taken from an earlier snapshot: the row may be another dish's by now)
-		_refusals_taken[row] = at
-		if int(of_epoch.get(row, epoch_of(row))) != epoch_of(row):
-			continue  # (a refusal of the dish the row had before: the dish it has now is not that one, and its row is not free)
-		_used.erase(row)
+	for row: int in snap.refused:
+		if not _used.erase(row):
+			continue  # (taken from an earlier snapshot, or the dish was removed since)
 		_asked.erase(row)
-		refused.emit(row, String(gone[row]))
+		refused.emit(row, String(snap.refused[row]))
 	snapshot_changed.emit(snap)
 
 

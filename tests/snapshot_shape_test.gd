@@ -18,7 +18,7 @@ extends SceneTree
 
 const SNAPSHOT_MEMBERS := {
 	"seq": TYPE_INT, "sim_time": TYPE_FLOAT, "achieved_speed": TYPE_FLOAT, "paused": TYPE_BOOL, "dishes": TYPE_DICTIONARY,
-	"history": TYPE_DICTIONARY, "answers": TYPE_DICTIONARY, "payload": TYPE_OBJECT, "payloads": TYPE_ARRAY, "field_view": TYPE_OBJECT, "thumbs": TYPE_OBJECT, "totals": TYPE_DICTIONARY,
+	"history": TYPE_DICTIONARY, "answers": TYPE_DICTIONARY, "refused": TYPE_DICTIONARY, "payload": TYPE_OBJECT, "payloads": TYPE_ARRAY, "field_view": TYPE_OBJECT, "thumbs": TYPE_OBJECT, "totals": TYPE_DICTIONARY,
 	"husk_view": TYPE_DICTIONARY, "worlds": TYPE_DICTIONARY, "timing": TYPE_DICTIONARY, "lineage_ticket": TYPE_INT,
 }
 

@@ -9,6 +9,7 @@ var paused := false
 var dishes: Dictionary = {}  ## row -> DishState
 var history: Dictionary = {}  ## row -> Array of {time, stats}: the samples since the previous snapshot
 var answers: Dictionary = {}  ## row -> {tracked: {id: PackedByteArray (GpuLayout.ANSWER_BYTES)}, steer: {id: Vector3 (the way up the gradient at the bup, x and y, and its chance of steering up it)}, probes: PackedFloat32Array (GpuLayout.PROBE_FLOATS a point asked: that way, x and y, the chance, the concentration, the gradient's size), husks: Array of {at: Vector2, reach, found: PackedFloat32Array (the nearest live husk within reach: x, y, energy, age, pieces let go; empty for none)}}
+var refused: Dictionary = {}  ## dish -> why, of every dish the simulation refused (no room in the memory budget, no free place): in every snapshot until one that carried it is acknowledged
 var payload: PayloadInfo = null
 var payloads: Array = []  ## every PayloadInfo published since the snapshot the main thread last took, oldest first (`payload` is the last)
 var field_view: FieldViewInfo = null
