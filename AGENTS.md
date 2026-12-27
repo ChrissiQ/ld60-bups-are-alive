@@ -53,7 +53,7 @@ Some docs are long: list the headings (`grep -n '^#' <doc>`) and read only the s
 - **The code's layers point one way.** A script names classes of its own layer and lower ones only, so a number the model or the sim reads is never a constant of a dish or a screen. `tests/` and `tools/` may name anything. `tests/layer_lint_test.gd` fails on a breach and lists the allowed exceptions. From the lowest:
   - *Model* (`scripts/model/`): value classes and constants of the biology and the medium; no node, `RenderingDevice`, kernel or layout class.
   - *Sim* (`scripts/sim/`, `gpu/`): the pooled world, its thread, backends, kernels, layouts, view rendering.
-  - *Screen* (`scripts/`, `ui/`, `scenes/`): dish nodes, game flow, saving, screens, widgets. Its folder `scripts/game/` holds the game being played: each script there extends `RefCounted` and names no node class and no autoload, so a test runs it without a scene ([ADR 0009](docs/adr/0009-the-game-being-played-names-no-node.md); the same test checks it).
+  - *Screen* (`scripts/`, `ui/`, `scenes/`): dish nodes, game flow, saving, screens, widgets. Its folder `scripts/game/` holds the game being played: each script there extends `RefCounted` and names no node class and no autoload, so a test runs it without a scene ([ADR 0009](docs/adr/0009-the-rules-of-the-game-run-without-the-screen.md); the same test checks it).
 
 ## Gotchas
 

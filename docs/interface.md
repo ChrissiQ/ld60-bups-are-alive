@@ -12,7 +12,7 @@ How the game's interface is styled and built, from the design system down to the
 
 The interface is scenes (`scenes/`, `ui/`) styled by one theme. The theme (`scenes/menu_theme.tres`) is generated from design tokens. Layouts are containers, never hand-placed offsets.
 
-The widgets and interface helpers are in `ui/`; a screen's own script and the dish nodes are in `scripts/`, and the game being played, which names no node, in `scripts/game/` (the layers: [AGENTS.md](../AGENTS.md#conventions-the-tests-enforce)). Where the game's screen code lives:
+The widgets and interface helpers are in `ui/`; a screen's own script and the dish nodes are in `scripts/`, and the rules of the game, which run without the screen, in `scripts/game/` ([ADR 0009](adr/0009-the-rules-of-the-game-run-without-the-screen.md); the layers: [AGENTS.md](../AGENTS.md#conventions-the-tests-enforce)). Where the game's screen code lives:
 
 | Part | Files |
 |---|---|
