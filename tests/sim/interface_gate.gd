@@ -69,7 +69,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	SimConstants.apply()
-	var count: int = 999  # Game.MAX_DISHES, read from the screen below
+	var count := Game.MAX_DISHES
 	var window := WINDOW_SECONDS
 	var scenario := ""
 	for a in OS.get_cmdline_user_args():
@@ -101,8 +101,6 @@ func _run() -> void:
 	start.tutorial = false
 	start.spread_founders()
 	var m: Node = TestUtil.game_screen(self, start)
-	if count == 999:
-		count = int(m.game.MAX_DISHES)
 	for i in 3600:
 		await process_frame
 		if m.is_node_ready() and m.dish != null and m.dish.handle >= 0:
