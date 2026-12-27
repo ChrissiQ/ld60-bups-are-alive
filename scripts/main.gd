@@ -77,12 +77,10 @@ var tool: Toolbar.Tool:  ## the selected tool (kept in step with the toolbar's s
 var sim_speed := 1.0  ## seconds of simulation per real second (the toolbar sets it)
 var achieved_speed := 1.0  ## what the simulation actually managed lately: lower than sim_speed when the frame budget cut a step short
 var paused := false
-var _entry_to_trash := {}  ## the frozen dish (a freezer entry) the trash question is about, or empty when it is about `_to_trash`
+var _entry_to_trash: FrozenDish = null  ## the frozen dish the trash question is about (null: it is about `_to_trash`)
 var _to_trash: Dish  ## the dish the trash question (from its card or the freezer) is about
 var _old_dish: Dish  ## the dish a pipette took bups from, while the question about it is up (null: no question)
-var _freezing: Array[Dictionary] = []  ## the freezer entries whose freeze the simulation has not answered yet (the dishes are out of the world; their rows say "freezing")
 var _save_pending: SimReply = null  ## a save waiting for the simulation's dishes (the goal's: the quit save waits for them instead)
-var _left_empty: Dish = null  ## the last running dish, empty while dishes are frozen: the game cannot be played until an unfrozen dish takes its place (`_leave_empty`)
 var _banner_flash: Tween
 var _vitals_full_width := 0.0  ## the width the top bar's readout keeps in one row: its longest possible text with the playback speed at its end (see _measure_readouts)
 var _vitals_short_width := 0.0  ## and with the speed in the second row
@@ -113,7 +111,9 @@ func _ready() -> void:
 	game.dish_added.connect(_on_dish_added)
 	game.dish_leaving.connect(_on_dish_leaving)
 	game.notice.connect(_on_notice)
-	WorldClient.shared().snapshot_changed.connect(_on_snapshot)
+	game.freezer_changed.connect(_sync_reply_hold)
+	game.place_taken.connect(set_main_dish)
+	game.left_empty_changed.connect(_on_left_empty_changed)
 	stage_input.host = self
 	stage_input.blocked = func() -> bool: return menu_open or holds.stills_world() or get_node("/root/DialogStyle").is_open()
 	stage_input.camera = camera
@@ -154,7 +154,7 @@ func _ready() -> void:
 	pause_menu.dish_radius_chosen.connect(_resize_dish)
 	pause_menu.bup_limit_chosen.connect(func(limit: int) -> void: dish.change_limit(limit))
 	graph.game = game
-	freezer_shelf.entries = game.frozen
+	freezer_shelf.game = game
 	banner.text = ""
 	feed_row.configure(0.0, StartConditions.MAX_FEED_DENSITY, 0.1, 0.0, Strings.t("hud.rate_unit_feed"))
 	feed_row.value_changed.connect(func(v: float) -> void: dish.feed_density = v)
@@ -177,14 +177,14 @@ func _ready() -> void:
 	card_actions.freeze_requested.connect(func() -> void: freeze_dish(dish))
 	card_actions.trash_requested.connect(_ask_to_trash)
 	trash_dialog.confirmed.connect(func() -> void:
-		if not _entry_to_trash.is_empty():
-			_trash_frozen(_entry_to_trash)
+		if _entry_to_trash != null:
+			game.trash_frozen(_entry_to_trash)
 		elif _to_trash != null:
 			game.trash(_to_trash)
-		_entry_to_trash = {})
-	trash_dialog.canceled.connect(func() -> void: _entry_to_trash = {})
+		_entry_to_trash = null)
+	trash_dialog.canceled.connect(func() -> void: _entry_to_trash = null)
 	freezer_shelf.trash_entry_requested.connect(_ask_to_trash_frozen)
-	freezer_shelf.thaw_requested.connect(thaw)
+	freezer_shelf.thaw_requested.connect(game.thaw)
 	menu_button.pressed.connect(_open_menu)
 	menu_button.tooltip_text = Strings.t("hud.menu_tip")
 	goal_card.visible = not game.free_mode  # (free mode has no goals; how its dish began is on the Escape menu)
@@ -279,9 +279,6 @@ func view_of(d: Dish) -> DishView:
 func _exit_tree() -> void:
 	if game != null:
 		game.leave()
-	var w := WorldClient.shared()
-	if w != null and w.snapshot_changed.is_connected(_on_snapshot):
-		w.snapshot_changed.disconnect(_on_snapshot)
 	UserSettings.unlisten_tray(_apply_tray_order)
 	Encyclopedia.set_fact("husks", false)
 	Input.set_default_cursor_shape(Input.CURSOR_ARROW)
@@ -305,12 +302,6 @@ static func _carry_by(blob: DishBlob, gap: float) -> void:
 	var saved: Variant = blob.host.get("history")
 	if saved is Dictionary and Validate.is_number(saved.get("history_origin")):
 		saved["history_origin"] = float(saved["history_origin"]) + gap
-
-
-## The world time a freezer entry was frozen at, on this program's world clock: the entry's `frozen_at` (on the game's clock) plus the game's beginning,
-## else the world time its blob was taken at (a dish frozen in this run).
-func _frozen_at(entry: Dictionary, blob: DishBlob) -> float:
-	return game.began + float(entry.get("frozen_at", float(blob.world["time"]) - game.began))
 
 
 ## Puts back the game a save holds (`SaveGame`): every running dish, the main view on the one that was in it, the frozen dishes on the freezer's shelf, the
@@ -353,7 +344,8 @@ func _load_game(data: Dictionary) -> bool:
 	if not has_bups and main_dish != null:
 		_leave_empty(main_dish)
 	for k in frozen.size():
-		freezer_shelf.add(SaveGame.shelf_entry(data["frozen"][k], frozen[k]))  # (its history origin moves at the thaw, not here)
+		game.frozen.append(SaveGame.shelf_entry(data["frozen"][k], frozen[k]))  # (its history origin moves at the thaw, not here)
+	game.freezer_changed.emit()
 	game.tracker.from_dict(data["goals"])
 	stage_input.fit_camera()
 	return true
@@ -463,12 +455,11 @@ func _write_save(blobs: Variant) -> void:
 		running.append(SaveGame.dish_entry(game.label(empty_dish), empty_blob))
 		taken[empty_blob.number()] = true
 	var frozen := []
-	for entry: Dictionary in game.frozen:
-		var reply: SimReply = entry.get("reply")
-		var blob: DishBlob = reply.value() if reply != null else null
-		if blob == null or taken.has(int(entry["number"])):
+	for entry in game.frozen:
+		var blob := entry.blob()
+		if blob == null or taken.has(entry.number):
 			continue  # (a dish being unfrozen runs already and is saved as running; one the simulation refused its thaw has no running blob, and its entry is saved as frozen)
-		blob.host.merge(entry["host"], true)
+		blob.host.merge(entry.host, true)
 		frozen.append(SaveGame.frozen_entry(entry, blob, game.began))
 	if not had_living and frozen.is_empty():
 		return  # (no running dish has a bup alive and nothing is frozen to save: a wipe-out never overwrites a good save)
@@ -486,7 +477,11 @@ func _process(delta: float) -> void:
 	if not menu_open and not tutorial.active:
 		stage_input.pan_with_keys(delta)
 	_finish_pipette()
-	_finish_replies()
+	game.take_answers()
+	if _save_pending != null and _save_pending.is_done():
+		_write_save(_save_pending.value())
+		_save_pending = null
+	_sync_reply_hold()
 	_settle_last_dish()
 	game.record_parked_history()
 	# The playback speed is how many seconds of simulation pass per real second: the simulation is told the frame's real length.
@@ -505,7 +500,7 @@ func _process(delta: float) -> void:
 	_show_memory_warning()
 	_banner_left = maxf(0.0, _banner_left - delta)
 	if _banner_left == 0.0:
-		if _left_empty != null:
+		if game.left_empty != null:
 			_show_left_empty()
 		else:
 			banner.text = ""
@@ -707,50 +702,6 @@ func _sync_reply_hold() -> void:
 	_sync_hud_input()
 
 
-## Whether a freezer entry's dish is still on its way out of the world (its freeze has not answered).
-static func _waits(entry: Dictionary) -> bool:
-	var reply: SimReply = entry.get("reply")
-	return reply != null and not reply.is_done()
-
-
-## Once a frame: the answers that have come. A frozen dish whose blob has come shows as frozen; one the simulation could not freeze (it answered
-## with nothing) leaves the freezer; a save is written.
-func _finish_replies() -> void:
-	var answered := false
-	for entry: Dictionary in _freezing.duplicate():
-		if _waits(entry):
-			continue
-		_freezing.erase(entry)
-		answered = true
-		if (entry["reply"] as SimReply).value() == null:
-			freezer_shelf.remove(entry)
-	if answered:
-		freezer_shelf.refresh()
-	if _save_pending != null and _save_pending.is_done():
-		_write_save(_save_pending.value())
-		_save_pending = null
-	_sync_reply_hold()
-
-
-## An unfrozen dish the newest snapshot shows is in the world for good (it leaves the freezer then, and takes the place of the last running dish if
-## that one had died out).
-func _on_snapshot(snap: Snapshot) -> void:
-	for d: Dish in game.thawing.keys():
-		if snap.dishes.has(d.handle):
-			_thawed(d)
-
-
-func _thawed(d: Dish) -> void:
-	var entry: Dictionary = game.thawing[d]
-	game.thawing.erase(d)
-	freezer_shelf.remove(entry)
-	if _left_empty != null and game.dishes.has(_left_empty) and game.dishes.has(d):
-		set_main_dish(d)
-		game.remove(_left_empty)
-	_release_empty()
-	_sync_reply_hold()
-
-
 ## The pipette timer was switched or set (hours; 0 is off). Switching it off ends a wait for the pipette (play stays paused).
 func _set_pipette_timer(hours: float) -> void:
 	_pipette_hours = hours
@@ -837,91 +788,29 @@ func _finish_pipette() -> void:
 	_ask_about_old_dish(source, got.moved, receiver)  # (play, which the pipette's timer was holding, goes on once that is answered)
 
 
-## Puts a dish in the freezer: it leaves the running dishes at once, and the simulation takes it out of the world whole (its DishBlob, with its part of the family tree,
-## a frame or a few later: longer for a big dish, or while the family tree's worker is behind). Its row in the freezer says it is freezing until then, and the
-## screen and the other dishes go on meanwhile (another dish can be frozen, thawed or pipetted from, any can be trashed, nothing is held). It does not advance until `thaw` brings it back under its own number. The last running dish cannot be frozen. The main view leaves it
-## first, so its lineage stack lets go of the bups it held before the dish's family is written out.
+## Puts a dish in the freezer, with the picture the strip has of it.
 func freeze_dish(d: Dish) -> void:
-	if not game.dishes.has(d) or game.dishes.size() < 2 or game.pipetting_from(d):
-		return
-	if d == dish:
-		set_main_dish(game.neighbour(d))
-	var label: int = game.label(d)
 	var picture := dish_strip.picture_of(d)
-	var entry := {
-		"number": d.number,  # (its world number: the family tree keeps what it holds for the dish under it)
-		"label": label,  # (the number it is shown by, held while it is frozen)
-		"data": {"time": game.world_time() - game.began},  # (when it was frozen, on the game's clock)
-		"host": d.host_part(),
-		"bups": d.population(),
-		"picture": ImageTexture.create_from_image(picture) if picture != null else null,
-	}
-	entry["reply"] = d.freeze()
-	if entry["reply"] != null:
-		_freezing.append(entry)  # (until `_finish_replies` has seen its answer, which is nothing when the simulation could not freeze it: it leaves the freezer then)
-	freezer_shelf.add(entry)
-	game.remove(d)
-	_show_banner(Strings.t("hud.banner_frozen", [label]), BANNER_BRIEF_SECONDS)
+	game.freeze(d, ImageTexture.create_from_image(picture) if picture != null else null)
 
 
 ## Asks before a frozen dish is trashed.
-func _ask_to_trash_frozen(entry: Dictionary) -> void:
+func _ask_to_trash_frozen(entry: FrozenDish) -> void:
 	_entry_to_trash = entry
-	trash_dialog.title = Strings.t("hud.trash_title", [entry["label"]])
-	trash_dialog.dialog_text = Strings.t("hud.trash_text_frozen", [UiText.thousands(entry["bups"])])
+	trash_dialog.title = Strings.t("hud.trash_title", [entry.label])
+	trash_dialog.dialog_text = Strings.t("hud.trash_text_frozen", [UiText.thousands(entry.bups)])
 	trash_dialog.popup_centered()
-
-
-## Takes a frozen dish out of the freezer for good: the family tree lets go of the records it was keeping the death times of for it (LineageStore.discard_frozen).
-## The simulation does that in order with the dish's freeze, so a dish still on its way out of the world is trashed at once too: its blob is dropped when it comes
-## and its claims on those records are let go of right after they are made.
-func _trash_frozen(entry: Dictionary) -> void:
-	if not game.frozen.has(entry):
-		return
-	_freezing.erase(entry)
-	freezer_shelf.remove(entry)
-	WorldClient.shared().discard_frozen(int(entry["number"]))
-	_show_banner(Strings.t("hud.banner_trashed", [entry["label"]]), BANNER_BRIEF_SECONDS)
 
 
 ## Asks before the dish in the main view is trashed (it cannot be got back).
 func _ask_to_trash() -> void:
 	if game.dishes.size() < 2:
 		return
-	_entry_to_trash = {}
+	_entry_to_trash = null
 	_to_trash = dish
 	trash_dialog.title = Strings.t("hud.trash_title", [game.label(dish)])
 	trash_dialog.dialog_text = Strings.t("hud.trash_text", [UiText.thousands(dish.population())])
 	trash_dialog.popup_centered()
-
-
-## A frozen dish runs again, as one of the running dishes, from the world's time on (the time it was frozen is not simulated: the blob's world block stays
-## as saved, and the simulation moves its plankton's and bloom's times on from the blob's own time, and its history goes on level for the time it was away),
-## under the number it had. Its entry leaves the freezer when a snapshot shows it (`_thawed`), which does not wait for a freeze still under way;
-## its bups' family records come when the family tree gets to them. Not
-## while its own freeze has not answered: its dish has no blob yet.
-func thaw(entry: Dictionary) -> void:
-	if not game.frozen.has(entry) or entry.get("thawing", false):
-		return
-	if game.too_many_running():
-		return
-	var reply: SimReply = entry.get("reply")
-	var blob: DishBlob = reply.value() if reply != null else null
-	if blob == null:
-		return
-	blob.host.merge(entry["host"], true)
-	var now := game.world_time()
-	var frozen_world := _frozen_at(entry, blob)
-	var history: Dictionary = (entry["host"]["history"] as Dictionary).duplicate(true)
-	DishHistory.pad(history, frozen_world, now)  # (the graph's time axis stays the world's)
-	history["history_origin"] = float(history.get("history_origin", 0.0)) + (frozen_world - float(blob.world.get("time", frozen_world)))  # (a blob a load left as saved has its history origin on the clock it was saved on: it moves to this one at the thaw, by the world time the dish was frozen at less the blob's own time)
-	blob.host["history"] = history
-	var d := game.put_back(blob, entry["label"])  # (not struck: a new dish under its number would put founders' records under the frozen dish's own ids)
-	entry["thawing"] = true
-	game.thawing[d] = entry
-	if not WorldClient.shared().can_simulate():
-		_thawed(d)  # (the stub backend shows no dish: there is nothing to wait for)
-	_sync_reply_hold()
 
 
 ## After a pipette: the dish the bups came from is what the player decides about, and nothing else can be done until they have. The game holds meanwhile.
@@ -1066,7 +955,7 @@ func _click(world: Vector2) -> void:
 ## about something else (the player's action, a goal, the last dish left empty), which comes first and leaves it to return.
 func _show_memory_warning() -> void:
 	var state := PoolLimits.warning_state(WorldClient.shared().latest().timing)
-	if state == "" or _left_empty != null:
+	if state == "" or game.left_empty != null:
 		return
 	var text := Strings.t("banner.memory_stalled" if state == PoolLimits.WARN_STALLED else "banner.memory_near")
 	var ours := banner.text == Strings.t("banner.memory_stalled") or banner.text == Strings.t("banner.memory_near")
@@ -1123,7 +1012,7 @@ func _announce_extinct() -> void:
 	toolbar.set_paused(true)
 	if game.dishes.size() == 1:
 		_settle_last_dish()
-		if _left_empty == d:
+		if game.left_empty == d:
 			_show_left_empty()  # (over whatever banner was up)
 		return
 	_show_banner(Strings.t("hud.banner_dish_extinct", [game.label(d)]), 1e9)
@@ -1145,31 +1034,32 @@ func _settle_last_dish() -> void:
 			game.remove(d)
 	if game.frozen.is_empty():
 		_game_over()
-	elif _left_empty != dish:
+	elif game.left_empty != dish:
 		_leave_empty(dish)
 
 
 ## `d` is the last running dish and empty, with dishes frozen: there is nothing to play, so the game stays paused until an unfrozen dish has taken its place
-## (`_thawed`) or the game is over. The screen says so: the banner stays (`_show_left_empty`), the speed buttons are off, the freezer's section is in view and its
+## (`Game.place_taken`) or the game is over. The screen says so: the banner stays (`_show_left_empty`), the speed buttons are off, the freezer's section is in view and its
 ## Unfreeze buttons pulse.
 func _leave_empty(d: Dish) -> void:
-	_left_empty = d
 	_extinct_queue.clear()
 	_view_before_extinct = null
+	game.set_left_empty(d)
+
+
+## The last dish was left empty, or something took its place. While it is, the freezer's section is in view and its Unfreeze buttons pulse, and the
+## speed buttons are off. Once it is not, play can go on if anything else lets it; the game stays paused until the player resumes it.
+func _on_left_empty_changed() -> void:
+	_stop_unfreeze_pulse()
+	if game.left_empty == null:
+		holds.release(&"empty", PlayHolds.Then.STAY)
+		toolbar.set_speeds_locked("")
+		return
 	holds.hold(&"empty")
 	toolbar.set_speeds_locked(Strings.t("toolbar.speed_locked_reason"))
 	_show_section(freezer_section)
-	_stop_unfreeze_pulse()
 	if not UserSettings.reduce_motion:
 		_unfreeze_pulse = _pulse(freezer_shelf, ^"unfreeze_alpha")
-
-
-## Play can go on, if anything else lets it; the game stays paused until the player resumes it.
-func _release_empty() -> void:
-	_left_empty = null
-	holds.release(&"empty", PlayHolds.Then.STAY)
-	toolbar.set_speeds_locked("")
-	_stop_unfreeze_pulse()
 
 
 func _stop_unfreeze_pulse() -> void:
@@ -1180,13 +1070,13 @@ func _stop_unfreeze_pulse() -> void:
 
 ## The banner while the last dish is left empty. Another banner can replace it for its time.
 func _show_left_empty() -> void:
-	_show_banner(Strings.t("hud.banner_dish_extinct", [game.label(_left_empty)]), 0.0)
+	_show_banner(Strings.t("hud.banner_dish_extinct", [game.label(game.left_empty)]), 0.0)
 
 
 ## A key asked for play, which the empty last dish does not allow: its banner is brought back if another is up, and blinks, and the freezer's
 ## section is scrolled back into view.
 func _on_resume_refused() -> void:
-	if _left_empty == null:
+	if game.left_empty == null:
 		return
 	_show_left_empty()
 	_show_section(freezer_section)
@@ -1200,11 +1090,11 @@ func _on_resume_refused() -> void:
 
 
 ## The game is over: the last dish has no bups and nothing is frozen. Only starting again or quitting to the menu go on. It also lets go of
-## `_left_empty`: `_start_again` uses the same dish.
+## `Game.left_empty`: `_start_again` uses the same dish.
 func _game_over() -> void:
 	_extinct_queue.clear()
 	_view_before_extinct = null
-	_release_empty()
+	game.set_left_empty(null)
 	holds.hold(&"end")
 	pause_ring.visible = false  # (the game is over, not paused: the dialog says what happened)
 	end_dialog.dialog_text = Strings.t("hud.end_text") + "\n" + Strings.t("hud.end_survived", [SimClock.format(dish.time - game.began)])

@@ -38,13 +38,13 @@ func _run() -> void:
 	m.set_main_dish(third)
 	for i in 8:
 		await process_frame
-	TestUtil.check(m.freezer_shelf.entries.size() == 1 and not (m.freezer_shelf.entries[0]["reply"] as SimReply).value() == null, "the freeze has answered")
+	TestUtil.check(m.game.frozen.size() == 1 and not (m.game.frozen[0].reply as SimReply).value() == null, "the freeze has answered")
 	TestUtil.check(m.dish == third, "the freeze's answer leaves the view on the dish chosen after the freeze")
-	m.thaw(m.freezer_shelf.entries[0])
+	m.game.thaw(m.game.frozen[0])
 	m.set_main_dish(second)
 	for i in 8:
 		await process_frame
-	TestUtil.check(m.game.dishes.size() == 3 and m.freezer_shelf.entries.is_empty(), "the unfrozen dish is among the running ones")
+	TestUtil.check(m.game.dishes.size() == 3 and m.game.frozen.is_empty(), "the unfrozen dish is among the running ones")
 	TestUtil.check(m.dish == second, "an unfrozen dish showing up leaves the view on the dish chosen meanwhile")
 
 	# A pipette whose answer comes after the player chose another dish.

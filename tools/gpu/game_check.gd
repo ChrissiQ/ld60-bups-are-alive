@@ -422,16 +422,16 @@ func _pipettes(source: Dish) -> void:
 	var source_handle := source.handle
 	main._answer_old_dish("freeze")
 	for i in 600:
-		if not main.freezer_shelf.entries.is_empty() and not main._waits(main.freezer_shelf.entries[0]):
+		if not main.game.frozen.is_empty() and not main.game.frozen[0].is_freezing():
 			break
 		await frame()
 	pause()
 	await settle()
-	TestUtil.show(main.game.dishes.all(func(dd: Dish) -> bool: return dd.number != source_number) and main.freezer_shelf.entries.size() == 1 and _same_chains(store, receiver_chains) == 0, "frozen, the source left the running dishes; the receiver's chains unchanged")
+	TestUtil.show(main.game.dishes.all(func(dd: Dish) -> bool: return dd.number != source_number) and main.game.frozen.size() == 1 and _same_chains(store, receiver_chains) == 0, "frozen, the source left the running dishes; the receiver's chains unchanged")
 	var pool_rows: Array = await inspect(func(core: SimCore, rows: Dictionary) -> Array: return [rows.has(source_handle), core.running_rows().size()])
 	TestUtil.show(not pool_rows[0] and pool_rows[1] == main.game.dishes.size(), "the frozen dish's row left the pool (still mapped %s; %d dishes run in the pool, %d on the screen)" % [pool_rows[0], pool_rows[1], main.game.dishes.size()])
-	var entry: Dictionary = main.freezer_shelf.entries[0]
-	main.thaw(entry)
+	var entry: FrozenDish = main.game.frozen[0]
+	main.game.thaw(entry)
 	for i in 600:
 		if main.game.thawing.is_empty():
 			break

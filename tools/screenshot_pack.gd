@@ -178,7 +178,7 @@ func _busy(out: String, count: int, frozen: int) -> void:
 	while m.holds.stills_world() and Time.get_ticks_msec() - t0 < WAIT_MSEC:
 		await process_frame
 	await _frames(300)
-	print("PACK busy: running %d, in the snapshot %d, frozen %d" % [m.game.dishes.size(), WorldClient.shared().latest().dishes.size(), m.freezer_shelf.entries.size()])
+	print("PACK busy: running %d, in the snapshot %d, frozen %d" % [m.game.dishes.size(), WorldClient.shared().latest().dishes.size(), m.game.frozen.size()])
 	var ids: PackedInt64Array = m.dish.bup_ids()
 	for i in mini(WATCHED, ids.size()):
 		m.dish.watch_bup(ids[i])

@@ -17,6 +17,7 @@ func _run() -> void:
 	SimConstants.apply()
 	_registry()
 	_limits()
+	_freezer()
 	TestUtil.finish(self, "OK game_test")
 
 
@@ -102,3 +103,64 @@ func _limits() -> void:
 	var lowest := g.add_dish(TestUtil.small_start())
 	TestUtil.check(g.label(lowest) == 7 and lowest.number == next, "once they have all been handed out the lowest free number is taken (%d), under a new world number" % g.label(lowest))
 	g.leave()
+
+
+## The freezer.
+func _freezer() -> void:
+	var g := _game()
+	var first := g.dishes[0]
+	g.freeze(first)
+	TestUtil.check(g.dishes == [first] and g.frozen.is_empty(), "the last running dish cannot be frozen")
+	var second := g.add_dish(TestUtil.small_start())
+	_frames(g)
+	var bups := second.population()
+	var number := second.number
+	g.in_view = second
+	fake.hold_worker = true
+	g.freeze(second)
+	var entry := g.frozen[0]
+	_frames(g)
+	g.take_answers()
+	TestUtil.check(g.dishes == [first] and g.in_view == first and second.handle < 0 and entry.is_freezing() and entry.label == 2 and entry.number == number and entry.bups == bups, "a frozen dish leaves the running ones at once, and is freezing while the simulation has not answered")
+	g.thaw(entry)
+	TestUtil.check(g.dishes == [first] and g.thawing.is_empty(), "...and cannot be unfrozen yet")
+	fake.release_worker()
+	_frames(g)
+	g.take_answers()
+	TestUtil.check(not entry.is_freezing() and entry.blob() != null and g.frozen == [entry], "it is frozen once the answer has come")
+	TestUtil.check(g.label_for(number) == 2, "a frozen dish keeps its number")
+
+	# A thaw the simulation refuses leaves it as it was.
+	fake.refuse_next(SimCommand.Thaw)
+	g.thaw(entry)
+	TestUtil.check(g.dishes.size() == 2 and entry.thawing and g.frozen == [entry], "an unfrozen dish runs, and stays in the freezer until a snapshot shows it")
+	_frames(g)
+	TestUtil.check(g.dishes == [first] and g.frozen == [entry] and not entry.thawing and g.thawing.is_empty() and _said(Strings.t("banner.memory_budget")), "a refused one is in the freezer as it was, and a notice says why")
+	g.thaw(entry)
+	var back := g.dishes[1]
+	_frames(g)
+	TestUtil.check(g.frozen.is_empty() and g.thawing.is_empty() and g.label(back) == 2 and back.number == number and back.population() == bups, "a snapshot that shows it takes it out of the freezer, under the number it had")
+
+	# A trashed one is let go of by the family tree.
+	g.freeze(back)
+	_frames(g)
+	g.take_answers()
+	g.trash_frozen(g.frozen[0])
+	TestUtil.check(g.frozen.is_empty() and fake.calls_of(SimCommand.DiscardFrozen).size() == 1 and g.label_for(number) == 0, "a trashed frozen dish is discarded")
+
+	# Frozen dishes hold their numbers.
+	while g.dishes.size() < Game.MAX_DISHES:
+		var made := g.add_dish(TestUtil.small_start())
+		if made == null:
+			break
+	_frames(g)
+	var kept := g.label(g.dishes[4])
+	g.freeze(g.dishes[4])
+	_frames(g)
+	g.take_answers()
+	TestUtil.check(g.labels_full() and g.add_dish(TestUtil.small_start()) == null, "a frozen dish holds its number: nothing can be added")
+	g.trash(g.dishes[8])
+	var after := g.add_dish(TestUtil.small_start())
+	TestUtil.check(after != null and g.label(after) != kept, "...and a new dish takes another (%d, not %d)" % [g.label(after), kept])
+	g.leave()
+	TestUtil.check(fake.calls_of(SimCommand.DiscardFrozen).size() == 2, "leaving discards what is frozen")

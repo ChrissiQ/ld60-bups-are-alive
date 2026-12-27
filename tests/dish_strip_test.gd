@@ -126,17 +126,22 @@ func _run() -> void:
 	var shelf: FreezerShelf = m.freezer_shelf
 	m.freezer_section.open = true
 	for i in 1000:
-		shelf.entries.append({"number": 2000 + i, "label": i % 999 + 1, "data": {"time": 60.0 * i}, "bups": i, "picture": null})
+		var frozen := FrozenDish.new()
+		frozen.number = 2000 + i
+		frozen.label = i % 999 + 1
+		frozen.time = 60.0 * i
+		frozen.bups = i
+		m.game.frozen.append(frozen)
 	shelf.refresh()
 	await process_frame
 	await process_frame
 	var in_view := ceili(FreezerShelf.SCROLL_MAX_HEIGHT / shelf._row_height) + 1
 	var bound := in_view + 2 * FreezerShelf.OVERSCAN
-	TestUtil.check(shelf.rows_made() <= bound and shelf.row_for(shelf.entries[0]) != null, "the freezer makes at most its rows in view and %d either side at the top (%d of %d, bound %d)" % [FreezerShelf.OVERSCAN, shelf.rows_made(), shelf.entries.size(), bound])
+	TestUtil.check(shelf.rows_made() <= bound and shelf.row_for(m.game.frozen[0]) != null, "the freezer makes at most its rows in view and %d either side at the top (%d of %d, bound %d)" % [FreezerShelf.OVERSCAN, shelf.rows_made(), m.game.frozen.size(), bound])
 	shelf.scroll.scroll_vertical = int(500.0 * (shelf._row_height + float(shelf.list.get_theme_constant("separation"))))
 	await process_frame
 	await process_frame
-	var middle := shelf.row_for(shelf.entries[500])
+	var middle := shelf.row_for(m.game.frozen[500])
 	TestUtil.check(shelf.rows_made() <= bound and middle != null and (middle.get_node("Row/Caption") as Label).text == Strings.t("hud.frozen_row", [501, "500"]), "...and in the middle, where the rows show the entries there (%d made)" % shelf.rows_made())
 	m.queue_free()
 	await process_frame

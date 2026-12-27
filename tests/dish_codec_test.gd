@@ -417,7 +417,12 @@ func _old_formats(written: Dictionary) -> void:
 func _save_layout(original: DishBlob) -> void:
 	var picture := Image.create_empty(4, 4, false, Image.FORMAT_RGBA8)
 	picture.fill(Color8(64, 128, 192))
-	var frozen_shelf := {"label": 3, "data": {"time": 12.5}, "frozen_at": 77.25, "bups": 5, "picture": ImageTexture.create_from_image(picture)}
+	var frozen_shelf := FrozenDish.new()
+	frozen_shelf.label = 3
+	frozen_shelf.time = 12.5
+	frozen_shelf.saved_at = 77.25
+	frozen_shelf.bups = 5
+	frozen_shelf.picture = ImageTexture.create_from_image(picture)
 	var good := SaveGame.make([SaveGame.dish_entry(1, original), SaveGame.dish_entry(2, original)], 1, [SaveGame.frozen_entry(frozen_shelf, original, 0.0)], 40.0, 4, 3, {NUMBER: 1, 9: 2}, {"index": 1, "held": 0.0}, _game())
 	TestUtil.check(SaveGame.write(good, SCRATCH), "a save of two running dishes and a frozen one is written")
 	var saved := SaveGame.read(SCRATCH)
@@ -428,14 +433,16 @@ func _save_layout(original: DishBlob) -> void:
 	TestUtil.check(shown != null and shown.get_size() == Vector2i(4, 4) and shown.get_pixel(1, 1) == Color8(64, 128, 192), "the frozen dish's picture comes back as it was")
 	TestUtil.check(SaveGame.label_of(saved) == {NUMBER: 1, 9: 2} and int(saved["next_dish_number"]) == 4 and int(saved["labels_given"]) == 3 and float(saved["clock"]) == 40.0, "the numbering and the clock come back")
 	TestUtil.check(float(saved["frozen"][0]["time"]) == 12.5 and float(saved["frozen"][0]["frozen_at"]) == 77.25, "the frozen dish's game-clock time and its freeze moment on the game's clock come back")
-	TestUtil.check(SaveGame.picture_of(SaveGame.frozen_entry({"label": 3, "data": {"time": 0.0}, "bups": 0, "picture": null}, original, 0.0)) == null, "a frozen dish with no picture has none")
+	var bare := FrozenDish.new()
+	bare.saved_at = 0.0
+	TestUtil.check(SaveGame.picture_of(SaveGame.frozen_entry(bare, original, 0.0)) == null, "a frozen dish with no picture has none")
 	var frozen_blob := DishCodec.read_blob(saved["frozen"][0]["dish"], _game())
 	var shelf := SaveGame.shelf_entry(saved["frozen"][0], frozen_blob)
-	TestUtil.check(shelf["host"] == frozen_blob.host, "the frozen dish's shelf entry holds every key of the blob's host")
-	shelf["host"]["history"] = {}
+	TestUtil.check(shelf.host == frozen_blob.host, "the frozen dish's shelf entry holds every key of the blob's host")
+	shelf.host["history"] = {}
 	TestUtil.check(frozen_blob.host.has("history"), "the shelf entry's host is its own dictionary: writing to it leaves the blob's")
-	TestUtil.check(int(shelf["number"]) == frozen_blob.number() and int(shelf["label"]) == 3 and float(shelf["data"]["time"]) == 12.5 and float(shelf["frozen_at"]) == 77.25 and int(shelf["bups"]) == 5, "the shelf entry's number, label, time, freeze moment and count come from the save")
-	TestUtil.check(shelf["picture"] != null and shelf["reply"] != null and shelf["reply"].value() == frozen_blob, "the shelf entry's picture and reply hold the dish")
+	TestUtil.check(shelf.number == frozen_blob.number() and shelf.label == 3 and shelf.time == 12.5 and shelf.saved_at == 77.25 and shelf.bups == 5, "the shelf entry's number, label, time, freeze moment and count come from the save")
+	TestUtil.check(shelf.picture != null and shelf.reply != null and shelf.reply.value() == frozen_blob, "the shelf entry's picture and reply hold the dish")
 	var broken := {
 		"no dishes": func(s: Dictionary) -> void: s["dishes"] = [],
 		"dishes of no kind": func(s: Dictionary) -> void: s["dishes"] = "x",

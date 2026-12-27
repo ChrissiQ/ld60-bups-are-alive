@@ -16,6 +16,9 @@ enum Notice {
 
 signal dish_added(d: Dish, struck: bool)  ## a dish runs in the game, and in the world (`struck`: a new one, not one put back or made by a pipette)
 signal dish_leaving(d: Dish)  ## a dish is about to go: it is still among `dishes`, and out of them and of the world once this has been heard
+signal freezer_changed  ## a dish went in or came out, or what is known of one changed
+signal place_taken(d: Dish)  ## an unfrozen dish takes the place of the last one, left empty, which goes next
+signal left_empty_changed  ## `left_empty` is another dish, or none
 signal notice(text: String, kind: Notice)  ## something for the player to read
 
 const MAX_DISHES := 999  ## the most dishes running at once, and the highest number a dish is shown by: an interface choice (three digits), not the world's limit (GpuLayout.D_MAX rows)
@@ -34,9 +37,11 @@ var label_of := {}  ## world number -> the number it was shown by, for every dis
 var labels_given := 0  ## the shown numbers handed out so far this game: one by one up to MAX_DISHES, then the lowest free one is taken again
 var next_number := 1  ## the world number (Dish.number) the next dish takes: never reused in a game, so no two bups ever share an id (a pipette's new dish takes the one the simulation gives it, and this moves past it)
 var began := 0.0  ## the world time this game began at: the world's clock runs from the start of the program, so what is shown is the time since
-var frozen: Array[Dictionary] = []  ## the freezer's entries, in the order they went in
-var thawing := {}  ## Dish -> its freezer entry: an unfrozen dish the simulation has not shown yet (its entry stays in the freezer until it has; a refusal puts it back as it was)
+var frozen: Array[FrozenDish] = []  ## the freezer's dishes, in the order they went in
+var left_empty: Dish = null  ## the last running dish, empty while dishes are frozen: the game cannot be played until an unfrozen dish takes its place
+var thawing := {}  ## Dish -> its FrozenDish: an unfrozen dish the simulation has not shown yet (its entry stays in the freezer until it has; a refusal puts it back as it was)
 var pipetting := {}  ## a pipette waiting for the simulation's answer: {reply, source}
+var _freezing: Array[FrozenDish] = []  ## those whose freeze the simulation has not answered yet
 var _start: StartConditions  ## what a new game begins with
 var _by_handle := {}  ## handle -> the running dish it names (`_dish_of`)
 var _by_handle_count := -1  ## how many dishes ran when `_by_handle` was made
@@ -59,7 +64,7 @@ func leave() -> void:
 	if w == null:
 		return
 	for entry in frozen:
-		w.discard_frozen(int(entry["number"]))  # (ordered after a freeze still under way: its claims are let go of when they are made)
+		w.discard_frozen(int(entry.number))  # (ordered after a freeze still under way: its claims are let go of when they are made)
 	if not pipetting.is_empty():
 		w.remove_dish((pipetting["reply"] as SimReply).new_dish)  # (if it is not made yet this does nothing, and the simulation then refuses the pipette: its source has left)
 	if w.snapshot_changed.is_connected(_on_snapshot):
@@ -185,15 +190,24 @@ func neighbour(d: Dish) -> Dish:
 
 ## Takes a dish out of the running set for good: it leaves the world, unless a freeze or a refusal took it out already.
 func remove(d: Dish) -> void:
+	_say_leaving(d)
+	_drop(d)
+
+
+func _say_leaving(d: Dish) -> void:
 	dish_leaving.emit(d)
 	if in_view == d:
 		in_view = neighbour(d)
+
+
+func _drop(d: Dish) -> void:
 	dishes.erase(d)
 	_by_handle_count = -1  # (the handles' table is made again)
 	labels.erase(d)
 	if thawing.has(d):
-		(thawing[d] as Dictionary).erase("thawing")
+		(thawing[d] as FrozenDish).thawing = false
 		thawing.erase(d)
+		freezer_changed.emit()
 	d.leave_world()
 
 
@@ -211,6 +225,105 @@ func trash(d: Dish) -> void:
 	notice.emit(Strings.t("hud.banner_trashed", [number]), Notice.BRIEF)
 
 
+## Puts a dish in the freezer, with the `picture` of it to show there: it leaves the running dishes at once, and the simulation takes it out of the world
+## whole (its DishBlob, with its part of the family tree, a frame or a few later: longer for a big dish, or while the family tree's worker is behind). It is
+## freezing until then, and everything else goes on meanwhile (another dish can be frozen, thawed or pipetted from, any can be trashed, nothing is held).
+## It does not advance until `thaw` brings it back under its own number. The last running dish cannot be frozen. The view leaves it first, so what the
+## screen held of its bups is let go of before the dish's family is written out.
+func freeze(d: Dish, picture: Texture2D = null) -> void:
+	if not dishes.has(d) or dishes.size() < 2 or pipetting_from(d):
+		return
+	var entry := FrozenDish.new()
+	entry.label = label(d)
+	_say_leaving(d)
+	entry.number = d.number
+	entry.time = time()
+	entry.host = d.host_part()
+	entry.bups = d.population()
+	entry.picture = picture
+	entry.reply = d.freeze()
+	if entry.reply != null:
+		_freezing.append(entry)  # (until `take_answers` has seen its answer, which is nothing when the simulation could not freeze it: it leaves the freezer then)
+	frozen.append(entry)
+	_drop(d)
+	freezer_changed.emit()
+	notice.emit(Strings.t("hud.banner_frozen", [entry.label]), Notice.BRIEF)
+
+
+## Takes a frozen dish out of the freezer for good: the family tree lets go of the records it was keeping the death times of for it (LineageStore.discard_frozen).
+## The simulation does that in order with the dish's freeze, so a dish still on its way out of the world is trashed at once too: its blob is dropped when it comes
+## and its claims on those records are let go of right after they are made.
+func trash_frozen(entry: FrozenDish) -> void:
+	if not frozen.has(entry):
+		return
+	_freezing.erase(entry)
+	frozen.erase(entry)
+	WorldClient.shared().discard_frozen(entry.number)
+	freezer_changed.emit()
+	notice.emit(Strings.t("hud.banner_trashed", [entry.label]), Notice.BRIEF)
+
+
+## A frozen dish runs again, as one of the running dishes, from the world's time on (the time it was frozen is not simulated: the blob's world block stays
+## as saved, and the simulation moves its plankton's and bloom's times on from the blob's own time, and its history goes on level for the time it was away),
+## under the number it had. It leaves the freezer when a snapshot shows it (`_thawed`), which does not wait for a freeze still under way;
+## its bups' family records come when the family tree gets to them. Not while its own freeze has not answered: its dish has no blob yet.
+func thaw(entry: FrozenDish) -> void:
+	if not frozen.has(entry) or entry.thawing:
+		return
+	if too_many_running():
+		return
+	var blob := entry.blob()
+	if blob == null:
+		return
+	blob.host.merge(entry.host, true)
+	var frozen_world := began + entry.taken_at(began)
+	var history: Dictionary = (entry.host["history"] as Dictionary).duplicate(true)
+	DishHistory.pad(history, frozen_world, world_time())  # (the graph's time axis stays the world's)
+	history["history_origin"] = float(history.get("history_origin", 0.0)) + (frozen_world - float(blob.world.get("time", frozen_world)))  # (a blob a load left as saved has its history origin on the clock it was saved on: it moves to this one at the thaw, by the world time the dish was frozen at less the blob's own time)
+	blob.host["history"] = history
+	var d := put_back(blob, entry.label)  # (not struck: a new dish under its number would put founders' records under the frozen dish's own ids)
+	entry.thawing = true
+	thawing[d] = entry
+	if WorldClient.shared().can_simulate():
+		freezer_changed.emit()
+	else:
+		_thawed(d)  # (the stub backend shows no dish: there is nothing to wait for)
+
+
+## An unfrozen dish is in the world: it leaves the freezer, and takes the place of the last running dish if that one had died out.
+func _thawed(d: Dish) -> void:
+	frozen.erase(thawing[d])
+	thawing.erase(d)
+	freezer_changed.emit()
+	if left_empty == null:
+		return
+	if dishes.has(left_empty) and dishes.has(d):
+		place_taken.emit(d)
+		in_view = d
+		remove(left_empty)
+	set_left_empty(null)
+
+
+func set_left_empty(d: Dish) -> void:
+	left_empty = d
+	left_empty_changed.emit()
+
+
+## Once a frame: the freezes that have answered. A dish whose blob has come is frozen; one the simulation could not freeze (it answered with nothing)
+## leaves the freezer.
+func take_answers() -> void:
+	var answered := false
+	for entry: FrozenDish in _freezing.duplicate():
+		if entry.is_freezing():
+			continue
+		_freezing.erase(entry)
+		answered = true
+		if entry.blob() == null:
+			frozen.erase(entry)
+	if answered:
+		freezer_changed.emit()
+
+
 ## The number a running dish is shown by (0: it is not in the game).
 func label(d: Dish) -> int:
 	return labels.get(d, 0)
@@ -226,7 +339,7 @@ func _take_label() -> int:
 	for d: Dish in labels:
 		held[labels[d]] = true
 	for entry in frozen:
-		held[entry["label"]] = true
+		held[entry.label] = true
 	for each in range(1, MAX_DISHES + 1):
 		if not held.has(each):
 			return each
@@ -242,7 +355,7 @@ func label_for(world_number: int) -> int:
 		if d.number == world_number:
 			return int(label_of[world_number])
 	for entry in frozen:
-		if int(entry["number"]) == world_number:
+		if int(entry.number) == world_number:
 			return int(label_of[world_number])
 	return 0
 
@@ -285,8 +398,9 @@ func too_many_running() -> bool:
 func _on_refused(d: Dish) -> void:
 	var thawed := thawing.has(d)
 	if thawed:
-		(thawing[d] as Dictionary).erase("thawing")
+		(thawing[d] as FrozenDish).thawing = false
 		thawing.erase(d)
+		freezer_changed.emit()
 	_by_handle_count = -1  # (the handles' table is made again)
 	if not thawed and label(d) == labels_given:
 		labels_given -= 1  # (the newest number goes back to be handed out again: a dish the world never ran leaves no gap in the numbers)
@@ -295,7 +409,8 @@ func _on_refused(d: Dish) -> void:
 	notice.emit(Strings.t("banner.memory_budget"), Notice.ADVICE)
 
 
-## The newest snapshot: the parked dishes hear only what they must not miss (new history samples, a new copy of their world, dying out).
+## The newest snapshot: the parked dishes hear only what they must not miss (new history samples, a new copy of their world, dying out),
+## and an unfrozen dish it shows is in the world for good.
 func _on_snapshot(snap: Snapshot) -> void:
 	var due := {}
 	for handle: int in snap.history:
@@ -311,6 +426,9 @@ func _on_snapshot(snap: Snapshot) -> void:
 			var had := d.has_unrecorded()
 			if d.take_parked(snap) and not had:
 				_to_record.append(d)
+	for d: Dish in thawing.keys():
+		if snap.dishes.has(d.handle):
+			_thawed(d)
 
 
 ## Records the history samples the parked dishes were handed, oldest first, for at most RECORD_BUDGET_USEC a frame: a snapshot can bring a
@@ -353,5 +471,5 @@ func debug_state() -> Dictionary:
 		"world_time": world_time(),
 		"game_time": time(),
 		"dishes": dishes.map(func(d: Dish) -> Dictionary: return {"number": labels[d], "world_number": d.number, "bups": d.population(), "time": d.time, "history_origin": d.history.origin, "handle": d.handle, "husks": d.husk_count()}),
-		"freezer": frozen.map(func(entry: Dictionary) -> Dictionary: return {"number": entry["label"], "world_number": entry["number"], "bups": entry["bups"], "frozen_at": entry["data"].get("time", 0.0)}),
+		"freezer": frozen.map(func(entry: FrozenDish) -> Dictionary: return {"number": entry.label, "world_number": entry.number, "bups": entry.bups, "frozen_at": entry.time}),
 	}

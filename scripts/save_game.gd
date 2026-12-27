@@ -77,34 +77,29 @@ static func dish_entry(label: int, blob: DishBlob) -> Dictionary:
 	return {"label": label, "dish": DishCodec.write_blob(blob)}
 
 
-## A frozen dish's part of a save, from its freezer shelf entry and its blob: `time` when it was frozen on the game's clock, `frozen_at` the world
-## time its blob was taken at, on the game's clock (the entry's, else the blob's world time less the game's), `bups` its count, `picture` its shelf
-## row's image.
-static func frozen_entry(entry: Dictionary, blob: DishBlob, game_began: float) -> Dictionary:
-	var picture: Texture2D = entry.get("picture")
-	var png := picture.get_image().save_png_to_buffer() if picture != null else PackedByteArray()
-	var frozen_at: float = float(entry.get("frozen_at", float(blob.world.get("time", 0.0)) - game_began))
-	return {"label": int(entry["label"]), "time": float(entry["data"]["time"]), "frozen_at": frozen_at, "bups": int(entry["bups"]),
+## A frozen dish's part of a save, from the dish and its blob: `time` when it was frozen on the game's clock, `frozen_at` the moment its blob was taken at
+## on the same clock (`FrozenDish.taken_at`), `bups` its count, `picture` its picture in the freezer.
+static func frozen_entry(entry: FrozenDish, blob: DishBlob, game_began: float) -> Dictionary:
+	var png := entry.picture.get_image().save_png_to_buffer() if entry.picture != null else PackedByteArray()
+	return {"label": entry.label, "time": entry.time, "frozen_at": entry.taken_at(game_began), "bups": entry.bups,
 			"picture": DishCodec.pack_bytes(png), "dish": DishCodec.write_blob(blob)}
 
 
-## The freezer shelf entry of a save's frozen entry and the blob it holds: the dish's world number, its label, the time it was frozen on the game's
-## clock and its `frozen_at` (as saved, on the game's clock), its count, its picture, its host (a shallow copy of the blob's, its own dictionary, so
-## a thaw writing the padded history into the blob's host leaves the entry's as it was) and a reply that holds the blob.
-static func shelf_entry(saved: Dictionary, blob: DishBlob) -> Dictionary:
-	var picture := picture_of(saved)
-	var reply := SimReply.new()
-	reply.complete(blob)
-	return {
-		"number": blob.number(),
-		"label": int(saved["label"]),
-		"data": {"time": float(saved["time"])},
-		"frozen_at": float(saved["frozen_at"]),
-		"host": blob.host.duplicate(),
-		"bups": int(saved["bups"]),
-		"picture": ImageTexture.create_from_image(picture) if picture != null else null,
-		"reply": reply,
-	}
+## The frozen dish of a save's frozen entry and the blob it holds. Its host is a shallow copy of the blob's, its own dictionary, so a thaw writing the
+## padded history into the blob's host leaves the frozen dish's as it was; its reply holds the blob.
+static func shelf_entry(saved: Dictionary, blob: DishBlob) -> FrozenDish:
+	var image := picture_of(saved)
+	var out := FrozenDish.new()
+	out.number = blob.number()
+	out.label = int(saved["label"])
+	out.time = float(saved["time"])
+	out.saved_at = float(saved["frozen_at"])
+	out.host = blob.host.duplicate()
+	out.bups = int(saved["bups"])
+	out.picture = ImageTexture.create_from_image(image) if image != null else null
+	out.reply = SimReply.new()
+	out.reply.complete(blob)
+	return out
 
 
 ## The image of a `frozen_entry` (null: it had none, or it is not a picture).

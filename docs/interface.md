@@ -16,7 +16,7 @@ The widgets and interface helpers are in `ui/`; a screen's own script and the di
 
 | Part | Files |
 |---|---|
-| The game being played: its dishes and their numbers, its clock, settings and limits | `scripts/game/game.gd` (`Game`; the game screen, `scripts/main.gd`, makes it and listens to its signals) |
+| The game being played: its dishes and their numbers, its freezer, clock, settings and limits | `scripts/game/game.gd` (`Game`; the game screen, `scripts/main.gd`, makes it and listens to its signals) |
 | A dish in the game: its handle in the simulation, its edits, its figures from the newest snapshot, its watch list | `scripts/game/dish.gd` |
 | A dish on the screen: picking, layers, the placement preview | `scripts/dish_view.gd` |
 | Drawing a dish | `scripts/dish_drawing.gd` |
@@ -182,9 +182,9 @@ A new gene or flag goes in `Genome.LOCI`, the ribbon's `show_bup` and the `[geno
 
 **Freezing.** A dish is frozen with the Freezer section's button ("Freeze this dish": the one in the main view) or by answering a pipette's question. After the pipette makes its new dish, the game holds and a dialog asks Keep, Freeze or Trash for the dish the bups came from (`_ask_about_old_dish`). Only a button answers it, and play, which the pipette timer was holding, goes on after.
 
-`Main.freeze_dish` keeps the dish's shown number, its host part (`Dish.host_part()`), its bup count and its picture, and asks the simulation for the dish (`Dish.freeze()`: a `SimReply` holding a `DishBlob`, whose lineage is `host["lineage"]`). It then frees the dish (`Game.remove`). A frozen dish is in no running list and has no row in the pool, so it is outside the world's clock and the all-dishes graph.
+`Game.freeze` keeps the dish's shown number, its host part (`Dish.host_part()`), its bup count and its picture (which the screen hands it) as a `FrozenDish` in `Game.frozen`, and asks the simulation for the dish (`Dish.freeze()`: a `SimReply` holding a `DishBlob`, whose lineage is `host["lineage"]`). The dish leaves the game's running ones with that. A frozen dish is in no running list and has no row in the pool, so it is outside the world's clock and the all-dishes graph.
 
-**While the freeze is answered.** The dish leaves the running dishes at once; the blob comes a frame or a few later, longer for a big dish or while the family tree's worker is behind (it does the freeze's export in order with everything else). Nothing holds the screen meanwhile, and the other dishes run on and are drawn: only the family tree waits for the freeze ([simulation.md](simulation.md#results-and-the-family-tree)). The dish's row says "Freezing" (`FreezerShelf.is_freezing`: its reply has not answered; `Main._freezing` lists those entries, and `_finish_replies` refreshes the shelf when one has answered), with Unfreeze and Info off since there is no blob yet and the details line is the status. What else can be done:
+**While the freeze is answered.** The dish leaves the running dishes at once; the blob comes a frame or a few later, longer for a big dish or while the family tree's worker is behind (it does the freeze's export in order with everything else). Nothing holds the screen meanwhile, and the other dishes run on and are drawn: only the family tree waits for the freeze ([simulation.md](simulation.md#results-and-the-family-tree)). The dish's row says "Freezing" (`FrozenDish.is_freezing`: its reply has not answered; `Game.take_answers` looks once a frame, and the shelf is shown afresh whenever `Game.freezer_changed` says so), with Unfreeze and Info off since there is no blob yet and the details line is the status. What else can be done:
 
 - *Another freeze*: allowed; each has its own row and its own reply, and the family tree's worker does them in order.
 - *Trash a freezing dish*: done at once, `WorldClient.discard_frozen`, a command the simulation puts in the family tree's queue after the freeze, so the claims the freeze makes on the family tree are let go of right after. The blob is dropped when it comes. Leaving the game does the same for every entry (`Game.leave`), so no claim outlives the game.
@@ -194,7 +194,7 @@ A new gene or flag goes in `Genome.LOCI`, the ribbon's `show_bup` and the `[geno
 
 The quiet hold (`PlayHolds.hold_quietly`, `&"sim_reply"`) remains for a pipette's answer, an unfrozen dish not shown yet and a save.
 
-**Thawing.** `Main.thaw` makes a new `Dish` from the blob (`Dish.load_blob`, a new handle; `Game.register` gives it the old shown number) and pads its history up to the world's time (`DishHistory.pad`). A thaw the simulation refuses (no room for it in the memory budget) is taken back out — the dish goes — and shows the `banner.memory_budget` banner. `Game.trash` removes a dish for good.
+**Thawing.** `Game.thaw` makes a new `Dish` from the blob (`Dish.load_blob`, a new handle; `Game.register` gives it the old shown number) and pads its history up to the world's time (`DishHistory.pad`). A thaw the simulation refuses (no room for it in the memory budget) is taken back out — the dish goes — and shows the `banner.memory_budget` banner. `Game.trash` removes a dish for good.
 
 **Limits.**
 

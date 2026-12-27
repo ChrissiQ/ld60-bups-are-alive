@@ -268,7 +268,7 @@ func _limit(fake: FakeWorld, chosen: StartConditions) -> void:
 		await process_frame
 	m.toolbar.set_paused(false)
 	await process_frame
-	TestUtil.check(m.game.dishes.size() == m.game.MAX_DISHES - 1 and m.freezer_shelf.entries.size() == 1 and m.freezer_shelf.entries[0]["label"] == frozen_label, "%d dishes run and dish %d is frozen, keeping its number" % [m.game.dishes.size(), frozen_label])
+	TestUtil.check(m.game.dishes.size() == m.game.MAX_DISHES - 1 and m.game.frozen.size() == 1 and m.game.frozen[0].label == frozen_label, "%d dishes run and dish %d is frozen, keeping its number" % [m.game.dishes.size(), frozen_label])
 	TestUtil.check(m.card_actions.limit_row.visible and m.freezer_shelf.actions.limit_row.visible, "the dish actions warn that every number is in use")
 	var number_before: int = m.game.next_number
 	var adds := fake.calls_of(SimCommand.AddDish).size()
@@ -294,7 +294,7 @@ func _limit(fake: FakeWorld, chosen: StartConditions) -> void:
 		for id in fake.ids_in(handle):
 			ids_before[id] = true
 	var gone_world: int = gone.number
-	var frozen_world: int = int(m.freezer_shelf.entries[0]["number"])
+	var frozen_world: int = int(m.game.frozen[0].number)
 	TestUtil.check(m.game.label_for(gone_world) == freed and m.game.label_for(frozen_world) == frozen_label, "a bup moved to a running or a frozen dish names it by its shown number")
 	m.game.trash(gone)
 	await process_frame
@@ -311,10 +311,10 @@ func _limit(fake: FakeWorld, chosen: StartConditions) -> void:
 	TestUtil.check(clashes == 0 and not fake.ids_in(again.handle).is_empty(), "no bup of it has an id a bup of the trashed dish (or any other) had (%d of %d)" % [clashes, fake.ids_in(again.handle).size()])
 	TestUtil.check(m.game.dishes.all(func(d: Dish) -> bool: return d == again or d.number != again.number), "its world number is its own (%d)" % again.number)
 	TestUtil.check(m.game.labels.values().all(func(n: int) -> bool: return n >= 1 and n <= m.game.MAX_DISHES), "no dish is shown by a number above %d" % m.game.MAX_DISHES)
-	m.thaw(m.freezer_shelf.entries[0])
+	m.game.thaw(m.game.frozen[0])
 	for i in 3:
 		await process_frame
-	TestUtil.check(m.freezer_shelf.entries.is_empty() and m.game.dishes.size() == m.game.MAX_DISHES and m.game.labels.values().count(frozen_label) == 1, "with every number in use a frozen dish still unfreezes, under its number")
+	TestUtil.check(m.game.frozen.is_empty() and m.game.dishes.size() == m.game.MAX_DISHES and m.game.labels.values().count(frozen_label) == 1, "with every number in use a frozen dish still unfreezes, under its number")
 	# A pipette's new dish takes a freed number too; while its answer is awaited, its number is held.
 	var freed_too: int = m.game.labels[m.game.dishes[500]]
 	m.game.trash(m.game.dishes[500])

@@ -8,4 +8,4 @@ The dishes in a world are compared as an experiment's arms: a line split by the 
 
 ## Consequences
 
-- One costly dish slows every dish. Freezing it (`Main.freeze_dish`) takes its cost out of the world.
+- One costly dish slows every dish. Freezing it (`Game.freeze`) takes its cost out of the world.
