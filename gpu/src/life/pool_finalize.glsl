@@ -11,6 +11,7 @@ layout(local_size_x = 256) in;
 #include "include/flag.glsl"
 
 const float CAP_SIGMAS = 4.0;
+const uint CAP_LIMIT_PARTS = 16u;  // (the margin is at most the limit over this)
 shared uint sh_size[256], sh_births[256], sh_deaths[256], sh_tb[256], sh_td[256];
 void main() {
 	if (gl_WorkGroupID.x != 0u) return;
@@ -36,7 +37,7 @@ void main() {
 		int natural = int(n - surv) - int(DS(d, DS_TRIMMED));
 		int growth = int(kids) - natural;
 		float margin = CAP_SIGMAS * sqrt(2.0 * float(kids + uint(max(natural, 0))));
-		DS(d, DS_GROWTH) = uint(max(float(growth), 0.0) + ceil(margin));
+		DS(d, DS_GROWTH) = uint(max(growth, 0)) + min(uint(ceil(margin)), DPU(d, DP_LIMIT) / CAP_LIMIT_PARTS);
 		births[r] = next - surv; deaths[r] = n - surv;
 		DS(d, DS_TRIMMED) = 0u;
 		size[r] = (next + BLK_SLOTS - 1u) & ~(BLK_SLOTS - 1u);

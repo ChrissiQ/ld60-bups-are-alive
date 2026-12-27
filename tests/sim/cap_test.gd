@@ -8,7 +8,7 @@ extends SceneTree
 ##   is 5 doublings = 3.3 h.
 ## - after that, stepped as the game steps at x10,000 and 60 frames a second (166.7 s a frame: 8 steps of 20 s), the count read after each
 ##   frame is over the limit in at most 1% of the frames [the 1% is this test's tolerance; docs/simulation.md "Limits"].
-##   The trim expects the step's growth plus CAP_SIGMAS standard deviations, so the count stops a little short of the limit.
+##   The trim expects the step's growth plus CAP_SIGMAS standard deviations, so the count stops a little short of the limit. Low limits are `small_limit_test`'s.
 ## Needs a GPU (windowed).
 
 const LIMIT := 600
