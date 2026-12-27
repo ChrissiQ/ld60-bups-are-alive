@@ -43,7 +43,7 @@ func _run() -> void:
 			piped = false
 			var before: int = m.dish.population()
 			var started := Time.get_ticks_msec()
-			var made: Dish = m.pipette(m.dish.global_position, 30000.0)
+			var made: DishView = m.pipette(m.dish.global_position, 30000.0)
 			var took := Time.get_ticks_msec() - started
 			var chain := 0
 			if made != null:
@@ -53,11 +53,11 @@ func _run() -> void:
 		if elapsed >= next:
 			next += 10.0
 			var line := "t=%.0fs achieved x%.0f fps %.0f" % [elapsed, m.achieved_speed, Engine.get_frames_per_second()]
-			for d: Dish in m.dishes:
+			for d: DishView in m.dishes:
 				line += " | %d bups sim-h %.1f" % [d.population(), d.time / 3600.0]
 			var lo := 1e30
 			var hi := -1e30
-			for d: Dish in m.dishes:
+			for d: DishView in m.dishes:
 				lo = minf(lo, d.time)
 				hi = maxf(hi, d.time)
 			print(line + " | clock spread %.0f s" % (hi - lo))

@@ -2,8 +2,8 @@ class_name ParityGame
 extends RefCounted
 ## The game's own stack on the real pooled world, for the windowed parity tests (tests/sim/parity_*_test.gd: each runs the game's screen on the pool and checks it against a
 ## recorded fixture, tools/gpu/golden/parity, made by the game's earlier CPU simulation, the one the pooled world replaced):
-## SimService's world (GpuSimBackend, its sim thread and LineageStore), Dish nodes in the tree drawing from the shared
-## textures, a camera, and the frames the game's Main would give them. A test drives a Dish as the screen does (strike, edits, picks) and
+## SimService's world (GpuSimBackend, its sim thread and LineageStore), DishView nodes in the tree drawing from the shared
+## textures, a camera, and the frames the game's Main would give them. A test drives a DishView as the screen does (strike, edits, picks) and
 ## reads the pool behind it through `inspect` (a call on the sim thread between iterations).
 ##
 ## - A dish sits at `place`: PLACE by default, away from the world's origin (as Main's second slot), so every world-to-dish conversion is
@@ -82,7 +82,7 @@ func run_frames(n: int, speed := 1.0, paused := true) -> void:
 
 ## Frames at `speed` until the dish's clock (its newest snapshot's: what the screen has seen) passes `seconds` more, then paused and settled.
 ## The world runs no faster than its iterations allow, whatever the frames claim, so a test waits for the world's time, not for frames.
-func run_for(d: Dish, seconds: float, speed: float) -> void:
+func run_for(d: DishView, seconds: float, speed: float) -> void:
 	var until := d.time + seconds
 	for i in WAIT_FRAMES * 4:
 		if d.time >= until:
@@ -137,7 +137,7 @@ func settle(speed := 1.0, paused := true) -> void:
 
 
 ## Paused, a dish's questions (WorldClient.ask: tracked bups, probes, husks) are answered by the pass the command that asks them brings. A
-## frame (Dish._process sends what it asks), then a pass of no steps after it (an `inspect`), then a few frames: the snapshot then carries
+## frame (DishView._process sends what it asks), then a pass of no steps after it (an `inspect`), then a few frames: the snapshot then carries
 ## the answers to what the dish asks now.
 func answer_now() -> void:
 	await frame()
@@ -145,9 +145,9 @@ func answer_now() -> void:
 	await run_frames(2)
 
 
-## A Dish node at PLACE, in the tree, struck from `start` with `seed_value` (paused), once a snapshot shows it.
-func strike(start: StartConditions, seed_value := 1, number := 1) -> Dish:
-	var d := Dish.new()
+## A DishView node at PLACE, in the tree, struck from `start` with `seed_value` (paused), once a snapshot shows it.
+func strike(start: StartConditions, seed_value := 1, number := 1) -> DishView:
+	var d := DishView.new()
 	d.number = number
 	holder.add_child(d)
 	d.global_position = place
@@ -157,9 +157,9 @@ func strike(start: StartConditions, seed_value := 1, number := 1) -> Dish:
 	return d
 
 
-## A Dish node at PLACE for a dish this test adds to the world itself (`spec`: founders, grid, settings), as `strike` makes one.
-func add(spec: DishSpec) -> Dish:
-	var d := Dish.new()
+## A DishView node at PLACE for a dish this test adds to the world itself (`spec`: founders, grid, settings), as `strike` makes one.
+func add(spec: DishSpec) -> DishView:
+	var d := DishView.new()
 	d.number = spec.number
 	holder.add_child(d)
 	d.global_position = place
@@ -177,32 +177,32 @@ func add(spec: DishSpec) -> Dish:
 
 
 ## Frames until a snapshot shows the dish (its state).
-func wait_shown(d: Dish) -> bool:
+func wait_shown(d: DishView) -> bool:
 	return await wait_until(func() -> bool: return d._state != null and d.handle >= 0)
 
 
 ## Frames until the dish's picture is drawn from a publish of the world at its present time (the view made, the shown payload the
 ## dish's and at least as new as the snapshot's clock).
-func wait_picture(d: Dish) -> bool:
+func wait_picture(d: DishView) -> bool:
 	return await wait_until(func() -> bool:
 		var p := world.shown_payload()
 		return d.drawing.view != null and p != null and p.dish == d.handle and p.sim_time >= world.latest().sim_time and d.drawing.view.payload().seq == p.seq)
 
 
 ## The camera on the dish: centred, `zoom` screen pixels to the µm.
-func look_at(d: Dish, zoom: float) -> void:
+func look_at(d: DishView, zoom: float) -> void:
 	camera.position = d.global_position
 	camera.zoom = Vector2.ONE * zoom
 
 
 ## The dish as the pool holds it now (SimCore.gather: a blocking read on the sim thread).
-func gather(d: Dish) -> DishBlob:
+func gather(d: DishView) -> DishBlob:
 	var handle := d.handle
 	return await inspect(func(core: SimCore, rows: Dictionary) -> DishBlob: return core.gather(rows[handle]) if rows.has(handle) else null)
 
 
 ## The core's row of a dish (-1 when the world does not run it).
-func core_row(d: Dish) -> int:
+func core_row(d: DishView) -> int:
 	var handle := d.handle
 	return await inspect(func(_core: SimCore, rows: Dictionary) -> int: return rows.get(handle, -1))
 
@@ -293,7 +293,7 @@ static func fixture_clouds() -> PackedFloat32Array:
 
 ## The fixture's state as dish `number` (paused): its 20,000 bups as founders (so the LineageStore has their records), no feed, no bloom,
 ## its grid and clouds put in its field block, the field's picture of the reads and the clouds' lists made as a step makes them. Returns
-## the Dish and a line naming what is not as the fixture holds it ("" when the pool holds it word for word).
+## the DishView and a line naming what is not as the fixture holds it ("" when the pool holds it word for word).
 func fixture_dish(number := 1) -> Array:
 	var spec := DishSpec.new()
 	spec.number = number
@@ -305,7 +305,7 @@ func fixture_dish(number := 1) -> Array:
 	spec.feed_density = 0.0
 	spec.bloom_density = 0.0
 	spec.founders = fixture_records(number)
-	var d: Dish = await add(spec)
+	var d: DishView = await add(spec)
 	var conc := gz("state_field_conc.bin.gz").to_float32_array()
 	var clouds := fixture_clouds()
 	var handle := d.handle

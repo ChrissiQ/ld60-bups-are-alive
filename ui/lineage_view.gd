@@ -10,9 +10,9 @@ signal info_opened
 
 const ELSEWHERE_MSEC := 30000  ## how often the list looks again for a line's bups alive in other dishes
 
-var dish: Dish  ## the dish in the main view
-var dishes: Array[Dish] = []  ## every running dish (shared with the screen)
-var numbers := {}  ## Dish -> its number (shared with the screen)
+var dish: DishView  ## the dish in the main view
+var dishes: Array[DishView] = []  ## every running dish (shared with the screen)
+var numbers := {}  ## DishView -> its number (shared with the screen)
 var title: Label
 var entries: VBoxContainer  ## the rows of the list
 var stack: Array[Dictionary] = []
@@ -101,7 +101,7 @@ func step_back() -> void:
 
 ## Who of a lineage is alive in the other dishes: ancestor id -> [[how many, the dish's number], ...]. Worked out when the lineage is first shown and then at most every
 ## ELSEWHERE_MSEC (a pass over the family tree for each other dish: its living bups whose home it is). Nothing while a pipette's bups still
-## have their old dish as their home in the family tree (`Dish.homes_known`): the counts are not known yet.
+## have their old dish as their home in the family tree (`DishView.homes_known`): the counts are not known yet.
 func alive_elsewhere(chain: PackedInt64Array) -> Dictionary:
 	if dishes.size() < 2 or chain.is_empty():
 		return {}

@@ -16,7 +16,7 @@ The widgets and interface helpers are in `ui/`; a screen's own script and the di
 
 | Part | Files |
 |---|---|
-| A dish in the game: its handle in the simulation, its edits, picking, layers, what it shows from the newest snapshot | `scripts/dish.gd` |
+| A dish in the game: its handle in the simulation, its edits, picking, layers, what it shows from the newest snapshot | `scripts/dish_view.gd` |
 | Drawing a dish | `scripts/dish_drawing.gd` |
 | A dish's save format | `scripts/dish_codec.gd` |
 | The game screen: wiring and the per-tool clicks | `scripts/main.gd` |
@@ -24,10 +24,10 @@ The widgets and interface helpers are in `ui/`; a screen's own script and the di
 | The info panel and the hover card | `ui/inspector.gd`, `ui/panel_text.gd` |
 | The lineage browser and its stack | `ui/lineage_view.gd` |
 | What holds the game (pauses and holds) | `scripts/play_holds.gd` |
-| A dish's selection and hover | `Dish.selected`, `Dish.hovered`, `scripts/dish_pick.gd` |
+| A dish's selection and hover | `DishView.selected`, `DishView.hovered`, `scripts/dish_pick.gd` |
 | State carried between screens | `scripts/session.gd` |
 | How a dish begins | `scripts/model/start_conditions.gd` |
-| The settings a game holds once (its dishes hold a reference) | `Main.game_settings`, `Dish.game_settings`, `scripts/model/start_conditions.gd` |
+| The settings a game holds once (its dishes hold a reference) | `Main.game_settings`, `DishView.game_settings`, `scripts/model/start_conditions.gd` |
 | The experiments' goals | `scripts/goal_tracker.gd` |
 | Screen paths | `scripts/scenes.gd` |
 
@@ -54,7 +54,7 @@ The page documents the game and says nothing of CSS; its own text is plain web s
 `tests/ui_lint_test.gd` fails on any breach:
 
 - Style through the theme: use `theme_type_variation`, and add a variation to the theme when none fits (its base type must be a plain Control type, not another variation).
-- No per-node overrides, and no styles or colours built in code. Colours are allowed only in `dish.gd`, `dish_drawing.gd` and `genome.gd`.
+- No per-node overrides, and no styles or colours built in code. Colours are allowed only in `dish_view.gd`, `dish_drawing.gd` and `genome.gd`.
 - Two typefaces in `fonts/`: IBM Plex Sans for text and Commit Mono for numbers. Which is used is set only in the theme.
 - Numeric settings go through `ui/setting_row.tscn`.
 
@@ -180,19 +180,19 @@ A new gene or flag goes in `Genome.LOCI`, the ribbon's `show_bup` and the `[geno
 
 **Freezing.** A dish is frozen with the Freezer section's button ("Freeze this dish": the one in the main view) or by answering a pipette's question. After the pipette makes its new dish, the game holds and a dialog asks Keep, Freeze or Trash for the dish the bups came from (`_ask_about_old_dish`). Only a button answers it, and play, which the pipette timer was holding, goes on after.
 
-`Main.freeze_dish` keeps the dish's shown number, its host part (`Dish.host_part()`), its bup count and its picture, and asks the simulation for the dish (`Dish.freeze()`: a `SimReply` holding a `DishBlob`, whose lineage is `host["lineage"]`). It then frees the dish (`_remove_dish`). A frozen dish is in no running list and has no row in the pool, so it is outside the world's clock and the all-dishes graph.
+`Main.freeze_dish` keeps the dish's shown number, its host part (`DishView.host_part()`), its bup count and its picture, and asks the simulation for the dish (`DishView.freeze()`: a `SimReply` holding a `DishBlob`, whose lineage is `host["lineage"]`). It then frees the dish (`_remove_dish`). A frozen dish is in no running list and has no row in the pool, so it is outside the world's clock and the all-dishes graph.
 
 **While the freeze is answered.** The dish leaves the running dishes at once; the blob comes a frame or a few later, longer for a big dish or while the family tree's worker is behind (it does the freeze's export in order with everything else). Nothing holds the screen meanwhile, and the other dishes run on and are drawn: only the family tree waits for the freeze ([simulation.md](simulation.md#results-and-the-family-tree)). The dish's row says "Freezing" (`FreezerShelf.is_freezing`: its reply has not answered; `Main._freezing` lists those entries, and `_finish_replies` refreshes the shelf when one has answered), with Unfreeze and Info off since there is no blob yet and the details line is the status. What else can be done:
 
 - *Another freeze*: allowed; each has its own row and its own reply, and the family tree's worker does them in order.
 - *Trash a freezing dish*: done at once, `WorldClient.discard_frozen`, a command the simulation puts in the family tree's queue after the freeze, so the claims the freeze makes on the family tree are let go of right after. The blob is dropped when it comes. Leaving the game does the same for every entry (`Main._exit_tree`), so no claim outlives the game.
-- *A pipette or an unfreeze of another dish*: allowed. Their answers (the pipette's reply, the unfrozen dish in a snapshot) do not wait for the family tree. The moved bups keep their old dish as their home in the family tree until it has done the pipette's retarget; `WorldClient.home_of` gives their new one meanwhile, and counts by home (`Dish.living_descendants_of`, the lineage panel's "alive elsewhere") are not shown until `WorldClient.homes_known`. An unfrozen dish's bups have no family record until the family tree has imported its part.
+- *A pipette or an unfreeze of another dish*: allowed. Their answers (the pipette's reply, the unfrozen dish in a snapshot) do not wait for the family tree. The moved bups keep their old dish as their home in the family tree until it has done the pipette's retarget; `WorldClient.home_of` gives their new one meanwhile, and counts by home (`DishView.living_descendants_of`, the lineage panel's "alive elsewhere") are not shown until `WorldClient.homes_known`. An unfrozen dish's bups have no family record until the family tree has imported its part.
 - *A save* (a goal game's, the only one) holds the frozen dishes: a freeze's blob is its reply, which the family tree's worker completes in order with the save's own, so a freeze asked before a save has answered when the save has. A freeze that was refused (its reply holds nothing) is not saved, and a dish being unfrozen is saved as a running dish. When no running dish has a bup alive: with a dish frozen, one empty running dish is saved in place of the dead ones, and a load puts it back as the empty last dish; with nothing frozen, nothing is written and the old save stays.
-- *A bup the family tree has not recorded yet* has no family record, so `Dish.has_record` is false. Its selection stays and nothing is shown of it until the record comes; the inspector drops a selection with no record only once the family tree has done the steps behind what the screen showed when it was picked (`Dish.lineage_ticket`, `lineage_has`), when the record is gone. There is no error.
+- *A bup the family tree has not recorded yet* has no family record, so `DishView.has_record` is false. Its selection stays and nothing is shown of it until the record comes; the inspector drops a selection with no record only once the family tree has done the steps behind what the screen showed when it was picked (`DishView.lineage_ticket`, `lineage_has`), when the record is gone. There is no error.
 
 The quiet hold (`PlayHolds.hold_quietly`, `&"sim_reply"`) remains for a pipette's answer, an unfrozen dish not shown yet and a save.
 
-**Thawing.** `Main.thaw` makes a new `Dish` from the blob (`Dish.load_blob`, a new handle; `_register_dish` gives it the old shown number) and pads its history up to the world's time (`DishHistory.pad`). A thaw the simulation refuses (no room for it in the memory budget) is taken back out — the dish goes — and shows the `banner.memory_budget` banner. `trash_dish` removes a dish for good.
+**Thawing.** `Main.thaw` makes a new `DishView` from the blob (`DishView.load_blob`, a new handle; `_register_dish` gives it the old shown number) and pads its history up to the world's time (`DishHistory.pad`). A thaw the simulation refuses (no room for it in the memory budget) is taken back out — the dish goes — and shows the `banner.memory_budget` banner. `trash_dish` removes a dish for good.
 
 **Limits.**
 
@@ -200,7 +200,7 @@ The quiet hold (`PlayHolds.hold_quietly`, `&"sim_reply"`) remains for a pipette'
 - At `MAX_DISHES` (999, the interface's three digits; the world's own limit is `GpuLayout.D_MAX` rows) running, a dish cannot be thawed. Frozen dishes do not count.
 - When the game ends, and when it cannot be played: "Extinction" in [simulation.md](simulation.md). While it cannot be played, the screen shows why and what to press: the extinction banner stays and comes back after any other, the speed buttons are off with the reason in their tips, the Freezer section opens and scrolls into view with its Unfreeze buttons pulsing (as the pipette's button does while the game waits for it), and a key that would play it makes the banner blink and brings the section back (`Main._on_resume_refused`).
 
-**The shelf.** The Freezer section lists the frozen dishes (`ui/freezer_shelf.gd`): a row each with its picture, "Dish N: M bups", and Unfreeze, Info and Trash icon buttons. Info opens a details line under the row, since a frozen dish is saved data and not a live `Dish` the dish card could show; a dish still freezing shows its status there instead. Trash asks first. The Freezer section, the dish card's freeze and trash buttons and the pipette are hidden or locked in a goal game until `Main._all_unlocked`. A goal game's save keeps the shelf (`SaveGame`'s layout). `tests/freezer_test.gd` covers it.
+**The shelf.** The Freezer section lists the frozen dishes (`ui/freezer_shelf.gd`): a row each with its picture, "Dish N: M bups", and Unfreeze, Info and Trash icon buttons. Info opens a details line under the row, since a frozen dish is saved data and not a live `DishView` the dish card could show; a dish still freezing shows its status there instead. Trash asks first. The Freezer section, the dish card's freeze and trash buttons and the pipette are hidden or locked in a goal game until `Main._all_unlocked`. A goal game's save keeps the shelf (`SaveGame`'s layout). `tests/freezer_test.gd` covers it.
 
 ### The encyclopedia and tooltips
 

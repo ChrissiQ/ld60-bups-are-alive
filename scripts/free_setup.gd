@@ -10,7 +10,7 @@ const PREVIEW_MIN_RADIUS := 120.0  ## the preview dish is left out, and the pane
 const BOTTOM_CLEARANCE := 24.0  ## and from the bottom
 const PLANKTON_SETTLE_SECONDS := 0.5  ## how long the settings are still before the preview fills with plankton (up to thousands, so not on every nudge of a slider)
 
-@onready var dish: Dish = $Dish
+@onready var dish: DishView = $Dish
 var _still: StillBups  ## the founders as a still picture, when the world has no device
 @onready var panel: PanelContainer = $Panel
 @onready var scroll: ScrollContainer = $Panel/Box/Scroll  ## the rows, which scroll when there are more than fit below the title
@@ -56,7 +56,7 @@ func _ready() -> void:
 	bups_row.configure(StartConditions.MIN_BUPS, StartConditions.MAX_BUPS, 1, defaults.bups)
 	nutrients_row.configure(0, StartConditions.MAX_NUTRIENT_DENSITY, 1, defaults.nutrient_density, Strings.t("free_setup.unit_nutrient"))
 	rate_row.configure(0, StartConditions.MAX_FEED_DENSITY, 0.1, defaults.feed_density, Strings.t("free_setup.unit_feed"))
-	bloom_row.configure(0, StartConditions.MAX_BLOOM_DENSITY, Dish.BLOOM_DENSITY_STEP, defaults.bloom_density, Strings.t("free_setup.unit_bloom"))
+	bloom_row.configure(0, StartConditions.MAX_BLOOM_DENSITY, DishView.BLOOM_DENSITY_STEP, defaults.bloom_density, Strings.t("free_setup.unit_bloom"))
 	dish_row.configure(StartConditions.MIN_DISH_RADIUS / StartConditions.UM_PER_MM, StartConditions.MAX_DISH_RADIUS / StartConditions.UM_PER_MM, 0.1, defaults.radius / StartConditions.UM_PER_MM, Strings.t("ui.mm_unit"))  # the dish is chosen in mm; the simulation works in µm
 	detail_row.configure(StartConditions.MIN_NUTRIENT_RESOLUTION, most_detail, StartConditions.NUTRIENT_RESOLUTION_STEP, defaults.nutrient_resolution, Strings.t("free_setup.unit_detail"))
 	thickness_row.configure(StartConditions.MIN_MEDIUM_THICKNESS, StartConditions.MAX_MEDIUM_THICKNESS, 1, defaults.medium_thickness, Strings.t("free_setup.unit_thickness"))

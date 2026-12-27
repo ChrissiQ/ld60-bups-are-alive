@@ -75,7 +75,7 @@ const PING_PONG := {
 # PUFF: 8 floats each: x, y, mass, variance, cut, alive, reach^2, sigma.
 # EVB / EVD: EVENT_SETS sets of P_EVENT_CAPACITY events each (a batch writes set `pcs.pb` in `pool_events`).
 
-## The frame's questions have room for this many fractions (as scripts/dish.gd reads it: the dish keeps no more fractions asked).
+## The frame's questions have room for this many fractions (as scripts/dish_view.gd reads it: the dish keeps no more fractions asked).
 const FRACTIONS := GpuLayout.FRACTIONS
 
 

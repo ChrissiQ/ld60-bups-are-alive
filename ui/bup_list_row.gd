@@ -4,7 +4,7 @@ extends RefCounted
 ## that holds its name. The lineage panel and the watch list share it, each giving its own button and sizes.
 
 
-## The row for the bup described by `info` (see Dish.lineage_info). `entry` is the button the caller has made
+## The row for the bup described by `info` (see DishView.lineage_info). `entry` is the button the caller has made
 ## (its text, look and handler are the caller's); the row sets what every list entry has in common and returns
 ## the row, to which the caller may add more.
 static func make(info: Dictionary, swatch_size: float, entry: Button, row_variation := &"") -> HBoxContainer:

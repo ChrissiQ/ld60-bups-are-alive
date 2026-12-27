@@ -9,7 +9,7 @@ extends Control
 signal resume_requested
 signal quit_requested
 signal tour_requested  ## the guided tour was asked for again
-signal dish_radius_chosen(dish: Dish, radius: float)  ## the dish the menu was opened for, which is not always the one in view when this arrives
+signal dish_radius_chosen(dish: DishView, radius: float)  ## the dish the menu was opened for, which is not always the one in view when this arrives
 signal bup_limit_chosen(limit: int)
 
 @onready var card: PanelContainer = %Card
@@ -45,7 +45,7 @@ const DISH_SETTLE_SECONDS := 0.6  ## how long the dish-size slider is still befo
 
 var _free_mode := false
 var _from_game := false  ## the encyclopedia was opened straight from the game (a click on a band of the genome map), not from this menu: leaving it goes back to the game
-var _dish: Dish  ## the dish the menu was opened for
+var _dish: DishView  ## the dish the menu was opened for
 var _dish_change := 0  ## counts changes to the dish-size slider, so only the last of a quick run counts
 var _record_shown := false  ## the starting-conditions record is wanted (it is hidden while the controls are up)
 var _opening := false  ## true while the rows are being set up, so that doesn't count as a choice
@@ -75,7 +75,7 @@ func _ready() -> void:
 ## Shows the menu for this dish. `free_mode` is the game's mode: it decides how quitting is asked, and a free game puts how it began on the record
 ## (`game_settings`, kept as the game began; goal mode's are the defaults and show nothing). `unlocked` is whether the dish's settings are open: the
 ## sliders start at the dish's size and limit, and cannot go below them: the limit can't drop under the bups there are. The dish can grow or shrink.
-func open(dish: Dish, free_mode: bool, unlocked: bool, game_settings: StartConditions = null) -> void:
+func open(dish: DishView, free_mode: bool, unlocked: bool, game_settings: StartConditions = null) -> void:
 	_free_mode = free_mode
 	_dish = dish
 	_from_game = false

@@ -30,7 +30,7 @@ func _initialize() -> void:
 	root.add_child(m)
 	for i in 3:
 		await process_frame
-	var dish: Dish = m.dish
+	var dish: DishView = m.dish
 	canned.serve_dish(dish.number, 3)
 	for i in 3:
 		await process_frame

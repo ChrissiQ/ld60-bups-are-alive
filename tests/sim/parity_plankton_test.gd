@@ -1,10 +1,10 @@
 extends SceneTree
 ## A plankton placed by hand floats, then bursts into a cloud that spreads into the grid, and the bloom's timing, on the real pool: a bare 20 mm dish (no bups, no nutrient, no feed) at ParityGame.PLACE, the plankton seen as the screen sees them
-## (Dish.plankton, from the world's copies), the nutrient read from the pool (SimCore.gather). Windowed only.
+## (DishView.plankton, from the world's copies), the nutrient read from the pool (SimCore.gather). Windowed only.
 ##
 ## Expected values [derived unless marked]:
 ## The dish: 20 mm, 100 grid squares of 400 µm; a cloud goes to the grid once its sigma reaches half a grid square (200 µm); D = 600 / 25 = 24 µm²/s.
-## L  A plankton placed with Dish.place_plankton shows in the dish's next copy, born at the world's time then, and bursts between 0.5 and
+## L  A plankton placed with DishView.place_plankton shows in the dish's next copy, born at the world's time then, and bursts between 0.5 and
 ##    1.5 of Plankton.MEAN_LIFE (1,800 to 5,400 s) later (its burst_at).
 ## B  Run at x3,600 (steps of 20 s): it is still floating at every snapshot before burst_at and gone at the first snapshot past
 ##    burst_at + Plankton.BURST_CHECK_SECONDS + a step (the look-overs are a minute apart, each at a step's end).
@@ -37,14 +37,14 @@ func _run() -> void:
 	spec.bup_limit = 1000
 	spec.seed = 17
 	spec.nutrient_density = 0.0
-	var d: Dish = await g.add(spec)
+	var d: DishView = await g.add(spec)
 	g.look_at(d, 0.02)
 	await _burst(d)
 	await _bloom(d)
 	TestUtil.finish(self, "OK parity_plankton_test")
 
 
-func _burst(d: Dish) -> void:
+func _burst(d: DishView) -> void:
 	var t_placed := g.world.latest().sim_time
 	TestUtil.show(d.place_plankton(d.global_position + Vector2(1000.0, -2000.0)), "L the plankton is taken")
 	await g.settle()
@@ -77,7 +77,7 @@ func _burst(d: Dish) -> void:
 	TestUtil.show(blob.clouds.is_empty() and absf(grid - energy) <= 1e-3 * energy, "S %.0f s later: %d clouds, the grid holds %.4f (want %.0f)" % [d.time - t_burst, blob.clouds.size() / 8, grid, energy])
 
 
-func _bloom(d: Dish) -> void:
+func _bloom(d: DishView) -> void:
 	d.bloom_density = 1.0
 	var interval := 86400.0 / d.bloom_per_day()
 	var born := {}

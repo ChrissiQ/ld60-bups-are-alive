@@ -29,7 +29,7 @@ const POP_STEPS := [10.0, 20.0, 25.0, 50.0, 100.0, 150.0, 200.0, 300.0, 500.0]
 const BIG_STEPS := [1.0, 1.2, 1.6, 2.0, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0]  ## the leading digits of the axis maximums past POP_STEPS
 
 
-var dish: Dish  ## the dish in the main view
+var dish: DishView  ## the dish in the main view
 var dishes: Array = []  ## every dish that runs (the screen's own list)
 var all_dishes := false  ## show every dish together instead of the one in the main view (see `combined`)
 var game_began := 0.0  ## the world time the game began at: with every dish together the graph's clock counts from it
@@ -55,12 +55,12 @@ func refresh() -> void:
 	if not is_visible_in_tree():
 		return  # (a graph that is not on screen is drawn when it is shown)
 	var looked := Time.get_ticks_msec()
-	if combined() and looked - _checked_msec < Dish.HAZE_REFRESH_MSEC:
+	if combined() and looked - _checked_msec < DishView.HAZE_REFRESH_MSEC:
 		return  # (with every dish together each look is a pass over all of them: ten a second is enough)
 	_checked_msec = looked
 	var version := 0
 	if combined():
-		for d: Dish in dishes:
+		for d: DishView in dishes:
 			version += d.history_version()
 	elif dish != null:
 		version = dish.history_version()
@@ -68,7 +68,7 @@ func refresh() -> void:
 	if key == _drawn_key:
 		return
 	var now := Time.get_ticks_msec()
-	if key.slice(1) == _drawn_key.slice(1) and now - _drawn_msec < Dish.HAZE_REFRESH_MSEC:
+	if key.slice(1) == _drawn_key.slice(1) and now - _drawn_msec < DishView.HAZE_REFRESH_MSEC:
 		return  # (only the history grew)
 	_drawn_key = key
 	_drawn_msec = now
@@ -88,7 +88,7 @@ func _now() -> float:
 		return 0.0
 	if combined():
 		var latest := 0.0
-		for d: Dish in dishes:
+		for d: DishView in dishes:
 			latest = maxf(latest, d.time)
 		return latest - game_began
 	return dish.time - dish.history.origin
@@ -268,7 +268,7 @@ func _draw() -> void:
 	for p in pops:
 		peak = maxf(peak, p.y)
 	var limit := 0
-	for d: Dish in (dishes if combined() else [dish]):
+	for d: DishView in (dishes if combined() else [dish]):
 		limit += d.bup_limit
 	var pop_max := pop_axis_max(peak, limit)
 	var margin_left := maxf(MARGIN_LEFT, font.get_string_size(UiText.thousands(pop_max), HORIZONTAL_ALIGNMENT_LEFT, -1, tick_size).x + 10.0)  # (room for the widest population label)
@@ -393,7 +393,7 @@ func _notification(what: int) -> void:
 
 ## The samples of a series as (time, value), the ones from `x_min` on. The simulation samples every dish at the multiples of
 ## DishHistory.INTERVAL of the world's clock (one sample after each), so sample i of the fine history is for the multiple (samples after it)
-## intervals before the newest one's. In the whole-run view they are the whole run's (thinned: see Dish.history.whole), each at the multiple
+## intervals before the newest one's. In the whole-run view they are the whole run's (thinned: see DishView.history.whole), each at the multiple
 ## that ends the stretch it is the mean of (the first stretch begins with the first multiple after the history began), with the newest sample
 ## of the fine history after them.
 func _points(name: String, x_min: float, mode: Span) -> PackedVector2Array:
@@ -402,7 +402,7 @@ func _points(name: String, x_min: float, mode: Span) -> PackedVector2Array:
 
 ## `shift` moves the dish's own times (from the start of its history) on to the shown clock: its history's origin less the game's beginning when every dish is
 ## shown together, nothing otherwise.
-func _points_of(d: Dish, name: String, x_min: float, mode: Span, shift: float) -> PackedVector2Array:
+func _points_of(d: DishView, name: String, x_min: float, mode: Span, shift: float) -> PackedVector2Array:
 	var out := PackedVector2Array()
 	var origin := d.history.origin
 	var last_sample := DishHistory.boundary_of(d.history.last_time) * DishHistory.INTERVAL - origin
@@ -427,7 +427,7 @@ func _points_of(d: Dish, name: String, x_min: float, mode: Span, shift: float) -
 func _pops_per_dish(x_min: float, mode: Span) -> Array:
 	var out: Array = []
 	if combined():
-		for d: Dish in dishes:
+		for d: DishView in dishes:
 			out.append(_points_of(d, "pop", x_min, mode, d.history.origin - game_began))
 	return out
 

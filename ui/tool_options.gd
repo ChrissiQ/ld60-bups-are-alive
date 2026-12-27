@@ -18,10 +18,10 @@ extends PanelContainer
 @onready var pipette_timer_button: Button = $PipetteOptions/Row/TimerButton
 @onready var pipette_hours_box: SpinBox = $PipetteOptions/Row/TimerHours
 
-signal pick_mode_selected(mode: Dish.PickMode)  ## the select tool's choice of what to look at changed
+signal pick_mode_selected(mode: DishView.PickMode)  ## the select tool's choice of what to look at changed
 signal pipette_timer_changed(hours: float)  ## the pipette's timer was switched on, off or set (0: off): the game pauses for the pipette every so many hours
 
-var pick_buttons: Dictionary = {}  ## Dish.PickMode -> the select tray's button for it
+var pick_buttons: Dictionary = {}  ## DishView.PickMode -> the select tray's button for it
 var _groups: Dictionary = {}  ## tool -> the group of option controls shown for it
 
 
@@ -29,12 +29,12 @@ func _ready() -> void:
 	minimum_size_changed.connect(reset_size.call_deferred)  # (a Control in a plain parent keeps the size it had: the panel follows its content, whichever tool's options are showing)
 	_groups = {Toolbar.Tool.SELECT: select_options, Toolbar.Tool.NUTRIENT: nutrient_options, Toolbar.Tool.SOURCE: source_options, Toolbar.Tool.ERASE: erase_options, Toolbar.Tool.PIPETTE: pipette_options}
 	var picks := ButtonGroup.new()
-	_setup_pick(picks, $SelectOptions/Modes/PickAllButton, Dish.PickMode.ALL, Strings.t("tray.pick_all"))
-	_setup_pick(picks, $SelectOptions/Modes/PickBackgroundButton, Dish.PickMode.BACKGROUND, Strings.t("tray.pick_background"))
-	_setup_pick(picks, $SelectOptions/Modes/PickBupsButton, Dish.PickMode.BUPS, Strings.t("tray.pick_bups"))
-	_setup_pick(picks, $SelectOptions/Modes/PickSourcesButton, Dish.PickMode.SOURCES, Strings.t("tray.pick_sources"))
-	_setup_pick(picks, $SelectOptions/Modes/PickPlanktonButton, Dish.PickMode.PLANKTON, Strings.t("tray.pick_plankton"))
-	_setup_pick(picks, $SelectOptions/Modes/PickHusksButton, Dish.PickMode.HUSKS, Strings.t("tray.pick_husks"))
+	_setup_pick(picks, $SelectOptions/Modes/PickAllButton, DishView.PickMode.ALL, Strings.t("tray.pick_all"))
+	_setup_pick(picks, $SelectOptions/Modes/PickBackgroundButton, DishView.PickMode.BACKGROUND, Strings.t("tray.pick_background"))
+	_setup_pick(picks, $SelectOptions/Modes/PickBupsButton, DishView.PickMode.BUPS, Strings.t("tray.pick_bups"))
+	_setup_pick(picks, $SelectOptions/Modes/PickSourcesButton, DishView.PickMode.SOURCES, Strings.t("tray.pick_sources"))
+	_setup_pick(picks, $SelectOptions/Modes/PickPlanktonButton, DishView.PickMode.PLANKTON, Strings.t("tray.pick_plankton"))
+	_setup_pick(picks, $SelectOptions/Modes/PickHusksButton, DishView.PickMode.HUSKS, Strings.t("tray.pick_husks"))
 	_compact(nutrient_count_box, Strings.t("tray.nutrients_per_click"))
 	_compact(source_rate_box, Strings.t("tray.nutrients_per_minute"))
 	_compact(brush_size_box, Strings.t("tray.brush_radius"))
@@ -47,7 +47,7 @@ func _ready() -> void:
 
 ## The Husks mode is there only for a dish that can have husks; the mode in use falls back to All when it goes.
 func set_husks_available(available: bool) -> void:
-	var button: Button = pick_buttons[Dish.PickMode.HUSKS]
+	var button: Button = pick_buttons[DishView.PickMode.HUSKS]
 	button.visible = available
 	if not available and button.button_pressed:
 		show_all()
@@ -55,10 +55,10 @@ func set_husks_available(available: bool) -> void:
 
 ## Back to the select tray's "all" mode.
 func show_all() -> void:
-	pick_buttons[Dish.PickMode.ALL].button_pressed = true
+	pick_buttons[DishView.PickMode.ALL].button_pressed = true
 
 
-func _setup_pick(group: ButtonGroup, button: Button, mode: Dish.PickMode, tip: String) -> void:
+func _setup_pick(group: ButtonGroup, button: Button, mode: DishView.PickMode, tip: String) -> void:
 	pick_buttons[mode] = button
 	button.button_group = group
 	button.tooltip_text = tip
@@ -72,11 +72,11 @@ func _setup_pick(group: ButtonGroup, button: Button, mode: Dish.PickMode, tip: S
 
 
 ## The mode the tray starts in: whichever of its buttons the scene has pressed.
-func pick_mode() -> Dish.PickMode:
-	for mode: Dish.PickMode in pick_buttons:
+func pick_mode() -> DishView.PickMode:
+	for mode: DishView.PickMode in pick_buttons:
 		if pick_buttons[mode].button_pressed:
 			return mode
-	return Dish.PickMode.ALL
+	return DishView.PickMode.ALL
 
 
 func nutrient_count() -> int:

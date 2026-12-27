@@ -6,7 +6,7 @@ extends SceneTree
 
 
 ## Whether the dish holds a hover: something under the pointer, or the question of what is there still open.
-func _looking(d: Dish) -> bool:
+func _looking(d: DishView) -> bool:
 	return not d.hovered.is_empty() or d._hover_waiting or d._hover_known
 
 

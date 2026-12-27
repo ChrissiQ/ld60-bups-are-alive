@@ -6,8 +6,8 @@ extends RefCounted
 ## the player renames one, a bup's name is its size word and that number ("lil bup #578"). A name the
 ## player gave is kept on the bup's family record in the simulation and goes when the record does.
 ##
-## Nothing outside Dish and this file builds or looks up a name. To show a bup's name, ask the dish
-## (`Dish.bup_name(id)`) or put a BupNameRow (ui/bup_name_row.tscn) in the panel; tests/ui_lint_test.gd fails
+## Nothing outside DishView and this file builds or looks up a name. To show a bup's name, ask the dish
+## (`DishView.bup_name(id)`) or put a BupNameRow (ui/bup_name_row.tscn) in the panel; tests/ui_lint_test.gd fails
 ## on anything else, so a panel can't end up calling a bup something the rest of the game doesn't.
 
 const MAX_LENGTH := 24
@@ -28,7 +28,7 @@ static func random_pool() -> Array[String]:
 	return _random_names
 
 ## The size word in a bup's default name, going by the size its genome grows to. Only `default_name` uses this:
-## to show a bup's name, ask the dish (`Dish.bup_name`).
+## to show a bup's name, ask the dish (`DishView.bup_name`).
 static func title_for(size_gene: float) -> String:
 	return Strings.t("bups.small") if size_gene < 3.5 else (Strings.t("bups.large") if size_gene > 5.5 else Strings.t("bups.medium"))
 

@@ -7,7 +7,7 @@ extends SceneTree
 
 func _initialize() -> void:
 	TestUtil.use_fake_world(self)
-	var dish := Dish.new()
+	var dish := DishView.new()
 	root.add_child(dish)
 	dish.set_seed(5)
 	dish.strike(TestUtil.small_start())

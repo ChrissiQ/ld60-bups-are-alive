@@ -138,7 +138,7 @@ func _run() -> void:
 		small.tutorial = false
 		small.spread_founders()
 		while m.dishes.size() < count:
-			var d: Dish = m.add_dish(small)
+			var d: DishView = m.add_dish(small)
 			if d == null:
 				break
 			for i in 3600:
@@ -227,9 +227,9 @@ func _run() -> void:
 	TestUtil.finish(self, "OK interface_gate (%d dishes: p95 %.2f ms, mean %.2f ms, worst %.2f ms, x%.0f reached)" % [m.dishes.size(), p95, mean, worst, reached])
 
 
-## Gate E's, A's and B's dish: a dish put in the world again as perf_gates_test.filled_spec (`n` bups at once) the way Dish.strike
+## Gate E's, A's and B's dish: a dish put in the world again as perf_gates_test.filled_spec (`n` bups at once) the way DishView.strike
 ## puts one there, but with the founders' records of the spec (StartConditions.bups stops at 250).
-func _fill(d: Dish, m: Node, n: int, radius: float) -> void:
+func _fill(d: DishView, m: Node, n: int, radius: float) -> void:
 	var spec: DishSpec = _perf.filled_spec(n, radius, d.number)
 	d._leave_world()
 	d.radius = spec.radius

@@ -1,5 +1,5 @@
 extends SceneTree
-## Drawing between pictures as the game draws it: a bare Dish on the screen over the real world, run at x300 with a bup selected (so the
+## Drawing between pictures as the game draws it: a bare DishView on the screen over the real world, run at x300 with a bup selected (so the
 ## pictures carry its place and its place before), then paused, the view holding the last picture; the share of the way between pictures
 ## set (`DishDrawing.share_override`) and the view's instances read back from the bups' MultiMesh. 150 µm radius, 100 founders, the
 ## camera at 1 px a µm (the whole dish well inside the window); density mode off, so every bup is a capsule and the instances are the
@@ -15,7 +15,7 @@ extends SceneTree
 ##    time, in which a swimming bup goes tens of µm or more): at least half of them by more than 1 µm.
 ## D  At shares 0, 0.5 and 1 every bup's instance is at its place before, halfway, and its place, within 1e-3 µm (float rounding of
 ##    places under 200 µm is about 2e-5 µm); a bup whose place before is its place (a newborn) is drawn at its place at every share.
-## R  At 0.5, the selected bup's ring and its place for the camera's follow (DishDrawing.view_ring, Dish.bup_world_pos) are where its
+## R  At 0.5, the selected bup's ring and its place for the camera's follow (DishDrawing.view_ring, DishView.bup_world_pos) are where its
 ##    instance is drawn, within 1e-3 µm: a followed bup stays in the middle of the view while the bups move between pictures.
 ## P  At 0.5, a pick at the halfway point of the bup that moved furthest (one whose halfway point is clear of every other bup's by more
 ##    than twice REACH, which is more than the pick's reach) finds it, and a pick at its place in the picture, more than REACH away, does
@@ -37,7 +37,7 @@ func _initialize() -> void:
 	_run()
 
 
-func _pump(d: Dish, frames: int, running := false) -> void:
+func _pump(d: DishView, frames: int, running := false) -> void:
 	for i in frames:
 		if running:
 			d.world.set_time(SPEED, false, 1.0 / 60.0)
@@ -70,7 +70,7 @@ func _held(v: ViewRenderer) -> Dictionary:
 
 
 ## The instances' places in the bups' MultiMesh (the first `n`).
-func _instances(d: Dish, n: int) -> PackedVector2Array:
+func _instances(d: DishView, n: int) -> PackedVector2Array:
 	var buf := RenderingServer.multimesh_get_buffer_rd_rid(d.drawing.bups_mesh.multimesh.get_rid())
 	var got := [PackedByteArray()]
 	RenderingServer.call_on_render_thread(func() -> void: got[0] = RenderingServer.get_rendering_device().buffer_get_data(buf, 0, n * 64))
@@ -89,14 +89,14 @@ static func _worst(held: Dictionary, inst: PackedVector2Array, t: float) -> floa
 	return worst
 
 
-func _draw_at(d: Dish, t: float) -> PackedVector2Array:
+func _draw_at(d: DishView, t: float) -> PackedVector2Array:
 	d.drawing.share_override = t
 	await _pump(d, 4)
 	return _instances(d, d.drawing.view.payload().count)
 
 
 ## The answer to a pick at `local` (dish-local µm) with no slack, once the view has given it.
-func _pick(d: Dish, local: Vector2) -> Dictionary:
+func _pick(d: DishView, local: Vector2) -> Dictionary:
 	var v := d.drawing.view
 	var seq := v.pick(local, 0.0, 1.0 / ZOOM, false, 0.0)
 	for i in 30:
@@ -108,7 +108,7 @@ func _pick(d: Dish, local: Vector2) -> Dictionary:
 
 
 ## The checks M, D, R and P on the picture the view holds: [passed, text] each.
-func _measure(d: Dish, v: ViewRenderer, chosen: int) -> Array:
+func _measure(d: DishView, v: ViewRenderer, chosen: int) -> Array:
 	var out: Array = []
 	var held := _held(v)
 	var n: int = (held["here"] as PackedVector2Array).size()
@@ -184,7 +184,7 @@ func _run() -> void:
 	start.radius = 150.0
 	start.bup_limit = 2000
 	start.bups = BUPS
-	var d := Dish.new()
+	var d := DishView.new()
 	root.add_child(d)
 	var camera := Camera2D.new()
 	camera.zoom = Vector2.ONE * ZOOM

@@ -539,7 +539,7 @@ static func cap_for(limit: int) -> int:
 	return ((int(limit * 1.05) + 1024 + 255) / 256) * 256
 
 
-## Changes dish `row`'s size about its centre (Dish.resize_to), and with `resolution` > 0
+## Changes dish `row`'s size about its centre (DishView.resize_to), and with `resolution` > 0
 ## its grid's most squares across: the dish is read whole, changed and loaded again under the same row (its segment, clouds and husks go to
 ## the pool's end, which changes no dish's run). The field is resampled onto the new grid (bilinear, in
 ## doubles, the deposits waiting folded in first; larger: scaled so no nutrient is lost; smaller: what is past the edge goes). Smaller:

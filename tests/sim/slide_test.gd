@@ -79,7 +79,7 @@ func _run() -> void:
 			m.toolbar.set_paused(false)
 			m._set_paused(false)
 			m.sim_speed = 10000.0
-	var d: Dish = m.dish
+	var d: DishView = m.dish
 	var v: ViewRenderer = d.drawing.view
 	if v == null:
 		TestUtil.show(false, "the dish's view was made")
@@ -119,7 +119,7 @@ func _run() -> void:
 ## Over FRAMES frames: [pairs of consecutive frames with the same picture and another share, of those the pairs whose `look` differs,
 ## new pictures, {stalls, at_one (stalls at a share of 1), jumps, median, largest (speeds: simulated s drawn a real s, or pictures a
 ## second without a clock), lag_ms, lag_pictures}].
-func _frames(d: Dish, look: Callable) -> Array:
+func _frames(d: DishView, look: Callable) -> Array:
 	var v := d.drawing.view
 	var pairs := 0
 	var changed := 0
@@ -182,7 +182,7 @@ func _density_hash(v: ViewRenderer) -> int:
 	return hash(got[0])
 
 
-func _instances_hash(d: Dish) -> int:
+func _instances_hash(d: DishView) -> int:
 	var buf := RenderingServer.multimesh_get_buffer_rd_rid(d.drawing.bups_mesh.multimesh.get_rid())
 	var n := mini(INSTANCES, maxi(int(d.drawing.view._visible.get("count", 0)), 0))
 	if n == 0:
@@ -194,7 +194,7 @@ func _instances_hash(d: Dish) -> int:
 
 ## The share of bups with a place before apart from their place, and (on the shared path) the share that really moved, over the bups in
 ## both of two pictures shown one after the other: [before, moved, bups] ([before] on the byte handover; [] if none was read).
-func _shares(d: Dish) -> Array:
+func _shares(d: DishView) -> Array:
 	var v := d.drawing.view
 	var first := {}
 	var seq := v.payload().seq
@@ -258,7 +258,7 @@ func _read(v: ViewRenderer) -> Dictionary:
 
 ## The screen's dish put in the world again as perf_gates_test.filled_spec (`n` bups at once), as interface_gate does for gate A, with
 ## the dish's bloom.
-func _fill(d: Dish, m: Node, n: int) -> void:
+func _fill(d: DishView, m: Node, n: int) -> void:
 	var spec: DishSpec = _perf.filled_spec(n, _perf.DISH_90MM, d.number)
 	spec.bloom_density = 1.0
 	d._leave_world()

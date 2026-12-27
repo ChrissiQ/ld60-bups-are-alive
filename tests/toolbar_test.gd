@@ -188,7 +188,7 @@ func _initialize() -> void:
 	for t in Toolbar.Tool.values():
 		TestUtil.check(m.toolbar.button_for(t) != null, "the toolbar has a button for tool %d" % t)
 	TestUtil.check(m.tool_options.toolbar == m.toolbar, "the options tray is wired to its toolbar by export, not by a hard-coded path")
-	var husk_pick: Button = m.tool_options.pick_buttons[Dish.PickMode.HUSKS]
+	var husk_pick: Button = m.tool_options.pick_buttons[DishView.PickMode.HUSKS]
 	m.game_settings.death_husks = false
 	m.game_settings.plankton_husks = false
 	m.layers_panel.sync_from(m.dish)
@@ -198,10 +198,10 @@ func _initialize() -> void:
 	m.layers_panel.sync_from(m.dish)
 	m.tool_options.set_husks_available(m.dish.has_husks())
 	husk_pick.button_pressed = true
-	TestUtil.check(husk_pick.visible and m.layers_panel.husks_button.visible and m.dish.pick_mode == Dish.PickMode.HUSKS, "with husks on both are there, and the mode can be picked")
+	TestUtil.check(husk_pick.visible and m.layers_panel.husks_button.visible and m.dish.pick_mode == DishView.PickMode.HUSKS, "with husks on both are there, and the mode can be picked")
 	m.game_settings.death_husks = false
 	m.tool_options.set_husks_available(m.dish.has_husks())
-	TestUtil.check(not husk_pick.visible and m.tool_options.pick_mode() == Dish.PickMode.ALL and m.dish.pick_mode == Dish.PickMode.ALL, "when they go the mode falls back to All")
+	TestUtil.check(not husk_pick.visible and m.tool_options.pick_mode() == DishView.PickMode.ALL and m.dish.pick_mode == DishView.PickMode.ALL, "when they go the mode falls back to All")
 	m.toolbar.select_tool(Toolbar.Tool.PAN)
 	TestUtil.check(m.toolbar.current_tool() == Toolbar.Tool.PAN and m.tool == Toolbar.Tool.PAN, "current_tool() follows the selection")
 	m.toolbar.select_tool(Toolbar.Tool.SELECT)
@@ -596,7 +596,7 @@ func _initialize() -> void:
 	TestUtil.check(heading.call() == "NUTRIENT SOURCE", "Select all: a source over a bup shows the source ('%s')" % heading.call())
 	picks[3].button_pressed = true
 	await _hover_over(m, mode_spot)
-	TestUtil.check(m.dish.pick_mode == Dish.PickMode.SOURCES and heading.call() == "NUTRIENT SOURCE", "Nutrient sources: shows the source")
+	TestUtil.check(m.dish.pick_mode == DishView.PickMode.SOURCES and heading.call() == "NUTRIENT SOURCE", "Nutrient sources: shows the source")
 	await _hover_over(m, m.dish.global_position + Vector2(120, -90))
 	TestUtil.check(not m.inspector.hover_card.visible, "...and nothing over empty ground or a bup")
 	picks[2].button_pressed = true
@@ -639,16 +639,16 @@ func _initialize() -> void:
 	await _hover_over(m, float_spot)
 	TestUtil.check(m.inspector.hover_text.get_parsed_text().contains("divisions") and m.dish.hovered.plankton == null, "a bup over a plankton is picked first")
 	_kill(m, over_floater)
-	picks[Dish.PickMode.PLANKTON].button_pressed = true
+	picks[DishView.PickMode.PLANKTON].button_pressed = true
 	await _hover_over(m, float_spot)
-	TestUtil.check(m.dish.pick_mode == Dish.PickMode.PLANKTON and heading.call() == "PLANKTON", "Plankton mode: shows the plankton")
+	TestUtil.check(m.dish.pick_mode == DishView.PickMode.PLANKTON and heading.call() == "PLANKTON", "Plankton mode: shows the plankton")
 	await _hover_over(m, m.dish.global_position + Vector2(-150, 120))
 	TestUtil.check(not m.inspector.hover_card.visible, "...and nothing over empty ground")
 	await _select_at(m, float_spot)
 	TestUtil.check(m.dish.selected.plankton == floater and m.dish.selected.bup == -1 and m.dish.selected.source == null, "a click in Plankton mode picks it")
-	picks[Dish.PickMode.BUPS].button_pressed = true
+	picks[DishView.PickMode.BUPS].button_pressed = true
 	TestUtil.check(m.dish.selected.plankton == floater, "changing to a mode that doesn't look at plankton keeps it")
-	picks[Dish.PickMode.PLANKTON].button_pressed = true
+	picks[DishView.PickMode.PLANKTON].button_pressed = true
 	await _select_at(m, float_spot)
 	m.toolbar.select_tool(Toolbar.Tool.PAN)
 	TestUtil.check(m.dish.selected.plankton == floater, "using another tool keeps a selected plankton")
@@ -657,7 +657,7 @@ func _initialize() -> void:
 	await _select_at(m, float_spot)
 	await _clear_plankton(m)  # (it bursts: the world's copy of the dish has no plankton any more)
 	TestUtil.check(m.dish.selected.plankton == null and m.dish.plankton.is_empty(), "a selected plankton that bursts is let go")
-	picks[Dish.PickMode.ALL].button_pressed = true
+	picks[DishView.PickMode.ALL].button_pressed = true
 	await process_frame
 
 	# --- At high playback speed a readout's figures change at most a few times a second, but a new subject shows at once.
@@ -961,10 +961,10 @@ func _initialize() -> void:
 	await _settle()
 	TestUtil.check(m.dish.sources.size() == 1 and _edits(WorldEdit.Kind.PLACE_SOURCE).size() == placed_before, "a click outside the dish places no source")
 	# A source placed while the select tool is set to look at bups only: the mode goes back to Select all so the new source is really selected.
-	m.tool_options.pick_buttons[Dish.PickMode.BUPS].button_pressed = true
+	m.tool_options.pick_buttons[DishView.PickMode.BUPS].button_pressed = true
 	m.toolbar.select_tool(Toolbar.Tool.SOURCE)
 	await _place_source_click(m, m.dish.global_position + Vector2(-80, -60))
-	TestUtil.check(m.dish.sources.size() == 2 and m.dish.pick_mode == Dish.PickMode.ALL and m.tool_options.pick_buttons[Dish.PickMode.ALL].button_pressed and m.dish.selected.source == m.dish.sources[1], "placing a source from Bups mode switches the mode back to Select all, with the source selected")
+	TestUtil.check(m.dish.sources.size() == 2 and m.dish.pick_mode == DishView.PickMode.ALL and m.tool_options.pick_buttons[DishView.PickMode.ALL].button_pressed and m.dish.selected.source == m.dish.sources[1], "placing a source from Bups mode switches the mode back to Select all, with the source selected")
 	m.toolbar.select_tool(Toolbar.Tool.PAN)
 	await process_frame
 	m._process(0.0)
@@ -1003,7 +1003,7 @@ func _initialize() -> void:
 	var wiped: Vector2 = spot - m.dish.global_position
 	_click(m, _screen(m, spot))
 	var wipes := _edits(WorldEdit.Kind.ERASE)
-	TestUtil.check(wipes.size() == 1 and wipes[0].position.distance_to(wiped) < 0.01 and is_equal_approx(wipes[0].radius, 100.0) and is_equal_approx(wipes[0].amount, Dish.ERASE_STRENGTH), "a click asks the world to wipe most of the nutrient under the brush, where it was clicked, as wide as the brush")
+	TestUtil.check(wipes.size() == 1 and wipes[0].position.distance_to(wiped) < 0.01 and is_equal_approx(wipes[0].radius, 100.0) and is_equal_approx(wipes[0].amount, DishView.ERASE_STRENGTH), "a click asks the world to wipe most of the nutrient under the brush, where it was clicked, as wide as the brush")
 	_click(m, _screen(m, m.dish.global_position + Vector2(m.dish.radius + 100.0, 0)))
 	TestUtil.check(_edits(WorldEdit.Kind.ERASE).size() == 1, "erasing outside the dish asks for nothing")
 	m.tool_options.brush_size_box.value = 50
@@ -1015,11 +1015,11 @@ func _initialize() -> void:
 	TestUtil.check(swept, "dragging the eraser wipes along its path, not only where it went down")
 	TestUtil.check(m.camera.position.is_equal_approx(cam_erase), "...and a drag with the eraser does not pan")
 	m.toolbar.set_paused(false)
-	for i in Dish.MAX_SOURCES:
+	for i in DishView.MAX_SOURCES:
 		fake.world_of(m.dish.handle).apply({"op": "add_source", "pos": Vector2(i % 50 * 2 - 50, i / 50 * 2 - 20), "rate": 5.0})  # (all within the small dish)
 	fake.touch_world(m.dish.handle)
 	await _settle()
-	TestUtil.check(m.dish.sources.size() == Dish.MAX_SOURCES and not m.dish.place_source(m.dish.global_position + Vector2(5, 5), 5.0), "the dish holds at most %d sources" % Dish.MAX_SOURCES)
+	TestUtil.check(m.dish.sources.size() == DishView.MAX_SOURCES and not m.dish.place_source(m.dish.global_position + Vector2(5, 5), 5.0), "the dish holds at most %d sources" % DishView.MAX_SOURCES)
 	await _clear_sources(m)
 	m.toolbar.select_tool(Toolbar.Tool.SELECT)
 
@@ -1072,7 +1072,7 @@ func _initialize() -> void:
 	g._on_goal_completed(g.tracker.goals[0])
 	await process_frame
 	TestUtil.check(g.paused and g.toolbar.pause_button.button_pressed, "reaching a goal pauses the game")
-	TestUtil.check(g.game_settings.upkeep_factor == Dish.GOAL_UPKEEP_FACTOR and g.dish.settings_spec().upkeep_factor == Dish.GOAL_UPKEEP_FACTOR, "experiment 2 makes staying alive cost more, in the game's settings and so in the dish's")
+	TestUtil.check(g.game_settings.upkeep_factor == DishView.GOAL_UPKEEP_FACTOR and g.dish.settings_spec().upkeep_factor == DishView.GOAL_UPKEEP_FACTOR, "experiment 2 makes staying alive cost more, in the game's settings and so in the dish's")
 	g.game_settings.upkeep_factor = 1.0
 	g.dish.send_settings()
 	TestUtil.check(g.bloom_row.slider.editable and g.dish.bloom_density == 0.0, "experiment 2 unlocks the bloom control, at none until the player chooses")
@@ -1086,7 +1086,7 @@ func _initialize() -> void:
 	TestUtil.check(is_equal_approx(g.bloom_row.value, 3.5) and is_equal_approx(g.feed_row.value, 6.0), "the controls follow the dish when it changes some other way")
 	g.dish.bloom_density = 0.0
 	g.dish.feed_density = 0.0
-	TestUtil.check(g.tracker.goals[1].text.contains("%.2f per mm² a day" % Dish.SUGGESTED_BLOOM_DENSITY), "the goal text suggests a bloom density")
+	TestUtil.check(g.tracker.goals[1].text.contains("%.2f per mm² a day" % DishView.SUGGESTED_BLOOM_DENSITY), "the goal text suggests a bloom density")
 	g.toolbar.set_paused(true)
 	g.toolbar.select_tool(Toolbar.Tool.PLANKTON)
 	TestUtil.check(g.tool == Toolbar.Tool.PLANKTON and g.toolbar.plankton_button.tooltip_text.begins_with("Place plankton"), "the plankton tool is selected from the toolbar")
@@ -1112,14 +1112,14 @@ func _initialize() -> void:
 	await _select_at(g, g.dish.global_position + Vector2(100, 100))
 	TestUtil.check(g.dish.selected.plankton != null, "a plankton can be selected while its layer shows")
 	layers.plankton_button.button_pressed = false
-	TestUtil.check(not g.dish.layer_shown(Dish.Layer.PLANKTON) and g.dish.selected.plankton != null, "hiding the plankton layer keeps a selected plankton selected")
+	TestUtil.check(not g.dish.layer_shown(DishView.Layer.PLANKTON) and g.dish.selected.plankton != null, "hiding the plankton layer keeps a selected plankton selected")
 	await _select_at(g, g.dish.global_position + Vector2(100, 100))
 	TestUtil.check(g.dish.selected.plankton == null, "but a hidden layer cannot be picked: a click where one is lets go of the selection")
 	var kept: int = g.dish.bup_ids()[0]
 	g.dish.selected.bup = kept
 	layers.bups_button.button_pressed = false
 	TestUtil.check(not g.dish.drawing.bups_mesh.visible and not g.dish.looks_at_bups(), "hiding the bups hides their picture and they can no longer be pointed at")
-	TestUtil.check(g.dish.selected.bup == kept and g.dish.layer_shown(Dish.Layer.STEERING), "but the selected bup stays selected, so its steering map can still be looked at with them hidden")
+	TestUtil.check(g.dish.selected.bup == kept and g.dish.layer_shown(DishView.Layer.STEERING), "but the selected bup stays selected, so its steering map can still be looked at with them hidden")
 	layers.bups_button.button_pressed = true
 	layers.plankton_button.button_pressed = true
 	TestUtil.check(g.dish.drawing.bups_mesh.visible and g.dish.looks_at_plankton(), "showing them again restores both")

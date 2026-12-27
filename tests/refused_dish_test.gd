@@ -4,7 +4,7 @@ extends SceneTree
 ## of the dish lets go of it and nothing reads it after it is freed, and a refusal that comes after the dish was trashed is not the next
 ## dish's.
 ##
-## Expected values [derived from main.gd, dish.gd and WorldClient: a refusal lets the dish's handle go (`WorldClient.poll`) and
+## Expected values [derived from main.gd, dish_view.gd and WorldClient: a refusal lets the dish's handle go (`WorldClient.poll`) and
 ## `Main._on_refused` takes the dish out of the set the way a trash does, with no RemoveDish (the world never had it); a handle is never
 ## given out again, so a refusal of a trashed dish reaches no dish of the screen]:
 ##  - The game's own first dish, refused as it is added, stays as the screen's dish with no handle: the screen says why and its shown number goes
@@ -42,16 +42,16 @@ func _run() -> void:
 
 	var m: Node = TestUtil.game_screen(self, chosen)
 	await process_frame
-	var first: Dish = m.dish
+	var first: DishView = m.dish
 	m.toolbar.set_paused(false)
-	var kept: Dish = m.add_dish(chosen)
+	var kept: DishView = m.add_dish(chosen)
 	for i in 3:
 		await process_frame
 	TestUtil.check(m.dishes.size() == 2, "two dishes running")
 
 	# A dish refused as it is added.
 	fake.refuse_next(SimCommand.AddDish)
-	var refused: Dish = m.add_dish(chosen)
+	var refused: DishView = m.add_dish(chosen)
 	var refused_handle: int = refused.handle
 	TestUtil.check(m.dishes.size() == 3 and refused_handle >= 0, "the dish is in the set until the world says no")
 	for i in 3:
@@ -67,7 +67,7 @@ func _run() -> void:
 
 	# A dish brought into the main view before the refusal comes.
 	fake.refuse_next(SimCommand.AddDish)
-	var viewed: Dish = m.add_dish(chosen)
+	var viewed: DishView = m.add_dish(chosen)
 	m.set_main_dish(viewed)
 	for i in 3:
 		await process_frame
@@ -79,11 +79,11 @@ func _run() -> void:
 
 	# A refusal that comes after the dish was trashed.
 	fake.refuse_next(SimCommand.AddDish)
-	var gone: Dish = m.add_dish(chosen)
+	var gone: DishView = m.add_dish(chosen)
 	var handle: int = gone.handle
 	m.trash_dish(gone)
 	gone.free()  # (a node leaves the tree at the end of the frame; here at once, as a frame later would, before the refusal is taken)
-	var next: Dish = m.add_dish(chosen)
+	var next: DishView = m.add_dish(chosen)
 	TestUtil.check(next.handle != handle, "a trashed dish's handle is never given out again (%d, %d)" % [next.handle, handle])
 	for i in 4:
 		await process_frame

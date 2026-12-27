@@ -15,9 +15,9 @@ const WATCH_ICON := preload("res://icons/watch.svg")
 const UNWATCH_ICON := preload("res://icons/unwatch.svg")
 const FLASH_MSEC := 1500  ## how long the divisions number stays in the flash colour after the bup divides
 
-var dish: Dish  ## the dish in the main view
-var number_of: Callable  ## the number a dish is shown by (Callable: Dish -> int)
-var label_of := func(world_number: int) -> int: return world_number  ## the number shown for a world number (Dish.number, as the family records keep it)
+var dish: DishView  ## the dish in the main view
+var number_of: Callable  ## the number a dish is shown by (Callable: DishView -> int)
+var label_of := func(world_number: int) -> int: return world_number  ## the number shown for a world number (DishView.number, as the family records keep it)
 var lineage: LineageView
 var readout: Readout
 
@@ -81,7 +81,7 @@ func bind(root: Node, lineage_view: LineageView, readouts: Readout) -> void:
 	watch_button = root.get_node("%WatchButton")
 	lineage.title = root.get_node("%LineageTitle")
 	lineage.entries = root.get_node("%LineageEntries")
-	source_rate_row.configure(Dish.MIN_SOURCE_RATE, Dish.MAX_SOURCE_RATE, 0.1, 10.0, Strings.t("hud.source_rate_unit"))
+	source_rate_row.configure(DishView.MIN_SOURCE_RATE, DishView.MAX_SOURCE_RATE, 0.1, 10.0, Strings.t("hud.source_rate_unit"))
 	source_rate_row.value_changed.connect(_on_source_rate_changed)
 	delete_source_button.pressed.connect(delete_selected_source)
 	delete_source_button.focus_mode = Control.FOCUS_NONE
@@ -121,10 +121,10 @@ func _show_info(following: bool) -> void:
 	var source := picked.source
 	var floating := picked.plankton
 	var husk_place := picked.husk
-	var husk := dish.husk_details(husk_place) if husk_place != Dish.NO_HUSK else {}
-	if husk_place != Dish.NO_HUSK and husk.is_empty():  # (it has leaked away)
-		picked.husk = Dish.NO_HUSK
-		husk_place = Dish.NO_HUSK
+	var husk := dish.husk_details(husk_place) if husk_place != DishView.NO_HUSK else {}
+	if husk_place != DishView.NO_HUSK and husk.is_empty():  # (it has leaked away)
+		picked.husk = DishView.NO_HUSK
+		husk_place = DishView.NO_HUSK
 	var pinned := dish.has_selection()
 	var editing := source != null and bup_id < 0
 	var alive_info: Dictionary = dish.bup_info(bup_id) if bup_id >= 0 and dish.has_record(bup_id) else {}  # (fetched once: the panels below are built from it; a bup with no family record yet shows nothing, as its birth is not known)
@@ -196,12 +196,12 @@ func _show_hover(hover_point: Variant) -> void:
 	var source := picked.source
 	var floating := picked.plankton
 	var husk_place := picked.husk
-	var husk := dish.husk_details(husk_place) if husk_place != Dish.NO_HUSK else {}
-	if husk_place != Dish.NO_HUSK and husk.is_empty():  # (it has leaked away)
-		picked.husk = Dish.NO_HUSK
-		husk_place = Dish.NO_HUSK
+	var husk := dish.husk_details(husk_place) if husk_place != DishView.NO_HUSK else {}
+	if husk_place != DishView.NO_HUSK and husk.is_empty():  # (it has leaked away)
+		picked.husk = DishView.NO_HUSK
+		husk_place = DishView.NO_HUSK
 	var chosen := dish.selected
-	if (bup_id >= 0 and bup_id == chosen.bup) or (source != null and source == chosen.source) or (floating != null and floating == chosen.plankton) or (husk_place != Dish.NO_HUSK and husk_place == chosen.husk):
+	if (bup_id >= 0 and bup_id == chosen.bup) or (source != null and source == chosen.source) or (floating != null and floating == chosen.plankton) or (husk_place != DishView.NO_HUSK and husk_place == chosen.husk):
 		hover_card.visible = false  # (the pointer is over what the info panel shows)
 		return
 	var alive_info: Dictionary = dish.bup_info(bup_id) if bup_id >= 0 else {}

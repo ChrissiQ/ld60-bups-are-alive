@@ -5,7 +5,7 @@ extends SceneTree
 ## held 1,800 s with at least 15 bups, upkeep x3 from experiment 2, nutrient tools unlocked from experiment 2.
 
 
-class StubDish extends Dish:
+class StubDish extends DishView:
 	var pop := 0
 	var fraction := 0.0
 
@@ -50,7 +50,7 @@ func _run() -> void:
 	# After experiment 1.
 	TestUtil.check(t.tools_unlocked(), "tools unlock at index 1")
 	t.apply_costs(plain)
-	TestUtil.check(plain.upkeep_factor == Dish.GOAL_UPKEEP_FACTOR and Dish.GOAL_UPKEEP_FACTOR == 3.0, "index 1 sets the game's upkeep x3")
+	TestUtil.check(plain.upkeep_factor == DishView.GOAL_UPKEEP_FACTOR and DishView.GOAL_UPKEEP_FACTOR == 3.0, "index 1 sets the game's upkeep x3")
 
 	# Experiment 2.
 	d.pop = 100

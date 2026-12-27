@@ -6,7 +6,7 @@ extends SceneTree
 ##
 ## Expected values [derived unless marked]:
 ## F  The bound: over 100 frames at x10,000, zoomed in to 2 px a µm, the followed bup is drawn within 2 px of the stage's middle
-##    in every frame. StageInput.follow_selected puts the camera on Dish.bup_world_pos, which is where the frame draws the bup
+##    in every frame. StageInput.follow_selected puts the camera on DishView.bup_world_pos, which is where the frame draws the bup
 ##    (PayloadInfo.places and places_before at DishDrawing.share: the sim thread looks up the bups the dish asks after as it publishes, and
 ##    Main gives the view the frame's payload before it moves the camera), so the two differ by float rounding only: well under 0.01 px
 ##    [derived]. A frame drawn from a
@@ -35,7 +35,7 @@ func _run() -> void:
 		TestUtil.finish(self, "OK parity_follow_test")
 		return
 	await g.wait_until(func() -> bool: return main.dish != null)
-	var dish: Dish = main.dish
+	var dish: DishView = main.dish
 	await g.wait_shown(dish)
 	await g.wait_picture(dish)
 	await g.settle()
@@ -79,7 +79,7 @@ func _run() -> void:
 ## Where bup `id` is drawn this frame (dish-local): the share of the way the frame draws at (DishDrawing.share) from its place before to its
 ## place in the payload the dish's view drew, both read from what the view holds (the shared textures, or the bytes handed over); null when
 ## it is not there.
-func _drawn_at(dish: Dish, id: int) -> Variant:
+func _drawn_at(dish: DishView, id: int) -> Variant:
 	var view := dish.drawing.view
 	if view == null:
 		return null

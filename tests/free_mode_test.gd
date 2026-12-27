@@ -9,8 +9,8 @@ const SCRATCH := "user://free_mode_test_save.json"  ## the free-mode screen's sa
 var fake: FakeWorld
 
 
-func _make_dish() -> Dish:
-	var d := Dish.new()
+func _make_dish() -> DishView:
+	var d := DishView.new()
 	root.add_child(d)
 	d.position = Vector2(500, 400)
 	d.set_seed(5)
@@ -143,15 +143,15 @@ func _initialize() -> void:
 	TestUtil.check(d.drop_nutrients(click, 1) and d.drop_nutrients(click, 30), "a drop inside the dish is accepted")
 	var drops := _edits(WorldEdit.Kind.DROP)
 	TestUtil.check(drops.size() == before + 2 and is_equal_approx(drops[-2].amount, 1.0 * Medium.NUTRIENT_ENERGY) and is_equal_approx(drops[-1].amount, 30.0 * Medium.NUTRIENT_ENERGY) and drops[-1].position.is_equal_approx(click - d.global_position), "one unit and a dose of 30 are asked of the world at the place clicked")
-	TestUtil.check(Dish.scatter_radius(1) == 0.0, "no spread for one")
-	TestUtil.check(Dish.scatter_radius(10) < Dish.scatter_radius(40), "a bigger dose spreads wider")
+	TestUtil.check(DishView.scatter_radius(1) == 0.0, "no spread for one")
+	TestUtil.check(DishView.scatter_radius(10) < DishView.scatter_radius(40), "a bigger dose spreads wider")
 	TestUtil.check(not d.drop_nutrients(d.global_position + Vector2(d.radius + 50.0, 0.0), 5) and _edits(WorldEdit.Kind.DROP).size() == before + 2, "a drop outside the dish asks for nothing")
 	TestUtil.check(d.nutrients_placed == 31, "the counter adds what was dropped, got %d" % d.nutrients_placed)
 	d.strike(TestUtil.small_start())
 	TestUtil.check(d.nutrients_placed == 0, "a new dish resets the counter")
 
 	# --- The crowd limit grows with the radius; the nutrient detail and the medium go to the world with the dish.
-	TestUtil.check(Dish.cap_for(150.0) == StartConditions.MAX_SQUARES and Dish.cap_for(300.0) == StartConditions.MAX_SQUARES and Dish.cap_for(1200.0) == 1200 and Dish.cap_for(6000.0) == 6000, "the crowd limit grows with the radius")
+	TestUtil.check(DishView.cap_for(150.0) == StartConditions.MAX_SQUARES and DishView.cap_for(300.0) == StartConditions.MAX_SQUARES and DishView.cap_for(1200.0) == 1200 and DishView.cap_for(6000.0) == 6000, "the crowd limit grows with the radius")
 	var fine_start := StartConditions.new()
 	fine_start.nutrient_resolution = 200
 	d.strike(fine_start)
@@ -481,8 +481,8 @@ func _initialize() -> void:
 	d.place_source(spot, 2.0)
 	await _settle()
 	TestUtil.check(d.sources.size() == 1 and d.source_at(spot) == d.sources[0], "source_at finds the source under a point")
-	TestUtil.check(d.source_at(spot + Vector2(Dish.SOURCE_PICK_RADIUS + 2.0, 0.0)) == null, "just outside the pick radius finds none")
-	TestUtil.check(d.source_at(spot + Vector2(Dish.SOURCE_PICK_RADIUS + 2.0, 0.0), 4.0) == d.sources[0], "slack widens a source's target")
+	TestUtil.check(d.source_at(spot + Vector2(DishView.SOURCE_PICK_RADIUS + 2.0, 0.0)) == null, "just outside the pick radius finds none")
+	TestUtil.check(d.source_at(spot + Vector2(DishView.SOURCE_PICK_RADIUS + 2.0, 0.0), 4.0) == d.sources[0], "slack widens a source's target")
 	d.select_at(spot)
 	TestUtil.check(d.selected.source == d.sources[0] and d.selected.bup == -1, "select_at selects the source")
 	d.select_at(d.global_position + Vector2(-200, 200))
@@ -687,8 +687,8 @@ func _initialize() -> void:
 	rt.queue_free()
 
 	# --- The selection ring is a fixed 12 px, and only grows when its subject is over half its diameter.
-	TestUtil.check(Dish.ring_radius_pixels(1.0) == 12.0 and Dish.ring_radius_pixels(6.0) == 12.0, "the ring keeps its size for a subject up to half its diameter")
-	TestUtil.check(is_equal_approx(Dish.ring_radius_pixels(8.0), 32.0) and is_equal_approx(Dish.ring_radius_pixels(32.0), 128.0), "...and above that grows to keep the subject a quarter of it (8 px -> 32, 32 px -> 128)")
+	TestUtil.check(DishView.ring_radius_pixels(1.0) == 12.0 and DishView.ring_radius_pixels(6.0) == 12.0, "the ring keeps its size for a subject up to half its diameter")
+	TestUtil.check(is_equal_approx(DishView.ring_radius_pixels(8.0), 32.0) and is_equal_approx(DishView.ring_radius_pixels(32.0), 128.0), "...and above that grows to keep the subject a quarter of it (8 px -> 32, 32 px -> 128)")
 
 	# --- Free mode scene: no goals, no saving, uses start conditions, same sim.
 	fake = TestUtil.use_fake_world(self)

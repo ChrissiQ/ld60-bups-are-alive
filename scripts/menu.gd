@@ -1,7 +1,7 @@
 extends Control
 ## Title screen. A live dish of bups multiplies quietly behind the buttons.
 
-@onready var dish: Dish = $Dish
+@onready var dish: DishView = $Dish
 var _still: StillBups  ## the founders as a still picture, when the world has no device
 @onready var title: Label = $Center/Column/Title
 @onready var button_scroll: ScrollContainer = $Center/Column/Scroll  ## the buttons scroll when they are taller than what is left under the title and the tagline

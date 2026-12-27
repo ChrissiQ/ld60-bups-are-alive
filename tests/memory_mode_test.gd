@@ -64,7 +64,7 @@ func _limits_in_ranges() -> void:
 	var start := StartConditions.new()
 	start.bup_limit = 1500000
 	start.nutrient_resolution = 400
-	var d := Dish.new()
+	var d := DishView.new()
 	root.add_child(d)
 	var clamped := MemoryMode.within_limits(start)
 	TestUtil.check(clamped != start and clamped.nutrient_resolution == 200 and start.nutrient_resolution == 400, "a game's settings are held to the grid limit once, in a copy: the chosen start is not changed")

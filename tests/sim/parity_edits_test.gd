@@ -1,21 +1,21 @@
 extends SceneTree
 ## A dose of nutrient, the eraser, edits as the world's events and a resize (the field and the bups through a smaller dish and
-## back) on the real pool: a Dish node at ParityGame.PLACE (away from the origin) edited as the screen
+## back) on the real pool: a DishView node at ParityGame.PLACE (away from the origin) edited as the screen
 ## edits it, paused, the pool read before and after each edit (SimCore.gather). Needs a GPU (windowed).
 ##
 ## Expected values [derived unless marked]:
 ## A dish of 3 mm (100 squares of 60 µm; a cloud goes to the grid at half a grid square, 30 µm), 32 units/mm², 50 founders, paused throughout.
-## D1 A dose of 9 (Dish.drop_nutrients: 144 energy over Dish.scatter_radius(9) = 15 µm; variance max(15² / 4, 100) = 100, sigma 10 < 30)
+## D1 A dose of 9 (DishView.drop_nutrients: 144 energy over DishView.scatter_radius(9) = 15 µm; variance max(15² / 4, 100) = 100, sigma 10 < 30)
 ##    is one more cloud at the click's point exactly (dish-local (310, -220)), mass 144, variance 100; the nutrient's total rises by 144
 ##    within 1e-4 relative. The bups are unchanged word for word.
 ## D2 A dose of 400 (6,400 energy over 100 µm, sigma 50 >= 30) goes onto the squares in its disc, an equal share each: the total rises by
 ##    6,400 within 1e-4 relative, no new cloud, and the added nutrient's centroid lies within a cell (60 µm) of the click (-900, 400).
-## E  The eraser (Dish.erase_nutrient, brush 300 µm at the cell centre (330, -210), where D1's cloud lies 22.4 µm off): each inside cell
+## E  The eraser (DishView.erase_nutrient, brush 300 µm at the cell centre (330, -210), where D1's cloud lies 22.4 µm off): each inside cell
 ##    whose centre is within 300 µm keeps (1 - 0.9 (1 - d / 300)) of what it held (the centre cell 0.1 of it), and so does the cloud;
 ##    nothing else changes (each value within 1e-5 relative of that, in float32 against doubles); the total falls by the sum of what they
 ##    lost, within 1e-5 relative; the bups are unchanged word for word. erase_nutrient returns 0 (the simulation erases on its own thread:
 ##    "the total drops by the returned amount" cannot hold, so the drop is checked against the squares instead).
-## R  A dish of 1250 µm (100 squares of 25 µm) with 300 founders spread over 0.9 of it, paused. Shrunk to 1000 µm (Dish.resize_to; 80 squares of
+## R  A dish of 1250 µm (100 squares of 25 µm) with 300 founders spread over 0.9 of it, paused. Shrunk to 1000 µm (DishView.resize_to; 80 squares of
 ##    25 µm, the old grid's squares on the new one's centres): every cell inside the new rim holds the old cell's value there exactly (a
 ##    bilinear read at a cell centre; no rescale when shrinking), the bups past 1000 µm go (as many as the records say lie past it) and die
 ##    in the family tree, every other bup keeps its record word for word, or (a bup straddling the rim) is moved in to the rim less half its
@@ -45,7 +45,7 @@ func _run() -> void:
 	start.nutrient_density = 32.0
 	start.feed_density = 0.0
 	start.bloom_density = 0.0
-	var dish: Dish = await g.strike(start, 3)
+	var dish: DishView = await g.strike(start, 3)
 	g.look_at(dish, 0.2)
 	var before: DishBlob = await g.gather(dish)
 	var spot := Vector2(310.0, -220.0)
@@ -82,7 +82,7 @@ func _run() -> void:
 	TestUtil.finish(self, "OK parity_edits_test")
 
 
-func _erase(dish: Dish, before: DishBlob) -> void:
+func _erase(dish: DishView, before: DishBlob) -> void:
 	var gs := ParityGame.grid_of(before)
 	var n := int(gs.x)
 	var sp := gs.y
@@ -130,7 +130,7 @@ func _resize() -> void:
 	spec.seed = 21
 	spec.nutrient_density = 32.0
 	spec.founders = Scenario.small(300, 1250.0).seed(21).founder_records(2)
-	var dish: Dish = await g.add(spec)
+	var dish: DishView = await g.add(spec)
 	await g.settle()
 	var big: DishBlob = await g.gather(dish)
 	dish.resize_to(1000.0)

@@ -16,7 +16,7 @@ extends SceneTree
 
 var g: ParityGame
 var times: Array = []  ## every sample time of the dish the snapshots carried, in order
-var dish: Dish
+var dish: DishView
 
 
 func _initialize() -> void:

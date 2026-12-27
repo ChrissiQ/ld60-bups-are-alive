@@ -40,7 +40,7 @@ extends SceneTree
 ##    textures are written again (an index is used for two publishes); the snapshots' husk_view is dish 0's with 300 transforms, and its
 ##    version rises with each read as the view goes to another dish and back; asked
 ##    after a husk's place, the answer finds it (50 energy); a source placed at 6 a minute: its copy's `emitted` plus 6 / 60 x the world
-##    time since the copy's `time` is the world's own count to 1e-6 relative (Dish.source_details' rule), which is past 10 units after about
+##    time since the copy's `time` is the world's own count to 1e-6 relative (DishView.source_details' rule), which is past 10 units after about
 ##    144 s at x60 (14.4).
 ## N  Through SimThread with a LineageStore: dish 1, pipettes to 2 and 3; all three trashed: the store keeps no record, claim or tombstone;
 ##    (T is the world's time at the first begin_game, Ts its time at the save, T2 its time at the thaw.)
@@ -232,7 +232,7 @@ func _drop() -> void:
 	var spot := Vector2(310.0, -220.0)
 	var probe_q := PackedFloat32Array([spot.x, spot.y, 20.0, 50.0])
 	var read_before := core.probe(row, probe_q)
-	core.queue_edit(row, WorldEdit.drop(spot, 144.0, Dish.scatter_radius(9)))
+	core.queue_edit(row, WorldEdit.drop(spot, 144.0, DishView.scatter_radius(9)))
 	core.run(0, 20.0)
 	var clouds: PackedFloat32Array = core._slots_of(row)[0]
 	var found := false

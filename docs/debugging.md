@@ -33,7 +33,7 @@ For each frame it records:
 
 - the frame's length (between the ends of two process steps);
 - its main-thread process time (`process_frame` to the last node's `_process`);
-- its parts: the world's poll, the game screen's own `_process`, the rest after it, and the family-tree look-ups `Dish.has_record` made in the frame;
+- its parts: the world's poll, the game screen's own `_process`, the rest after it, and the family-tree look-ups `DishView.has_record` made in the frame;
 - flags: the pointer over the stage or the dish, a hover card, a selection, a new simulation picture.
 
 For each iteration the newest timings report, it records `iteration_ms`, `sync_ms`, `submit_ms_most` and `step_cost_ms`.

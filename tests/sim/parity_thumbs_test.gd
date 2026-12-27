@@ -1,7 +1,7 @@
 extends SceneTree
 ## The windowed part of the thumbnails' atlas the world publishes for the dish strip, on the real pool: a dish of bups in the
-## main view and a bare dish parked (Dish.park, as Main parks every dish out of the view), the main view's dish asking for thumbnails as the
-## screen asks while the strip shows (Dish.want_thumbnails), and the atlas taken each frame as the strip takes it (a ThumbAtlas ticked, its
+## main view and a bare dish parked (DishView.park, as Main parks every dish out of the view), the main view's dish asking for thumbnails as the
+## screen asks while the strip shows (DishView.want_thumbnails), and the atlas taken each frame as the strip takes it (a ThumbAtlas ticked, its
 ## texture drawn from: it tells the world which atlas it used); the atlas read on the sim thread (SimCore's THUMBS, what its publish copies
 ## into the shared texture). Windowed only.
 ##
@@ -35,13 +35,13 @@ func _run() -> void:
 	spec.bup_limit = 20000
 	spec.seed = 4
 	spec.founders = Scenario.small(2000, 10000.0).seed(4).founder_records(1)
-	var full: Dish = await g.add(spec)
+	var full: DishView = await g.add(spec)
 	var bare_spec := DishSpec.new()
 	bare_spec.number = 2
 	bare_spec.radius = 10000.0
 	bare_spec.bup_limit = 1000
 	bare_spec.seed = 5
-	var bare: Dish = await g.add(bare_spec)
+	var bare: DishView = await g.add(bare_spec)
 	bare.park()
 	g.look_at(full, 0.03)
 	full.want_thumbnails = true

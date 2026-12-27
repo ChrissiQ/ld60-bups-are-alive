@@ -58,7 +58,7 @@ extends SceneTree
 ##   the 100 grids: 11.6 ms [derived]): the 100 dishes' own passes, not derived here.
 ##   The 1,000-dish interface is tests/sim/interface_gate.gd (the game screen on the real pool: this script has none), whose bounds are the
 ##   static `gate_interface` here.
-## - The pipette on a dish of 1,000,000 bups, through WorldClient as Dish.pipette sends it, the world running at x10,000 (the
+## - The pipette on a dish of 1,000,000 bups, through WorldClient as DishView.pipette sends it, the world running at x10,000 (the
 ##   filled dish: 1,000,000 bups, 90 mm, limit 1,000,000), a circle of 20 mm at the middle. Expected:
 ##   the main thread's part of the call (WorldClient.pipette: a command queued) < 1 ms [derived: no read, no wait]; no frame of the wait
 ##   longer than 3 display frames [derived: the main thread only polls]; no whole-dish readback and no lineage export or import [derived,
@@ -68,7 +68,7 @@ extends SceneTree
 ##   retarget is done at once, one pipette pass; the result worker answers after the iteration it holds, without waiting for the family
 ##   tree, and the main thread sees the reply at its next frame: <= the longest iteration seen + its rest + the pass + a display frame]. The
 ##   bound of T_ITER + sync is a placeholder (Governor.T_ITER_MS is a target for an iteration's steps, not a bound on one: a 1M
-##   step alone is longer) and is printed beside it. The screen's side of the reply (a Dish adopting the receiver, as Main._finish_pipette does, and drawing it: its MultiMesh made for
+##   step alone is longer) and is printed beside it. The screen's side of the reply (a DishView adopting the receiver, as Main._finish_pipette does, and drawing it: its MultiMesh made for
 ##   twice the payload's count, at most the limit's): adopt < one display frame and no frame of the 20 after it over 3 display frames
 ##   [derived: adopt only sets fields and sends commands; the drawing makes its instance buffer once, for the moved bups, and its view
 ##   (ViewRenderer) from kernel text the first view of the run took].
@@ -300,7 +300,7 @@ static func filled_records(n: int, radius: float, number: int, seed_value: int) 
 		all[o + GpuLayout.R_Y] = at.y
 		all[o + GpuLayout.R_DX] = dir.x
 		all[o + GpuLayout.R_DY] = dir.y
-		all[o + GpuLayout.R_ENERGY] = Dish.FOUNDER_ENERGY * rng.randf()
+		all[o + GpuLayout.R_ENERGY] = DishView.FOUNDER_ENERGY * rng.randf()
 		all[o + GpuLayout.R_MASS] = born * (1.0 + rng.randf())
 	var out := all.to_byte_array()
 	for i in n:
@@ -720,7 +720,7 @@ func _row_55() -> void:
 	var bound := most_iteration + most_rest + own_pass + DISPLAY_FRAME_MS
 	print("PIPETTE1M [measured] 1M dish at x10,000: %d bups moved; the call %d us on the main thread; reply after %.1f ms (%d iterations ended meanwhile; the longest iteration seen %.2f ms, rest %.2f ms; its retarget pass %.2f ms; last sync %.2f ms); the worst frame of the wait %.1f ms; a new dish's grid (DishGrid.make, 100 grid squares, on this thread: made ahead, so not waited for) %.1f ms median of 3; a second pipette's pass alone (SimCore.pipette with its grid made, %d bups) %.1f ms" % [moved, call_us, reply_ms, iterations, most_iteration, most_rest, own_pass, t.sync_ms, worst_ms, grid_ms[1], timed.value()[1], pass_ms])
 	TestUtil.show(moved > 0 and call_us < 1000 and worst_ms <= 3.0 * DISPLAY_FRAME_MS, "1M pipette: the pipette of a 1M dish moved %d bups; the main thread's call %d us (< 1 ms), no frame of the wait over 3 display frames (worst %.1f ms)" % [moved, call_us, worst_ms])
-	print("PIPETTE1M [measured] the screen's side of the reply: Dish.adopt of the receiver (the source's 1M limit) %.2f ms; the worst of the 20 frames after it, the receiver drawn in the main view (its picture made for its count), %.1f ms; Main's own part (_finish_pipette: the strip, the dish set) not measured here" % [adopt[0], adopt[1]])
+	print("PIPETTE1M [measured] the screen's side of the reply: DishView.adopt of the receiver (the source's 1M limit) %.2f ms; the worst of the 20 frames after it, the receiver drawn in the main view (its picture made for its count), %.1f ms; Main's own part (_finish_pipette: the strip, the dish set) not measured here" % [adopt[0], adopt[1]])
 	TestUtil.show(adopt[0] < DISPLAY_FRAME_MS and adopt[1] <= 3.0 * DISPLAY_FRAME_MS, "1M pipette: taking the reply stalls no frame (adopt %.2f ms, then the worst frame %.1f ms)" % [adopt[0], adopt[1]])
 	TestUtil.show(reply_ms <= bound, "1M pipette: the reply within one iteration of the command (<= the longest iteration %.1f + its rest %.1f + its pass %.1f + a display frame = %.1f ms [derived]): %.1f ms (T_ITER %.0f ms + sync %.1f = %.1f ms, the placeholder)" % [most_iteration, most_rest, own_pass, bound, reply_ms, Governor.T_ITER_MS, t.sync_ms, Governor.T_ITER_MS + t.sync_ms])
 
@@ -735,7 +735,7 @@ func _clear_holder() -> void:
 		await process_frame
 
 
-## The screen's side of a pipette's reply: Dish nodes for the source (out of the main view) and the receiver (adopted from the reply, in the
+## The screen's side of a pipette's reply: DishView nodes for the source (out of the main view) and the receiver (adopted from the reply, in the
 ## main view, as Main._finish_pipette makes it); [adopt's ms, the worst frame of the 20 after it in ms].
 func _adopted(w: WorldClient, row: int, spec: DishSpec, got: Variant, tell: Callable) -> Array:
 	if not (got is PipetteResult):
@@ -744,7 +744,7 @@ func _adopted(w: WorldClient, row: int, spec: DishSpec, got: Variant, tell: Call
 	_holder.add_child(camera)
 	camera.make_current()
 	camera.zoom = Vector2.ONE * (500.0 / spec.radius)
-	var source := Dish.new()
+	var source := DishView.new()
 	source.world = w
 	source.number = spec.number
 	source.radius = spec.radius
@@ -757,7 +757,7 @@ func _adopted(w: WorldClient, row: int, spec: DishSpec, got: Variant, tell: Call
 	ViewRenderer.new(PoolLimits.from_settings().frame_queue_size).release()  # (as in the game, where the source was drawn before: the first view takes the kernels' text, once a run)
 	await process_frame
 	tell.call()
-	var receiver := Dish.new()
+	var receiver := DishView.new()
 	receiver.world = w
 	_holder.add_child(receiver)
 	var a0 := Time.get_ticks_usec()

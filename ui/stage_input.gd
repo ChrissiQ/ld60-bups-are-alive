@@ -27,7 +27,7 @@ var camera: Camera2D
 var stage: Control
 var tool_options: ToolOptions
 var banner: Label  ## the stage's banner, which sits at the top of the stage over the dish's frame
-var dish: Dish  ## the dish in the main view
+var dish: DishView  ## the dish in the main view
 var tool := Toolbar.Tool.SELECT  ## the selected tool (the screen sets it)
 var blocked := Callable()  ## () -> bool, the screen's: something modal is up (a dialog, the menu, a hold that takes the screen's input), so nothing under it is hovered or previewed
 var following_id := -1  ## the bup the camera is keeping in the middle of the view, or -1
@@ -223,7 +223,7 @@ func paint_spacing() -> float:
 		Toolbar.Tool.ERASE:
 			width = tool_options.brush_radius()
 		Toolbar.Tool.NUTRIENT:
-			width = Dish.scatter_radius(tool_options.nutrient_count())
+			width = DishView.scatter_radius(tool_options.nutrient_count())
 		Toolbar.Tool.PLANKTON:
 			width = Plankton.PATCH_RADIUS
 	return maxf(width, PAINT_MIN_PIXELS / camera.zoom.x)
@@ -286,7 +286,7 @@ func _selected_world_pos() -> Variant:
 		return dish.selected.source.pos
 	if dish.selected.plankton != null:
 		return dish.global_position + dish.selected.plankton.pos
-	if dish.selected.husk != Dish.NO_HUSK:
+	if dish.selected.husk != DishView.NO_HUSK:
 		return dish.global_position + dish.selected.husk
 	return null
 
@@ -316,15 +316,15 @@ func update_pointer() -> void:
 			hover_at(world)
 		Toolbar.Tool.NUTRIENT:
 			if dish.can_place_at(world):  # no ring where a click would do nothing
-				dish.set_place_preview(world, Dish.scatter_radius(tool_options.nutrient_count()))
+				dish.set_place_preview(world, DishView.scatter_radius(tool_options.nutrient_count()))
 		Toolbar.Tool.SOURCE:
 			if dish.can_place_at(world):
-				dish.set_place_preview(world, dish.source_draw_radius(), Dish.Preview.MARKER)  # a ring like a selection's: same size at any zoom
+				dish.set_place_preview(world, dish.source_draw_radius(), DishView.Preview.MARKER)  # a ring like a selection's: same size at any zoom
 		Toolbar.Tool.PLANKTON:
 			if dish.can_place_at(world):
-				dish.set_place_preview(world, dish.plankton_draw_radius(), Dish.Preview.MARKER)
+				dish.set_place_preview(world, dish.plankton_draw_radius(), DishView.Preview.MARKER)
 		Toolbar.Tool.ERASE:
-			dish.set_place_preview(world, tool_options.brush_radius(), Dish.Preview.ERASE)
+			dish.set_place_preview(world, tool_options.brush_radius(), DishView.Preview.ERASE)
 		Toolbar.Tool.PIPETTE:
 			dish.set_place_preview(world, tool_options.pipette_radius())
 

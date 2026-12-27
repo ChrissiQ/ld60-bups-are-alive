@@ -70,7 +70,7 @@ func _title(out: String) -> void:
 	var t0 := Time.get_ticks_msec()
 	while Time.get_ticks_msec() - t0 < 3000:
 		await process_frame
-	var d: Dish = menu.dish
+	var d: DishView = menu.dish
 	print("PACK title backdrop: %d bups in the snapshot after %d ms, still picture %s" % [d.population(), Time.get_ticks_msec() - t0, str(menu._still != null and menu._still.visible)])
 	await _shot(out, "title")
 	await _leave(menu)
@@ -97,7 +97,7 @@ func _free_setup(out: String) -> void:
 	var setup: Node = load(Scenes.FREE_SETUP).instantiate()
 	root.add_child(setup)
 	await _frames(240)
-	var d: Dish = setup.dish
+	var d: DishView = setup.dish
 	var expected := int(round(d.bloom_per_day() * Plankton.MEAN_LIFE / 86400.0))
 	# The plankton go in after a pause in real time (FreeSetup.PLANKTON_SETTLE_SECONDS) and show from a later snapshot: a window that is
 	# not held to the display's rate runs many frames in that time, so wait for them by the clock, not by frames.
@@ -130,9 +130,9 @@ func _game_views(out: String) -> void:
 		var at: Vector2 = m.dish.global_position + Vector2.from_angle(a * TAU / 6.0 + 0.3) * 330.0
 		if m.dish.place_source(at, 2.0 + a):
 			placed += 1
-	m.dish.show_layer(Dish.Layer.SOURCES, true)
+	m.dish.show_layer(DishView.Layer.SOURCES, true)
 	await _frames(600)
-	print("PACK sources: %d placed, %d in the snapshot, layer shown %s, %d bups, %d plankton" % [placed, m.dish.sources.size(), str(m.dish.layer_shown(Dish.Layer.SOURCES)), m.dish.population(), m.dish.plankton.size()])
+	print("PACK sources: %d placed, %d in the snapshot, layer shown %s, %d bups, %d plankton" % [placed, m.dish.sources.size(), str(m.dish.layer_shown(DishView.Layer.SOURCES)), m.dish.population(), m.dish.plankton.size()])
 	await _shot(out, "sources")
 	var src: NutrientSource = m.dish.sources[0] if not m.dish.sources.is_empty() else null
 	if src != null:

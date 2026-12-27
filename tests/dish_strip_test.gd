@@ -103,14 +103,14 @@ func _run() -> void:
 		most = maxi(most, strip.tabs_made())
 	TestUtil.check(most <= MOST_TABS and most > 0, "at most %d tabs are made at any scroll position (%d)" % [MOST_TABS, most])
 	TestUtil.check(wrong == 0, "each tab made shows the dish its place stands for (%d wrong)" % wrong)
-	var far: Dish = m.dishes[700]
+	var far: DishView = m.dishes[700]
 	m.set_main_dish(far)
 	await process_frame
 	await process_frame
 	var lit := strip._tabs.filter(func(t: Button) -> bool: return t.button_pressed)
 	TestUtil.check(lit.size() == 1 and int(lit[0].get_meta(&"entry")) == 700, "dish 700 in view: its tab is scrolled into view and lit, and no other")
 	var other_tab: Button = strip._tabs[0] if int(strip._tabs[0].get_meta(&"entry")) != 700 else strip._tabs[1]
-	var other_dish: Dish = m.dishes[int(other_tab.get_meta(&"entry"))]
+	var other_dish: DishView = m.dishes[int(other_tab.get_meta(&"entry"))]
 	other_tab.pressed.emit()
 	await process_frame
 	TestUtil.check(m.dish == other_dish, "a click on a made tab brings its dish into view")

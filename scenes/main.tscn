@@ -3,7 +3,7 @@
 [ext_resource type="Script" uid="uid://bwiph5otaglgj" path="res://scripts/main.gd" id="1"]
 [ext_resource type="PackedScene" path="res://ui/genome_ribbon.tscn" id="genome_ribbon"]
 [ext_resource type="Script" path="res://ui/bup_gauges.gd" id="bup_gauges"]
-[ext_resource type="Script" uid="uid://fg5kxl7qvimr" path="res://scripts/dish.gd" id="2"]
+[ext_resource type="Script" uid="uid://fg5kxl7qvimr" path="res://scripts/dish_view.gd" id="2"]
 [ext_resource type="Script" uid="uid://cuvljn38b57td" path="res://ui/graph.gd" id="3"]
 [ext_resource type="Script" path="res://ui/toolbar.gd" id="4"]
 [ext_resource type="Texture2D" path="res://icons/menu.svg" id="menu_icon"]

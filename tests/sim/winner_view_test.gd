@@ -1,6 +1,6 @@
 extends SceneTree
 ## The winner view as the game draws it (DishDrawing turns ViewRenderer's density mode on; the picture is a sprite under the capsules).
-## A bare Dish on the screen over the real world, paused, 3 mm across (1,500 um radius: 150 texels at 0.1 px/um, inside the picture's half height), 100 founders in four colours, the camera at 0.1 px/um: every bup is
+## A bare DishView on the screen over the real world, paused, 3 mm across (1,500 um radius: 150 texels at 0.1 px/um, inside the picture's half height), 100 founders in four colours, the camera at 0.1 px/um: every bup is
 ## far under its least footprint (Bup.MIN_VISIBLE_LENGTH_PX = 2 px; a founder is 2 to 4 um = 0.2 to 0.4 px), so every bup is in the picture
 ## and none is a capsule. Windowed only.
 ##
@@ -30,13 +30,13 @@ func _initialize() -> void:
 	_run()
 
 
-func _pump(d: Dish, frames: int) -> void:
+func _pump(d: DishView, frames: int) -> void:
 	for i in frames:
 		d.world.set_time(1.0, true, 1.0 / 60.0)
 		await process_frame
 
 
-func _picture(d: Dish) -> Image:
+func _picture(d: DishView) -> Image:
 	var v: ViewRenderer = d.drawing.view
 	var size := v.density_size()
 	var out: Array = [PackedByteArray()]
@@ -62,7 +62,7 @@ func _run() -> void:
 	start.founders = []
 	for i in BUPS:
 		start.founders.append({"color": COLORS[i % COLORS.size()]})
-	var d := Dish.new()
+	var d := DishView.new()
 	root.add_child(d)
 	var camera := Camera2D.new()
 	camera.zoom = Vector2.ONE * 0.1
@@ -102,10 +102,10 @@ func _run() -> void:
 	var hi := 1.05 * 1.785 * n
 	TestUtil.show(alpha_sum >= lo and alpha_sum <= hi, "A summed alpha %.1f for %d bups (want %.1f to %.1f)" % [alpha_sum, n, lo, hi])
 	TestUtil.show(seen.size() <= COLORS.size(), "C %d colours among the lit texels (want at most %d)" % [seen.size(), COLORS.size()])
-	d.show_layer(Dish.Layer.BUPS, false)
+	d.show_layer(DishView.Layer.BUPS, false)
 	await _pump(d, 5)
 	var hidden: bool = not d.drawing.density_sprite.visible
-	d.show_layer(Dish.Layer.BUPS, true)
+	d.show_layer(DishView.Layer.BUPS, true)
 	await _pump(d, 30)
 	TestUtil.show(hidden and d.drawing.density_sprite.visible, "H the Bups layer hidden hides the picture (%s) and shown brings it back (%s)" % [hidden, d.drawing.density_sprite.visible])
 	var made: Dictionary = v._den_made

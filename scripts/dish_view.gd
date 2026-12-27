@@ -1,4 +1,4 @@
-class_name Dish
+class_name DishView
 extends Node2D
 ## The petri dish on the screen. Its bups, nutrient, clouds, husks, plankton and sources run in the simulation's pooled world (SimService's
 ## WorldClient: a dish of it under `handle`); this node is the dish's face: it asks for the dish (`strike`, `load_blob`), sends the player's
@@ -530,7 +530,7 @@ func pipette(world_pos: Vector2, disc_radius: float) -> SimReply:
 ## Takes a dish the simulation already made (a pipette's new dish, named `new_handle` and numbered `new_number`) as this node's, with the settings of
 ## `like` (the dish it was made like). They are sent once, whole: one at a time, the first sends would hold values this node had before, and a
 ## bloom sent as off and then on starts its clock again.
-func adopt(new_handle: int, new_number: int, like: Dish) -> void:
+func adopt(new_handle: int, new_number: int, like: DishView) -> void:
 	_leave_world()
 	_reset_runtime_state()
 	number = new_number

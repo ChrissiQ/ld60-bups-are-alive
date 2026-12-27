@@ -50,7 +50,7 @@ static func use_fake_world(tree: SceneTree) -> FakeWorld:
 static func small_start() -> StartConditions:
 	var start := StartConditions.new()
 	start.radius = 300.0
-	start.bup_limit = Dish.cap_for(300.0)
+	start.bup_limit = DishView.cap_for(300.0)
 	start.stationary_phase = false  # (the tests that use this dish pin the model's other rules, among them that a bup with no energy dies at once)
 	return start
 
@@ -82,8 +82,8 @@ static func goal_game(tree: SceneTree, path: String, load_save := false) -> Node
 
 
 ## A dish struck with `start`, added to the tree first; `seed_value` seeds it when it is not negative.
-static func dish_from(tree: SceneTree, start: StartConditions, seed_value := -1) -> Dish:
-	var d := Dish.new()
+static func dish_from(tree: SceneTree, start: StartConditions, seed_value := -1) -> DishView:
+	var d := DishView.new()
 	tree.root.add_child(d)
 	if seed_value >= 0:
 		d.set_seed(seed_value)
@@ -92,12 +92,12 @@ static func dish_from(tree: SceneTree, start: StartConditions, seed_value := -1)
 
 
 ## Units of nutrient dissolved in the dish.
-static func units(dish: Dish) -> float:
+static func units(dish: DishView) -> float:
 	return dish.field.total() / Medium.NUTRIENT_ENERGY
 
 
 ## The nutrient in a dish as a density, in units per mm² (what the player chooses), from the total in the field.
-static func density(dish: Dish) -> float:
+static func density(dish: DishView) -> float:
 	return units(dish) / (PI * pow(dish.radius / StartConditions.UM_PER_MM, 2))
 
 

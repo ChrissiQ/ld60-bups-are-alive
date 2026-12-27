@@ -1,5 +1,5 @@
 extends SceneTree
-## A source's output on the real pool: a source placed with Dish.place_source in a bare dish (no bups, no nutrient, no
+## A source's output on the real pool: a source placed with DishView.place_source in a bare dish (no bups, no nutrient, no
 ## feed) at ParityGame.PLACE, the world run ten minutes, the pool read before and after (SimCore.gather) and the source's own count read
 ## from its DishWorld on the sim thread. Windowed only.
 ##
@@ -35,7 +35,7 @@ func _run() -> void:
 
 
 ## The source's [emitted units, energy its emitter keeps] from its DishWorld on the sim thread.
-func _count(d: Dish) -> Array:
+func _count(d: DishView) -> Array:
 	var handle := d.handle
 	var thread: Variant = g.world.backend.get("thread")
 	return await g.inspect(func(_core: SimCore, _rows: Dictionary) -> Array:
@@ -54,7 +54,7 @@ func _source(label: String, radius: float, number: int) -> void:
 	spec.bup_limit = 1000
 	spec.seed = number
 	spec.nutrient_density = 0.0
-	var d: Dish = await g.add(spec)
+	var d: DishView = await g.add(spec)
 	TestUtil.show(d.place_source(d.global_position + Vector2(500.0, 300.0), 6.0), "%s the source is placed" % label)
 	await g.settle()
 	var t0 := g.world.latest().sim_time

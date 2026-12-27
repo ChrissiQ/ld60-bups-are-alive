@@ -61,10 +61,10 @@ func _run() -> void:
 	chosen.nutrient_density = 40
 	var m: Node = TestUtil.game_screen(self, chosen)
 	await process_frame
-	var first: Dish = m.dish
+	var first: DishView = m.dish
 	TestUtil.check(m.dishes.size() == 1 and not m.dish_strip.visible, "one dish: no strip")
 	m.toolbar.set_paused(false)
-	var other: Dish = m.add_dish(chosen)
+	var other: DishView = m.add_dish(chosen)
 	TestUtil.check(m.dishes.size() == 2 and m.dish == first and m.dish_strip.visible and m.dish_strip.count() == 2, "a second dish joins the set and shows in the strip; the main view stays")
 	TestUtil.check(other.position == Vector2.ZERO and first.position == Vector2.ZERO, "every dish sits at the screen's origin (what is drawn is in the main dish's own coordinates)")
 	TestUtil.check(first.visible and not other.visible and other.is_parked() and not other.can_process() and other.drawing.bups_mesh == null, "only the dish in the main view is shown; the other is parked, does nothing a frame and has made nothing to draw")
@@ -98,7 +98,7 @@ func _run() -> void:
 	TestUtil.check(not views.is_empty() and int(views[-1].view.dish) == first.handle, "a dish back in view tells the world afresh what it shows (the last view asked is of it)")
 
 	# A dish that dies out: the game pauses on it and says so; resuming deletes it and goes to the dish before it.
-	var third: Dish = m.add_dish(chosen)
+	var third: DishView = m.add_dish(chosen)
 	await process_frame
 	TestUtil.check(m.dishes.size() == 3 and m.dish == first, "three dishes before one dies out")
 	var signals := [0]
@@ -143,9 +143,9 @@ func _run() -> void:
 	TestUtil.check(not m.holds.has(&"end") and not m.toolbar.resume_locked and m.dish.population() > 0 and m.dishes.size() == 1, "starting again begins the dish afresh")
 
 	# A dish that dies out while another is being looked at: afterwards the view goes back to what was being looked at, not to the dish before the dead one.
-	var base: Dish = m.dish
-	var dying: Dish = m.add_dish(chosen)
-	var watched: Dish = m.add_dish(chosen)
+	var base: DishView = m.dish
+	var dying: DishView = m.add_dish(chosen)
+	var watched: DishView = m.add_dish(chosen)
 	await process_frame
 	m.set_main_dish(watched)
 	m.toolbar.set_paused(false)
@@ -192,14 +192,14 @@ func _game_settings_once(fake: FakeWorld, chosen: StartConditions) -> void:
 	var m: Node = TestUtil.game_screen(self, chosen)
 	await process_frame
 	await process_frame
-	var first: Dish = m.dish
-	var other: Dish = m.add_dish(chosen)
+	var first: DishView = m.dish
+	var other: DishView = m.add_dish(chosen)
 	TestUtil.check(first.game_settings == m.game_settings and other.game_settings == m.game_settings, "every dish holds the game's settings, the same object (not a copy)")
 	m.game_settings.upkeep_factor = 2.5
 	TestUtil.check(is_equal_approx(fake._dishes[first.handle]["spec"].upkeep_factor, 2.5) == false and is_equal_approx(fake._dishes[other.handle]["spec"].upkeep_factor, 2.5) == false, "a game setting changed on its own object reaches no world until it is sent")
 	m._apply_costs()
 	TestUtil.check(is_equal_approx(fake._dishes[first.handle]["spec"].upkeep_factor, 2.5) and is_equal_approx(fake._dishes[other.handle]["spec"].upkeep_factor, 2.5), "the upkeep reaches every running dish's world (x%s and x%s)" % [fake._dishes[first.handle]["spec"].upkeep_factor, fake._dishes[other.handle]["spec"].upkeep_factor])
-	var later: Dish = m.add_dish(chosen)
+	var later: DishView = m.add_dish(chosen)
 	TestUtil.check(later.game_settings == m.game_settings and is_equal_approx(fake._dishes[later.handle]["spec"].upkeep_factor, 2.5), "a dish added later runs with the game's upkeep")
 	var shared := fake.calls.filter(func(c: SimCommand) -> bool: return c.get_property_list().any(func(p: Dictionary) -> bool:
 		var v: Variant = c.get(p["name"])
@@ -210,7 +210,7 @@ func _game_settings_once(fake: FakeWorld, chosen: StartConditions) -> void:
 
 
 ## The overlays among a dish's children.
-func _overlays(d: Dish) -> int:
+func _overlays(d: DishView) -> int:
 	return d.get_children().filter(func(c: Node) -> bool: return c is DishOverlay).size()
 
 
@@ -223,7 +223,7 @@ func _all_dishes_and_source(fake: FakeWorld) -> void:
 	await process_frame
 	var more := TestUtil.small_start()
 	more.bups = 300
-	var second: Dish = m.add_dish(more)
+	var second: DishView = m.add_dish(more)
 	fake.means[m.dish.handle] = 10.0
 	fake.means[second.handle] = 20.0
 	m.all_details.open = true
@@ -285,7 +285,7 @@ func _limit(fake: FakeWorld, chosen: StartConditions) -> void:
 	TestUtil.check(m.add_dish(chosen) == null and m.banner.text == Strings.t("banner.dish_numbers"), "a dish number past what an event holds is refused with its own banner (%s)" % m.banner.text)
 	m._next_dish_number = number_before
 	# A middle dish trashed: the next dish takes its number (the frozen dish's lower one stays held), and none of its bups has an id another has had.
-	var gone: Dish = m.dishes[6]
+	var gone: DishView = m.dishes[6]
 	var freed: int = m._dish_numbers[gone]
 	TestUtil.check(freed == frozen_label + 1, "(the dish after the frozen one is dish %d)" % freed)
 	var ids_before := {}
@@ -300,7 +300,7 @@ func _limit(fake: FakeWorld, chosen: StartConditions) -> void:
 	TestUtil.check(m._label_for(gone_world) == 0, "a bup moved to a trashed dish names no number (its number may go to another dish)")
 	TestUtil.check(PanelText.deceased({"born": 0.0, "died": 60.0, "divisions": 1, "moved_to": 0}, 1).contains("gone"), "a dead bup's panel says its dish is gone")
 	TestUtil.check(not m.card_actions.limit_row.visible, "with a number free the warning goes")
-	var again: Dish = m.add_dish(chosen)
+	var again: DishView = m.add_dish(chosen)
 	await process_frame
 	TestUtil.check(again != null and m._dish_numbers[again] == freed, "a dish added then takes the freed number %d, not the frozen dish's %d (%d)" % [freed, frozen_label, m._dish_numbers.get(again, -1)])
 	var clashes := 0
@@ -308,7 +308,7 @@ func _limit(fake: FakeWorld, chosen: StartConditions) -> void:
 		if ids_before.has(id):
 			clashes += 1
 	TestUtil.check(clashes == 0 and not fake.ids_in(again.handle).is_empty(), "no bup of it has an id a bup of the trashed dish (or any other) had (%d of %d)" % [clashes, fake.ids_in(again.handle).size()])
-	TestUtil.check(m.dishes.all(func(d: Dish) -> bool: return d == again or d.number != again.number), "its world number is its own (%d)" % again.number)
+	TestUtil.check(m.dishes.all(func(d: DishView) -> bool: return d == again or d.number != again.number), "its world number is its own (%d)" % again.number)
 	TestUtil.check(m._dish_numbers.values().all(func(n: int) -> bool: return n >= 1 and n <= m.MAX_DISHES), "no dish is shown by a number above %d" % m.MAX_DISHES)
 	m.thaw(m.freezer_shelf.entries[0])
 	for i in 3:
@@ -331,9 +331,9 @@ func _limit(fake: FakeWorld, chosen: StartConditions) -> void:
 
 ## The graph's times of a dish's samples, which the world takes at the multiples of DishHistory.INTERVAL of its own clock.
 func _graph_times() -> void:
-	var d := Dish.new()
-	var other := Dish.new()
-	for one: Dish in [d, other]:
+	var d := DishView.new()
+	var other := DishView.new()
+	for one: DishView in [d, other]:
 		one.history.begin(3661.0)
 		for t: float in [3720.4, 3840.2, 3960.9, 4080.3]:
 			one.history.record(t, FakeScenes.stats(10))
@@ -369,7 +369,7 @@ func _left_waiting(fake: FakeWorld, chosen: StartConditions) -> void:
 
 ## The pipette, its timer, and what follows.
 func _pipette(m: Node, fake: FakeWorld, chosen: StartConditions) -> void:
-	var first: Dish = m.dish
+	var first: DishView = m.dish
 	var handle: int = first.handle
 	fake.kill(handle)  # (and new bups at once: no snapshot sees the dish empty)
 	var at: Array = []
@@ -391,16 +391,16 @@ func _pipette(m: Node, fake: FakeWorld, chosen: StartConditions) -> void:
 	m.pipette(first.global_position + Vector2(18.0, 0.0), 30.0)
 	TestUtil.check(m.holds.stills_world() and m.dishes.size() == 1 and m.hud_layer.process_mode == Node.PROCESS_MODE_DISABLED and m.paused == was_paused, "the pipette's answer comes later: meanwhile the game waits quietly (the pause button as it was)")
 	TestUtil.check(fake.calls_of(SimCommand.Pipette).size() == 1 and fake.calls_of(SimCommand.Pipette)[0].centre == Vector2(18.0, 0.0), "the simulation is asked to move the bups within the circle (dish-local)")
-	var early: Dish = m.add_dish(chosen)  # (a dish added before the answer: it must not take the new dish's number)
+	var early: DishView = m.add_dish(chosen)  # (a dish added before the answer: it must not take the new dish's number)
 	await process_frame
 	TestUtil.check(fake.calls_of(SimCommand.SetTime)[-1].paused, "the world stands still while the pipette's answer is awaited")
 	await process_frame
-	var made: Dish = m.dish
+	var made: DishView = m.dish
 	var sent := fake.calls_of(SimCommand.SetParams).filter(func(c: SimCommand) -> bool: return c.dish == made.handle)
 	TestUtil.check(sent.size() == 1 and sent[0].spec.bloom_density == 0.25 and sent[0].spec.feed_density == 7.0 and sent[0].spec.bup_limit == first.bup_limit, "the new dish is sent its source's settings once, and never others (a bloom sent as off and on again would start anew): %d sent" % sent.size())
 	TestUtil.check(made.game_settings == m.game_settings, "the dish a pipette makes holds the game's settings, the same object (not a copy)")
 	TestUtil.check(made != first and made != early and m.dishes.size() == 3 and made.number == fake.store.info(child)["home"] and early.number != made.number and m._dish_numbers[early] != m._dish_numbers[made], "the pipette makes a dish of the world number the simulation answers, and the dish added meanwhile another, each shown by its own number (%d, %d)" % [m._dish_numbers.get(made, -1), m._dish_numbers.get(early, -1)])
-	var later: Dish = m.add_dish(chosen)
+	var later: DishView = m.add_dish(chosen)
 	TestUtil.check(later.number != early.number and later.number != made.number, "a dish added after the answer takes a number of its own (%d; %d, %d)" % [later.number, early.number, made.number])
 	m.trash_dish(later)
 	m.trash_dish(early)
@@ -432,10 +432,10 @@ func _pipette(m: Node, fake: FakeWorld, chosen: StartConditions) -> void:
 	m.camera.position = first.global_position + Vector2(-70.0, 15.0)
 	m.set_main_dish(made)
 	TestUtil.check(is_equal_approx(m.camera.zoom.x, 0.37) and m.camera.position.is_equal_approx(made.global_position + Vector2(40.0, -25.0)), "switching back to a dish returns to where and how close it was looked at (zoom %.2f, was %.2f)" % [m.camera.zoom.x, seen_from])
-	m.layers_panel.layer_toggled.emit(Dish.Layer.BUPS, false)
-	var third_dish: Dish = m.add_dish(chosen)
-	TestUtil.check(not first.layer_shown(Dish.Layer.BUPS) and not made.layer_shown(Dish.Layer.BUPS) and not third_dish.layer_shown(Dish.Layer.BUPS), "what is shown is one choice for every dish, new ones too")
-	m.layers_panel.layer_toggled.emit(Dish.Layer.BUPS, true)
+	m.layers_panel.layer_toggled.emit(DishView.Layer.BUPS, false)
+	var third_dish: DishView = m.add_dish(chosen)
+	TestUtil.check(not first.layer_shown(DishView.Layer.BUPS) and not made.layer_shown(DishView.Layer.BUPS) and not third_dish.layer_shown(DishView.Layer.BUPS), "what is shown is one choice for every dish, new ones too")
+	m.layers_panel.layer_toggled.emit(DishView.Layer.BUPS, true)
 	await process_frame
 	await process_frame
 	TestUtil.check(m.dish_strip.get_global_rect().position.y >= m.get_node("%TopBar").get_global_rect().position.y and m.get_node("%TopBar").get_global_rect().encloses(m.dish_strip.get_global_rect()), "the tabs of the dishes sit inside the top bar (%s in %s)" % [m.dish_strip.get_global_rect(), m.get_node("%TopBar").get_global_rect()])
@@ -474,7 +474,7 @@ func _pipette(m: Node, fake: FakeWorld, chosen: StartConditions) -> void:
 	m.pipette(first.global_position, 250.0)
 	for i in 2:
 		await process_frame
-	var again: Dish = m.dish
+	var again: DishView = m.dish
 	TestUtil.check(again != first and m.paused and m.holds.has(&"pipette") and m.old_dish_dialog.visible, "a pipette that moves bups holds the game until its question is answered")
 	m._answer_old_dish("keep")
 	TestUtil.check(m.dish == again and not m.holds.has(&"pipette") and not m.paused and not m.toolbar.resume_locked, "...and the answer resumes play (waiting %s, paused %s, locked %s)" % [m.holds.has(&"pipette"), m.paused, m.toolbar.resume_locked])
@@ -482,8 +482,8 @@ func _pipette(m: Node, fake: FakeWorld, chosen: StartConditions) -> void:
 	m.sim_speed = 1.0
 
 	# A size chosen for a dish goes to that dish, whichever is in view when it arrives.
-	var sized: Dish = m.dishes[0]
-	var viewed: Dish = m.dishes[1]
+	var sized: DishView = m.dishes[0]
+	var viewed: DishView = m.dishes[1]
 	m.set_main_dish(viewed)
 	var viewed_radius: float = viewed.radius
 	m._resize_dish(sized, 2000.0)
@@ -491,12 +491,12 @@ func _pipette(m: Node, fake: FakeWorld, chosen: StartConditions) -> void:
 	# A layer's key flips it with the layer buttons hidden (a shortcut does not reach a hidden button).
 	m.layers_panel.get_parent().get_parent().visible = false
 	var key := TestUtil.key_event(KeyBindings.key("layer_medium"))
-	var shown: bool = viewed.layer_shown(Dish.Layer.MEDIUM)
+	var shown: bool = viewed.layer_shown(DishView.Layer.MEDIUM)
 	m._on_key(key)
-	TestUtil.check(viewed.layer_shown(Dish.Layer.MEDIUM) == not shown, "a layer key works with its buttons hidden")
+	TestUtil.check(viewed.layer_shown(DishView.Layer.MEDIUM) == not shown, "a layer key works with its buttons hidden")
 	m._on_key(key)
 	m.layers_panel.get_parent().get_parent().visible = true
-	var followed: Dish = m.dish
+	var followed: DishView = m.dish
 	var followed_id: int = followed.bup_ids()[0]
 	followed.selected.bup = followed_id
 	for i in 3:

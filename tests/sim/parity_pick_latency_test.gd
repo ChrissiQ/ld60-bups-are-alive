@@ -1,6 +1,6 @@
 extends SceneTree
 ## The hover ring shows within 3 frames of the pointer stopping, on the real pool at x10,000: a 100,000-bup dish (the
-## goal-sized dish: 45 mm, filled at once) at ParityGame.PLACE, drawn by its Dish at the stage's fit, the pointer moved to a new place and
+## goal-sized dish: 45 mm, filled at once) at ParityGame.PLACE, drawn by its DishView at the stage's fit, the pointer moved to a new place and
 ## resting there, the select tool's hover asked every frame as Main asks it (StageInput.update_pointer: clear_hover, then hover_at, before
 ## the dish's own frame). Windowed only.
 ##
@@ -28,7 +28,7 @@ const BUPS := 100000
 const TRIALS := 50
 
 var g: ParityGame
-var dish: Dish
+var dish: DishView
 
 
 func _initialize() -> void:
@@ -62,7 +62,7 @@ func _run() -> void:
 	var frames_at := Engine.get_process_frames()
 	for t in TRIALS:
 		var at := dish.global_position + Vector2.from_angle(rng.randf() * TAU) * 0.5 * dish.radius * sqrt(rng.randf())
-		while last.is_finite() and at.distance_to(last) <= 10.0 * Dish.HOVER_CLICK_PIXELS * dish.pixel():
+		while last.is_finite() and at.distance_to(last) <= 10.0 * DishView.HOVER_CLICK_PIXELS * dish.pixel():
 			at = dish.global_position + Vector2.from_angle(rng.randf() * TAU) * 0.5 * dish.radius * sqrt(rng.randf())
 		last = at
 		var view := dish.drawing.view

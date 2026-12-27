@@ -1,7 +1,7 @@
 extends SceneTree
 ## Leaving a game for the menu: the game's dishes leave the world, and the menu's backdrop dish shows only its own bups. Windowed only.
 ##
-## Expected values [derived: a dish leaves the world when its node leaves the tree (Dish._exit_tree); the menu strikes one dish of
+## Expected values [derived: a dish leaves the world when its node leaves the tree (DishView._exit_tree); the menu strikes one dish of
 ## StartConditions.new() with `spread_founders` (4 founders, a pool block of 256 slots) under a handle of its own (a handle is never given out
 ## again), with the same world number 1; snapshots and pictures made before the dish was added are those of the game's dishes, so a dish must
 ## tell them from its own]:
@@ -63,7 +63,7 @@ func _run() -> void:
 		if main.dish.population() >= BIG:
 			break
 	var game: Dictionary = await _world_state()
-	var held: Array = main.dishes.map(func(d: Dish) -> int: return d.handle)
+	var held: Array = main.dishes.map(func(d: DishView) -> int: return d.handle)
 	held.sort()
 	TestUtil.show(held == game["rows"] and held.size() == DISHES and game["slots"] >= BIG, "G the game's world holds its %d dishes, under %s and %d slots" % [DISHES, game["rows"], game["slots"]])
 
@@ -72,14 +72,14 @@ func _run() -> void:
 	var bad_picture := 0
 	var shown_own := false
 	var seen_pictures := 0
-	var backdrop: Dish = null
+	var backdrop: DishView = null
 	for i in 600:
 		await _frame()
 		var menu := current_scene
 		if menu == null or menu.scene_file_path != Scenes.MENU:
 			continue
 		backdrop = menu.dish
-		var d: Dish = menu.dish
+		var d: DishView = menu.dish
 		var pop := d.population()
 		if pop != 0 and pop != FOUNDERS_BACKDROP:
 			foreign += 1
