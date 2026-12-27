@@ -39,16 +39,16 @@ func version() -> int:
 	return _info.version if _info != null else 0
 
 
-## Where dish `row`'s tile lies in the atlas shown (texels); an empty rect when the atlas has none for it.
-func region(row: int) -> Rect2:
-	if _info == null or not _info.tiles.has(row):
+## Where the tile of the dish of handle `dish` lies in the atlas shown (texels); an empty rect when the atlas has none for it.
+func region(dish: int) -> Rect2:
+	if _info == null or not _info.tiles.has(dish):
 		return Rect2()
-	return ViewRenderer.thumbnail_region(int(_info.tiles[row]))
+	return ViewRenderer.thumbnail_region(int(_info.tiles[dish]))
 
 
-## Dish `row`'s tile as an image (a copy of just that tile, read back once: a freeze keeps it), or null when there is none.
-func picture(row: int) -> Image:
-	var at := region(row)
+## That dish's tile as an image (a copy of just that tile, read back once: a freeze keeps it), or null when there is none.
+func picture(dish: int) -> Image:
+	var at := region(dish)
 	if at.size == Vector2.ZERO or _view == null:
 		return null
 	var source := _view.imported_texture("thumbs", _info.texture_index)

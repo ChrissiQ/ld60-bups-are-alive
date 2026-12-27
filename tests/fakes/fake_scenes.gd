@@ -42,16 +42,16 @@ static func dish_state(number: int, count: int, mean := 1.0) -> DishState:
 	return d
 
 
-## A snapshot of dishes in rows 0..n-1, numbered 1..n, each of `bups_per_dish` bups; the main-view row (0) has its first
+## A snapshot of dishes of handles 0..n-1, numbered 1..n, each of `bups_per_dish` bups; the main view's (0) has its first
 ## `tracked` bups' records as answers (ANSWER_BYTES each) and a payload.
 static func snapshot(dish_count: int, bups_per_dish: int, tracked := 2) -> Snapshot:
 	var snap := Snapshot.new()
 	snap.seq = 1
 	snap.sim_time = 60.0
 	snap.achieved_speed = 1.0
-	for row in dish_count:
-		snap.dishes[row] = dish_state(row + 1, bups_per_dish)
-		snap.history[row] = [{"time": 0.0, "stats": stats(bups_per_dish)}]
+	for dish in dish_count:
+		snap.dishes[dish] = dish_state(dish + 1, bups_per_dish)
+		snap.history[dish] = [{"time": 0.0, "stats": stats(bups_per_dish)}]
 	var recs := records(tracked)
 	var by_id := {}
 	for i in tracked:
@@ -67,8 +67,8 @@ static func snapshot(dish_count: int, bups_per_dish: int, tracked := 2) -> Snaps
 	snap.field_view.n = 100
 	snap.thumbs = ThumbsInfo.new()
 	snap.thumbs.texture_index = 0
-	for row in dish_count:
-		snap.thumbs.tiles[row] = row
+	for dish in dish_count:
+		snap.thumbs.tiles[dish] = dish
 	snap.totals = DishState.aggregate(snap.dishes)
 	snap.timing.iteration_ms = 25.0
 	snap.timing.steps = 1
