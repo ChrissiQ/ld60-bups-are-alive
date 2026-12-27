@@ -20,6 +20,7 @@ func _run() -> void:
 	_freezer()
 	_pipette()
 	_extinction()
+	_extinction_beside_others()
 	_goals_and_save()
 	TestUtil.finish(self, "OK game_test")
 
@@ -292,6 +293,43 @@ func _extinction() -> void:
 	TestUtil.check(is_equal_approx(g.began, g.world_time()) and back.handle >= 0 and not g.holds.has(&"end") and g.paused, "...its clock begins now, and free mode begins paused")
 	_play(g, 3)
 	TestUtil.check(back.population() > 0 and lasted.size() == 1, "...with bups in it")
+	g.leave()
+
+
+## A dish that is empty or dead while something else is under way.
+func _extinction_beside_others() -> void:
+	# A pipette that takes every bup of the only dish.
+	var g := _game()
+	var only := g.dishes[0]
+	fake.reply_frames = 4
+	g.play_at(100.0)
+	g.pipette(only, Vector2.ZERO, only.radius * 2.0)
+	var empty_seen := false
+	for i in 12:
+		_play(g, 1)
+		empty_seen = empty_seen or (not g.pipetting.is_empty() and only.is_empty())
+		if g.holds.has(&"end"):
+			break
+	TestUtil.check(empty_seen, "a pipette can leave the only dish empty before its answer comes")
+	TestUtil.check(not g.holds.has(&"end") and g.dishes.size() == 2 and g.old_dish == only and g.dishes[1].population() > 0, "...and the game goes on: the bups are in the new dish")
+	g.leave()
+
+	# A dead dish trashed, not resumed from.
+	g = _game()
+	var kept := g.dishes[0]
+	var dead := g.add_dish(TestUtil.small_start())
+	var retired: Array[Dish] = []
+	g.retiring.connect(func(d: Dish) -> void: retired.append(d))
+	_play(g, 2)
+	g.play_at(100.0)
+	fake.kill(dead.handle)
+	_play(g, 2)
+	TestUtil.check(g.extinct == [dead] and g.paused, "a dish that died out waits to be deleted")
+	g.trash(dead)
+	TestUtil.check(g.extinct.is_empty() and g.dishes == [kept], "...and waits no more once it is trashed")
+	g.set_paused(false)
+	g._retire_extinct()
+	TestUtil.check(retired.is_empty() and g.dishes == [kept] and not g.paused, "resuming then deletes nothing")
 	g.leave()
 
 
