@@ -810,8 +810,8 @@ func _update_hud() -> void:
 	if not game.free_mode:
 		_update_goal_card()
 	_fit_top_bar()
-	if dish.population() == 0:
-		return
+	if dish.population() == 0 and not dish.is_empty():
+		return  # (no snapshot has shown the dish yet; one that shows it with no bups is read like any other)
 	var about := "hud %s" % game.speed
 	if not readout.due(vitals, about) and not (top_bar_more_row.visible and readout.due(speed_readout, about)):
 		return  # (nothing below is worth working out: the text would not be shown yet; the speed in the second row keeps its own time)

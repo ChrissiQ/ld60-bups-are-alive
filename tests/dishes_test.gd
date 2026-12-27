@@ -23,6 +23,7 @@ extends SceneTree
 ##  - A dish that dies out (FakeWorld.kill) out of view: the game pauses on it with banner "DISH 2 EXTINCT", one `extinct`
 ##    signal however many snapshots say so; resuming sends one RemoveDish for it and deletes it; the view goes to the dish before it
 ##    (or back to the one being looked at); number 2 is not reused (not all 999 have been handed out).
+##    The top bar then reads no bups and the averages of an empty dish, not the figures the dish had; before a snapshot has shown a dish it shows none.
 ##  - The last dish dying out ends the game: the end dialog, and neither the pause button nor Space resumes; starting again strikes
 ##    a dish afresh (bups once a snapshot shows it).
 ##  - The pipette at (18, 0) with radius 30 over 10 bups at (4i, 0), 5 at (200 + i, 100), a parent at (300, 0) and its child
@@ -121,10 +122,19 @@ func _run() -> void:
 	TestUtil.check(removed.size() == 1 and removed[0].dish == other_handle and not fake.handles().has(other_handle), "...and takes it out of the world: one RemoveDish for it")
 	TestUtil.check(m.dish == first and m.banner.text == "" and not m.game.paused, "the view goes to the dish before it, the banner clears and play goes on")
 	TestUtil.check(m.dish_strip.count() == 2 and m.game.labels.values().has(3) and not m.game.labels.values().has(2), "its number is not shown, nor reused before every number has been handed out")
+	fake.means[first.handle] = 7.0
+	m.readout.forget(m.vitals)
+	for i in 3:
+		await process_frame
+	TestUtil.check(m.vitals.get_parsed_text().begins_with("40 /") and m.colony._rows["speed"].value_text == TraitRows.format("speed", 7.0), "the top bar shows the dish's bups and averages before it dies out (%s)" % m.vitals.get_parsed_text())
+	fake.means[first.handle] = 0.0
 	fake.kill(first.handle)
 	for i in 5:
 		await process_frame
 	TestUtil.check(m.game.paused and m.dish == first and m.banner.text == Strings.t(EXTINCT_BANNER, [1]), "the first dish dies out: it is shown")
+	m.readout.forget(m.vitals)
+	await process_frame
+	TestUtil.check(m.vitals.get_parsed_text().contains("0 bups") and not m.vitals.get_parsed_text().begins_with("40 /") and m.colony._rows["speed"].value_text == TraitRows.format("speed", 0.0), "the top bar shows no bups and no averages beside it, not the figures it had (%s)" % m.vitals.get_parsed_text())
 	m.toolbar.set_paused(false)
 	for i in 3:
 		await process_frame
