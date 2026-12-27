@@ -354,7 +354,6 @@ func _graph_times() -> void:
 		node.free()
 
 
-## The pipette, its timer, and what follows.
 ## The screen is left while a pipette's answer is awaited.
 func _left_waiting(fake: FakeWorld, chosen: StartConditions) -> void:
 	var m: Node = TestUtil.game_screen(self, chosen)
@@ -368,6 +367,7 @@ func _left_waiting(fake: FakeWorld, chosen: StartConditions) -> void:
 	TestUtil.check(fake.handles().is_empty() and WorldClient.shared().handles().is_empty(), "a game left while its pipette is awaited leaves no dish in the world (%s, %s)" % [fake.handles(), WorldClient.shared().handles()])
 
 
+## The pipette, its timer, and what follows.
 func _pipette(m: Node, fake: FakeWorld, chosen: StartConditions) -> void:
 	var first: Dish = m.dish
 	var handle: int = first.handle

@@ -255,7 +255,7 @@ func _exit_tree() -> void:
 		for entry: Dictionary in freezer_shelf.entries:
 			w.discard_frozen(int(entry["number"]))  # (ordered after a freeze still under way: its claims are let go of when they are made)
 		if not _pipette_pending.is_empty():
-			w.remove_dish((_pipette_pending["reply"] as SimReply).new_dish)  # (nothing to do if it was refused, or is when its turn comes: its source has left)
+			w.remove_dish((_pipette_pending["reply"] as SimReply).new_dish)  # (if it is not made yet this does nothing, and the simulation then refuses the pipette: its source has left)
 		if w.snapshot_changed.is_connected(_on_snapshot):
 			w.snapshot_changed.disconnect(_on_snapshot)
 	UserSettings.unlisten_tray(_apply_tray_order)
