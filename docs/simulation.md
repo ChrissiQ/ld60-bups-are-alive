@@ -104,6 +104,7 @@ The lineage worker applies the events in calls of at most `LineageWorker.APPLY_P
 
 The screen asks questions of the simulation (`WorldClient.ask`: shares, tracked bups, probes, husks). A dish's questions are answered at most every `SimThread.ANSWER_MSEC` (`_due_questions`), from the state after the iteration's steps.
 
+- A dish out of the main view asks nothing (`Dish.park` takes its questions back, and the dish in view asks again at once): only the screen of the dish in view reads the answers, and the sets below are few, so a parked dish asking would take the room of the dish in view.
 - Each dish whose questions need the card takes a set of the question buffers (`GpuLayout.ANSWER_SETS`; set 0 is the publish's tracked bups), in the order the dishes came into the world. A dish past the last set is answered in the next list.
 - The answer kernels bound their loops by what the card holds when they run, not by counts the host knew when it recorded them (`pool_track` reads the dish's segment from `DSTATE`).
 - The tracked bups' places become probe points on the card (`pool_track_points`), so the steering at each comes from the same list.

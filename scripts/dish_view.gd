@@ -82,12 +82,11 @@ func _notification(what: int) -> void:
 		drawing.build_children()
 
 
-## The dish leaves the main view: its node is hidden and does nothing a frame, the questions about what was picked are taken back (the
-## screen let go of the picks first), and the dish stops hearing each snapshot (`Dish.park`).
+## The dish leaves the main view: its node is hidden and does nothing a frame, and the dish stops hearing each snapshot and takes its questions
+## back (`Dish.park`).
 func park() -> void:
 	visible = false
 	process_mode = Node.PROCESS_MODE_DISABLED
-	_ask()
 	drawing.forget_view()  # (back in view, it tells the world afresh what it shows: the world has shown another dish meanwhile)
 	dish.park()
 

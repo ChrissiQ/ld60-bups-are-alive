@@ -114,11 +114,16 @@ func _init() -> void:
 
 
 ## The dish leaves the main view. It no longer hears each snapshot: its count and figures are read from the newest when asked, and whoever
-## holds the dishes hands it what it must not miss (`take_parked`), so a thousand parked dishes cost a snapshot nothing.
+## holds the dishes hands it what it must not miss (`take_parked`), so a thousand parked dishes cost a snapshot nothing. It takes back every
+## question (only the screen of the dish in view reads the answers, and a world answers few dishes at a time: a parked dish asking would
+## take the room of the one in view); the dish in view asks again at once (`ask`).
 func park() -> void:
 	_parked = true
 	if world != null and world.snapshot_changed.is_connected(_on_snapshot):
 		world.snapshot_changed.disconnect(_on_snapshot)
+	if _asked != null and handle >= 0:
+		_asked = DishQuestions.new()
+		_world().ask(handle, _asked)
 
 
 ## The dish comes into the main view: it hears every snapshot again (the newest at once).

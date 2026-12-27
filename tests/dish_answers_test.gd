@@ -12,6 +12,7 @@ extends SceneTree
 ##    off). A click where the hover rests picks it, and the next questions ask after (100.5, 50) within 0.01 µm. While that place has no
 ##    answer of its own the details stay what the hover's answer said; an answer there with none found makes them empty (it leaked away).
 ##    With the Husks layer hidden nothing is looked for.
+##  - A dish that is parked asks nothing (all five lists empty, in the one command that parks it) and asks what it asked before once it is in view.
 ##  - Questions: one ask is sent for a change of them and none while they stay the same; what is sent is a copy, down to a probe's figures; two sets are the same only when
 ##    all five of their lists are. A dish struck again in the same node asks again, though its questions are the ones it had.
 ##  - The husks' picture: a list of 3 transforms makes 3 instances drawn in a room of 1,024 (DishView.HUSK_MIN_CAPACITY) (the headless
@@ -91,6 +92,7 @@ func _run() -> void:
 	_serve(d, 1000.0, {})
 	_husks(d)
 	_asks(d)
+	_parked_asks(d)
 	_picture(d)
 	_probe(d)
 	_sources(d)
@@ -204,6 +206,25 @@ func _asks(d: DishView) -> void:
 		var same := a.same_as(b)
 		b.set(field, differ[field])
 		TestUtil.check(same and not a.same_as(b) and not b.same_as(a) and b.same_as(b.copy()), "questions that differ in %s are not the same" % field)
+
+
+## A dish out of the main view asks nothing (what only the screen reads: its probed point, its picks, its husks, the shares a goal watches), so the
+## simulation's room for answers is the dish in view's; back in view it asks the same again.
+func _parked_asks(d: DishView) -> void:
+	d.dish.nutrient_reading(Vector2(5.0, 5.0))
+	d.dish.fraction_with_gene_at_least("speed", 30.0)
+	d._process(0.0)
+	var asked: DishQuestions = (_b.last(SimCommand.Ask) as SimCommand.Ask).questions
+	TestUtil.check(not asked.probes.is_empty() and not asked.fractions.is_empty(), "a dish in view asks about a probed point and a share (%s)" % [asked.probes])
+	var count := _b.sent.filter(func(c: SimCommand) -> bool: return c is SimCommand.Ask).size()
+	d.park()
+	var last := _b.last(SimCommand.Ask) as SimCommand.Ask
+	var nothing := DishQuestions.new()
+	TestUtil.check(last.dish == d.dish.handle and last.questions.same_as(nothing) and _b.sent.filter(func(c: SimCommand) -> bool: return c is SimCommand.Ask).size() == count + 1, "a dish that is parked takes every question back, in one command (%s, %s, %s)" % [last.questions.probes, last.questions.fractions, last.questions.husks])
+	d.unpark()
+	d._process(0.0)
+	last = _b.last(SimCommand.Ask)
+	TestUtil.check(last.dish == d.dish.handle and last.questions.same_as(asked), "...and asks them again once it is in view")
 
 
 func _struck_again(d: DishView, start: StartConditions) -> void:
