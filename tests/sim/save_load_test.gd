@@ -51,10 +51,10 @@ func _settle(thread: SimThread) -> void:
 	OS.delay_msec(100)
 
 
-func _dump(thread: SimThread, client: int) -> Dictionary:
+func _dump(thread: SimThread, dish: int) -> Dictionary:
 	var r := SimReply.new()
 	thread.submit(SimCommand.Inspect.new(func(core: SimCore, rows: Dictionary) -> Variant:
-		return core.canonical_dump(rows[client]), r))
+		return core.canonical_dump(rows[dish]), r))
 	_wait(r)
 	return CanonicalDump.coerce(r.value())
 

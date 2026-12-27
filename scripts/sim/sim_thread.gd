@@ -818,7 +818,7 @@ func _published(v: ViewRequest, out: Dictionary, husks: Variant, t0: float, d: f
 	return payloads
 
 
-## Where the bups the main view's dish asks after (its selected and hovered: WorldClient.ask's "tracked") are in the payload just published
+## Where the bups the main view's dish asks after (its selected and hovered: DishQuestions.tracked) are in the payload just published
 ## (`found`: SimCore.publish's "tracked", looked up in the publish's own list): id -> Vector3(x, y, drawn length in µm), dish-local. The
 ## camera's follow and the rings take a bup's place from the payload they draw (between pictures, part of the way from its place before:
 ## `_places_before`), so neither lags the drawing.

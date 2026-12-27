@@ -13,15 +13,15 @@ extends SceneTree
 ##  - SimReply: not done and null at first; `complete(v)` makes it done with v; a second complete changes nothing; an error comes back.
 ##  - CpuSimBackend: cannot simulate; no device name (""); a command's reply is done at once with null and no error; the snapshot is empty
 ##    (seq 0, no dishes); no view source.
-##  - WorldClient on the stub: add_dish returns distinct numbers, and none is ever given out again: a number given back by remove_dish or
+##  - WorldClient on the stub: add_dish returns distinct handles, and none is ever given out again: a handle given back by remove_dish or
 ##    by freeze is not returned by the next three add_dish, and the dish's ask is let go; a freeze's reply is done at once (null); a
-##    pipette reserves a number of its own; set_time, ask and set_view send nothing back; `poll` emits nothing for the stub's empty
+##    pipette reserves a handle of its own; set_time, ask and set_view send nothing back; `poll` emits nothing for the stub's empty
 ##    snapshot.
 ##  - WorldClient on FakeSimBackend: the commands reach the backend in call order with their arguments (add_dish's handle and a
 ##    copy of its spec; set_time's speed, pause and frame; ask's questions; set_view's handle); a reply scripted at 2 frames is done after
-##    2 ticks; a served snapshot with seq 1 is emitted once by `poll`, and a refused dish's number is freed, emitted, and never given out
+##    2 ticks; a served snapshot with seq 1 is emitted once by `poll`, and a refused dish's handle is let go of, emitted, and never given out
 ##    again. A refusal carried again by a later snapshot (the worker carries one until a snapshot with it is acknowledged) is emitted
-##    once, and one of a dish already removed is not emitted; neither lets another dish's number go.
+##    once, and one of a dish already removed is not emitted; neither lets another dish's handle go.
 ##  - SimService (the autoload): headless, its world runs on the stub (cannot simulate); `use_backend` swaps in the fake.
 
 
@@ -185,20 +185,20 @@ func _client_on_stub() -> void:
 	w.set_time(1.0, false, 1.0 / 60.0)
 	var a := w.add_dish(DishSpec.new())
 	var b := w.add_dish(DishSpec.new())
-	TestUtil.check(a > 0 and b > 0 and a != b, "add_dish returns distinct numbers (got %d, %d)" % [a, b])
+	TestUtil.check(a > 0 and b > 0 and a != b, "add_dish returns distinct handles (got %d, %d)" % [a, b])
 	w.ask(a, _fast())
 	w.remove_dish(a)
 	var handed := [w.add_dish(DishSpec.new()), w.add_dish(DishSpec.new()), w.add_dish(DishSpec.new())]
-	TestUtil.check(not handed.has(a) and not w._asked.has(a), "a number given back by remove_dish is never given out again, and its ask is let go (got %s)" % [handed])
+	TestUtil.check(not handed.has(a) and not w._asked.has(a), "a handle given back by remove_dish is never given out again, and its ask is let go (got %s)" % [handed])
 	w.ask(b, _fast())
 	var fr := w.freeze(b)
 	TestUtil.check(fr.is_done() and fr.value() == null, "a freeze on the stub is done at once")
 	handed = [w.add_dish(DishSpec.new()), w.add_dish(DishSpec.new()), w.add_dish(DishSpec.new())]
-	TestUtil.check(not handed.has(b) and not w._asked.has(b), "a number given back by freeze is never given out again, and its ask is let go (got %s)" % [handed])
+	TestUtil.check(not handed.has(b) and not w._asked.has(b), "a handle given back by freeze is never given out again, and its ask is let go (got %s)" % [handed])
 	var live: int = handed[2]
 	var before := w.handles()
 	var pr := w.pipette(live, Vector2.ZERO, 100.0)
-	TestUtil.check(pr.is_done() and w.handles().size() == before.size() + 1, "a pipette reserves a number of its own (%s -> %s)" % [before, w.handles()])
+	TestUtil.check(pr.is_done() and w.handles().size() == before.size() + 1, "a pipette reserves a handle of its own (%s -> %s)" % [before, w.handles()])
 	w.set_view(live, ViewRequest.new())
 	w.poll()
 	TestUtil.check(emitted[0] == 0, "poll emits nothing for the stub's empty snapshot")
@@ -246,7 +246,7 @@ func _client_on_fake() -> void:
 	TestUtil.check(emitted == [1], "a new snapshot is emitted once (got %s)" % [emitted])
 	TestUtil.check(gone == [[again, "no room"]] and not w.handles().has(again), "a refused dish's handle is freed and emitted")
 	var handed := [w.add_dish(DishSpec.new()), w.add_dish(DishSpec.new()), w.add_dish(DishSpec.new())]
-	TestUtil.check(not handed.has(again) and not w._asked.has(again), "a number given back by a refusal is never given out again, and its ask is let go (got %s)" % [handed])
+	TestUtil.check(not handed.has(again) and not w._asked.has(again), "a handle given back by a refusal is never given out again, and its ask is let go (got %s)" % [handed])
 	var refused_handle := w.add_dish(DishSpec.new())
 	snap = Snapshot.new()
 	snap.seq = 2

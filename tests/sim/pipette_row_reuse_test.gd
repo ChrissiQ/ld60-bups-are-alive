@@ -62,8 +62,8 @@ func _run() -> void:
 	var counts := SimReply.new()
 	thread.submit(SimCommand.Inspect.new(func(core: SimCore, rows: Dictionary) -> Array:
 		var out: Array = []
-		for client: int in rows:
-			out.append([client, core.count(rows[client])])
+		for dish: int in rows:
+			out.append([dish, core.count(rows[dish])])
 		return out, counts))
 	_wait(counts)
 	TestUtil.show(counts.value() is Array and (counts.value() as Array).size() == 1 and (counts.value() as Array).has([2, 25]), "dish 5 holds its 25 bups and is alone in the world (%s)" % [counts.value()])

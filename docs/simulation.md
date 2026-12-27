@@ -360,7 +360,7 @@ Buffers and textures are made before the list, for the count the dish is expecte
 
 A pass of no steps makes only the pictures that are out of date. Each kind (bups', field's, husks', thumbnails') remembers the key of what its newest one was made of (`SimThread._current`): the view's dish, `SimCore.version` (raised by every change to what a picture shows), whether edits wait, and for the field how it is drawn. A key that still holds is not made again.
 
-So an answer, a pointer moving over a paused dish, or a camera that only moved (a `ViewRequest` without a changed want) costs the answers and nothing of the pictures, however many bups the dish has (`SimThread._take_view`, `_view_request`). A paced picture that is out of date wakes the thread when its pace has passed (`_owed_msec`). The bups' picture is made again when the screen let go of what it held (`ViewRequest.fresh`) and when a bup the screen holds (selected or pointed: the question's `"pinned"` ids) has no place in the newest picture.
+So an answer, a pointer moving over a paused dish, or a camera that only moved (a `ViewRequest` without a changed want) costs the answers and nothing of the pictures, however many bups the dish has (`SimThread._take_view`, `_view_request`). A paced picture that is out of date wakes the thread when its pace has passed (`_owed_msec`). The bups' picture is made again when the screen let go of what it held (`ViewRequest.fresh`) and when a bup the screen holds (selected or pointed: `DishQuestions.pinned`) has no place in the newest picture.
 
 ### Between pictures
 

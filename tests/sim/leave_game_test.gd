@@ -3,11 +3,11 @@ extends SceneTree
 ##   tools/run_windowed.sh <out> -- --path . --rendering-driver metal --position 6000,6000 -s tests/sim/leave_game_test.gd
 ##
 ## Expected values [derived: a dish leaves the world when its node leaves the tree (Dish._exit_tree); the menu strikes one dish of
-## StartConditions.new() with `spread_founders` (4 founders, a pool block of 256 slots) under a number of its own (a number is never given out
+## StartConditions.new() with `spread_founders` (4 founders, a pool block of 256 slots) under a handle of its own (a handle is never given out
 ## again), with the same world number 1; snapshots and pictures made before the dish was added are those of the game's dishes, so a dish must
 ## tell them from its own]:
 ## G  A free game of 4 dishes (250 founders, 90 mm, a limit of 2,000,000), run at x10,000 until the main dish has 150,000 bups: the world holds
-##    the game's 4 dishes and their numbers, and at least 150,000 slots are in use.
+##    the game's 4 dishes under their handles, and at least 150,000 slots are in use.
 ## B  From the frame the menu opens, on every frame (the pipeline still holds states and pictures of the game for some frames): the backdrop's
 ##    population is 0 (nothing of its own seen yet) or 4, never the game's, and a picture its view holds has 4 bups.
 ## L  Once the backdrop has shown its 4 bups: the world holds one dish, the backdrop's, and 256 slots are in use (the game's slots are closed up

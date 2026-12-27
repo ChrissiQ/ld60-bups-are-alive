@@ -666,9 +666,9 @@ func _through_thread() -> void:
 	thread.stop()
 
 
-## [feed, bloom of the core's spec, bloom of the dish's world] of the dish named `client` and core row `core_row`; called on the thread.
-static func _bloom_of(thread: SimThread, core: SimCore, client: int, core_row: int) -> Array:
-	return [core.spec_of(core_row).feed_density, core.spec_of(core_row).bloom_density, (thread._dishes[client] as SimThread.MappedDish).world.bloom_density]
+## [feed, bloom of the core's spec, bloom of the dish's world] of the dish of handle `dish` and core row `core_row`; called on the thread.
+static func _bloom_of(thread: SimThread, core: SimCore, dish: int, core_row: int) -> Array:
+	return [core.spec_of(core_row).feed_density, core.spec_of(core_row).bloom_density, (thread._dishes[dish] as SimThread.MappedDish).world.bloom_density]
 
 
 ## The iterations a refused world is tried (SimThread's `iterations`, which counts refused ones too) a second, over a second of x600
