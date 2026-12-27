@@ -245,6 +245,8 @@ func _on_dish_leaving(d: Dish) -> void:
 	dish_strip.light(dish)
 	view_of(d).queue_free()
 	_views.erase(d)
+	if d == _view_before_extinct or game.extinct.all(func(other: Dish) -> bool: return other == d):  # (`d` is still in `extinct` here: no other dead dish waits)
+		_view_before_extinct = null
 	lineage.forget_elsewhere()
 
 
@@ -1008,7 +1010,7 @@ func _fit_top_bar() -> void:
 
 ## The readouts keep the width of their longest possible text, so nothing in the top bar moves as the figures change: the speed at its highest,
 ## running slower; as many bups as the bup limit has digits (the most digits of any running dish's limit, and the
-## limit beside them once the limit can be changed, `_all_unlocked`); the clock at LONGEST_CLOCK_HOURS. Measured again when the readout's font size changes (the label's own size, not the
+## limit beside them once the limit can be changed, `Game.all_unlocked`); the clock at LONGEST_CLOCK_HOURS. Measured again when the readout's font size changes (the label's own size, not the
 ## setting: the setting changes a moment before the theme does), or the limit's digits.
 func _measure_readouts() -> void:
 	var key := [speed_readout.get_theme_font_size("normal_font_size"), game.all_unlocked(), _bup_limit_digits()]
@@ -1062,7 +1064,7 @@ func _move_to(node: Control, row: Control, index: int) -> void:
 		n.owner = scene_owner  # (taking a node out of the tree lets go of its owner: the scene's % names need it)
 
 
-## The top bar's bups: how many there are, and (once it can be changed, `_all_unlocked`) the dish's bup limit.
+## The top bar's bups: how many there are, and (once it can be changed, `Game.all_unlocked`) the dish's bup limit.
 func _dish_lines() -> String:
 	if not game.all_unlocked():
 		return Strings.t("hud.readout_bups", [dish.population()])
