@@ -3,7 +3,7 @@
 #   git tag v0.2.0
 #   git push origin v0.2.0
 #
-# The release has notes (the commit subjects since the previous tag), a ready-to-run build for each of
+# The release has notes (the commit subjects since the release before it), a ready-to-run build for each of
 # Windows, Linux and macOS, and the Godot project (source plus the prebuilt native libraries for all
 # three, so it plays from inside Godot with nothing to compile).
 #
@@ -60,9 +60,16 @@ jobs:
       - name: Write the release notes
         env:
           GODOT_VERSION: ${{ steps.godot.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           tag="$GITHUB_REF_NAME"
-          prev=$(git describe --tags --abbrev=0 "$tag^" 2>/dev/null || true)
+          # The nearest earlier tag that has a published release: other tags, and version tags whose release was never made, do not count.
+          released=$(gh release list --exclude-drafts --limit 1000 --json tagName --jq '.[].tagName')
+          prev=""
+          if [ -n "$released" ]; then
+            mapfile -t only < <(sed 's/^/--match=/' <<< "$released")
+            prev=$(git describe --tags --abbrev=0 "${only[@]}" "$tag^" 2>/dev/null || true)
+          fi
           {
             echo "## Changes${prev:+ since $prev}"
             echo
