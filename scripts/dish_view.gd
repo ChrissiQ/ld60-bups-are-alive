@@ -59,6 +59,7 @@ var place_preview_kind := Preview.BRUSH
 
 var view_zoom := 0.0  ## where the screen was looking at this dish when it last looked away: the camera's zoom (0: never looked yet) ...
 var view_position := Vector2.ZERO  ## ... and its position
+var view_moved := false  ## the view of this dish was panned or zoomed by hand: a change of the window does not frame it again
 
 
 ## The view of `for_dish`, or of a dish of its own when it is not given one (the title screen's, the setup screen's preview, a test's).

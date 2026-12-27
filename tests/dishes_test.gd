@@ -19,6 +19,7 @@ extends SceneTree
 ##    before, its world number is its own, and no number is above 999. The frozen dish unfreezes with every number in use (999 running).
 ##    Trashing the 501st dish of the strip frees its number for a pipette: while its answer is awaited no dish can be added, and its new
 ##    dish is shown by that number.
+##  - Whether a dish was zoomed or panned by hand is kept for each dish: a change of the window's size frames the dish in view again only if it was not.
 ##  - The dishes have one clock: their times are equal after any frame, and both move while the game runs.
 ##  - A dish that dies out (FakeWorld.kill) out of view: the game pauses on it with banner "DISH 2 EXTINCT", one `extinct`
 ##    signal however many snapshots say so; resuming sends one RemoveDish for it and deletes it; the view goes to the dish before it
@@ -531,6 +532,12 @@ func _pipette(m: Node, fake: FakeWorld, chosen: StartConditions) -> void:
 	var third_dish: Dish = m.game.add_dish(chosen)
 	TestUtil.check(not m.view_of(first).layer_shown(DishView.Layer.BUPS) and not m.view_of(made).layer_shown(DishView.Layer.BUPS) and not m.view_of(third_dish).layer_shown(DishView.Layer.BUPS), "what is shown is one choice for every dish, new ones too")
 	m.layers_panel.layer_toggled.emit(DishView.Layer.BUPS, true)
+	m.stage_input.zoom_by(1.1)  # (by hand: this dish keeps its view when the window changes size)
+	var held_zoom: float = m.camera.zoom.x
+	m.set_main_dish(third_dish)  # (never looked at: framed, not moved by hand)
+	m.set_main_dish(made)
+	m.stage_input.on_stage_resized()
+	TestUtil.check(is_equal_approx(m.camera.zoom.x, held_zoom), "a dish zoomed by hand is not framed again by a change of size after the view has been on another dish (zoom %.3f, was %.3f)" % [m.camera.zoom.x, held_zoom])
 	await process_frame
 	await process_frame
 	TestUtil.check(m.dish_strip.get_global_rect().position.y >= m.get_node("%TopBar").get_global_rect().position.y and m.get_node("%TopBar").get_global_rect().encloses(m.dish_strip.get_global_rect()), "the tabs of the dishes sit inside the top bar (%s in %s)" % [m.dish_strip.get_global_rect(), m.get_node("%TopBar").get_global_rect()])

@@ -31,7 +31,6 @@ var dish_view: DishView  ## the dish in the main view
 var tool := Toolbar.Tool.SELECT  ## the selected tool (the screen sets it)
 var blocked := Callable()  ## () -> bool, the screen's: something modal is up (a dialog, the menu, a hold that takes the screen's input), so nothing under it is hovered or previewed
 var following_id := -1  ## the bup the camera is keeping in the middle of the view, or -1
-var view_moved := false  ## the view was panned or zoomed by hand: a change of the window does not frame the dish again
 var hover_point := Vector2.ZERO  ## the spot in the dish the pointer is over, for the select tool's readout
 var hovering_point := false  ## whether that spot is what the select tool is over (the medium, with nothing else under the pointer)
 var _pointer_stamp := []  ## what the hover and placement preview were last worked out from
@@ -50,7 +49,7 @@ func is_dragging() -> bool:
 
 ## Frames the whole dish in the stage (the layout leaves it clear), but never zooms in past 1:1.
 func fit_camera() -> void:
-	view_moved = false
+	dish_view.view_moved = false
 	var view := host.get_viewport_rect().size
 	var area := Rect2(Vector2.ZERO, view)
 	if host.is_node_ready() and stage.size.x > 0.0:
@@ -87,7 +86,7 @@ func refit_when_laid_out() -> void:
 
 ## The stage changed size (the window, or the interface size): the dish is framed again, unless the view has been moved.
 func on_stage_resized() -> void:
-	if following_id < 0 and not view_moved:
+	if following_id < 0 and not dish_view.view_moved:
 		fit_camera()
 		refit_when_laid_out()  # (the theme's fonts, which the banner's room is measured from, follow the size a frame later)
 
@@ -243,7 +242,7 @@ func _paint_to(world: Vector2) -> void:
 
 ## Moves the view by `world_delta`, but never off the dish. Panning by hand takes over from following.
 func _pan_camera(world_delta: Vector2) -> void:
-	view_moved = true
+	dish_view.view_moved = true
 	following_id = -1
 	camera.position = dish_view.global_position + (camera.position + world_delta - dish_view.global_position).limit_length(dish_view.dish.radius)
 
@@ -264,7 +263,7 @@ func pan_with_keys(delta: float) -> void:
 ## Zooms about the selected bup or source, so it stays where it is on the screen. With nothing selected, or the
 ## selection out of view, it zooms about the middle of the view.
 func zoom_by(factor: float) -> void:
-	view_moved = true
+	dish_view.view_moved = true
 	var old_zoom := camera.zoom.x
 	camera.zoom = Vector2.ONE * clampf(old_zoom * factor, ZOOM_MIN, ZOOM_MAX)
 	var anchor: Variant = _selected_world_pos()
