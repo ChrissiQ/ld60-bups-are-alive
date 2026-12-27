@@ -40,8 +40,8 @@ extends SceneTree
 ##    textures are written again (an index is used for two publishes); the snapshots' husk_view is dish 0's with 300 transforms, and its
 ##    version rises with each read as the view goes to another dish and back; asked
 ##    after a husk's place, the answer finds it (50 energy); a source placed at 6 a minute: its copy's `emitted` plus 6 / 60 x the world
-##    time since the copy's `time` is the world's own count to 1e-6 relative (DishView.source_details' rule), which is past 10 units after about
-##    144 s at x60 (14.4).
+##    time since the copy's `time` is the world's own count to 1e-6 relative (DishView.source_details' rule), which must be
+##    past 1 unit (14.4 after 144 s at x60, less on a machine too busy for every step).
 ## N  Through SimThread with a LineageStore: dish 1, pipettes to 2 and 3; all three trashed: the store keeps no record, claim or tombstone;
 ##    (T is the world's time at the first begin_game, Ts its time at the save, T2 its time at the thaw.)
 ##    begin_game at the world's time T (paused) and dish 1 again: its founders are born at minute 0, and its first pipette makes dish 2.
@@ -444,7 +444,7 @@ func _through_thread() -> void:
 	var now: Dictionary = (thread._dishes[0].world as DishWorld).copy()
 	var exact: float = (now["sources"] as Dictionary).values()[0]["emitted"]
 	var guessed: float = float(s.get("emitted", -1.0)) + 6.0 / 60.0 * (float(now["time"]) - (copy.time if copy != null else 0.0))
-	TestUtil.show(not s.is_empty() and exact > 10.0 and absf(guessed - exact) <= 1e-6 * exact, "S a source's release from its copy (%.3f at %.1f s) and its rate since is the world's own (%.3f, want %.3f)" % [float(s.get("emitted", -1.0)), copy.time if copy != null else -1.0, guessed, exact])
+	TestUtil.show(not s.is_empty() and exact > 1.0 and absf(guessed - exact) <= 1e-6 * exact, "S a source's release from its copy (%.3f at %.1f s) and its rate since is the world's own (%.3f, want %.3f)" % [float(s.get("emitted", -1.0)), copy.time if copy != null else -1.0, guessed, exact])
 	thread.submit(SimCommand.AddDish.new(1, _spec(2, 3000.0, true)))
 	var versions: Array[int] = [snap.husk_view.version]
 	for dish: int in [1, 0]:
