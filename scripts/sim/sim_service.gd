@@ -21,13 +21,17 @@ func world() -> WorldClient:
 	if _world == null:
 		if _backend == null:
 			var gpu: GDScript = load(GPU_BACKEND)
-			_backend = gpu.new() if gpu.available() else CpuSimBackend.new()
-			var limits := PoolLimits.from_settings()
-			if MachineMemory.reported == null and _backend.can_simulate():
-				MachineMemory.reported = limits.machine  # (the screens judge the machine by what the simulation started from; with the stub backend there is no pool, so no machine)
-			_backend.start(limits)
+			_start(gpu.new() if gpu.available() else CpuSimBackend.new())
 		_world = WorldClient.new(_backend)
 	return _world
+
+
+func _start(b: SimBackend) -> void:
+	_backend = b
+	var limits := PoolLimits.from_settings()
+	_backend.start(limits)
+	if MachineMemory.reported == null and _backend.can_simulate():  # (a backend can simulate only once it is started)
+		MachineMemory.reported = limits.machine  # (the screens judge the machine by what the simulation started from; with the stub backend there is no pool, so no machine)
 
 
 func backend() -> SimBackend:
