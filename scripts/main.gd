@@ -869,13 +869,13 @@ func _start_tutorial() -> void:
 	if dish_strip.visible:  # (the tabs are there only while several dishes run)
 		steps.append(_tour("dishes", func() -> Rect2: return dish_strip.get_global_rect().grow(4.0)))
 	steps.append(_tour("layers", func() -> Rect2: return layers_panel.get_global_rect().grow(4.0)))
-	steps.append(_tour("pick_bup", _tutorial_bup_rect, func() -> bool: return view.selected.bup >= 0, _tutorial_show_bup))
-	steps.append(_tour("info", func() -> Rect2: return _in_tray(inspector.info_panel)))
-	steps.append(_tour("genome", func() -> Rect2: return _in_tray(inspector.info_genome)))
-	steps.append(_tour("watch", func() -> Rect2: return _in_tray(inspector.watch_button), func() -> bool: return dish.is_watched(view.selected.bup)))
-	steps.append(_tour("watched", func() -> Rect2: return _in_tray(watch_section)))
-	steps.append(_tour("lineage_open", func() -> Rect2: return _in_tray(inspector.lineage_button), lineage.is_open, _tutorial_close_lineage))
-	steps.append(_tour("lineage", func() -> Rect2: return inspector.lineage_panel.get_global_rect(), func() -> bool: return not lineage.is_open(), _tutorial_open_lineage))
+	steps.append(_needs_a_bup(_tour("pick_bup", _tutorial_bup_rect, func() -> bool: return view.selected.bup >= 0, _tutorial_show_bup)))
+	steps.append(_needs_a_bup(_tour("info", func() -> Rect2: return _in_tray(inspector.info_panel))))
+	steps.append(_needs_a_bup(_tour("genome", func() -> Rect2: return _in_tray(inspector.info_genome))))
+	steps.append(_needs_a_bup(_tour("watch", func() -> Rect2: return _in_tray(inspector.watch_button), func() -> bool: return dish.is_watched(view.selected.bup))))
+	steps.append(_needs_a_bup(_tour("watched", func() -> Rect2: return _in_tray(watch_section))))
+	steps.append(_needs_a_bup(_tour("lineage_open", func() -> Rect2: return _in_tray(inspector.lineage_button), lineage.is_open, _tutorial_close_lineage)))
+	steps.append(_needs_a_bup(_tour("lineage", func() -> Rect2: return inspector.lineage_panel.get_global_rect(), func() -> bool: return not lineage.is_open(), _tutorial_open_lineage)))
 	steps.back()["escape_passes"] = true  # (Escape closes a lineage, which is what that step asks for)
 	steps.append(_tour("finish"))
 	tutorial.start(steps)
@@ -886,6 +886,12 @@ func _start_tutorial() -> void:
 func _tour(key: String, target := Callable(), wait := Callable(), enter := Callable(), locked := "") -> Dictionary:
 	var note := "" if locked.is_empty() or game.all_unlocked() else Strings.t(locked)
 	return {"title": Strings.t("tutorial.title_" + key), "text": Strings.t("tutorial." + key) + note, "target": target, "wait": wait, "enter": enter}
+
+
+## `step` of the tour as one that is shown only while the dish has a bup to explain.
+func _needs_a_bup(step: Dictionary) -> Dictionary:
+	step["needs"] = func() -> bool: return not dish.bup_ids().is_empty()
+	return step
 
 
 ## Brings the camera close to a bup and makes sure a click on it would select it: the step that asks for that click.

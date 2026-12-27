@@ -214,7 +214,7 @@ What an entry says, and when it must change, is in [encyclopedia.md](encyclopedi
 
 ### The tutorial
 
-The tutorial runs on every goal-mode start, and in free mode only when switched on. Nothing about it is saved in goal mode. Its steps are in `Main._start_tutorial`, and `tests/tutorial_test.gd` covers it.
+The tutorial runs on every goal-mode start, and in free mode only when switched on. Nothing about it is saved in goal mode. Its steps are in `Main._start_tutorial`; those that explain a bup (the click on one, its panels, the watch list, the lineage) are shown only while the dish has one (`needs` in `Tutorial`). `tests/tutorial_test.gd` covers it.
 
 ### The timing overlay
 

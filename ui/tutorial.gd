@@ -10,7 +10,9 @@ extends Control
 ## A step is a Dictionary: "text" (what the card says), "target" (a Callable giving the lit part of the screen as a Rect2,
 ## or none: the card is then in the middle), "wait" (a Callable that returns true once the player has done what was asked:
 ## without it the step is read), "enter" (a Callable done when the step begins), "title" (a few words saying which part
-## this is) and "escape_passes" (Escape goes to the game, not to Skip: the step asks for something Escape does there).
+## this is), "needs" (a Callable that returns whether the step can be shown, as the tour has what it explains: a step that cannot is left out
+## going either way, and one that cannot be any more while it is shown is left at once) and "escape_passes" (Escape goes to the game, not to Skip:
+## the step asks for something Escape does there).
 ## While a step waits, the dimming still takes every click, so only what is lit can be pressed.
 
 signal closed(completed: bool)  ## the tour ended: finished (true) or skipped (false)
@@ -70,18 +72,34 @@ func satisfied() -> bool:
 
 
 func next() -> void:
-	if not active or not satisfied():
-		return
-	if index + 1 >= _steps.size():
+	if active and satisfied():
+		_go_on()
+
+
+## The next step that can be shown, or the end of the tour.
+func _go_on() -> void:
+	var i := index + 1
+	while i < _steps.size() and not _can_show(i):
+		i += 1
+	if i >= _steps.size():
 		_close(true)
 	else:
-		_show_step(index + 1)
+		_show_step(i)
 
 
 func back() -> void:
-	if not active or index == 0:
+	if not active:
 		return
-	_show_step(index - 1)
+	var i := index - 1
+	while i > 0 and not _can_show(i):
+		i -= 1
+	if i >= 0:
+		_show_step(i)
+
+
+func _can_show(i: int) -> bool:
+	var needs: Callable = _steps[i].get("needs", Callable())
+	return not needs.is_valid() or needs.call()
 
 
 func skip() -> void:
@@ -114,7 +132,13 @@ func _show_step(i: int) -> void:
 	for scrim in scrims:
 		scrim.mouse_filter = Control.MOUSE_FILTER_IGNORE if blocking else Control.MOUSE_FILTER_STOP
 	title_label.text = step["title"]
-	step_label.text = Strings.t("tutorial.step", [i + 1, _steps.size()])
+	var shown := 0  ## the steps that can be shown, up to this one, and in all
+	var total := 0
+	for j in _steps.size():
+		if _can_show(j):
+			total += 1
+			shown += 1 if j <= i else 0
+	step_label.text = Strings.t("tutorial.step", [shown, total])
 	text_label.text = step["text"]
 	waiting_label.visible = not blocking
 	back_button.visible = i > 0
@@ -127,6 +151,9 @@ func _show_step(i: int) -> void:
 
 func _process(_delta: float) -> void:
 	if not active:
+		return
+	if not _can_show(index):
+		_go_on()  # (what the step explains is gone: the last bup died)
 		return
 	var now := satisfied()
 	next_button.disabled = not now

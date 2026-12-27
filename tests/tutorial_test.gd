@@ -2,7 +2,8 @@ extends SceneTree
 ## Run: godot --headless --path . -s tests/tutorial_test.gd
 ## The guided tour: it starts when asked, holds the game, lights something real at each step, waits for what it asks,
 ## can be skipped at any time, and leaves the screen as it found it. In a goal game the steps of the dish card, the tools and the side column say
-## when the pipette, the freezer and the card's buttons open (three steps, `Game.all_unlocked`).
+## when the pipette, the freezer and the card's buttons open (three steps, `Game.all_unlocked`). A tour of a dish with no bups leaves out the steps that
+## need one (the click on a bup, its panels, the watch list, the lineage), and the last bup dying on the step that asks for the click goes on to the last step.
 
 
 func _screen(mode: Session.Mode, wanted: bool) -> Node:
@@ -174,6 +175,44 @@ func _initialize() -> void:
 	TestUtil.check(not t.tutorial.active and t.camera.zoom.is_equal_approx(was_zoom) and t.view.selected.bup < 0, "Escape skips it from there, and the camera goes back")
 	TestUtil.check(not t.menu_open, "and does not also open the menu")
 	t.queue_free()
+
+	# A dish with no bups: the steps that need a bup are left out. The last bup dying on the step that asks for a click on one goes on to the end.
+	var bup_steps: Array = ["pick_bup", "info", "genome", "watch", "watched", "lineage_open", "lineage"].map(func(key: String) -> String: return Strings.t("tutorial.title_" + key))
+	for dying: bool in [false, true]:
+		var bare: Node = await _screen(Session.Mode.FREE, false)
+		var fake_world := WorldClient.shared().backend as FakeWorld
+		bare.game.add_dish(TestUtil.small_start())
+		await process_frame
+		if not dying:
+			fake_world.kill(bare.dish.handle)
+			for i in 4:
+				await process_frame
+		bare._start_tutorial()
+		await process_frame
+		var bt: Tutorial = bare.tutorial
+		var left := bt._steps.size() - bup_steps.size()
+		if dying:
+			while bt.index < 11 and bt.active:
+				bt.next()
+			TestUtil.check(bt.title_label.text == Strings.t("tutorial.title_pick_bup") and bt.next_button.disabled, "the tour is on the step that asks for a click on a bup")
+			fake_world.kill(bare.dish.handle)
+			for i in 6:
+				await process_frame
+			TestUtil.check(bt.active and bt.title_label.text == Strings.t("tutorial.title_finish") and not bt.next_button.disabled, "when the last bup dies there, the tour goes on to its last step (%s)" % bt.title_label.text)
+			bt.next()
+			TestUtil.check(not bt.active, "...and ends")
+		else:
+			var seen := 0
+			var stuck := false
+			while bt.active and seen < 40:
+				seen += 1
+				if bt.title_label.text in bup_steps or bt.next_button.disabled:
+					stuck = true
+					break
+				TestUtil.check(bt.step_label.text == Strings.t("tutorial.step", [seen, left]), "a step is counted among those shown (%s)" % bt.step_label.text)
+				bt.next()
+			TestUtil.check(not stuck and not bt.active and seen == left, "the tour of a dish with no bups has no step that needs one: %d steps shown of %d, %s" % [seen, left, "stuck on " + bt.title_label.text if stuck else "ended"])
+		bare.queue_free()
 
 	# Goal mode: the goal's own step is there, and a game that was playing plays again afterwards.
 	var g: Node = await _screen(Session.Mode.GOALS, true)
