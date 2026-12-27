@@ -38,7 +38,8 @@ extends SceneTree
 ## S  Through SimThread, with the main side's part played by the test (every texture it is shown told back as used, each frame): a 3 mm
 ##    dish with 300 husks shown with the haze and the husks wanted gives FieldViewInfo a steering texture and its publish (steer_index
 ##    >= 0), and over 2.4 s of frames at x60 (a field picture at most every 100 ms: about 24) more than 8 steering publishes come, so the
-##    textures are written again (an index is used for two publishes); the snapshots' husk_view is row 0's with 300 transforms; asked
+##    textures are written again (an index is used for two publishes); the snapshots' husk_view is dish 0's with 300 transforms, and its
+##    version rises with each read as the view goes to another dish and back; asked
 ##    after a husk's place, the answer finds it (50 energy); a source placed at 6 a minute: its copy's `emitted` plus 6 / 60 x the world
 ##    time since the copy's `time` is the world's own count to 1e-6 relative (Dish.source_details' rule), which is past 10 units after about
 ##    144 s at x60 (14.4).
@@ -374,7 +375,7 @@ static func _start(store: Object) -> SimThread:
 ## `frames` frames of 1/60 s at `speed`; `each` (if given) is called after each with the frame's number.
 static func _frames(thread: SimThread, frames: int, speed: float, paused := false, each := Callable()) -> void:
 	for f in frames:
-		thread.submit(SimCommand.new(SimCommand.KIND_SET_TIME, {"speed": speed, "paused": paused, "real_dt": 1.0 / 60.0}))
+		thread.submit(SimCommand.SetTime.new(speed, paused, 1.0 / 60.0))
 		OS.delay_msec(16)
 		if each.is_valid():
 			each.call(f)
@@ -384,27 +385,29 @@ func _through_thread() -> void:
 	var thread := _start(null)
 	var spec := _spec(1, 3000.0, true)
 	spec.founders = Scenario.small(20, 3000.0).seed(31).founder_records(1)
-	thread.submit(SimCommand.new(SimCommand.KIND_ADD_DISH, {"row": 0, "spec": spec}))
+	thread.submit(SimCommand.AddDish.new(0, spec))
 	var rows := _husk_rows(300, 3000.0, 41)
 	var made := SimReply.new()
-	thread.submit(SimCommand.new(SimThread.KIND_INSPECT, {"call": func(core: SimCore, map: Dictionary) -> int:
+	thread.submit(SimCommand.Inspect.new(func(core: SimCore, map: Dictionary) -> int:
 		core.run(1, 20.0, _plan({map[0]: rows}))
-		return core.husk_view(map[0]).size() / 8}, made))
+		return core.husk_view(map[0]).size() / 8, made))
 	_wait(made)
 	var src := WorldEdit.new()
 	src.kind = WorldEdit.Kind.PLACE_SOURCE
 	src.position = Vector2(100.0, 100.0)
 	src.amount = 6.0
-	thread.submit(SimCommand.new(SimCommand.KIND_EDIT_WORLD, {"row": 0, "edit": src}))
+	thread.submit(SimCommand.EditWorld.new(0, src))
 	var v := ViewRequest.new()
-	v.row = 0
+	v.dish = 0
 	v.camera = Rect2(-3000.0, -3000.0, 6000.0, 6000.0)
 	v.pixel_um = 6.0
 	v.want_field_view = true
 	v.want_husks = true
-	thread.submit(SimCommand.new(SimCommand.KIND_SET_VIEW, {"row": 0, "view": v}))
+	thread.submit(SimCommand.SetView.new(v))
 	var first := Vector2(rows[1], rows[2])
-	thread.submit(SimCommand.new(SimCommand.KIND_ASK, {"row": 0, "questions": {"husks": [[first.x, first.y, 0.01]]}}))
+	var question := DishQuestions.new()
+	question.husks = [[first.x, first.y, 0.01]]
+	thread.submit(SimCommand.Ask.new(0, question))
 	var steer_seqs := {}
 	var steer_indexes := {}
 	var index_seqs := {}  ## index -> seqs it held
@@ -424,14 +427,14 @@ func _through_thread() -> void:
 				if not index_seqs.has(fv.steer_index):
 					index_seqs[fv.steer_index] = {}
 				index_seqs[fv.steer_index][fv.steer_seq] = true
-		if not snap.husk_view.is_empty() and int(snap.husk_view["row"]) == 0:
-			husks_seen[0] = (snap.husk_view["transforms"] as PackedFloat32Array).size() / 8
+		if snap.husk_view.dish == 0:
+			husks_seen[0] = snap.husk_view.transforms.size() / 8
 	_frames(thread, 150, 60.0, false, tell)
 	var reused := index_seqs.values().any(func(s: Dictionary) -> bool: return s.size() >= 2)
 	TestUtil.show(steer_seqs.size() > 8 and reused, "S the steering picture has its texture and publish: %d publishes over %d textures, one reused: %s" % [steer_seqs.size(), steer_indexes.size(), reused])
-	TestUtil.show(made.value() == 300 and husks_seen[0] == 300, "S the snapshots list row 0's 300 husks (%s, %d)" % [made.value(), husks_seen[0]])
+	TestUtil.show(made.value() == 300 and husks_seen[0] == 300, "S the snapshots list dish 0's 300 husks (%s, %d)" % [made.value(), husks_seen[0]])
 	var snap: Snapshot = thread.worker.latest()
-	var answers: Array = (snap.answers.get(0, {}) as Dictionary).get("husks", [])
+	var answers: Array = (snap.dishes.get(0, DishState.new()) as DishState).husks
 	var f: PackedFloat32Array = answers[0]["found"] if answers.size() == 1 else PackedFloat32Array()
 	TestUtil.show(f.size() == 5 and Vector2(f[0], f[1]) == Vector2(float(first.x), float(first.y)) and f[2] == 50.0, "S asked after a husk's place, the answer finds it (%s)" % [f])
 	_frames(thread, 5, 60.0, true)
@@ -443,6 +446,20 @@ func _through_thread() -> void:
 	var exact: float = (now["sources"] as Dictionary).values()[0]["emitted"]
 	var guessed: float = float(s.get("emitted", -1.0)) + 6.0 / 60.0 * (float(now["time"]) - (copy.time if copy != null else 0.0))
 	TestUtil.show(not s.is_empty() and exact > 10.0 and absf(guessed - exact) <= 1e-6 * exact, "S a source's release from its copy (%.3f at %.1f s) and its rate since is the world's own (%.3f, want %.3f)" % [float(s.get("emitted", -1.0)), copy.time if copy != null else -1.0, guessed, exact])
+	thread.submit(SimCommand.AddDish.new(1, _spec(2, 3000.0, true)))
+	var versions: Array[int] = [snap.husk_view.version]
+	for dish: int in [1, 0]:
+		var to := ViewRequest.new()
+		to.dish = dish
+		to.camera = v.camera
+		to.pixel_um = v.pixel_um
+		to.want_husks = true
+		thread.submit(SimCommand.SetView.new(to))
+		var until := Time.get_ticks_msec() + 20000
+		while thread.worker.latest().husk_view.dish != dish and Time.get_ticks_msec() < until:
+			_frames(thread, 1, 60.0, true)
+		versions.append(thread.worker.latest().husk_view.version if thread.worker.latest().husk_view.dish == dish else -1)
+	TestUtil.show(versions[0] < versions[1] and versions[1] < versions[2], "S the husks' version rises from dish to dish and back (%s)" % [versions])
 	thread.stop()
 
 
@@ -454,32 +471,32 @@ func _husks_at_speed() -> void:
 	var spec := _spec(1, 45000.0, true)
 	spec.bup_limit = 100000
 	spec.founders = Scenario.small(2000, 45000.0).seed(61).founder_records(1)
-	thread.submit(SimCommand.new(SimCommand.KIND_ADD_DISH, {"row": 0, "spec": spec}))
+	thread.submit(SimCommand.AddDish.new(0, spec))
 	var made := SimReply.new()
-	thread.submit(SimCommand.new(SimThread.KIND_INSPECT, {"call": func(core: SimCore, map: Dictionary) -> int:
+	thread.submit(SimCommand.Inspect.new(func(core: SimCore, map: Dictionary) -> int:
 		for k in 4:
 			core.run(1, 20.0, _plan({map[0]: _husk_rows(50000, 45000.0, 200 + k)}))
-		return core.husk_view(map[0]).size() / 8}, made))
+		return core.husk_view(map[0]).size() / 8, made))
 	_wait(made)
 	var out := {}
 	for wanted in [false, true]:
 		var v := ViewRequest.new()
-		v.row = 0
+		v.dish = 0
 		v.camera = Rect2(-45000.0, -45000.0, 90000.0, 90000.0)
 		v.pixel_um = 90.0
 		v.want_husks = wanted
-		thread.submit(SimCommand.new(SimCommand.KIND_SET_VIEW, {"row": 0, "view": v}))
+		thread.submit(SimCommand.SetView.new(v))
 		var publish: Array = []
 		var speeds: Array = []
-		var reads := [0, -1]
+		var reads := [0, 0]
 		_frames(thread, 180, 10000.0, false, func(f: int) -> void:
 			var snap: Snapshot = thread.worker.latest()
 			if snap.payload != null:
 				thread.texture_bound("payload", snap.payload.texture_index, f + 1, snap.payload.seq)
 			if f >= 60:
-				publish.append(float(snap.timing.get("publish_ms", 0.0)))
+				publish.append(snap.timing.publish_ms)
 				speeds.append(snap.achieved_speed)
-			var version := int(snap.husk_view.get("version", -1))
+			var version := snap.husk_view.version
 			if version != reads[1]:
 				reads[1] = version
 				reads[0] += 1)
@@ -505,63 +522,63 @@ func _numbers_and_clock() -> void:
 	var thread := _start(store)
 	var spec := _spec(1, 1500.0)
 	spec.founders = Scenario.small(30, 1500.0).seed(51).founder_records(1)
-	thread.submit(SimCommand.new(SimCommand.KIND_ADD_DISH, {"row": 0, "spec": spec}))
+	thread.submit(SimCommand.AddDish.new(0, spec))
 	_frames(thread, 30, 600.0)
 	var numbers: Array = []
 	for dest in [1, 2]:
 		var pip := SimReply.new()
-		thread.submit(SimCommand.new(SimCommand.KIND_PIPETTE, {"row": 0, "centre": Vector2.ZERO, "radius": 600.0, "new_row": dest}, pip))
+		thread.submit(SimCommand.Pipette.new(0, Vector2.ZERO, 600.0, dest, pip))
 		_frames(thread, 5, 600.0)
 		_wait(pip)
-		numbers.append(int((pip.value() as Dictionary).get("number", -1)) if pip.value() is Dictionary else -1)
+		numbers.append((pip.value() as PipetteResult).number if pip.value() is PipetteResult else -1)
 	TestUtil.show(numbers == [2, 3], "N the first game's pipettes make dishes 2 and 3 (%s)" % [numbers])
 	for row in 3:
-		thread.submit(SimCommand.new(SimCommand.KIND_REMOVE_DISH, {"row": row}))
+		thread.submit(SimCommand.RemoveDish.new(row))
 	_frames(thread, 10, 600.0, true)
 	_settle(thread)
 	TestUtil.show(store.record_count() == 0 and store.claim_count() == 0 and store.tombstone_count() == 0, "N with every dish trashed the store keeps nothing (%d records, %d claims, %d tombstones)" % [store.record_count(), store.claim_count(), store.tombstone_count()])
 	var t: float = thread.worker.latest().sim_time
-	thread.submit(SimCommand.new(SimThread.KIND_BEGIN_GAME, {"game_began": t}))
+	thread.submit(SimCommand.BeginGame.new(t))
 	var again := _spec(1, 1500.0)
 	again.founders = Scenario.small(30, 1500.0).seed(52).founder_records(1)
-	thread.submit(SimCommand.new(SimCommand.KIND_ADD_DISH, {"row": 0, "spec": again}))
+	thread.submit(SimCommand.AddDish.new(0, again))
 	_settle(thread)
 	var founder := GpuLayout.id_of(again.founders, 0)
 	var info: Dictionary = store.info(founder)
 	TestUtil.show(not info.is_empty() and int(info["born"]) == 0, "N a new game's founders are born at minute 0 of its clock (born %s; the world's clock at %.0f s)" % [info.get("born", "none"), t])
 	var pip := SimReply.new()
 	# (30 founders lie in the game's disc, 40 + 40 sqrt(26) = 244 µm across: a pipette of 600 takes all of them and leaves dish 1 empty; 150 takes about 38% and leaves the rest)
-	thread.submit(SimCommand.new(SimCommand.KIND_PIPETTE, {"row": 0, "centre": Vector2.ZERO, "radius": 150.0, "new_row": 1}, pip))
+	thread.submit(SimCommand.Pipette.new(0, Vector2.ZERO, 150.0, 1, pip))
 	_frames(thread, 5, 600.0, true)
 	_wait(pip)
-	var number := int((pip.value() as Dictionary).get("number", -1)) if pip.value() is Dictionary else -1
+	var number := (pip.value() as PipetteResult).number if pip.value() is PipetteResult else -1
 	TestUtil.show(number == 2, "N a new game's first pipette makes dish 2 (%d)" % number)
 	_frames(thread, 20, 600.0)
 	_frames(thread, 5, 600.0, true)
 	_settle(thread)
 	var save := SimReply.new()
-	thread.submit(SimCommand.new(SimCommand.KIND_SAVE_ALL, {}, save))
+	thread.submit(SimCommand.SaveAll.new(save))
 	_wait(save)
 	var blob: DishBlob = (save.value() as Array)[0]
 	var ts := float(blob.world["time"])
 	var kept := GpuLayout.id_of(blob.records, 0)
 	var born_saved := int((store.info(kept) as Dictionary).get("born", -1))
 	for row in 2:
-		thread.submit(SimCommand.new(SimCommand.KIND_REMOVE_DISH, {"row": row}))
+		thread.submit(SimCommand.RemoveDish.new(row))
 	_frames(thread, 20, 600.0)
 	_frames(thread, 5, 600.0, true)
 	_settle(thread)
 	var t2: float = thread.worker.latest().sim_time
 	var origin := t + t2 - ts
-	thread.submit(SimCommand.new(SimThread.KIND_BEGIN_GAME, {"game_began": origin, "first_number": 7}))
-	thread.submit(SimCommand.new(SimCommand.KIND_THAW, {"row": 0, "blob": blob}))
+	thread.submit(SimCommand.BeginGame.new(origin, 7))
+	thread.submit(SimCommand.Thaw.new(0, blob))
 	_settle(thread)
 	var next_reply := SimReply.new()
-	thread.submit(SimCommand.new(SimThread.KIND_INSPECT, {"call": func(core: SimCore, _rows: Dictionary) -> int: return core.next_number}, next_reply))
+	thread.submit(SimCommand.Inspect.new(func(core: SimCore, _rows: Dictionary) -> int: return core.next_number, next_reply))
 	_wait(next_reply)
 	TestUtil.show(next_reply.value() == 7, "N a loaded game's numbering goes on from the floor it is told (7), past the thawed dish 1 (%s)" % [next_reply.value()])
 	store.pin(kept, 99)
-	thread.submit(SimCommand.new(SimCommand.KIND_REMOVE_DISH, {"row": 0}))
+	thread.submit(SimCommand.RemoveDish.new(0))
 	_settle(thread)
 	var r: Dictionary = store.info(kept)
 	var want := int((t2 - origin) / 60.0)  # (int((Ts - T) / 60), in the thread's own arithmetic)
@@ -573,7 +590,7 @@ func _numbers_and_clock() -> void:
 ## Waits until the sim thread has drained what was sent and the workers have done what that queued (an inspect's reply, then a quiet frame).
 static func _settle(thread: SimThread) -> void:
 	var r := SimReply.new()
-	thread.submit(SimCommand.new(SimThread.KIND_INSPECT, {"call": func(_core: SimCore, _rows: Dictionary) -> int: return 0}, r))
+	thread.submit(SimCommand.Inspect.new(func(_core: SimCore, _rows: Dictionary) -> int: return 0, r))
 	_wait(r)
 	var until := Time.get_ticks_msec() + 5000
 	while thread.queued() > 0 and Time.get_ticks_msec() < until:

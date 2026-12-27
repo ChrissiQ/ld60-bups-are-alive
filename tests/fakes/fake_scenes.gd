@@ -42,33 +42,38 @@ static func dish_state(number: int, count: int, mean := 1.0) -> DishState:
 	return d
 
 
-## A snapshot of dishes in rows 0..n-1, numbered 1..n, each of `bups_per_dish` bups; the main-view row (0) has its first
+## A snapshot of dishes of handles 0..n-1, numbered 1..n, each of `bups_per_dish` bups; the main view's (0) has its first
 ## `tracked` bups' records as answers (ANSWER_BYTES each) and a payload.
 static func snapshot(dish_count: int, bups_per_dish: int, tracked := 2) -> Snapshot:
 	var snap := Snapshot.new()
 	snap.seq = 1
 	snap.sim_time = 60.0
 	snap.achieved_speed = 1.0
-	for row in dish_count:
-		snap.dishes[row] = dish_state(row + 1, bups_per_dish)
-		snap.history[row] = [{"time": 0.0, "stats": stats(bups_per_dish)}]
+	for dish in dish_count:
+		snap.dishes[dish] = dish_state(dish + 1, bups_per_dish)
+		snap.history[dish] = [{"time": 0.0, "stats": stats(bups_per_dish)}]
 	var recs := records(tracked)
 	var by_id := {}
 	for i in tracked:
 		by_id[i + 1] = recs.slice(i * GpuLayout.RECORD_BYTES, i * GpuLayout.RECORD_BYTES + GpuLayout.ANSWER_BYTES)
 	if dish_count > 0:
-		snap.answers[0] = {"tracked": by_id, "probes": [], "steer": {}}
+		(snap.dishes[0] as DishState).tracked = by_id
 	snap.payload = PayloadInfo.new()
 	snap.payload.texture_index = 0
 	snap.payload.count = bups_per_dish
-	snap.payload.row = 0
+	snap.payload.dish = 0
 	snap.field_view = FieldViewInfo.new()
 	snap.field_view.texture_index = 0
 	snap.field_view.n = 100
 	snap.thumbs = ThumbsInfo.new()
 	snap.thumbs.texture_index = 0
-	for row in dish_count:
-		snap.thumbs.tiles[row] = row
+	for dish in dish_count:
+		snap.thumbs.tiles[dish] = dish
 	snap.totals = DishState.aggregate(snap.dishes)
-	snap.timing = {"iteration_ms": 25.0, "steps": 1, "step_ms_ema": 0.6, "duty": 0.5, "sync_ms": 0.1, "publish_ms": 0.1, "lineage_ms": 0.0}
+	snap.timing.iteration_ms = 25.0
+	snap.timing.steps = 1
+	snap.timing.step_ms_ema = 0.6
+	snap.timing.duty = 0.5
+	snap.timing.sync_ms = 0.1
+	snap.timing.publish_ms = 0.1
 	return snap

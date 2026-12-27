@@ -415,7 +415,7 @@ func _game_start(radius: float, resolution: int, limit: int, bups: int, feed: fl
 
 func _game_wait_ready() -> void:
 	for i in 3600:
-		if _main == null or not _main.has_method("add_dish") or (_main.is_node_ready() and _main.dish != null and _main.dish.row >= 0):
+		if _main == null or not _main.has_method("add_dish") or (_main.is_node_ready() and _main.dish != null and _main.dish.handle >= 0):
 			break
 		await process_frame
 	var w := WorldClient.shared()

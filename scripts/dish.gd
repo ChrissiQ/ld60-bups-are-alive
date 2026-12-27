@@ -1,7 +1,7 @@
 class_name Dish
 extends Node2D
 ## The petri dish on the screen. Its bups, nutrient, clouds, husks, plankton and sources run in the simulation's pooled world (SimService's
-## WorldClient: a dish of it under `row`); this node is the dish's face: it asks for the dish (`strike`, `load_blob`), sends the player's
+## WorldClient: a dish of it under `handle`); this node is the dish's face: it asks for the dish (`strike`, `load_blob`), sends the player's
 ## edits as commands, and shows what the snapshots say of it (its count and figures, its plankton and sources, the answers about the bups it
 ## asks after, its history's samples) and the picture the simulation publishes for the main view (DishDrawing). It also keeps what is the
 ## screen's own: selection and hover, layers, the watch list (pins in the shared LineageStore, held by the dish's number), names.
@@ -9,6 +9,7 @@ extends Node2D
 ## speed only multiplies how much of it passes per second. Bups are named by a stable id (an int).
 
 signal extinct
+signal refused  ## the simulation refused this dish (no room for it in the memory budget): it is in no world (`handle` is -1 from now on)
 enum PickMode { ALL, BACKGROUND, BUPS, SOURCES, PLANKTON, HUSKS }  ## what the select tool looks at: everything (a source over a bup), only the medium, only bups, only sources, only plankton or only husks
 
 signal selection_changed  ## the selected bup is now another (or none)
@@ -61,7 +62,7 @@ const SOURCE_HERE := 0.01  ## µm: how near the place a source was put a new sou
 
 var drawing := DishDrawing.new(self)  ## how the dish is drawn: the simulation's picture of its bups, the dish, the rings above the bups
 var world: WorldClient = null  ## the simulation's world (SimService's, taken when the dish first needs it)
-var row := -1  ## the dish's row in the world (-1: not in it: not struck yet, frozen, refused or gone)
+var handle := -1  ## what the world knows the dish by (WorldClient; -1: not in it: not struck yet, frozen, refused or gone)
 var number := 0  ## the dish's world number, as its bups' ids and its pins carry it (never reused in a game; the screen shows the dish by a number of its own); the screen sets it before `strike` (0 is taken as 1)
 var radius := DEFAULT_RADIUS  ## physical size of the dish; it changes only with a new dish (`strike`, a load) or `resize_to`
 var game_settings: StartConditions = null:  ## the game's settings, held once for the game: the one object all of the game's dishes hold. The screen sets it before `strike` or `load_blob`; `adopt` takes its source's. A dish struck or loaded with none set takes a copy of its own (`_own_game`). Never put into a command: the simulation is sent a spec built from it
@@ -92,7 +93,7 @@ var plankton: Array[Plankton]:  ## the plankton, as the newest copy of the dish'
 		return _plankton_list
 var time := 0.0:  ## the world's clock as the newest snapshot has it (one clock for every dish, read alike whether the dish is in view or parked)
 	get:
-		return world.latest().sim_time if world != null and row >= 0 and world.latest().seq > 0 else time
+		return world.latest().sim_time if world != null and handle >= 0 and world.latest().seq > 0 else time
 var flash := 0.0  ## lightning flash intensity, decays to 0
 var want_thumbnails := false  ## the screen shows every dish's small picture (the strip): the world is asked for the thumbnails' atlas with the main view
 var _layers_hidden := {}  ## Layer -> true for each one hidden
@@ -132,7 +133,6 @@ static var watch_epoch := 0  ## bumped with every dish's watch_version: the watc
 var watch_version := 0  ## bumped whenever the list changes, so its panel can rebuild only then
 
 var _state: DishState = null  ## what the newest snapshot says of the dish (null until one has it)
-var _answers := {}  ## the newest answers to its questions: {tracked: {id: record bytes}, steer: {id: Vector3}, probes: PackedFloat32Array}
 var _world_version := -1  ## the copy of the dish's world last taken
 var _sources_by_id := {}  ## a source's id in the dish's world -> its NutrientSource (kept, so a selection survives a new copy)
 var _plankton_by_id := {}  ## a plankton's id in the dish's world -> its Plankton, likewise
@@ -141,7 +141,7 @@ var _sources_list: Array[NutrientSource] = []  ## what `sources` hands out
 var _pending_world: DishWorldCopy = null  ## the newest copy of the dish's world, while its sources or plankton are not unpacked yet: each is unpacked when it is read (`sources`, `plankton`)
 var _sources_pending := false  ## the sources of `_pending_world` are not unpacked yet
 var _plankton_pending := false  ## the plankton of `_pending_world` are not unpacked yet
-var _asked := {}  ## the questions last sent (WorldClient.ask)
+var _asked: DishQuestions = null  ## the questions last sent (WorldClient.ask; null: none yet)
 var _fractions := {}  ## name -> [gene, threshold] for each share asked lately (fraction_with_gene_at_least)
 var _probe := Vector2.INF  ## the point of the dish whose medium is asked after (nutrient_reading)
 var _husk_point := Vector2.INF  ## the place the select tool last looked for a husk at (husk_at), and the reach it looked within
@@ -209,17 +209,17 @@ func is_parked() -> bool:
 ## samples are only kept here (recording a thousand dishes' samples at once would hold up a frame): they are recorded when the history is
 ## next read, which the screen does for a few parked dishes a frame (`record_history`). Returns whether samples were kept.
 func take_parked(snap: Snapshot) -> bool:
-	if row < 0:
+	if handle < 0:
 		return false
-	var ds: DishState = snap.dishes.get(row)
-	if not is_mine(ds):
+	var ds: DishState = snap.dishes.get(handle)
+	if ds == null:
 		return false
 	_state = ds
-	var samples: Array = snap.history.get(row, [])
+	var samples: Array = snap.history.get(handle, [])
 	_unrecorded.append_array(samples)
 	if _unrecorded.size() > BACKLOG_MAX:
 		_thin_backlog()
-	var copy: DishWorldCopy = snap.worlds.get(row)
+	var copy: DishWorldCopy = snap.worlds.get(handle)
 	if copy != null and copy.version != _world_version:
 		_hold_world(copy)
 	if ds.extinct and not _extinct_signalled:
@@ -347,8 +347,7 @@ func _reset_runtime_state() -> void:
 	_click_at = Vector2.INF
 	_extinct_signalled = false
 	_state = null
-	_answers = {}
-	_asked = {}
+	_asked = null
 	_fractions = {}
 	_pending_names = {}
 	_world_version = -1
@@ -372,8 +371,8 @@ func _reset_runtime_state() -> void:
 ## dish holds now and the game holds now (its upkeep: the screen sends it to every running dish when it changes); the simulation takes the live ones
 ## and leaves what is the same as it was.
 func send_settings() -> void:
-	if row >= 0:
-		_world().set_params(row, settings_spec())
+	if handle >= 0:
+		_world().set_params(handle, settings_spec())
 
 
 ## The dish's settings as a spec, with no founders and no world: the one `strike` starts the dish with and `send_settings` sends. The game's keys are
@@ -425,7 +424,7 @@ func strike(start: StartConditions = null) -> void:
 	for i in founders:
 		var chosen: Dictionary = start.founders[i] if i < start.founders.size() else {}
 		spec.founder_names.append(chosen.get("name", ""))
-	row = _world().add_dish(spec)
+	handle = _world().add_dish(spec)
 	begin_at(_world().latest().sim_time)
 
 
@@ -487,7 +486,7 @@ func load_blob(blob: DishBlob) -> bool:
 	feed_density = spec.feed_density
 	bloom_density = spec.bloom_density
 	nutrients_placed = int(blob.host.get("nutrients_placed", 0))
-	row = _world().thaw(blob)
+	handle = _world().thaw(blob)
 	time = _world().latest().sim_time
 	var saved_history := DishHistory.read(blob.host.get("history", {}))
 	if saved_history.is_empty():
@@ -511,27 +510,27 @@ func host_part() -> Dictionary:
 ## The dish leaves the world whole: the reply's value is its DishBlob, with its lineage, once the simulation has gathered it; the
 ## dish here is then out of the world (put `host_part` into the blob's `host`). Null when it is not in the world.
 func freeze() -> SimReply:
-	if row < 0:
+	if handle < 0:
 		return null
-	var reply := _world().freeze(row)
-	row = -1
+	var reply := _world().freeze(handle)
+	handle = -1
 	return reply
 
 
 ## The pipette: the bups within `disc_radius` of the world point move, alive and with their ids, into a new dish like this one.
-## The reply's value: {new_row, number, moved, ids, pass_ms: the retarget pass on the sim thread} (null when refused). The screen makes
+## The reply's value is a PipetteResult (null when refused). The screen makes
 ## the new dish's node with `adopt`.
 func pipette(world_pos: Vector2, disc_radius: float) -> SimReply:
-	if row < 0:
+	if handle < 0:
 		return null
 	_edited()
-	return _world().pipette(row, world_pos - global_position, disc_radius)
+	return _world().pipette(handle, world_pos - global_position, disc_radius)
 
 
-## Takes a dish the simulation already made (a pipette's new dish at `new_row`, numbered `new_number`) as this node's, with the settings of
+## Takes a dish the simulation already made (a pipette's new dish, named `new_handle` and numbered `new_number`) as this node's, with the settings of
 ## `like` (the dish it was made like). They are sent once, whole: one at a time, the first sends would hold values this node had before, and a
 ## bloom sent as off and then on starts its clock again.
-func adopt(new_row: int, new_number: int, like: Dish) -> void:
+func adopt(new_handle: int, new_number: int, like: Dish) -> void:
 	_leave_world()
 	_reset_runtime_state()
 	number = new_number
@@ -541,7 +540,7 @@ func adopt(new_row: int, new_number: int, like: Dish) -> void:
 	bup_limit = like.bup_limit
 	feed_density = like.feed_density
 	bloom_density = like.bloom_density
-	row = new_row
+	handle = new_handle
 	send_settings()
 	begin_at(_world().latest().sim_time)
 	_edited()
@@ -554,32 +553,33 @@ func leave_world() -> void:
 
 ## The dish leaves the world for good (a trash): its pins go with it.
 func _leave_world() -> void:
-	if row >= 0 and world != null:
-		world.remove_dish(row)
-	row = -1
+	if handle >= 0 and world != null:
+		world.remove_dish(handle)
+	handle = -1
 
 
-## A dish the simulation refused (no room in the memory budget, or no free row) is in no world.
-func _on_refused(refused_row: int, _why: String) -> void:
-	if refused_row == row:
-		row = -1
+## A dish the simulation refused (no room in the memory budget, or no free row) is in no world: it lets go of its handle and the screen is told
+## (`refused`).
+func _on_refused(refused_dish: int, _why: String) -> void:
+	if refused_dish == handle:
+		handle = -1
+		refused.emit()
 
 
 ## What a new snapshot says of the dish: its state, the world's time, the history's new samples, a new copy of its world, the answers to
 ## its questions; `extinct` once when it has died out.
 func _on_snapshot(snap: Snapshot) -> void:
-	if row < 0:
+	if handle < 0:
 		return
 	time = snap.sim_time
-	var ds: DishState = snap.dishes.get(row)
-	if not is_mine(ds):
+	var ds: DishState = snap.dishes.get(handle)
+	if ds == null:
 		return
 	_state = ds
-	history.take(snap.history.get(row, []))
-	var copy: DishWorldCopy = snap.worlds.get(row)
+	history.take(snap.history.get(handle, []))
+	var copy: DishWorldCopy = snap.worlds.get(handle)
 	if copy != null and copy.version != _world_version:
 		_hold_world(copy)
-	_answers = snap.answers.get(row, {})
 	_flush_names()
 	if ds.extinct and not _extinct_signalled:
 		_extinct_signalled = true
@@ -658,7 +658,7 @@ func _take_plankton() -> void:
 ## The questions the screen needs answered, sent when they change: the shares a goal watches, the selected and hovered bups' records
 ## (and the steering at each), the medium at the probed point, and the husks where the select tool looks and where the picked ones lie.
 func _ask() -> void:
-	if row < 0:
+	if handle < 0:
 		return
 	var tracked: Array = []
 	for id in [selected.bup, hovered.bup, pointed_bup]:
@@ -678,10 +678,15 @@ func _ask() -> void:
 	for id in [selected.bup, pointed_bup]:
 		if id >= 0 and not pinned.has(id):
 			pinned.append(id)
-	var q := {"fractions": _fractions.duplicate(), "tracked": tracked, "pinned": pinned, "probes": [[_probe.x, _probe.y, PROBE_SPEED, PROBE_SENSE]] if _probe.is_finite() else [], "husks": husks}
-	if q != _asked:
+	var q := DishQuestions.new()
+	q.fractions = _fractions.duplicate()
+	q.tracked = tracked
+	q.pinned = pinned
+	q.probes = [[_probe.x, _probe.y, PROBE_SPEED, PROBE_SENSE]] if _probe.is_finite() else []
+	q.husks = husks
+	if _asked == null or not q.same_as(_asked):
 		_asked = q
-		_world().ask(row, q)
+		_world().ask(handle, q)
 
 
 func _flush_names() -> void:
@@ -706,11 +711,11 @@ func begin_at(world_time: float) -> void:
 ## smaller, what is past the new edge goes, the bups there dying like any other death). The feed and the bloom are densities.
 func resize_to(new_radius: float) -> void:
 	new_radius = clampf(new_radius, StartConditions.MIN_DISH_RADIUS, StartConditions.MAX_DISH_RADIUS)
-	if is_equal_approx(new_radius, radius) or row < 0:
+	if is_equal_approx(new_radius, radius) or handle < 0:
 		return
 	if _resizes.is_empty():
 		_resize_agreed = radius
-	_resizes.append([_world().resize(row, new_radius), new_radius])
+	_resizes.append([_world().resize(handle, new_radius), new_radius])
 	radius = new_radius
 	_edited()
 	queue_redraw()
@@ -755,17 +760,11 @@ static func cap_for(dish_radius: float) -> int:
 
 ## What the newest snapshot says of the dish (null until one has it): taken from each snapshot while in view, looked up while parked.
 func _now() -> DishState:
-	if _parked and world != null and row >= 0:
-		var ds: DishState = world.latest().dishes.get(row)
-		if is_mine(ds):
+	if _parked and world != null and handle >= 0:
+		var ds: DishState = world.latest().dishes.get(handle)
+		if ds != null:
 			_state = ds
 	return _state
-
-
-## Whether `ds`, the world's state of this dish's row, is of this dish: its number and the epoch of the dish the row was last given to
-## (WorldClient.epoch_of) are the dish's. A state made before the dish was added is of the dish that held the row before, whatever its number.
-func is_mine(ds: DishState) -> bool:
-	return ds != null and ds.number == _number() and world != null and ds.epoch == world.epoch_of(row)
 
 
 ## How many bups the newest snapshot counts in the dish.
@@ -806,17 +805,15 @@ func bup_ids() -> PackedInt64Array:
 ## Everything about a living bup the dish asks after (the selected and the hovered: see `_ask`), from its record in the newest answer
 ## (RecordCodec.info_from_record): its position is relative to the dish centre. Empty for a bup not asked after, or until it is answered.
 func bup_info(id: int) -> Dictionary:
-	var tracked: Dictionary = _answers.get("tracked", {})
-	if id < 0 or not tracked.has(id):
+	if id < 0 or _state == null or not _state.tracked.has(id):
 		return {}
-	var record: PackedByteArray = (tracked[id] as PackedByteArray).duplicate()
+	var record: PackedByteArray = (_state.tracked[id] as PackedByteArray).duplicate()
 	record.resize(GpuLayout.RECORD_BYTES)  # (the answer leaves out the chemotaxis memory, which the panel does not read)
 	if _constants.is_empty():
 		_constants = SimConstants.build()
 	var store := lineage_store()
 	var family: Dictionary = store.info(id) if store != null else {}
-	var steer: Vector3 = (_answers.get("steer", {}) as Dictionary).get(id, Vector3(0.0, 0.0, 0.5))
-	return RecordCodec.info_from_record(record, 0, _constants, int(family.get("born", 0)), steer.z, game_settings.upkeep_factor)
+	return RecordCodec.info_from_record(record, 0, _constants, int(family.get("born", 0)), bup_steering(id).z, game_settings.upkeep_factor)
 
 
 ## The bup's position in the world, like the sources'.
@@ -850,7 +847,8 @@ func _bup_radius(id: int, _pixel_um: float) -> float:
 
 ## Which way the bup's drift tends where it is and how surely (the newest answer's steering: x, y the way, z the chance).
 func bup_steering(id: int) -> Vector3:
-	return (_answers.get("steer", {}) as Dictionary).get(id, Vector3(0.0, 0.0, 0.5))
+	var unsteered := Vector3(0.0, 0.0, 0.5)
+	return _state.steer.get(id, unsteered) if _state != null else unsteered
 
 
 ## The nutrient at a point of the dish: the concentration, and the gradient's x and y. The point is asked after from now on; the
@@ -858,9 +856,9 @@ func bup_steering(id: int) -> Vector3:
 func nutrient_reading(local: Vector2) -> Vector3:
 	if not _probe.is_finite() or _probe.distance_to(local) > PROBE_MOVE:
 		_probe = local
-	var p: Variant = _answers.get("probes")
-	if not (p is PackedFloat32Array and p.size() >= GpuLayout.PROBE_FLOATS):
+	if _state == null or _state.probes.size() < GpuLayout.PROBE_FLOATS:
 		return Vector3.ZERO
+	var p := _state.probes
 	return Vector3(p[3], p[0] * p[4], p[1] * p[4])  # (the probe gives the way up as a unit vector, and the gradient's size)
 
 
@@ -1213,11 +1211,11 @@ func _source_id(source: NutrientSource) -> int:
 ## Takes a source away (from the next copy of the dish's world on; it goes from the picture at once).
 func remove_source(source: NutrientSource) -> void:
 	var id := _source_id(source)
-	if id >= 0 and row >= 0:
+	if id >= 0 and handle >= 0:
 		var e := WorldEdit.new()
 		e.kind = WorldEdit.Kind.REMOVE_SOURCE
 		e.id = id
-		_world().edit_world(row, e)
+		_world().edit_world(handle, e)
 		_sources_by_id.erase(id)
 	sources.erase(source)
 	edit_count += 1
@@ -1229,12 +1227,12 @@ func remove_source(source: NutrientSource) -> void:
 func set_source_rate(source: NutrientSource, rate: float) -> void:
 	source.rate = clampf(rate, MIN_SOURCE_RATE, MAX_SOURCE_RATE)
 	var id := _source_id(source)
-	if id >= 0 and row >= 0:
+	if id >= 0 and handle >= 0:
 		var e := WorldEdit.new()
 		e.kind = WorldEdit.Kind.SET_SOURCE_RATE
 		e.id = id
 		e.amount = source.rate
-		_world().edit_world(row, e)
+		_world().edit_world(handle, e)
 
 
 ## Whether nutrient (a dose or a source) can be put at a world point: inside the dish, and in a cell of its grid whose centre is inside
@@ -1252,13 +1250,13 @@ func can_place_at(world_pos: Vector2) -> bool:
 ## Adds a feeder inside the dish (it shows from the next copy of the dish's world on). Returns false when the dish can't take another, or
 ## the spot can't hold one (too close to the rim).
 func place_source(world_pos: Vector2, rate: float, select := false) -> bool:
-	if sources.size() >= MAX_SOURCES or not can_place_at(world_pos) or row < 0:
+	if sources.size() >= MAX_SOURCES or not can_place_at(world_pos) or handle < 0:
 		return false
 	var e := WorldEdit.new()
 	e.kind = WorldEdit.Kind.PLACE_SOURCE
 	e.position = world_pos - global_position
 	e.amount = clampf(rate, MIN_SOURCE_RATE, MAX_SOURCE_RATE)
-	_world().edit_world(row, e)
+	_world().edit_world(handle, e)
 	edit_count += 1
 	if select:
 		_source_to_select = e.position
@@ -1290,7 +1288,7 @@ func husk_at(world_pos: Vector2, slack: float = 0.0) -> Vector2:
 		_husk_reach = reach
 	var best := NO_HUSK
 	var best_d2 := reach * reach
-	for a: Dictionary in _answers.get("husks", []):
+	for a: Dictionary in (_state.husks if _state != null else []):
 		var found: PackedFloat32Array = a["found"]
 		if found.size() < 5:
 			continue
@@ -1309,7 +1307,7 @@ func husk_at(world_pos: Vector2, slack: float = 0.0) -> Vector2:
 func husk_details(local: Vector2) -> Dictionary:
 	var found := PackedFloat32Array()
 	var gone := false
-	for a: Dictionary in _answers.get("husks", []):
+	for a: Dictionary in (_state.husks if _state != null else []):
 		var f: PackedFloat32Array = a["found"]
 		if f.size() >= 5 and Vector2(f[0], f[1]).distance_to(local) <= HUSK_HERE:
 			found = f
@@ -1346,12 +1344,12 @@ func _spot_details(local: Vector2) -> Dictionary:
 ## Puts a plankton in the dish (it shows from the next copy of the dish's world on). False when the dish holds as many as it can, or the
 ## spot can't take one.
 func place_plankton(world_pos: Vector2) -> bool:
-	if plankton.size() >= Plankton.MAX_FLOATING or not can_place_at(world_pos) or row < 0:
+	if plankton.size() >= Plankton.MAX_FLOATING or not can_place_at(world_pos) or handle < 0:
 		return false
 	var e := WorldEdit.new()
 	e.kind = WorldEdit.Kind.PLACE_PLANKTON
 	e.position = world_pos - global_position
-	_world().edit_world(row, e)
+	_world().edit_world(handle, e)
 	edit_count += 1
 	return true
 
@@ -1407,9 +1405,9 @@ static func scatter_radius(count: int) -> float:
 ## Drops `count` units of nutrient into the medium at a world point, spread over a small disc when there are several (`scatter_radius`:
 ## the circle the tool's preview shows; WorldEdit.DROP). Returns false when the point is outside the dish.
 func drop_nutrients(world_pos: Vector2, count: int) -> bool:
-	if not can_place_at(world_pos) or count <= 0 or row < 0:
+	if not can_place_at(world_pos) or count <= 0 or handle < 0:
 		return false
-	_world().edit_world(row, WorldEdit.drop(world_pos - global_position, count * Medium.NUTRIENT_ENERGY, scatter_radius(count)))
+	_world().edit_world(handle, WorldEdit.drop(world_pos - global_position, count * Medium.NUTRIENT_ENERGY, scatter_radius(count)))
 	edit_count += 1
 	nutrients_placed += count
 	return true
@@ -1419,8 +1417,8 @@ func drop_nutrients(world_pos: Vector2, count: int) -> bool:
 ## removed: not known here (the simulation erases on its own thread), so 0.
 func erase_nutrient(world_pos: Vector2, brush_radius: float) -> float:
 	edit_count += 1
-	if row >= 0:
-		_world().edit_world(row, WorldEdit.erase(world_pos - global_position, brush_radius, ERASE_STRENGTH))
+	if handle >= 0:
+		_world().edit_world(handle, WorldEdit.erase(world_pos - global_position, brush_radius, ERASE_STRENGTH))
 	return 0.0
 
 

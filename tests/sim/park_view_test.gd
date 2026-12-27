@@ -9,7 +9,7 @@ extends SceneTree
 ## U  Dish 1 (40 founders) in view, then parked; dish 2 (2,000 founders) in view for 60 running frames, then paused and parked; dish 1
 ##    back in view. Over the next 40 frames the pointer rests, in dish 1's coordinates, where dish 2's first bups lie (a place more than
 ##    100 µm from each of dish 1's bups): no answer of dish 1's view names a bup of dish 2, and none names a bup at all (dish 1 has none
-##    there). Its view draws nothing until dish 1's own payload is taken (its payload's count is 0 or its row is dish 1's).
+##    there). Its view draws nothing until dish 1's own payload is taken (its payload's count is 0 or its dish is dish 1).
 ## O  The pointer then on one of dish 1's own bups finds it within 40 frames (the pick works after the return).
 ## T  (Shared textures only: with the byte handover (ViewRenderer.cpu_handover) the simulation makes none and T holds trivially.)
 ##    Textures made afresh are kept until the main side is done with them, then freed, never left behind (SimCore.textures_remade counts
@@ -80,7 +80,7 @@ func _run() -> void:
 			if theirs_ids.has(id):
 				foreign.append(id)
 		var p := view.payload()
-		if p.count > 0 and p.row != a.row:
+		if p.count > 0 and p.dish != a.handle:
 			drew_stale += 1
 	TestUtil.show(foreign.is_empty(), "U no answer names dish 2's bups after dish 1 comes back (%d did: %s)" % [foreign.size(), foreign.slice(0, 5)])
 	TestUtil.show(any_bup == 0, "U no answer names a bup where dish 1 has none (%d did)" % any_bup)

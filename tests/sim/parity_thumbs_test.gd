@@ -61,7 +61,7 @@ func _run() -> void:
 	made.erase(-1000000)
 	taken.erase(0)
 	await g.settle()
-	var rows := [full.row, bare.row]
+	var rows := [full.handle, bare.handle]
 	var tiles: Array = await g.inspect(func(core: SimCore, map: Dictionary) -> Array:
 		var size := GpuKernelsDraw.THUMB_ATLAS
 		var tiles_n := GpuLayout.D_MAX * GpuKernelsDraw.THUMB_TILE * GpuKernelsDraw.THUMB_TILE

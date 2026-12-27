@@ -383,14 +383,14 @@ func _measure(label: String, one_or_many: Variant, speed: float, seconds: float,
 		arrivals += str(mini(fresh, 9))
 		frames.append(dt * 1000.0)
 		samples.append([(now - started) / 1e6, snap.sim_time])
-		var iteration := int(snap.timing.get("iterations", -1))
+		var iteration := snap.timing.iterations
 		if iteration != last_iteration:
 			last_iteration = iteration
-			busy_ms += float(snap.timing.get("iteration_ms", 0.0))
-			busy_steps += int(snap.timing.get("steps", 0))
-			if int(snap.timing.get("steps", 0)) > 0:
-				step_ms.append(float(snap.timing.get("run_ms", 0.0)) / int(snap.timing.get("steps", 1)))
-			if float(snap.timing.get("iteration_ms", 0.0)) > 14.0:
+			busy_ms += snap.timing.iteration_ms
+			busy_steps += snap.timing.steps
+			if snap.timing.steps > 0:
+				step_ms.append(snap.timing.run_ms / snap.timing.steps)
+			if snap.timing.iteration_ms > 14.0:
 				long_iterations.append(snappedf((now - started) / 1e6, 0.1))
 		var pseq := shown.seq if shown != null else -1
 		if pseq != last_payload:
@@ -409,7 +409,7 @@ func _measure(label: String, one_or_many: Variant, speed: float, seconds: float,
 	out["arrivals"] = arrivals
 	out["step_ms"] = step_ms
 	out["long_iterations"] = long_iterations
-	out["timing"] = w.latest().timing
+	out["timing"] = w.latest().timing.to_dict()
 	var husks := 0
 	for state: DishState in w.latest().dishes.values():
 		husks += state.husk_count
@@ -655,13 +655,13 @@ func _row_55() -> void:
 	backend.start(PoolLimits.from_settings())
 	var w := WorldClient.new(backend)
 	var spec := filled_spec(1000000, DISH_90MM)
-	var row := w.add_dish(spec)
+	var handle := w.add_dish(spec)
 	var view := ViewRequest.new()
 	view.camera = Rect2(-spec.radius, -spec.radius, 2.0 * spec.radius, 2.0 * spec.radius)
 	view.pixel_um = 2.0 * spec.radius / 1000.0
-	w.set_view(row, view)
+	w.set_view(handle, view)
 	var t0 := Time.get_ticks_msec()
-	while not w.latest().dishes.has(row) and Time.get_ticks_msec() - t0 < WAIT_MSEC:
+	while not w.latest().dishes.has(handle) and Time.get_ticks_msec() - t0 < WAIT_MSEC:
 		w.set_time(10000.0, true, 0.0)
 		w.poll()
 		await process_frame
@@ -680,30 +680,30 @@ func _row_55() -> void:
 	for i in 600:
 		await process_frame
 		tell.call()
-	var it0 := int(w.latest().timing.get("iterations", 0))
+	var it0 := w.latest().timing.iterations
 	var c0 := Time.get_ticks_usec()
-	var reply := w.pipette(row, Vector2.ZERO, 20000.0)
+	var reply := w.pipette(handle, Vector2.ZERO, 20000.0)
 	var call_us := Time.get_ticks_usec() - c0
 	var worst_ms := 0.0
 	var t_before := w.latest().timing
-	var most_iteration := float(t_before.get("iteration_ms", 0.0))
-	var most_rest := float(t_before.get("rest_ms", 0.0))
+	var most_iteration := t_before.iteration_ms
+	var most_rest := t_before.rest_ms
 	while not reply.is_done() and (Time.get_ticks_usec() - c0) / 1000.0 < WAIT_MSEC:
 		await process_frame
 		worst_ms = maxf(worst_ms, tell.call() * 1000.0)
-		most_iteration = maxf(most_iteration, float(w.latest().timing.get("iteration_ms", 0.0)))
-		most_rest = maxf(most_rest, float(w.latest().timing.get("rest_ms", 0.0)))
+		most_iteration = maxf(most_iteration, w.latest().timing.iteration_ms)
+		most_rest = maxf(most_rest, w.latest().timing.rest_ms)
 	var reply_ms := (Time.get_ticks_usec() - c0) / 1000.0
 	var t := w.latest().timing
-	var iterations := int(t.get("iterations", 0)) - it0
+	var iterations := t.iterations - it0
 	var got: Variant = reply.value()
-	var moved: int = int(got.get("moved", -1)) if got is Dictionary else -1
-	var own_pass: float = float(got.get("pass_ms", INF)) if got is Dictionary else INF
-	var adopt := await _adopted(w, row, spec, got, tell)
+	var moved: int = got.moved if got is PipetteResult else -1
+	var own_pass: float = got.pass_ms if got is PipetteResult else INF
+	var adopt := await _adopted(w, handle, spec, got, tell)
 	var made := DishGrid.make(spec.radius, spec.nutrient_resolution, spec.patchiness, 4321)
 	var timed := w.inspect(func(core: SimCore, rows: Dictionary) -> Array:
 		var p0 := Time.get_ticks_usec()
-		var res := core.pipette(rows[row], Vector2(30000.0, 0.0), 10000.0, null, made)
+		var res := core.pipette(rows[handle], Vector2(30000.0, 0.0), 10000.0, null, made)
 		return [(Time.get_ticks_usec() - p0) / 1000.0, int(res.get("moved", -1))])
 	while not timed.is_done():
 		await process_frame
@@ -718,11 +718,11 @@ func _row_55() -> void:
 		grid_ms.append((Time.get_ticks_usec() - g0) / 1000.0)
 	grid_ms.sort()
 	var bound := most_iteration + most_rest + own_pass + DISPLAY_FRAME_MS
-	print("PIPETTE1M [measured] 1M dish at x10,000: %d bups moved; the call %d us on the main thread; reply after %.1f ms (%d iterations ended meanwhile; the longest iteration seen %.2f ms, rest %.2f ms; its retarget pass %.2f ms; last sync %.2f ms); the worst frame of the wait %.1f ms; a new dish's grid (DishGrid.make, 100 grid squares, on this thread: made ahead, so not waited for) %.1f ms median of 3; a second pipette's pass alone (SimCore.pipette with its grid made, %d bups) %.1f ms" % [moved, call_us, reply_ms, iterations, most_iteration, most_rest, own_pass, float(t.get("sync_ms", 0.0)), worst_ms, grid_ms[1], timed.value()[1], pass_ms])
+	print("PIPETTE1M [measured] 1M dish at x10,000: %d bups moved; the call %d us on the main thread; reply after %.1f ms (%d iterations ended meanwhile; the longest iteration seen %.2f ms, rest %.2f ms; its retarget pass %.2f ms; last sync %.2f ms); the worst frame of the wait %.1f ms; a new dish's grid (DishGrid.make, 100 grid squares, on this thread: made ahead, so not waited for) %.1f ms median of 3; a second pipette's pass alone (SimCore.pipette with its grid made, %d bups) %.1f ms" % [moved, call_us, reply_ms, iterations, most_iteration, most_rest, own_pass, t.sync_ms, worst_ms, grid_ms[1], timed.value()[1], pass_ms])
 	TestUtil.show(moved > 0 and call_us < 1000 and worst_ms <= 3.0 * DISPLAY_FRAME_MS, "1M pipette: the pipette of a 1M dish moved %d bups; the main thread's call %d us (< 1 ms), no frame of the wait over 3 display frames (worst %.1f ms)" % [moved, call_us, worst_ms])
 	print("PIPETTE1M [measured] the screen's side of the reply: Dish.adopt of the receiver (the source's 1M limit) %.2f ms; the worst of the 20 frames after it, the receiver drawn in the main view (its picture made for its count), %.1f ms; Main's own part (_finish_pipette: the strip, the dish set) not measured here" % [adopt[0], adopt[1]])
 	TestUtil.show(adopt[0] < DISPLAY_FRAME_MS and adopt[1] <= 3.0 * DISPLAY_FRAME_MS, "1M pipette: taking the reply stalls no frame (adopt %.2f ms, then the worst frame %.1f ms)" % [adopt[0], adopt[1]])
-	TestUtil.show(reply_ms <= bound, "1M pipette: the reply within one iteration of the command (<= the longest iteration %.1f + its rest %.1f + its pass %.1f + a display frame = %.1f ms [derived]): %.1f ms (T_ITER %.0f ms + sync %.1f = %.1f ms, the placeholder)" % [most_iteration, most_rest, own_pass, bound, reply_ms, Governor.T_ITER_MS, float(t.get("sync_ms", 0.0)), Governor.T_ITER_MS + float(t.get("sync_ms", 0.0))])
+	TestUtil.show(reply_ms <= bound, "1M pipette: the reply within one iteration of the command (<= the longest iteration %.1f + its rest %.1f + its pass %.1f + a display frame = %.1f ms [derived]): %.1f ms (T_ITER %.0f ms + sync %.1f = %.1f ms, the placeholder)" % [most_iteration, most_rest, own_pass, bound, reply_ms, Governor.T_ITER_MS, t.sync_ms, Governor.T_ITER_MS + t.sync_ms])
 
 
 ## Frees the dish nodes (and with them their views' imports of the simulation's textures) and lets the main device's frames in flight finish,
@@ -738,7 +738,7 @@ func _clear_holder() -> void:
 ## The screen's side of a pipette's reply: Dish nodes for the source (out of the main view) and the receiver (adopted from the reply, in the
 ## main view, as Main._finish_pipette makes it); [adopt's ms, the worst frame of the 20 after it in ms].
 func _adopted(w: WorldClient, row: int, spec: DishSpec, got: Variant, tell: Callable) -> Array:
-	if not (got is Dictionary):
+	if not (got is PipetteResult):
 		return [INF, INF]
 	var camera := Camera2D.new()
 	_holder.add_child(camera)
@@ -752,7 +752,7 @@ func _adopted(w: WorldClient, row: int, spec: DishSpec, got: Variant, tell: Call
 	source.game_settings.nutrient_resolution = spec.nutrient_resolution
 	source.bup_limit = spec.bup_limit
 	_holder.add_child(source)
-	source.row = row
+	source.handle = row
 	source.park()  # (as Main parks the dish the receiver takes the main view from)
 	ViewRenderer.new(PoolLimits.from_settings().frame_queue_size).release()  # (as in the game, where the source was drawn before: the first view takes the kernels' text, once a run)
 	await process_frame
@@ -761,7 +761,7 @@ func _adopted(w: WorldClient, row: int, spec: DishSpec, got: Variant, tell: Call
 	receiver.world = w
 	_holder.add_child(receiver)
 	var a0 := Time.get_ticks_usec()
-	receiver.adopt(int(got["new_row"]), int(got["number"]), source)
+	receiver.adopt(got.dish, got.number, source)
 	var adopt_ms := (Time.get_ticks_usec() - a0) / 1000.0
 	var worst := 0.0
 	for i in 20:

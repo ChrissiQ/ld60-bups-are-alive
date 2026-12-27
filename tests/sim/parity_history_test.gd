@@ -51,9 +51,9 @@ func _run() -> void:
 
 
 func _on_snapshot(snap: Snapshot) -> void:
-	if dish == null or dish.row < 0:
+	if dish == null or dish.handle < 0:
 		return
-	for s: Dictionary in snap.history.get(dish.row, []):
+	for s: Dictionary in snap.history.get(dish.handle, []):
 		if times.is_empty() or float(s["time"]) > float(times[-1]):
 			times.append(float(s["time"]))
 
@@ -85,7 +85,7 @@ func _extinct() -> void:
 	var reply := dish.pipette(dish.global_position, dish.radius)
 	var got: Variant = await g.reply_value(reply)
 	await g.settle()
-	TestUtil.show(got is Dictionary and int(got["moved"]) > 0 and dish.population() == 0, "X the pipette took every bup (%s moved; %d left)" % [got.get("moved") if got is Dictionary else got, dish.population()])
+	TestUtil.show(got is PipetteResult and got.moved > 0 and dish.population() == 0, "X the pipette took every bup (%s moved; %d left)" % [got.moved if got is PipetteResult else got, dish.population()])
 	var held: Dictionary = {}
 	for series in DishHistory.TRAITS:
 		held[series] = dish.history.fine[series][-1]

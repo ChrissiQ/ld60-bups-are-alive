@@ -180,6 +180,6 @@ func _dish_switch() -> void:
 static func _publish(seq: int, t: float, row := -1) -> PayloadInfo:
 	var p := PayloadInfo.new()
 	p.seq = seq
-	p.row = row
+	p.dish = row
 	p.sim_time = t
 	return p

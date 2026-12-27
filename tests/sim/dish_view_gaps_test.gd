@@ -44,9 +44,9 @@ func _run() -> void:
 		places.append(p)
 	var made := d.world.inspect(func(core: SimCore, map: Dictionary) -> int:
 		var plan := IterationPlan.new()
-		plan.events = {map[d.row]: {"discs": PackedFloat64Array(), "husks": rows, "puffs": PackedFloat64Array(), "deposits": PackedFloat64Array()}}
+		plan.events = {map[d.handle]: {"discs": PackedFloat64Array(), "husks": rows, "puffs": PackedFloat64Array(), "deposits": PackedFloat64Array()}}
 		core.run(1, 20.0, plan)
-		return core.husk_view(map[d.row]).size() / 8)
+		return core.husk_view(map[d.handle]).size() / 8)
 	var t0 := Time.get_ticks_msec()
 	while Time.get_ticks_msec() - t0 < 3000 and (d.drawing.husks_drawn() < 300 or d.drawing.view == null):
 		d.world.set_time(1.0, true, 1.0 / 60.0)
@@ -83,8 +83,12 @@ func _run() -> void:
 	many.resize(200000 * 8)
 	var spent: Array = []
 	for k in 5:
+		var list := HuskView.new()
+		list.dish = d.handle
+		list.version = 1000000 + k
+		list.transforms = many
 		var t1 := Time.get_ticks_usec()
-		d.drawing.refresh_husks({"row": d.row, "version": 1000000 + k, "transforms": many})
+		d.drawing.refresh_husks(list)
 		spent.append((Time.get_ticks_usec() - t1) / 1000.0)
 		await process_frame
 	spent.sort()

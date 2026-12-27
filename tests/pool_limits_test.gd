@@ -44,8 +44,10 @@ func _init() -> void:
 	TestUtil.check(PoolLimits.new().memory_budget_bytes == 6 * GIB, "the tests' default budget is unchanged")
 	var started := PoolLimits.from_settings()
 	TestUtil.check(started.memory_budget_bytes >= PoolLimits.BUDGET_FLOOR, "from_settings gives a budget of at least the floor")
-	TestUtil.check(PoolLimits.warning_state({"memory_need_fraction": 0.9}) == PoolLimits.WARN_NEAR and PoolLimits.warning_state({"memory_need_fraction": 0.89}) == "", "the warning stays at 0.9 of the budget, of what the dishes need")
-	TestUtil.check(PoolLimits.warning_state({"memory_fraction": 0.99, "memory_need_fraction": 0.3}) == "", "a pool that holds 0.99 of the budget but is needed at 0.3 gives no warning")
+	TestUtil.check(PoolLimits.warning_state(_need(0.9)) == PoolLimits.WARN_NEAR and PoolLimits.warning_state(_need(0.89)) == "", "the warning stays at 0.9 of the budget, of what the dishes need")
+	var held := _need(0.3)
+	held.memory_fraction = 0.99
+	TestUtil.check(PoolLimits.warning_state(held) == "", "a pool that holds 0.99 of the budget but is needed at 0.3 gives no warning")
 	TestUtil.finish(self, "OK pool_limits_test")
 
 
@@ -243,3 +245,10 @@ func _buffer_most() -> void:
 
 func _near(a: int, b: float) -> bool:
 	return absf(float(a) - b) <= 1.0
+
+
+## A timing in which the running dishes need `fraction` of the budget.
+static func _need(fraction: float) -> SimTiming:
+	var out := SimTiming.new()
+	out.memory_need_fraction = fraction
+	return out

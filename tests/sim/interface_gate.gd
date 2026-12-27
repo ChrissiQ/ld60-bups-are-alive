@@ -105,7 +105,7 @@ func _run() -> void:
 		count = int(m.MAX_DISHES)
 	for i in 3600:
 		await process_frame
-		if m.is_node_ready() and m.dish != null and m.dish.row >= 0:
+		if m.is_node_ready() and m.dish != null and m.dish.handle >= 0:
 			break
 	for i in 3600:
 		if WorldClient.shared().status().get("ready", false):
@@ -120,14 +120,14 @@ func _run() -> void:
 		_fill(m.dish, m, 100000, _perf.DISH_45MM)
 		for i in 3600:
 			await process_frame
-			if m.dish._state != null and m.dish.row >= 0:
+			if m.dish._state != null and m.dish.handle >= 0:
 				break
 	if gate_ab:
 		count = 1 if scenario == "A" else 7
 		_fill(m.dish, m, big_bups, _perf.DISH_90MM)
 		for i in 3600:
 			await process_frame
-			if m.dish._state != null and m.dish.row >= 0:
+			if m.dish._state != null and m.dish.handle >= 0:
 				break
 		var small := StartConditions.new()
 		small.bups = 4
@@ -142,7 +142,7 @@ func _run() -> void:
 			if d == null:
 				break
 			for i in 3600:
-				if d.row >= 0:
+				if d.handle >= 0:
 					break
 				await process_frame
 			_fill(d, m, 12000, _perf.DISH_45MM)
@@ -177,9 +177,9 @@ func _run() -> void:
 		if m.dish.hovered.bup >= 0:
 			hover_frames += 1
 		if gate_e:
-			var timing: Dictionary = WorldClient.shared().latest().timing
-			steps_ms.append(float(timing.get("step_ms_ema", 0.0)))
-			iter_ms.append(float(timing.get("iteration_ms", 0.0)))
+			var timing := WorldClient.shared().latest().timing
+			steps_ms.append(timing.step_ms_ema)
+			iter_ms.append(timing.iteration_ms)
 	var wall := (Time.get_ticks_usec() - wall0) / 1e6
 	var size_end := DisplayServer.window_get_size()
 	TestUtil.show(size_start == WINDOW_SIZE and size_end == WINDOW_SIZE, "the run is the baseline's scene: the window %d x %d throughout (%s at the start of the frames, %s at the end)" % [WINDOW_SIZE.x, WINDOW_SIZE.y, size_start, size_end])
@@ -244,6 +244,5 @@ func _fill(d: Dish, m: Node, n: int, radius: float) -> void:
 	spec.stationary_phase = d.game_settings.stationary_phase
 	spec.death_husks = d.game_settings.death_husks
 	spec.plankton_husks = d.game_settings.plankton_husks
-	d.row = WorldClient.shared().add_dish(spec)
+	d.handle = WorldClient.shared().add_dish(spec)
 	d.begin_at(WorldClient.shared().latest().sim_time)
-	m._asked_rows[d.row] = d

@@ -16,7 +16,7 @@ The widgets and interface helpers are in `ui/`; a screen's own script and the di
 
 | Part | Files |
 |---|---|
-| A dish in the game: its row in the simulation, its edits, picking, layers, what it shows from the newest snapshot | `scripts/dish.gd` |
+| A dish in the game: its handle in the simulation, its edits, picking, layers, what it shows from the newest snapshot | `scripts/dish.gd` |
 | Drawing a dish | `scripts/dish_drawing.gd` |
 | A dish's save format | `scripts/dish_codec.gd` |
 | The game screen: wiring and the per-tool clicks | `scripts/main.gd` |
@@ -192,7 +192,7 @@ A new gene or flag goes in `Genome.LOCI`, the ribbon's `show_bup` and the `[geno
 
 The quiet hold (`PlayHolds.hold_quietly`, `&"sim_reply"`) remains for a pipette's answer, an unfrozen dish not shown yet and a save.
 
-**Thawing.** `Main.thaw` makes a new `Dish` from the blob (`Dish.load_blob`, a new world row; `_register_dish` gives it the old shown number) and pads its history up to the world's time (`DishHistory.pad`). A thaw the pool has no room for (row below 0) shows the `banner.memory_budget` banner. `trash_dish` removes a dish for good.
+**Thawing.** `Main.thaw` makes a new `Dish` from the blob (`Dish.load_blob`, a new handle; `_register_dish` gives it the old shown number) and pads its history up to the world's time (`DishHistory.pad`). A thaw the simulation refuses (no room for it in the memory budget) is taken back out — the dish goes — and shows the `banner.memory_budget` banner. `trash_dish` removes a dish for good.
 
 **Limits.**
 

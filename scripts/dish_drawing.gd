@@ -131,7 +131,7 @@ func refresh() -> void:
 ## Once a frame (Dish._process): the dish in the main view tells the world what it shows, takes the publish to show, draws its bups and
 ## tells the world which textures it used.
 func process() -> void:
-	if bups_mesh == null or dish.row < 0 or dish.world == null:
+	if bups_mesh == null or dish.handle < 0 or dish.world == null:
 		return
 	var w := dish.world
 	_send_view(w)
@@ -167,20 +167,20 @@ func process() -> void:
 ## The publish the world's playout shows this frame (WorldClient.shown_payload) is given to the view, which draws it; `process` does it if
 ## the screen did not first (Main takes it before it moves the camera, so a followed bup's place is the one the frame draws).
 func take_payload() -> void:
-	if view != null and dish.row >= 0 and dish.world != null:
+	if view != null and dish.handle >= 0 and dish.world != null:
 		_take(dish.world, dish.world.texture_handles())
 
 
 func _take(w: WorldClient, handles: Dictionary) -> void:
 	var shown := w.shown_payload()
-	if shown != null and shown.row == dish.row and shown.epoch == w.epoch_of(dish.row) and shown.seq != _offered_payload:
+	if shown != null and shown.dish == dish.handle and shown.seq != _offered_payload:
 		var p := _with_handles(shown, handles)
 		if p != null:
 			view.set_payload(p)
 			_offered_payload = shown.seq
 
 
-## The world is told what the main view shows when that changes: the dish's row, the camera (dish-local), the scale, whether the haze and
+## The world is told what the main view shows when that changes: the dish's handle, the camera (dish-local), the scale, whether the haze and
 ## the steering map are wanted (the haze's layer, or the map's with a bup selected: hiding the medium to see the map is the point of it)
 ## and whether the husks are, the selected bup's speed and sense range (for the map) and the haze's and the map's look.
 func _send_view(w: WorldClient) -> void:
@@ -191,7 +191,7 @@ func _send_view(w: WorldClient) -> void:
 		steer = Vector2(chosen["speed"], chosen["sense_range"])
 	var field := dish.layer_shown(Dish.Layer.MEDIUM) or (dish.layer_shown(Dish.Layer.STEERING) and dish.selected.bup >= 0)
 	var husks := dish.layer_shown(Dish.Layer.HUSKS) and dish.has_husks()
-	var key := [dish.row, camera, dish.pixel(), field, husks, steer, dish.want_thumbnails]
+	var key := [dish.handle, camera, dish.pixel(), field, husks, steer, dish.want_thumbnails]
 	if key == _view_sent:
 		return
 	_view_sent = key
@@ -206,7 +206,7 @@ func _send_view(w: WorldClient) -> void:
 	v.steer = steer
 	v.haze = Vector3(Bup.DETECTION_FLOOR, 0.5 * 255.0 / sqrt(10.0 * Bup.HALF_SATURATION), 0.45 * 255.0)
 	v.steer_alpha = Dish.STEER_ALPHA
-	w.set_view(dish.row, v)
+	w.set_view(dish.handle, v)
 
 
 ## The dish left the main view: what the world was told of the view is forgotten, so it is told again next time, and the view lets go of
@@ -258,8 +258,7 @@ static func _with_handles(p: PayloadInfo, handles: Dictionary) -> PayloadInfo:
 	out.texture_index = p.texture_index
 	out.count = p.count
 	out.sim_time = p.sim_time
-	out.row = p.row
-	out.epoch = p.epoch
+	out.dish = p.dish
 	out.generation = p.generation
 	out.seq = p.seq
 	out.places = p.places
@@ -273,7 +272,7 @@ static func _with_handles(p: PayloadInfo, handles: Dictionary) -> PayloadInfo:
 ## Puts the newest list of the dish's husks (Snapshot.husk_view) into the husks' multimesh: its room grows by doubling (at least
 ## Dish.HUSK_MIN_CAPACITY) and only the husks in the list are drawn; each is a quad of the husk's drawn size (the list's transforms have a
 ## unit basis, so a change of zoom needs no new list). Hidden with its layer, or in a dish that cannot have husks.
-func refresh_husks(husk_view: Dictionary) -> void:
+func refresh_husks(husk_view: HuskView) -> void:
 	var shown := dish.layer_shown(Dish.Layer.HUSKS) and dish.has_husks()
 	husks_mesh.visible = shown
 	if not shown:
@@ -282,10 +281,10 @@ func refresh_husks(husk_view: Dictionary) -> void:
 	var size := Vector2.ONE * dish.husk_draw_size()
 	if (husks.mesh as QuadMesh).size != size:
 		(husks.mesh as QuadMesh).size = size
-	if husk_view.is_empty() or int(husk_view["row"]) != dish.row or int(husk_view["version"]) == _husk_version:
+	if husk_view.dish != dish.handle or husk_view.version == _husk_version:
 		return
-	_husk_version = int(husk_view["version"])
-	var transforms: PackedFloat32Array = husk_view["transforms"]
+	_husk_version = husk_view.version
+	var transforms := husk_view.transforms
 	var count := transforms.size() / 8
 	var capacity := maxi(Dish.HUSK_MIN_CAPACITY, nearest_po2(count))
 	if husks.instance_count != capacity:

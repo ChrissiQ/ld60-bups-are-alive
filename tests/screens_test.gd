@@ -12,10 +12,10 @@ func _initialize() -> void:
 	var menu: Control = load(Scenes.MENU).instantiate()
 	root.add_child(menu)
 	await process_frame
-	var added: Array = canned.calls_of(SimCommand.KIND_ADD_DISH)
+	var added: Array = canned.calls_of(SimCommand.AddDish)
 	var menu_hues := []
 	if not added.is_empty():
-		var founders: PackedByteArray = added[-1]["args"]["spec"].founders
+		var founders: PackedByteArray = added[-1].spec.founders
 		for i in founders.size() / GpuLayout.RECORD_BYTES:
 			menu_hues.append(founders.decode_float(i * GpuLayout.RECORD_BYTES + GpuLayout.R_HUE * 4))
 	menu_hues.sort()

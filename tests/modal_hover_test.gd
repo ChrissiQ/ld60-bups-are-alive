@@ -24,7 +24,7 @@ func _initialize() -> void:
 	var m: Node = TestUtil.game_screen(self, start)
 	await _frames()
 	var at: Vector2 = m.dish.global_position
-	var id: int = fake.add_bups(m.dish.row, [Vector2.ZERO], -1)[0]
+	var id: int = fake.add_bups(m.dish.handle, [Vector2.ZERO], -1)[0]
 	await _frames()
 	# (A headless window has its pointer at the corner: the camera is put so that the corner is the middle of the dish.)
 	m.camera.position = at + m.get_viewport_rect().size * 0.5 / m.camera.zoom.x
@@ -46,7 +46,7 @@ func _initialize() -> void:
 		await process_frame
 	var asked := false
 	for c in fake.calls.slice(sent):
-		if c["kind"] == SimCommand.KIND_ASK and not c["args"].get("questions", {}).get("tracked", []).is_empty():
+		if c is SimCommand.Ask and not (c.questions as DishQuestions).tracked.is_empty():
 			asked = true
 	TestUtil.check(not asked and not _looking(m.dish), "...and the dish asks about nothing under it")
 	m.old_dish_dialog.hide()

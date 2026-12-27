@@ -45,10 +45,10 @@ func _init() -> void:
 	fake.feed_lineage(PackedByteArray(), _deaths([_death(a2, 0)]), 3000.0, 20.0)
 	TestUtil.check(store.record_count() == 0, "no record stays when the last bup of the line dies")
 
-	TestUtil.check(fake.calls.is_empty(), "with a store set, feed_lineage logs no lineage_pending call")
+	TestUtil.check(fake.lineage_pending == 0, "with a store set, feed_lineage counts none as pending")
 	var plain := FakeSimBackend.new()
 	plain.feed_lineage(PackedByteArray(), PackedByteArray(), 0.0, 20.0)
-	TestUtil.check(plain.calls.size() == 1 and plain.calls[0]["kind"] == &"lineage_pending", "without a store it logs one lineage_pending call")
+	TestUtil.check(plain.lineage_pending == 1, "without a store it counts one")
 	var plain_world := WorldClient.new(plain)
 	TestUtil.check(plain_world.lineage() == null and plain_world.lineage_has(1000000), "without a store the world client has no family tree, and it has done every step")
 	TestUtil.finish(self, "FAKE LINEAGE TEST OK")

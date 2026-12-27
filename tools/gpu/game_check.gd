@@ -111,7 +111,7 @@ func _start() -> StartConditions:
 
 func _run() -> void:
 	for i in 3600:  # (the script starts before the autoloads are ready: the screen's _ready, and its dish, come a few frames later)
-		if main == null or (main.is_node_ready() and main.dish != null and main.dish.row >= 0):
+		if main == null or (main.is_node_ready() and main.dish != null and main.dish.handle >= 0):
 			break
 		await process_frame
 	var w := WorldClient.shared()
@@ -193,18 +193,18 @@ func settle() -> void:
 
 
 func gather(d: Dish) -> DishBlob:
-	var row := d.row
-	return await inspect(func(core: SimCore, rows: Dictionary) -> DishBlob: return core.gather(rows[row]) if rows.has(row) else null)
+	var handle := d.handle
+	return await inspect(func(core: SimCore, rows: Dictionary) -> DishBlob: return core.gather(rows[handle]) if rows.has(handle) else null)
 
 
 func dstate(d: Dish) -> PackedByteArray:
-	var row := d.row
-	return await inspect(func(core: SimCore, rows: Dictionary) -> PackedByteArray: return core.dstate_row(rows[row]) if rows.has(row) else PackedByteArray())
+	var handle := d.handle
+	return await inspect(func(core: SimCore, rows: Dictionary) -> PackedByteArray: return core.dstate_row(rows[handle]) if rows.has(handle) else PackedByteArray())
 
 
 func live_ids(d: Dish) -> Array:
-	var row := d.row
-	var ids: PackedInt64Array = await inspect(func(core: SimCore, rows: Dictionary) -> PackedInt64Array: return core.live_ids(rows[row]) if rows.has(row) else PackedInt64Array())
+	var handle := d.handle
+	var ids: PackedInt64Array = await inspect(func(core: SimCore, rows: Dictionary) -> PackedInt64Array: return core.live_ids(rows[handle]) if rows.has(handle) else PackedInt64Array())
 	var out := Array(ids)
 	out.sort()
 	return out
@@ -249,7 +249,7 @@ static func _pct(values: PackedFloat64Array, share: float) -> float:
 
 func report_frames(label: String) -> void:
 	var snap := WorldClient.shared().latest()
-	print("FRAMES %s: %d frames, frame ms p50 %.2f p95 %.2f p99 %.2f max %.2f, achieved x%.0f, timing %s" % [label, frame_ms.size(), _pct(frame_ms, 0.5), _pct(frame_ms, 0.95), _pct(frame_ms, 0.99), _pct(frame_ms, 1.0), snap.achieved_speed, snap.timing])
+	print("FRAMES %s: %d frames, frame ms p50 %.2f p95 %.2f p99 %.2f max %.2f, achieved x%.0f, timing %s" % [label, frame_ms.size(), _pct(frame_ms, 0.5), _pct(frame_ms, 0.95), _pct(frame_ms, 0.99), _pct(frame_ms, 1.0), snap.achieved_speed, snap.timing.to_dict()])
 
 
 # ---- smoke ------------------------------------------------------------------------------------------------------------------------
@@ -419,7 +419,7 @@ func _pipettes(source: Dish) -> void:
 		holds_before[id] = store.holds(id)
 	var records_before: int = store.record_count()
 
-	var source_row := source.row
+	var source_handle := source.handle
 	main._answer_old_dish("freeze")
 	for i in 600:
 		if not main.freezer_shelf.entries.is_empty() and not main._waits(main.freezer_shelf.entries[0]):
@@ -428,7 +428,7 @@ func _pipettes(source: Dish) -> void:
 	pause()
 	await settle()
 	TestUtil.show(main.dishes.all(func(dd: Dish) -> bool: return dd.number != source_number) and main.freezer_shelf.entries.size() == 1 and _same_chains(store, receiver_chains) == 0, "frozen, the source left the running dishes; the receiver's chains unchanged")
-	var pool_rows: Array = await inspect(func(core: SimCore, rows: Dictionary) -> Array: return [rows.has(source_row), core.running_rows().size()])
+	var pool_rows: Array = await inspect(func(core: SimCore, rows: Dictionary) -> Array: return [rows.has(source_handle), core.running_rows().size()])
 	TestUtil.show(not pool_rows[0] and pool_rows[1] == main.dishes.size(), "the frozen dish's row left the pool (still mapped %s; %d dishes run in the pool, %d on the screen)" % [pool_rows[0], pool_rows[1], main.dishes.size()])
 	var entry: Dictionary = main.freezer_shelf.entries[0]
 	main.thaw(entry)
@@ -582,4 +582,4 @@ func _perf(bups: int, radius: float, speed: float, seconds: float, played := fal
 	var handed: Array = await g.inspect(func(core: SimCore, _rows: Dictionary) -> Array: return [core.handed_usec, core.handed_calls, core.handed_bytes])
 	print("HANDOVER cpu=%s sim thread: %.2f ms a read over %d reads (%.2f MB a read); main thread: %.2f ms a handover over %d handovers (%.2f MB a handover)" % [ViewRenderer.cpu_handover(), handed[0] / 1000.0 / maxi(1, handed[1]), handed[1], handed[2] / 1.0e6 / maxi(1, handed[1]), ViewRenderer.handover_usec / 1000.0 / maxi(1, ViewRenderer.handover_calls), ViewRenderer.handover_calls, ViewRenderer.handover_bytes / 1.0e6 / maxi(1, ViewRenderer.handover_calls)])
 	TestUtil.show(frame_ms.size() > 0 and d.time > w0, "perf: the dish ran and was drawn (%d frames)" % frame_ms.size())
-	print("PERF bups=%d (%d at the end) radius=%.0f speed=x%.0f: frame ms p50 %.2f p95 %.2f p99 %.2f max %.2f, achieved x%.0f over %.0f s, timing %s" % [bups, d.population(), radius, speed, _pct(frame_ms, 0.5), _pct(frame_ms, 0.95), _pct(frame_ms, 0.99), _pct(frame_ms, 1.0), (d.time - w0) / real, real, g.world.latest().timing])
+	print("PERF bups=%d (%d at the end) radius=%.0f speed=x%.0f: frame ms p50 %.2f p95 %.2f p99 %.2f max %.2f, achieved x%.0f over %.0f s, timing %s" % [bups, d.population(), radius, speed, _pct(frame_ms, 0.5), _pct(frame_ms, 0.95), _pct(frame_ms, 0.99), _pct(frame_ms, 1.0), (d.time - w0) / real, real, g.world.latest().timing.to_dict()])

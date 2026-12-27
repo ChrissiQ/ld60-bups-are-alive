@@ -95,7 +95,7 @@ func run_for(d: Dish, seconds: float, speed: float) -> void:
 ## ran with (1 while the machine keeps up with steps of a display frame of simulated time).
 func step_bound(speed: float) -> float:
 	var snap := world.latest()
-	var stretch := float(snap.timing.get("stretch", 1.0)) if snap != null else 1.0
+	var stretch := snap.timing.stretch if snap != null else 1.0
 	return minf(Governor.MAX_STEP, Governor.shortest_step(speed, world.display_ms) * maxf(stretch, 1.0))
 
 
@@ -119,7 +119,7 @@ func reply_value(reply: SimReply, speed := 1.0, paused := true) -> Variant:
 	return reply.value()
 
 
-## `call(core: SimCore, rows: client row -> core row)` on the sim thread between iterations; its value.
+## `call(core: SimCore, rows: handle -> core row)` on the sim thread between iterations; its value.
 func inspect(call: Callable) -> Variant:
 	return await reply_value(world.inspect(call))
 
@@ -170,7 +170,7 @@ func add(spec: DishSpec) -> Dish:
 	d.feed_density = spec.feed_density
 	d.bloom_density = spec.bloom_density
 	d.patch_seed = spec.patch_seed
-	d.row = world.add_dish(spec)
+	d.handle = world.add_dish(spec)
 	d.begin_at(world.latest().sim_time)
 	await wait_shown(d)
 	return d
@@ -178,7 +178,7 @@ func add(spec: DishSpec) -> Dish:
 
 ## Frames until a snapshot shows the dish (its state).
 func wait_shown(d: Dish) -> bool:
-	return await wait_until(func() -> bool: return d._state != null and d.row >= 0)
+	return await wait_until(func() -> bool: return d._state != null and d.handle >= 0)
 
 
 ## Frames until the dish's picture is drawn from a publish of the world at its present time (the view made, the shown payload the
@@ -186,7 +186,7 @@ func wait_shown(d: Dish) -> bool:
 func wait_picture(d: Dish) -> bool:
 	return await wait_until(func() -> bool:
 		var p := world.shown_payload()
-		return d.drawing.view != null and p != null and p.row == d.row and p.sim_time >= world.latest().sim_time and d.drawing.view.payload().seq == p.seq)
+		return d.drawing.view != null and p != null and p.dish == d.handle and p.sim_time >= world.latest().sim_time and d.drawing.view.payload().seq == p.seq)
 
 
 ## The camera on the dish: centred, `zoom` screen pixels to the µm.
@@ -197,14 +197,14 @@ func look_at(d: Dish, zoom: float) -> void:
 
 ## The dish as the pool holds it now (SimCore.gather: a blocking read on the sim thread).
 func gather(d: Dish) -> DishBlob:
-	var row := d.row
-	return await inspect(func(core: SimCore, rows: Dictionary) -> DishBlob: return core.gather(rows[row]) if rows.has(row) else null)
+	var handle := d.handle
+	return await inspect(func(core: SimCore, rows: Dictionary) -> DishBlob: return core.gather(rows[handle]) if rows.has(handle) else null)
 
 
 ## The core's row of a dish (-1 when the world does not run it).
 func core_row(d: Dish) -> int:
-	var row := d.row
-	return await inspect(func(_core: SimCore, rows: Dictionary) -> int: return rows.get(row, -1))
+	var handle := d.handle
+	return await inspect(func(_core: SimCore, rows: Dictionary) -> int: return rows.get(handle, -1))
 
 
 ## The nutrient in a gathered dish, in energy: the grid and the deposits waiting for it (each cell's concentration times its area) and
@@ -308,9 +308,9 @@ func fixture_dish(number := 1) -> Array:
 	var d: Dish = await add(spec)
 	var conc := gz("state_field_conc.bin.gz").to_float32_array()
 	var clouds := fixture_clouds()
-	var row := d.row
+	var handle := d.handle
 	await inspect(func(core: SimCore, rows: Dictionary) -> int:
-		var cr: int = rows[row]
+		var cr: int = rows[handle]
 		core.set_field(cr, conc)
 		core._append_slots("PUFF", GpuLayout.WD_CLOUD_SLOTS, clouds, cr)
 		var ds := core.dstate_row(cr)

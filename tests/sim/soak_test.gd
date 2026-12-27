@@ -97,7 +97,7 @@ func _initialize() -> void:
 			last_seq = snap.seq
 			last_seq_usec = now
 		elif (now - last_seq_usec) / 1e6 > WATCHDOG_S:
-			TestUtil.show(false, "a new snapshot within %.0f s (none for %.1f s at %.0f s; status %s; timing %s)" % [WATCHDOG_S, (now - last_seq_usec) / 1e6, elapsed, _backend.status(), snap.timing])
+			TestUtil.show(false, "a new snapshot within %.0f s (none for %.1f s at %.0f s; status %s; timing %s)" % [WATCHDOG_S, (now - last_seq_usec) / 1e6, elapsed, _backend.status(), snap.timing.to_dict()])
 			dead = true
 			break
 		if not _check_replies(now):
@@ -113,7 +113,7 @@ func _initialize() -> void:
 	var final := _w.latest()
 	print("ran %.0f s: %d snapshots, world %.0f s (x%.0f), longest gap between snapshots %.2f s, %d replies (%d late), dropped %.0f s, lineage %d records" % [
 		(Time.get_ticks_usec() - start) / 1e6, final.seq, final.sim_time, final.sim_time / maxf((Time.get_ticks_usec() - start) / 1e6, 1.0),
-		longest_gap, _replies, _late, float(final.timing.get("dropped_s", 0.0)), _backend.lineage().record_count()])
+		longest_gap, _replies, _late, final.timing.dropped_s, _backend.lineage().record_count()])
 	print(load("res://tests/sim/perf_gates_test.gd").frame_figures(frames))
 	if not dead:
 		var r := _w.inspect(func(core: SimCore, _rows: Dictionary) -> Variant: return core.overflow())
@@ -140,10 +140,10 @@ func _cycle(n: int, big: int, small: int, thawed: int) -> int:
 		_w.remove_dish(thawed)
 	var pr := _w.pipette(small, Vector2.ZERO, 900.0)
 	_expect("pipette", pr, func(v: Variant) -> bool:
-		if not (v is Dictionary):
+		if not (v is PipetteResult):
 			return false
-		var fr := _w.freeze(int(v["new_row"]))
-		var number := int(v["number"])
+		var fr := _w.freeze(v.dish)
+		var number: int = v.number
 		_expect("freeze", fr, func(b: Variant) -> bool:
 			if not (b is DishBlob) or (b as DishBlob).number() != number:
 				return false
@@ -167,8 +167,12 @@ func _cycle(n: int, big: int, small: int, thawed: int) -> int:
 	unplank.radius = 50.0
 	_w.edit_world(small, unplank)
 	_w.edit_world(small, WorldEdit.erase(Vector2(-200.0, -200.0), 150.0, 0.5))
-	_w.ask(small, {"fractions": {"fast": ["speed", 20.0 + n % 5]}})
-	_w.ask(big, {"fractions": {"slow": ["speed", 15.0]}})
+	var fast := DishQuestions.new()
+	fast.fractions = {"fast": ["speed", 20.0 + n % 5]}
+	_w.ask(small, fast)
+	var slow := DishQuestions.new()
+	slow.fractions = {"slow": ["speed", 15.0]}
+	_w.ask(big, slow)
 	var view := ViewRequest.new()
 	view.want_field_view = n % 2 == 0
 	view.want_thumbnails = true

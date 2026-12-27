@@ -42,7 +42,7 @@ func _run() -> void:
 	TestUtil.check(m.card_actions.freeze_button.tooltip_text == "Stash this dish in the freezer for later" and m.card_actions.trash_button.tooltip_text == "Throw this dish out for good", "with several dishes the tips say what the buttons do")
 	var extra: Dish = m.add_dish(chosen)
 	await process_frame
-	var extra_row: int = extra.row
+	var extra_handle: int = extra.handle
 	m.set_main_dish(extra)
 	m.card_actions.trash_button.pressed.emit()
 	TestUtil.check(m.trash_dialog.visible and m.trash_dialog.title == "Trash dish %d?" % m._dish_numbers[extra] and m.dishes.has(extra), "Trash asks first, and nothing is deleted yet")
@@ -52,27 +52,27 @@ func _run() -> void:
 	m.trash_dialog.confirmed.emit()
 	TestUtil.check(not m.dishes.has(extra) and m.dishes.size() == 3, "confirming trashes the dish in the main view, from the freezer's button too")
 	await process_frame
-	TestUtil.check(fake.calls_of(SimCommand.KIND_REMOVE_DISH).filter(func(c: Dictionary) -> bool: return c["args"]["row"] == extra_row).size() == 1 and not fake.rows().has(extra_row), "a trash takes the dish out of the world: one REMOVE_DISH for its row")
+	TestUtil.check(fake.calls_of(SimCommand.RemoveDish).filter(func(c: SimCommand) -> bool: return c.dish == extra_handle).size() == 1 and not fake.handles().has(extra_handle), "a trash takes the dish out of the world: one RemoveDish for it")
 	m.set_main_dish(first)
 
 	# Freeze: out of the world at once, the blob a frame later; the game waits quietly meanwhile.
 	var number: int = m._dish_numbers[second]
 	var world_number: int = second.number
 	var bups := second.population()
-	var second_row: int = second.row
-	var founders: PackedInt64Array = fake.ids_in(second_row)
+	var second_handle: int = second.handle
+	var founders: PackedInt64Array = fake.ids_in(second_handle)
 	var history_before: int = second.history.fine["pop"].size()
 	var game_time: float = m.world_time() - m.game_began
 	m.freeze_dish(second)
 	TestUtil.check(m.dishes.size() == 2 and not m.dishes.has(second) and m.freezer_shelf.entries.size() == 1, "a frozen dish leaves the running dishes and is in the freezer")
-	TestUtil.check(fake.calls_of(SimCommand.KIND_FREEZE).size() == 1 and fake.calls_of(SimCommand.KIND_FREEZE)[0]["args"]["row"] == second_row and not fake.rows().has(second_row), "one FREEZE for its row, and the world has it no longer")
+	TestUtil.check(fake.calls_of(SimCommand.Freeze).size() == 1 and fake.calls_of(SimCommand.Freeze)[0].dish == second_handle and not fake.handles().has(second_handle), "one Freeze for it, and the world has it no longer")
 	TestUtil.check(m.freezer_shelf.entries[0]["label"] == number and m.freezer_shelf.entries[0]["number"] == world_number and m.freezer_shelf.entries[0]["bups"] == bups and bups == 40, "the freezer keeps its number and its count (%d)" % bups)
 	TestUtil.check(not m.holds.stills_world() and not m.paused and m.hud_layer.process_mode == Node.PROCESS_MODE_INHERIT, "nothing waits for the answer: the world runs and the tray takes input")
 	var pending_row: Control = m.freezer_shelf.row_for(m.freezer_shelf.entries[0])
 	TestUtil.check(FreezerShelf.is_freezing(m.freezer_shelf.entries[0]) and pending_row.get_node("Details").visible and pending_row.get_node("Details").text == Strings.t("hud.frozen_pending") and pending_row.get_node("Row/Unfreeze").disabled and pending_row.get_node("Row/Info").disabled and not pending_row.get_node("Row/Trash").disabled, "until the answer comes its row says it is freezing: Unfreeze and Info are off, Trash is not")
 	var clock_then := fake.clock
 	await process_frame
-	TestUtil.check(fake.clock > clock_then and not fake.calls_of(SimCommand.KIND_SET_TIME)[-1]["args"]["paused"], "the frame it waits for the answer the world runs on")
+	TestUtil.check(fake.clock > clock_then and not fake.calls_of(SimCommand.SetTime)[-1].paused, "the frame it waits for the answer the world runs on")
 	await process_frame
 	TestUtil.check(not FreezerShelf.is_freezing(m.freezer_shelf.entries[0]) and m._freezing.is_empty(), "the answer has come")
 	var row: Control = m.freezer_shelf.row_for(m.freezer_shelf.entries[0])
@@ -95,7 +95,7 @@ func _run() -> void:
 	m.sim_speed = 1.0
 
 	# Unfreeze: a thaw the memory budget refuses leaves the entry as it was; the next one brings it back under its number.
-	fake.refuse_next(SimCommand.KIND_THAW)
+	fake.refuse_next(SimCommand.Thaw)
 	m.thaw(m.freezer_shelf.entries[0])
 	for i in 3:
 		await process_frame
@@ -115,8 +115,8 @@ func _run() -> void:
 	var back: Dish = m.dishes.back()
 	TestUtil.check(m.dishes.size() == 3 and m.freezer_shelf.entries.is_empty() and m._dish_numbers[back] == number, "thawing puts it among the running dishes under its old number")
 	TestUtil.check(back.time == first.time, "it is at the world's time, not the time it was frozen at (%.1f, world %.1f)" % [back.time, first.time])
-	var handed_over: DishBlob = fake.calls_of(SimCommand.KIND_THAW)[-1]["args"]["blob"]
-	TestUtil.check(back.game_settings == m.game_settings and handed_over.spec["upkeep_factor"] == 2.0 and is_equal_approx(fake._dishes[back.row]["spec"].upkeep_factor, 2.0), "it runs with the game's settings as they are now, not as they were when it was frozen")
+	var handed_over: DishBlob = fake.calls_of(SimCommand.Thaw)[-1].blob
+	TestUtil.check(back.game_settings == m.game_settings and handed_over.spec["upkeep_factor"] == 2.0 and is_equal_approx(fake._dishes[back.handle]["spec"].upkeep_factor, 2.0), "it runs with the game's settings as they are now, not as they were when it was frozen")
 	m.game_settings.upkeep_factor = 1.0
 	TestUtil.check(back.population() == bups, "it has the bups it was frozen with (%d, was %d)" % [back.population(), bups])
 	var padded := int((m.world_time() - frozen_at) / DishHistory.INTERVAL)
@@ -192,7 +192,7 @@ func _run() -> void:
 	var spare_entry: Dictionary = m.freezer_shelf.entries.back()
 	TestUtil.check(fake.store.claim_count() > claims_before, "a frozen dish holds claims on the family tree (%d, were %d)" % [fake.store.claim_count(), claims_before])
 	m._trash_frozen(spare_entry)
-	TestUtil.check(not m.freezer_shelf.entries.has(spare_entry) and m._freezing.is_empty() and fake.calls_of(SimThread.KIND_DISCARD_FROZEN).size() >= 1 and fake.store.claim_count() == claims_before, "trashing it, though its freeze has not answered, lets go of its claims at once (%d)" % fake.store.claim_count())
+	TestUtil.check(not m.freezer_shelf.entries.has(spare_entry) and m._freezing.is_empty() and fake.calls_of(SimCommand.DiscardFrozen).size() >= 1 and fake.store.claim_count() == claims_before, "trashing it, though its freeze has not answered, lets go of its claims at once (%d)" % fake.store.claim_count())
 	await process_frame
 	await process_frame
 
@@ -211,7 +211,7 @@ func _run() -> void:
 	var emptied: Dish = m.dish
 	m.freezer_section.open = false
 	m.toolbar.set_paused(false)
-	fake.kill(emptied.row)
+	fake.kill(emptied.handle)
 	for i in 10:
 		await process_frame
 	TestUtil.check(m.dishes == [emptied] and not m.holds.has(&"end"), "the last running dish dying out with dishes frozen stays where it is")
@@ -221,7 +221,7 @@ func _run() -> void:
 		await process_frame
 	TestUtil.check(m.dishes.size() == 1 and m.dishes[0] != emptied and m.dish == m.dishes[0], "thawing replaces the empty dish and brings the thawed one into view")
 	await _can_play(m, "a dish was thawed")
-	fake.kill(m.dish.row)
+	fake.kill(m.dish.handle)
 	for i in 10:
 		await process_frame
 	TestUtil.check(m.freezer_shelf.entries.size() == 1 and m._left_empty == m.dish, "the thawed dish dying out is noticed")
@@ -310,12 +310,12 @@ func _save(fake: FakeWorld) -> void:
 	var empty: Node = TestUtil.goal_game(self, SCRATCH)
 	for i in 3:
 		await process_frame
-	for row: int in fake.rows():
-		fake.kill(row)
+	for handle: int in fake.handles():
+		fake.kill(handle)
 	for i in 3:
 		await process_frame
 	empty.save_game()
-	TestUtil.check(empty.dish.population() == 0 and not FileAccess.file_exists(SCRATCH) and fake.calls_of(SimCommand.KIND_SAVE_ALL).is_empty(), "a game with no bup alive is not saved, and the world is not asked to gather one")
+	TestUtil.check(empty.dish.population() == 0 and not FileAccess.file_exists(SCRATCH) and fake.calls_of(SimCommand.SaveAll).is_empty(), "a game with no bup alive is not saved, and the world is not asked to gather one")
 	empty.queue_free()
 	await process_frame
 
@@ -349,7 +349,7 @@ func _save(fake: FakeWorld) -> void:
 	var n_second := second.number
 	var n_third := third.number
 	var labels := {n_first: m._dish_numbers[first], n_second: m._dish_numbers[second], n_third: m._dish_numbers[third]}
-	var third_world := fake.world_of(third.row)
+	var third_world := fake.world_of(third.handle)
 	third.bloom_density = 0.08  # (the dish's own setting: its spec holds it, and its world is told)
 	third_world.apply({"op": "add_plankton", "pos": Vector2(10.0, 0.0)})
 	fake.reply_frames = 30  # (the freeze has not answered when the save is asked)
@@ -460,8 +460,8 @@ func _thaw_and_check(m: Node, fake: FakeWorld, entry: Dictionary, frozen_blob: D
 	m.thaw(entry)
 	for i in 4:
 		await process_frame
-	var thaws := fake.calls_of(SimCommand.KIND_THAW)
-	var handed: DishBlob = thaws[-1]["args"]["blob"] if not thaws.is_empty() else null
+	var thaws := fake.calls_of(SimCommand.Thaw)
+	var handed: DishBlob = thaws[-1].blob if not thaws.is_empty() else null
 	TestUtil.check(handed != null and handed.world == frozen_blob.world, "%s: the dish is handed over with the world block it was frozen with" % what)
 	TestUtil.check(handed != null and absf(float(handed.host["history"]["history_origin"]) - (origin_before + gap)) < 1e-6, "%s: its history origin is moved on by the world's clock (%.3f s)" % [what, gap])
 	var padded := clampi(DishHistory.boundary_of(unfrozen_at) - DishHistory.boundary_of(frozen_here), 0, DishHistory.LEN)
@@ -487,7 +487,7 @@ func _refused_thaw() -> void:
 		await process_frame  # (the freeze answers: the entry has its blob)
 	var entry: Dictionary = m.freezer_shelf.entries[0]
 	var world_number: int = entry["number"]
-	fake.refuse_next(SimCommand.KIND_THAW)
+	fake.refuse_next(SimCommand.Thaw)
 	m.thaw(entry)
 	m.save_game()  # (no frame between: the refusal has not come, and the entry still says thawing)
 	var saved := SaveGame.read(SCRATCH)
@@ -524,7 +524,7 @@ func _game_ends() -> void:
 	for i in 3:
 		await process_frame  # (the freeze answers: the entry has its blob)
 	var frozen: Dictionary = m.freezer_shelf.entries[0]
-	fake.kill(a.row)
+	fake.kill(a.handle)
 	for i in 5:
 		await process_frame
 	TestUtil.check(m._left_empty == a and not m.holds.has(&"end") and not m.end_dialog.visible, "the last dish dying out with a dish frozen waits, and the game does not end while another dish is frozen")
@@ -560,7 +560,7 @@ func _game_ends() -> void:
 		await process_frame  # (the freeze has not answered: the worker is held)
 	frozen = m.freezer_shelf.entries[0]
 	TestUtil.check(FreezerShelf.is_freezing(frozen), "the dish is still freezing")
-	fake.kill(a.row)
+	fake.kill(a.handle)
 	for i in 5:
 		await process_frame
 	TestUtil.check(m._left_empty == a and not m.holds.has(&"end"), "the last dish dying out with a dish still freezing waits")
@@ -579,11 +579,11 @@ func _game_ends() -> void:
 	a = m.dish
 	b = m.add_dish(chosen)
 	await process_frame
-	fake.kill(a.row)
+	fake.kill(a.handle)
 	for i in 5:
 		await process_frame  # (a has died out and waits, with b still running)
 	TestUtil.check(m._extinct_queue.has(a) and m.dishes.size() == 2 and not m.holds.has(&"end"), "a dish dying out with another running waits, and the game does not end")
-	fake.refuse_next(SimCommand.KIND_FREEZE)
+	fake.refuse_next(SimCommand.Freeze)
 	m.freeze_dish(b)
 	for i in 3:
 		await process_frame  # (the freeze answers nothing: the entry leaves the freezer)
@@ -599,7 +599,7 @@ func _game_ends() -> void:
 	a = m.dish
 	b = m.add_dish(chosen)
 	await process_frame
-	fake.kill(a.row)
+	fake.kill(a.handle)
 	for i in 5:
 		await process_frame  # (a has died out and waits, with b still running)
 	TestUtil.check(m._extinct_queue.has(a) and m.dishes.size() == 2 and not m.holds.has(&"end"), "a dead dish waits to be retired, and the game does not end")
@@ -618,12 +618,12 @@ func _game_ends() -> void:
 	a = m.dish
 	b = m.add_dish(chosen)
 	await process_frame
-	fake.kill(b.row)
+	fake.kill(b.handle)
 	m.freeze_dish(b)  # (no frame between: b is frozen with no bups, before any snapshot has shown it extinct)
 	for i in 3:
 		await process_frame  # (the freeze answers: the entry has its blob, with no bups)
 	frozen = m.freezer_shelf.entries[0]
-	fake.kill(a.row)
+	fake.kill(a.handle)
 	for i in 5:
 		await process_frame  # (a has died out: the last dish, empty, waiting for the freezer)
 	TestUtil.check(m._left_empty == a and not m.holds.has(&"end"), "the last dish dying out with a dish frozen waits")
@@ -646,7 +646,7 @@ func _game_ends() -> void:
 	m.freeze_dish(b)
 	for i in 3:
 		await process_frame
-	fake.kill(a.row)
+	fake.kill(a.handle)
 	for i in 5:
 		await process_frame
 	m.pipette(a.position, 50.0)
@@ -668,7 +668,7 @@ func _game_ends() -> void:
 		for i in empties:
 			b = m.add_dish(chosen)
 			await process_frame
-			fake.kill(b.row)
+			fake.kill(b.handle)
 			m.freeze_dish(b)  # (no frame between: it is frozen with no bups, and is never called extinct)
 			for k in 3:
 				await process_frame
@@ -677,7 +677,7 @@ func _game_ends() -> void:
 			for k in 4:
 				await process_frame
 		TestUtil.check(m.dishes.size() == 1 + empties and m.freezer_shelf.entries.is_empty() and not m.holds.has(&"end"), "%d empty dishes run beside a living one, and the game goes on" % empties)
-		fake.kill(a.row)
+		fake.kill(a.handle)
 		for i in 5:
 			await process_frame
 		TestUtil.check(m._extinct_queue.size() == 1 and m.dishes.size() == 1 + empties and not m.holds.has(&"end"), "the dish that died out beside %d empty ones waits to be retired" % empties)
@@ -700,10 +700,10 @@ func _game_ends() -> void:
 	m.freeze_dish(c)
 	for i in 3:
 		await process_frame
-	fake.kill(a.row)
+	fake.kill(a.handle)
 	for i in 5:
 		await process_frame
-	fake.refuse_next(SimCommand.KIND_THAW)
+	fake.refuse_next(SimCommand.Thaw)
 	m.thaw(m.freezer_shelf.entries[0])
 	m.trash_dish(b)
 	for i in 5:
@@ -727,7 +727,7 @@ func _game_ends() -> void:
 	a = m.dish
 	b = m.add_dish(chosen)
 	await process_frame
-	fake.kill(a.row)
+	fake.kill(a.handle)
 	for i in 5:
 		await process_frame
 	m.trash_dish(b)
@@ -777,7 +777,7 @@ func _empty_last_dish() -> void:
 	for i in 3:
 		await process_frame  # (the freeze answers: the entry has its blob)
 	TestUtil.check(m.freezer_shelf.entries.size() == 1 and m.dishes.size() == 1, "the dish is frozen and one dish runs")
-	fake.kill(a.row)
+	fake.kill(a.handle)
 	for i in 5:
 		await process_frame  # (a has died out: the last dish, empty, waiting for the freezer)
 	TestUtil.check(m._left_empty == a and not m.holds.has(&"end"), "the last dish dying out with a dish frozen waits")
@@ -818,8 +818,8 @@ func _empty_last_dish() -> void:
 	m.freeze_dish(c)
 	for i in 3:
 		await process_frame
-	fake.kill(a.row)
-	fake.kill(b.row)
+	fake.kill(a.handle)
+	fake.kill(b.handle)
 	for i in 5:
 		await process_frame
 	TestUtil.check(m._extinct_queue.size() == 2 and m.freezer_shelf.entries.size() == 1, "two dishes are dead and wait to be retired, and one is frozen")
@@ -857,7 +857,7 @@ func _empty_last_dish() -> void:
 	m.freeze_dish(b)
 	for i in 3:
 		await process_frame
-	fake.kill(a.row)
+	fake.kill(a.handle)
 	for i in 5:
 		await process_frame
 	m.save_game()
@@ -886,7 +886,7 @@ func _empty_last_dish() -> void:
 	m.save_game()
 	var old_save := FileAccess.get_file_as_string(SCRATCH)
 	TestUtil.check(not old_save.is_empty(), "a game with a living dish is saved")
-	fake.kill(a.row)
+	fake.kill(a.handle)
 	for i in 5:
 		await process_frame
 	m.save_game()
@@ -938,7 +938,7 @@ func _slow_freeze(chosen: StartConditions) -> void:
 	for i in 5:
 		await process_frame
 	var claims_before: int = fake.store.claim_count()
-	var moved_id: int = fake.add_bups(first.row, [Vector2(400.0, 400.0)])[0]  # (out of the founders' way: the pipette below takes it alone)
+	var moved_id: int = fake.add_bups(first.handle, [Vector2(400.0, 400.0)])[0]  # (out of the founders' way: the pipette below takes it alone)
 	fake.hold_worker = true
 
 	m.freeze_dish(a)
@@ -955,13 +955,13 @@ func _slow_freeze(chosen: StartConditions) -> void:
 	for i in 3:
 		await process_frame
 	var entry_b: Dictionary = m.freezer_shelf.entries[1]
-	TestUtil.check(m.freezer_shelf.entries.size() == 2 and m._freezing.size() == 2 and fake.calls_of(SimCommand.KIND_FREEZE).size() == 2 and m.dishes.size() == 2 and fake.clock > clock_then, "(slow) a second freeze is allowed, and the world runs on")
+	TestUtil.check(m.freezer_shelf.entries.size() == 2 and m._freezing.size() == 2 and fake.calls_of(SimCommand.Freeze).size() == 2 and m.dishes.size() == 2 and fake.clock > clock_then, "(slow) a second freeze is allowed, and the world runs on")
 	TestUtil.check(FreezerShelf.is_freezing(entry_b) and m.freezer_shelf.row_for(entry_b).get_node("Details").visible, "(slow) both rows say they are freezing")
 
 	# A pipette is answered without waiting for the freeze: its bup is the new dish's at once, though the family tree has not moved it yet.
 	var held_ticket: int = fake.lineage_done()
 	m.pipette(first.global_position + Vector2(400.0, 400.0), 20.0)
-	TestUtil.check(fake.calls_of(SimCommand.KIND_PIPETTE).size() == 1 and not m._pipette_pending.is_empty(), "(slow) a pipette is sent while a freeze is pending")
+	TestUtil.check(fake.calls_of(SimCommand.Pipette).size() == 1 and not m._pipette_pending.is_empty(), "(slow) a pipette is sent while a freeze is pending")
 	for i in 3:
 		await process_frame
 	var receiver: Dish = m.dish
@@ -977,7 +977,7 @@ func _slow_freeze(chosen: StartConditions) -> void:
 
 	# A trash is done at once; its claims are let go of right after they are made.
 	m._trash_frozen(entry_b)
-	TestUtil.check(not m.freezer_shelf.entries.has(entry_b) and m._freezing.size() == 1 and fake.calls_of(SimThread.KIND_DISCARD_FROZEN).size() == 1, "(slow) a dish still freezing can be trashed at once")
+	TestUtil.check(not m.freezer_shelf.entries.has(entry_b) and m._freezing.size() == 1 and fake.calls_of(SimCommand.DiscardFrozen).size() == 1, "(slow) a dish still freezing can be trashed at once")
 	fake.release_worker()
 	for i in 3:
 		await process_frame
@@ -998,7 +998,7 @@ func _slow_freeze(chosen: StartConditions) -> void:
 	for d: Dish in m.dishes:
 		if d.number == entry_a["number"]:
 			thawed = d
-	var thawed_ids: PackedInt64Array = fake.ids_in(thawed.row) if thawed != null else PackedInt64Array()
+	var thawed_ids: PackedInt64Array = fake.ids_in(thawed.handle) if thawed != null else PackedInt64Array()
 	TestUtil.check(thawed != null and m._thawing.is_empty() and not m.freezer_shelf.entries.has(entry_a) and thawed.population() > 0 and m.banner.text == "", "(slow) the unfrozen dish is shown while a freeze is pending, with no banner")
 	TestUtil.check(not thawed_ids.is_empty() and not thawed.has_record(thawed_ids[0]), "(slow) its bups have no family records until the worker gets to them")
 	var entry_c: Dictionary = m._freezing[0]
@@ -1013,7 +1013,7 @@ func _slow_freeze(chosen: StartConditions) -> void:
 	# has applied it. A selected bup with no record once the worker has caught up is gone, and let go.
 	m.set_main_dish(first)
 	fake.hold_worker = true
-	var born: int = fake.add_bups(first.row, [Vector2(5.0, 5.0)])[0]
+	var born: int = fake.add_bups(first.handle, [Vector2(5.0, 5.0)])[0]
 	for i in 2:
 		await process_frame
 	m.dish.selected.bup = born
