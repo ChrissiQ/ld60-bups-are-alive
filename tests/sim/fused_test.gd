@@ -16,7 +16,7 @@ extends SceneTree
 ##
 ## The fused field pass (pool_fdiff, SimCore.lone_field) is compared the same way against pool_feed, the ping-pong of pool_diffuse_a/b and
 ## pool_diffuse2_a/b and pool_land_copy, in a pool of dishes with 2, 4 and 62 iterations (3000 µm at 100 grid squares across, 3000 µm at 400, 150 µm
-## at 100) one of them without acetate: 0 differing words at every BATCH-th step of STEPS, as the same arithmetic in the same order
+## at 100), each with a feed: 0 differing words at every BATCH-th step of STEPS, as the same arithmetic in the same order
 ## gives the same words ("fields" in the output). GPU_FROM_SOURCE=1 compiles the kernels from source.
 
 const STEPS := 360
@@ -104,6 +104,8 @@ func _compare_fields() -> void:
 	var blooms := Scenario.small(300, 3000.0).seed(74)
 	blooms.bloom_density = StartConditions.MAX_BLOOM_DENSITY
 	mix.append(blooms)
+	for each: Scenario in mix:
+		each.feed_density = 5.0  # (a step adds it once, however many rounds the dish takes)
 	var fused := SimHarness.make(mix, {"from_source": OS.get_environment("GPU_FROM_SOURCE") == "1"})
 	var lone := SimHarness.make(mix, {"from_source": OS.get_environment("GPU_FROM_SOURCE") == "1"})
 	lone.core.lone_field = true

@@ -113,7 +113,7 @@ void main() {
 				if (ac) a = CONC2B[c];
 			} else {
 				g = CONC[c];
-				g += feed * WGT[c];
+				if (r == 0u) g += feed * WGT[c];  // (once a step, whatever the rounds)
 				if (ac) a = CONC2[c];
 			}
 		}
