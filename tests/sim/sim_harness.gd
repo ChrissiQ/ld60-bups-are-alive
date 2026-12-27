@@ -256,8 +256,9 @@ func dump_all() -> Dictionary:
 	return out
 
 
-## The invariants checks; empty when all hold: count balance, unique ids across the whole world, bups inside the rim, DSTATE's count equal to a recount of the live records.
-func invariants() -> PackedStringArray:
+## The invariants checks; empty when all hold: count balance, unique ids across the whole world, bups inside the rim, DSTATE's count equal to a recount of the live records,
+## and (`limits`) no dish over its limit. A dish that is kept at its limit may be over it in a few frames (`cap_test`): a test of one leaves that check out.
+func invariants(limits := true) -> PackedStringArray:
 	var bad := PackedStringArray()
 	if int(core.overflow()) != 0:
 		bad.append("WORLD.overflow is %d" % int(core.overflow()))
@@ -282,7 +283,7 @@ func invariants() -> PackedStringArray:
 			if at.length() > s.radius * 1.0001:
 				bad.append("row %d: record %d at %.1f µm outside the rim %.1f" % [row, i, at.length(), s.radius])
 				break
-		if n > s.bup_limit:
+		if limits and n > s.bup_limit:
 			bad.append("row %d: %d bups over the limit %d" % [row, n, s.bup_limit])
 	return bad
 
