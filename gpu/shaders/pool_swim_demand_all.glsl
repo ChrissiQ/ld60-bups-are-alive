@@ -203,8 +203,8 @@ void readf_d(uint d, float x, float y, out float c, out float gx, out float gy) 
 	gx = gtop + (gbot - gtop) * ty;
 	gy = gleft + (gright - gleft) * tx;
 }
-// The pool square of dish d that holds a point, a place outside the grid being taken to the nearest square (`include/field_read.glsl` and
-// `include/nearby.glsl` read it).
+// The pool square of dish d that holds a point, a place outside the grid being taken to the nearest square (called by
+// `include/demand.glsl`, `include/apply.glsl` and `include/nearby.glsl`).
 uint square_at(uint d, float x, float y) {
 	int n = int(DPU(d, DP_SQUARES)); float sp = DPF(d, DP_SPACING), org = DPF(d, DP_RADIUS);
 	int ix = clamp(int((x + org) / sp), 0, n - 1), iy = clamp(int((y + org) / sp), 0, n - 1);

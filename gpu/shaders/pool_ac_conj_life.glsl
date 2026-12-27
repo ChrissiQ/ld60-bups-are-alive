@@ -258,8 +258,8 @@ void conj_apply(uint i, uint d, uint l) {
 // after their swim, in a dish that will trim this step (`nearby_count`); `pool_squares` adds the growth up into DS_NEARBY_SUM (`nearby_sum`), which
 // `pool_finalize` clears; the trim reads both (`nearby_local`). `pool_snapshot` clears the words at the start of every step. A bup's block is found
 // from its place clamped to the grid, as `square_at` does it, so a bup outside every square still has one.
-// The pool square of dish d that holds a point, a place outside the grid being taken to the nearest square (`include/field_read.glsl` and
-// `include/nearby.glsl` read it).
+// The pool square of dish d that holds a point, a place outside the grid being taken to the nearest square (called by
+// `include/demand.glsl`, `include/apply.glsl` and `include/nearby.glsl`).
 uint square_at(uint d, float x, float y) {
 	int n = int(DPU(d, DP_SQUARES)); float sp = DPF(d, DP_SPACING), org = DPF(d, DP_RADIUS);
 	int ix = clamp(int((x + org) / sp), 0, n - 1), iy = clamp(int((y + org) / sp), 0, n - 1);
