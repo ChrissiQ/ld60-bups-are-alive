@@ -48,7 +48,7 @@ const uint DP_WORDS = 32u;
 const uint DS_COUNT = 1u;
 const uint DS_DONORS = 11u;
 const uint DS_DONOR_REACH = 12u;
-const uint DS_LEDGER = 25u;
+const uint DS_LEDGER = 26u;
 const uint DS_SEED = 7u;
 const uint DS_START = 0u;
 const uint DS_STEP = 8u;
@@ -158,7 +158,8 @@ void readf_d(uint d, float x, float y, out float c, out float gx, out float gy) 
 	gx = gtop + (gbot - gtop) * ty;
 	gy = gleft + (gright - gleft) * tx;
 }
-// the pool square of dish d that holds a point
+// The pool square of dish d that holds a point, a place outside the grid being taken to the nearest square (`include/field_read.glsl` and
+// `include/nearby.glsl` read it).
 uint square_at(uint d, float x, float y) {
 	int n = int(DPU(d, DP_SQUARES)); float sp = DPF(d, DP_SPACING), org = DPF(d, DP_RADIUS);
 	int ix = clamp(int((x + org) / sp), 0, n - 1), iy = clamp(int((y + org) / sp), 0, n - 1);

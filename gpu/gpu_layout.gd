@@ -130,6 +130,7 @@ const ID_MAX := 0x7FFFFFFFFFFFFFFF  ## the largest id (2^63 - 1)
 ## The block table: BLKDISH[slot >> BLK_SHIFT] is the dish row of each block of BLK_SLOTS slots, or NO_DISH (for both halves of the records' ping-pong pair, as BLKDISH and BLKDISH2).
 const BLK_SLOTS := 256
 const BLK_SHIFT := 8
+const NEARBY_UNIT := 256  ## the growth NEARBY counts, to the unit (a bup's gain in mass over its mass and over what the growth rate gives in the step: its share of its next division)
 const PIPDST_WORDS := 1  ## the pipette's scratch: one uint a slot (the destination row, NO_DISH: stays), apart from the record
 
 ## An event's step word (ED_STEP of a death, EB_STEP of a birth): the step's place in its batch in the low EV_STEP_BITS, the number of the dish
@@ -179,7 +180,7 @@ const DPF_MAIN_VIEW := 5
 const DPF_ACETATE := 6
 const DPF_COUNT := 6
 
-## DSTATE[d]: device-owned, read back each iteration. Uints; words 24-31 are the energy ledger.
+## DSTATE[d]: device-owned, read back each iteration. Uints; words 26-33 are the energy ledger, 34-35 are spare.
 const DS_WORDS := 36
 const DS_START := 0  ## the first slot of the dish's segment
 const DS_COUNT := 1
@@ -205,8 +206,9 @@ const DS_CLOUDS_TO_GRID := 20
 const DS_ENTRIES_CUT := 21
 const DS_HUSKS := 22
 const DS_OVERFLOW := 23  ## the physical-overflow flag
-const DS_LEDGER := 25  ## the energy ledger, while WORLD[WD_LEDGER] is on: term LG_* in words DS_LEDGER + 2 x term (low) and + 1 (high), a sum in 2^-20 units
+const DS_LEDGER := 26  ## the energy ledger, while WORLD[WD_LEDGER] is on: term LG_* in words DS_LEDGER + 2 x term (low) and + 1 (high), a sum in 2^-20 units
 const DS_GENERATION := 24  ## uint: the dish's generation: the most divisions (R_GENERATION) any of its bups has had since it began, taken with atomicMax
+const DS_NEARBY_SUM := 25  ## uint: the growth of all the dish's neighbourhoods (NEARBY_UNIT to the unit), added up in a step that trims by `pool_squares` and cleared by `pool_finalize`: 0 between steps, so a dish's state holds none
 const LG_UPKEEP := 0  ## the ledger's terms: the upkeep paid (and a starving bup's maintenance)
 const LG_UPTAKE := 1  ## nutrient taken (glucose and acetate) less what the reserves gained, where that is more (a yield below 1, a full reserve)
 const LG_MADE := 2  ## energy made: the acetate let go (besides the gain, not taken from it), and a reserve's gain past the nutrient taken (a yield above 1)
@@ -328,7 +330,7 @@ const P_SLOTS := {
 	"drag_upkeep": [57, "const"],
 	"division_spread": [58, "const"],
 	"death_chance": [59, "batch"],  # the chance of death in a step
-	"limit": [60, "batch"],  # the most bups: past it a random share dies each step
+	"limit": [60, "batch"],  # the most bups: past it a share dies each step, near where the bups grow (`include/nearby.glsl`)
 	"feed": [61, "batch"],  # the feed per step (concentration)
 	"capacity": [62, "dish"],  # bup slots
 	"death_puff": [63, "batch"],  # what a death gives back at once, as a cloud, per unit of mass: P_DEATH_GIVE, or 0 with husks on

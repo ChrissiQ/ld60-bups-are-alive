@@ -9,7 +9,7 @@ const MIN_BUP_LIMIT := 10
 const DEFAULT_RADIUS := 45000.0  ## µm: 45 mm, the dish goal mode uses and free mode starts with
 const DEFAULT_BUP_LIMIT := 100000  ## what goal mode uses, and free mode starts with
 const MAX_BUP_LIMIT := 2000000  ## how far the limit slider goes: how many the machine can run is for the player to find out (crowds near the top are for a machine with a strong GPU)
-const MAX_SQUARES := 300  ## the smallest carrying limit; see `Dish.cap_for`. Past the limit each birth displaces a random bup (a Moran process)
+const MAX_SQUARES := 300  ## the smallest carrying limit; see `Dish.cap_for`. Past the limit room for growth is taken near where the bups grow
 const MAX_NUTRIENT_DENSITY := 1000.0  ## units of nutrient in each mm² of the dish at the start (the info panel reads the nutrient in the same units/mm²)
 const MAX_FEED_DENSITY := 20.0  ## units of nutrient added to each mm² of the dish every hour
 const MIN_NUTRIENT_RESOLUTION := 100  ## the fewest grid squares across the dish's nutrient grid (the default: what a dish up to 2.5 mm across gets anyway)
@@ -59,7 +59,7 @@ var nutrient_resolution := MIN_NUTRIENT_RESOLUTION  ## grid squares across the d
 ## any with nothing chosen, start unnamed and in the default colour.
 var founders: Array = []
 var tutorial := true  ## the guided tour of the screen runs when the dish starts (goal mode always has it); on by default, as every free-mode default is goal mode's
-var bup_limit := DEFAULT_BUP_LIMIT  ## the most bups the dish holds: past it each birth displaces a random bup
+var bup_limit := DEFAULT_BUP_LIMIT  ## the most bups the dish holds: past it the room for growth is taken from the bups near where the bups grow
 var upkeep_factor := MIN_UPKEEP_FACTOR  ## multiplies what staying alive costs every bup (its base and per-mass maintenance); a game setting no player chooses: only the goals raise it (from experiment 2 on)
 var stationary_phase := true  ## starving bups stop growing, shrink and die at a constant rate, as E. coli does (Biology.STARVE_*), instead of dying when the reserve is gone (an advanced option)
 var plankton_husks := true  ## a plankton that dies leaves a husk that leaks its nutrient back slowly (Biology.HUSK_SECONDS) instead of bursting into a cloud (an advanced option)

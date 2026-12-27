@@ -16,25 +16,35 @@ layout(set = 0, binding = 9, std430) buffer B_RHI { uint RHI[]; };
 layout(set = 0, binding = 10, std430) buffer B_ALO { uint ALO[]; };
 layout(set = 0, binding = 11, std430) buffer B_AHI { uint AHI[]; };
 layout(set = 0, binding = 12, std430) buffer B_SCALE { float SCALE[]; };
+layout(set = 0, binding = 13, std430) buffer B_DSTATE { uint DSTATE[]; };
+layout(set = 0, binding = 14, std430) buffer B_NEARBY { uint NEARBY[]; };
 const uint BLK_SHIFT = 8u;
 const uint BLK_SLOTS = 256u;
 const uint DP_FIELD_BASE = 0u;
+const uint DP_LIMIT = 10u;
+const uint DP_NEARBY = 23u;
+const uint DP_RADIUS = 3u;
 const uint DP_SPACING = 2u;
 const uint DP_SQUARES = 1u;
 const uint DP_WORDS = 32u;
 const uint DS_COUNT = 1u;
-const uint DS_LEDGER = 25u;
+const uint DS_GROWTH = 9u;
+const uint DS_LEDGER = 26u;
+const uint DS_NEARBY_SUM = 25u;
 const uint DS_SEED = 7u;
 const uint DS_START = 0u;
 const uint DS_STEP = 8u;
 const uint DS_WORDS = 36u;
+const uint NEARBY_UNIT = 256u;
 const uint NO_DISH = 4294967295u;
+const int P_DELTA = 5;
+const int P_GROWTH_RATE = 20;
 const int P_HALF_SATURATION = 24;
 const uint WD_LEDGER = 10u;
 const uint WD_SLOTS = 0u;
 const uint WD_SQUARES = 5u;
 // What each square gives of what its bups want: the share of it (SCALE) is the uptake over the step as the square empties (the Michaelis-Menten rate
-// integrated, by bisection), not more than it holds, and it is taken off the grid.
+// integrated, by bisection), not more than it holds, and it is taken off the grid. And the sum of the dish's neighbourhoods' growth, for the trim.
 // What the pooled world's kernels share. A kernel over the pool is written as a function of one item and ends with the loop that calls it, which is
 // its `main`: every thread takes the items gid, gid + the grid's threads, ... up to a bound read on the device, so a kernel is dispatched with a
 // fixed number of groups whatever the counts (`GpuKernels.bup_groups`) and pays nothing for empty slots. A `return` in the function goes on to the
@@ -75,6 +85,48 @@ const uint WD_SQUARES = 5u;
 #define ADD_FIXED20(LO, HI, cell, amount) { float rest_ = amount; while (rest_ > 0.0) { float part_ = min(rest_, 4000.0); rest_ -= part_; uint q_ = uint(part_ * 1048576.0 + 0.5); ADD64(LO, HI, cell, q_) } }
 #define FIX30(HI, LO) (float(HI) * 4.0 + float(LO) * 9.313225746154785e-10)
 #define FIX20(HI, LO) (float(HI) * 4096.0 + float(LO) * 9.5367431640625e-7)
+// A dish's neighbourhoods, for the trim at its limit (`include/life.glsl`): the dish's grid is cut into DP_NEARBY x DP_NEARBY equal blocks, and
+// NEARBY holds, for the dish's neighbourhoods numbered row by row and packed at the dish's first field squares (the pair of words at the pool square
+// `DP_FIELD_BASE` + the neighbourhood's number), the bups in the neighbourhood and their growth (NEARBY_UNIT to the unit). The bups add themselves
+// after their swim, in a dish that will trim this step (`nearby_count`); `pool_squares` adds the growth up into DS_NEARBY_SUM (`nearby_sum`), which
+// `pool_finalize` clears; the trim reads both (`nearby_local`). `pool_snapshot` clears the words at the start of every step. A bup's block is found
+// from its place clamped to the grid, as `square_at` does it, so a bup outside every square still has one.
+// The pool square of dish d that holds a point, a place outside the grid being taken to the nearest square (`include/field_read.glsl` and
+// `include/nearby.glsl` read it).
+uint square_at(uint d, float x, float y) {
+	int n = int(DPU(d, DP_SQUARES)); float sp = DPF(d, DP_SPACING), org = DPF(d, DP_RADIUS);
+	int ix = clamp(int((x + org) / sp), 0, n - 1), iy = clamp(int((y + org) / sp), 0, n - 1);
+	return DPU(d, DP_FIELD_BASE) + uint(iy * n + ix);
+}
+
+// the pool square of the pair of words of the neighbourhood that holds a place of dish d
+uint nearby_square(uint d, float x, float y) {
+	uint base = DPU(d, DP_FIELD_BASE), n = DPU(d, DP_SQUARES), a = DPU(d, DP_NEARBY);
+	uint at = square_at(d, x, y) - base;
+	return base + (at / n * a / n) * a + (at % n) * a / n;
+}
+// a bup that swam from `mass_before` to `mass_after` adds itself to its neighbourhood: one bup, and its growth, which is its gain in mass as a share of the
+// mass before it, over what the growth rate would give in the step (a share of its next division, whatever its size; a bup that shrank grew nothing)
+void nearby_count(uint d, float x, float y, float mass_before, float mass_after) {
+	if (DS(d, DS_COUNT) + DS(d, DS_GROWTH) <= DPU(d, DP_LIMIT)) return;  // (a dish that will not trim counts nothing)
+	float growth = max(mass_after - mass_before, 0.0) / (max(mass_before, 1e-9) * P[P_GROWTH_RATE] * P[P_DELTA]);
+	uint at = 2u * nearby_square(d, x, y);
+	atomicAdd(NEARBY[at], 1u);
+	atomicAdd(NEARBY[at + 1u], uint(growth * float(NEARBY_UNIT) + 0.5));
+}
+// field square c (the dish's square l) adds its neighbourhood's growth to the dish's sum, if it holds a neighbourhood's words
+void nearby_sum(uint c, uint d, uint l) {
+	uint a = DPU(d, DP_NEARBY);
+	if (l >= a * a) return;
+	uint growth = NEARBY[2u * c + 1u];
+	if (growth != 0u) atomicAdd(DS(d, DS_NEARBY_SUM), growth);
+}
+// how much faster than the dish's average the growth per bup is where the bup at (x, y) is (the dish's sum is not 0)
+float nearby_local(uint d, float x, float y) {
+	uint at = 2u * nearby_square(d, x, y);
+	float per_bup = float(NEARBY[at + 1u]) / float(max(NEARBY[at], 1u));  // (the neighbourhood holds the bup that asks)
+	return per_bup * float(DS(d, DS_COUNT)) / float(DS(d, DS_NEARBY_SUM));
+}
 
 float neglog1m(float x) { // -ln(1 - x)
 	if (x < 0.01) return x * (1.0 + x * (0.5 + x * (0.33333333 + x * 0.25)));
@@ -105,9 +157,11 @@ void share(uint i, uint d) {
 	SCALE[i] = lo * area / dm;
 	CONC[i] = c0 - lo;
 }
-// only an owner square holds sums (a bup's square is always its owner), so this is where they are left at zero for the next step's demand
+// a square that holds a neighbourhood's words (the packed ones, on the dish's first squares, which may be rim squares) adds the growth into the dish's
+// sum first (`include/nearby.glsl`); then, only an owner square holds sums (a bup's square is always its owner), so this is where they are left at zero for the next step's demand
 // (a step has no separate clearing pass); a word already zero is not written
 void f(uint i, uint d, uint l) {
+	nearby_sum(i, d, l);
 	if (OWNER[i] != int(i)) return;
 	share(i, d);
 	if (DLO[i] != 0u) DLO[i] = 0u;

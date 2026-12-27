@@ -1,10 +1,14 @@
 // Division, death and mutation (after uptake), for one slot (SURV and KID are 0 for a slot that holds no bup). A bup dies of an empty reserve or by
 // chance; one that has grown enough divides: the daughter, if not lethally mutated, is written into CHILD at the parent's index; SURV and KID mark
-// who is kept and who has a child. A population that would pass the limit loses a random share each step (a random bup is replaced at each birth: the
-// same). The share is what the step's growth is expected to carry over the limit: the last step's growth (DS_GROWTH) added to the count now. Trimming
-// only what is already over leaves the count a step's births above the limit. The energy ledger (LEDGER) takes what a death does not give back (the
+// who is kept and who has a child. A population that would pass the limit loses a share each step. The share is what the step's growth is expected to
+// carry over the limit: the last step's growth (DS_GROWTH) added to the count now. Trimming only what is already over leaves the count a step's births
+// above the limit. What is already over the limit is taken evenly from the dish; the rest is taken by neighbourhood (`include/nearby.glsl`): a bup's
+// chance of it is the dish's times how much faster than the dish's average the growth per bup is in its neighbourhood, so the room for growth is
+// taken near where the growth is. With no growth counted it is all even. The energy ledger (LEDGER) takes what a death does not give back (the
 // reserve and the body less P_DEATH_GIVE x the mass of a death by starvation or chance, all of a trimmed bup), a lethal daughter's share, and a
 // daughter's reserve past what her mass holds.
+
+#include "include/nearby.glsl"
 
 float gamma_big(float shape, inout uint s) {
 	float d = shape - 0.3333333, c = 1.0 / sqrt(9.0 * d);
@@ -39,7 +43,12 @@ void life_slot(uint i, uint d, uint l) {
 	uint s = DISH_STREAM(d, l, 777U);  // (this dish's stream, this step, this bup)
 	float energy = BUPS[b + R_ENERGY], mass = BUPS[b + R_MASS], birth = BUPS[b + R_BIRTH_MASS], add_mass = P[P_ADD_MASS_FACTOR] * BUPS[b + R_SIZE] * BUPS[b + R_SIZE], rate = BUPS[b + R_MUTATOR], donor = BUPS[b + R_DONOR];
 	int reach = int(BUPS[b + R_REACH] + 0.5);  // (the building size from the size gene; the mutation rate of this bup, which its daughter is made at)
-	float trim = max(0.0, float(n_now) + float(DS(d, DS_GROWTH)) - float(DPU(d, DP_LIMIT))) / float(n_now);
+	float room = max(0.0, float(n_now) + float(DS(d, DS_GROWTH)) - float(DPU(d, DP_LIMIT)));  // (what to take from the dish this step)
+	float trim = room / float(n_now);
+	if (room > 0.0 && DS(d, DS_NEARBY_SUM) != 0u) {
+		float over = max(0.0, float(n_now) - float(DPU(d, DP_LIMIT)));  // (what is over the limit now is taken evenly, the rest near the growth)
+		trim = (over + (room - over) * nearby_local(d, BUPS[b + R_X], BUPS[b + R_Y])) / float(n_now);
+	}
 	bool natural;
 	if (FLAG(d, DPF_STATIONARY)) {  // the stationary phase: a starving bup (at the growth floor) dies at a constant rate that grows with its metabolism, or when it has shrunk to a share of its birth mass
 		natural = u01(s) < P[P_DEATH_CHANCE];

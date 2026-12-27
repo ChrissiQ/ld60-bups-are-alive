@@ -1,9 +1,10 @@
 // What each square gives of what its bups want: the share of it (SCALE) is the uptake over the step as the square empties (the Michaelis-Menten rate
-// integrated, by bisection), not more than it holds, and it is taken off the grid.
-#pragma buffers P WORLD SQUAREDISH DISHP CONC OWNER DLO DHI RLO RHI ALO AHI SCALE
+// integrated, by bisection), not more than it holds, and it is taken off the grid. And the sum of the dish's neighbourhoods' growth, for the trim.
+#pragma buffers P WORLD SQUAREDISH DISHP CONC OWNER DLO DHI RLO RHI ALO AHI SCALE DSTATE NEARBY
 layout(local_size_x = 64) in;
 #include "include/pool.glsl"
 #include "include/fixed.glsl"
+#include "include/nearby.glsl"
 
 float neglog1m(float x) { // -ln(1 - x)
 	if (x < 0.01) return x * (1.0 + x * (0.5 + x * (0.33333333 + x * 0.25)));
@@ -34,9 +35,11 @@ void share(uint i, uint d) {
 	SCALE[i] = lo * area / dm;
 	CONC[i] = c0 - lo;
 }
-// only an owner square holds sums (a bup's square is always its owner), so this is where they are left at zero for the next step's demand
+// a square that holds a neighbourhood's words (the packed ones, on the dish's first squares, which may be rim squares) adds the growth into the dish's
+// sum first (`include/nearby.glsl`); then, only an owner square holds sums (a bup's square is always its owner), so this is where they are left at zero for the next step's demand
 // (a step has no separate clearing pass); a word already zero is not written
 void f(uint i, uint d, uint l) {
+	nearby_sum(i, d, l);
 	if (OWNER[i] != int(i)) return;
 	share(i, d);
 	if (DLO[i] != 0u) DLO[i] = 0u;

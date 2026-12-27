@@ -42,7 +42,7 @@ const BUFFERS := {
 	"DCNT": ["bucket", 4, false, 0], "DOFF": ["bucket", 4, false, 0], "DBIT": ["bucketbits", 4, false, 0],
 	"CONC": ["cell", 4, true, 0], "EFF": ["cell", 4, false, 0], "EFF4": ["cell", 16, false, 0], "CONC2": ["cell", 4, true, 0], "CONC2B": ["cell", 4, false, 0],
 	"OWNER": ["cell", 4, true, 0xFF], "INSIDE": ["cell", 4, true, 0], "WGT": ["cell", 4, true, 0], "SQUAREDISH": ["cell", 4, true, 0xFF],
-	"DLO": ["cell", 4, false, 0], "DHI": ["cell", 4, false, 0], "RLO": ["cell", 4, false, 0], "RHI": ["cell", 4, false, 0],
+	"NEARBY": ["cell", 8, false, 0], "DLO": ["cell", 4, false, 0], "DHI": ["cell", 4, false, 0], "RLO": ["cell", 4, false, 0], "RHI": ["cell", 4, false, 0],
 	"ALO": ["cell", 4, false, 0], "AHI": ["cell", 4, false, 0], "SCALE": ["cell", 4, false, 0], "SCALE2": ["cell", 4, false, 0],
 	"AWLO": ["cell", 4, true, 0], "AWHI": ["cell", 4, true, 0], "ADLO": ["cell", 4, true, 0], "ADHI": ["cell", 4, true, 0],
 	"DPLO": ["cell", 4, true, 0], "DPHI": ["cell", 4, true, 0],

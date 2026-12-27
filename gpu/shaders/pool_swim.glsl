@@ -16,6 +16,7 @@ layout(set = 0, binding = 9, std430) buffer B_BINS { uint BINS[]; };
 layout(set = 0, binding = 10, std430) buffer B_BINC { uint BINC[]; };
 layout(set = 0, binding = 11, std430) buffer B_BMARK { uint BMARK[]; };
 layout(set = 0, binding = 12, std430) buffer B_PUFF { float PUFF[]; };
+layout(set = 0, binding = 13, std430) buffer B_NEARBY { uint NEARBY[]; };
 const uint BLK_SHIFT = 8u;
 const uint BLK_SLOTS = 256u;
 const uint DPF_STATIONARY = 0u;
@@ -24,6 +25,8 @@ const uint DP_BIN_BASE = 5u;
 const uint DP_BIN_SIZE = 7u;
 const uint DP_FIELD_BASE = 0u;
 const uint DP_FLAGS = 12u;
+const uint DP_LIMIT = 10u;
+const uint DP_NEARBY = 23u;
 const uint DP_NOISE_REFERENCE = 21u;
 const uint DP_RADIUS = 3u;
 const uint DP_SPACING = 2u;
@@ -31,11 +34,14 @@ const uint DP_SQUARES = 1u;
 const uint DP_UPKEEP_SCALE = 9u;
 const uint DP_WORDS = 32u;
 const uint DS_COUNT = 1u;
-const uint DS_LEDGER = 25u;
+const uint DS_GROWTH = 9u;
+const uint DS_LEDGER = 26u;
+const uint DS_NEARBY_SUM = 25u;
 const uint DS_SEED = 7u;
 const uint DS_START = 0u;
 const uint DS_STEP = 8u;
 const uint DS_WORDS = 36u;
+const uint NEARBY_UNIT = 256u;
 const uint NO_DISH = 4294967295u;
 const uint PUFF_ROW_BASE = 1065353216u;
 const int P_BASE_UPKEEP = 16;
@@ -94,7 +100,8 @@ const uint R_Y = 2u;
 const uint WD_CLOUD_SLOTS = 1u;
 const uint WD_LEDGER = 10u;
 const uint WD_SLOTS = 0u;
-// Each bup's swim (`include/swim.glsl`) by itself, for the checks; a step runs `pool_swim_demand`.
+// Each bup's swim (`include/swim.glsl`) by itself, for the checks; a step runs `pool_swim_demand`. It counts the bup into its neighbourhood after the
+// swim, as that does (`include/nearby.glsl`).
 // Random numbers: a hash of 32 bits; a uniform number between 0 and 1 and a normal one, each drawn from a stream `s` that the draw moves on.
 
 uint hash(uint x) { x ^= x >> 16; x *= 0x7feb352dU; x ^= x >> 15; x *= 0x846ca68bU; x ^= x >> 16; return x; }
@@ -158,7 +165,8 @@ void readf_d(uint d, float x, float y, out float c, out float gx, out float gy) 
 	gx = gtop + (gbot - gtop) * ty;
 	gy = gleft + (gright - gleft) * tx;
 }
-// the pool square of dish d that holds a point
+// The pool square of dish d that holds a point, a place outside the grid being taken to the nearest square (`include/field_read.glsl` and
+// `include/nearby.glsl` read it).
 uint square_at(uint d, float x, float y) {
 	int n = int(DPU(d, DP_SQUARES)); float sp = DPF(d, DP_SPACING), org = DPF(d, DP_RADIUS);
 	int ix = clamp(int((x + org) / sp), 0, n - 1), iy = clamp(int((y + org) / sp), 0, n - 1);
@@ -388,5 +396,46 @@ void swim(uint i, uint d, uint l) {
 	}
 	BUPS[b + R_ENERGY] = energy; BUPS[b + R_MASS] = mass;
 }
+// A dish's neighbourhoods, for the trim at its limit (`include/life.glsl`): the dish's grid is cut into DP_NEARBY x DP_NEARBY equal blocks, and
+// NEARBY holds, for the dish's neighbourhoods numbered row by row and packed at the dish's first field squares (the pair of words at the pool square
+// `DP_FIELD_BASE` + the neighbourhood's number), the bups in the neighbourhood and their growth (NEARBY_UNIT to the unit). The bups add themselves
+// after their swim, in a dish that will trim this step (`nearby_count`); `pool_squares` adds the growth up into DS_NEARBY_SUM (`nearby_sum`), which
+// `pool_finalize` clears; the trim reads both (`nearby_local`). `pool_snapshot` clears the words at the start of every step. A bup's block is found
+// from its place clamped to the grid, as `square_at` does it, so a bup outside every square still has one.
 
-BUP_LOOP(swim)
+// the pool square of the pair of words of the neighbourhood that holds a place of dish d
+uint nearby_square(uint d, float x, float y) {
+	uint base = DPU(d, DP_FIELD_BASE), n = DPU(d, DP_SQUARES), a = DPU(d, DP_NEARBY);
+	uint at = square_at(d, x, y) - base;
+	return base + (at / n * a / n) * a + (at % n) * a / n;
+}
+// a bup that swam from `mass_before` to `mass_after` adds itself to its neighbourhood: one bup, and its growth, which is its gain in mass as a share of the
+// mass before it, over what the growth rate would give in the step (a share of its next division, whatever its size; a bup that shrank grew nothing)
+void nearby_count(uint d, float x, float y, float mass_before, float mass_after) {
+	if (DS(d, DS_COUNT) + DS(d, DS_GROWTH) <= DPU(d, DP_LIMIT)) return;  // (a dish that will not trim counts nothing)
+	float growth = max(mass_after - mass_before, 0.0) / (max(mass_before, 1e-9) * P[P_GROWTH_RATE] * P[P_DELTA]);
+	uint at = 2u * nearby_square(d, x, y);
+	atomicAdd(NEARBY[at], 1u);
+	atomicAdd(NEARBY[at + 1u], uint(growth * float(NEARBY_UNIT) + 0.5));
+}
+// field square c (the dish's square l) adds its neighbourhood's growth to the dish's sum, if it holds a neighbourhood's words
+void nearby_sum(uint c, uint d, uint l) {
+	uint a = DPU(d, DP_NEARBY);
+	if (l >= a * a) return;
+	uint growth = NEARBY[2u * c + 1u];
+	if (growth != 0u) atomicAdd(DS(d, DS_NEARBY_SUM), growth);
+}
+// how much faster than the dish's average the growth per bup is where the bup at (x, y) is (the dish's sum is not 0)
+float nearby_local(uint d, float x, float y) {
+	uint at = 2u * nearby_square(d, x, y);
+	float per_bup = float(NEARBY[at + 1u]) / float(max(NEARBY[at], 1u));  // (the neighbourhood holds the bup that asks)
+	return per_bup * float(DS(d, DS_COUNT)) / float(DS(d, DS_NEARBY_SUM));
+}
+
+void swim_counted(uint i, uint d, uint l) {
+	uint b = i * RECORD_WORDS;
+	float mass0 = BUPS[b + R_MASS];
+	swim(i, d, l);
+	nearby_count(d, BUPS[b + R_X], BUPS[b + R_Y], mass0, BUPS[b + R_MASS]);
+}
+BUP_LOOP(swim_counted)

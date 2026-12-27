@@ -12,24 +12,30 @@ layout(set = 0, binding = 5, std430) buffer B_WORLD { uint WORLD[]; };
 layout(set = 0, binding = 6, std430) buffer B_BLKDISH { uint BLKDISH[]; };
 layout(set = 0, binding = 7, std430) buffer B_DSTATE { uint DSTATE[]; };
 layout(set = 0, binding = 8, std430) buffer B_DISHP { uint DISHP[]; };
+layout(set = 0, binding = 9, std430) buffer B_NEARBY { uint NEARBY[]; };
 const uint BLK_SHIFT = 8u;
 const uint BLK_SLOTS = 256u;
 const uint DPF_STATIONARY = 0u;
 const uint DP_FIELD_BASE = 0u;
 const uint DP_FLAGS = 12u;
 const uint DP_LIMIT = 10u;
+const uint DP_NEARBY = 23u;
+const uint DP_RADIUS = 3u;
+const uint DP_SPACING = 2u;
 const uint DP_SQUARES = 1u;
 const uint DP_WORDS = 32u;
 const uint DS_COUNT = 1u;
 const uint DS_GENERATION = 24u;
 const uint DS_GROWTH = 9u;
-const uint DS_LEDGER = 25u;
+const uint DS_LEDGER = 26u;
+const uint DS_NEARBY_SUM = 25u;
 const uint DS_SEED = 7u;
 const uint DS_START = 0u;
 const uint DS_STEP = 8u;
 const uint DS_TRIMMED = 10u;
 const uint DS_WORDS = 36u;
 const uint LG_LIFE = 3u;
+const uint NEARBY_UNIT = 256u;
 const uint NO_DISH = 4294967295u;
 const int P_ADD_MASS_FACTOR = 56;
 const int P_COMPENSATORY_MUTATIONS = 34;
@@ -43,6 +49,7 @@ const int P_DONOR_LOSS = 92;
 const int P_GENE_MAX = 48;
 const int P_GENE_MIN = 44;
 const int P_GENE_STEP = 52;
+const int P_GROWTH_RATE = 20;
 const int P_HARMFUL_MUTATIONS = 33;
 const int P_HARM_SHAPE = 36;
 const int P_HUE_STEP = 40;
@@ -145,11 +152,56 @@ float gauss(inout uint s) { float a = u01(s); float b = u01(s); return sqrt(-2.0
 #define FLAG(d, f) ((DPU(d, DP_FLAGS) & (1u << (f))) != 0u)
 // Division, death and mutation (after uptake), for one slot (SURV and KID are 0 for a slot that holds no bup). A bup dies of an empty reserve or by
 // chance; one that has grown enough divides: the daughter, if not lethally mutated, is written into CHILD at the parent's index; SURV and KID mark
-// who is kept and who has a child. A population that would pass the limit loses a random share each step (a random bup is replaced at each birth: the
-// same). The share is what the step's growth is expected to carry over the limit: the last step's growth (DS_GROWTH) added to the count now. Trimming
-// only what is already over leaves the count a step's births above the limit. The energy ledger (LEDGER) takes what a death does not give back (the
+// who is kept and who has a child. A population that would pass the limit loses a share each step. The share is what the step's growth is expected to
+// carry over the limit: the last step's growth (DS_GROWTH) added to the count now. Trimming only what is already over leaves the count a step's births
+// above the limit. What is already over the limit is taken evenly from the dish; the rest is taken by neighbourhood (`include/nearby.glsl`): a bup's
+// chance of it is the dish's times how much faster than the dish's average the growth per bup is in its neighbourhood, so the room for growth is
+// taken near where the growth is. With no growth counted it is all even. The energy ledger (LEDGER) takes what a death does not give back (the
 // reserve and the body less P_DEATH_GIVE x the mass of a death by starvation or chance, all of a trimmed bup), a lethal daughter's share, and a
 // daughter's reserve past what her mass holds.
+
+// A dish's neighbourhoods, for the trim at its limit (`include/life.glsl`): the dish's grid is cut into DP_NEARBY x DP_NEARBY equal blocks, and
+// NEARBY holds, for the dish's neighbourhoods numbered row by row and packed at the dish's first field squares (the pair of words at the pool square
+// `DP_FIELD_BASE` + the neighbourhood's number), the bups in the neighbourhood and their growth (NEARBY_UNIT to the unit). The bups add themselves
+// after their swim, in a dish that will trim this step (`nearby_count`); `pool_squares` adds the growth up into DS_NEARBY_SUM (`nearby_sum`), which
+// `pool_finalize` clears; the trim reads both (`nearby_local`). `pool_snapshot` clears the words at the start of every step. A bup's block is found
+// from its place clamped to the grid, as `square_at` does it, so a bup outside every square still has one.
+// The pool square of dish d that holds a point, a place outside the grid being taken to the nearest square (`include/field_read.glsl` and
+// `include/nearby.glsl` read it).
+uint square_at(uint d, float x, float y) {
+	int n = int(DPU(d, DP_SQUARES)); float sp = DPF(d, DP_SPACING), org = DPF(d, DP_RADIUS);
+	int ix = clamp(int((x + org) / sp), 0, n - 1), iy = clamp(int((y + org) / sp), 0, n - 1);
+	return DPU(d, DP_FIELD_BASE) + uint(iy * n + ix);
+}
+
+// the pool square of the pair of words of the neighbourhood that holds a place of dish d
+uint nearby_square(uint d, float x, float y) {
+	uint base = DPU(d, DP_FIELD_BASE), n = DPU(d, DP_SQUARES), a = DPU(d, DP_NEARBY);
+	uint at = square_at(d, x, y) - base;
+	return base + (at / n * a / n) * a + (at % n) * a / n;
+}
+// a bup that swam from `mass_before` to `mass_after` adds itself to its neighbourhood: one bup, and its growth, which is its gain in mass as a share of the
+// mass before it, over what the growth rate would give in the step (a share of its next division, whatever its size; a bup that shrank grew nothing)
+void nearby_count(uint d, float x, float y, float mass_before, float mass_after) {
+	if (DS(d, DS_COUNT) + DS(d, DS_GROWTH) <= DPU(d, DP_LIMIT)) return;  // (a dish that will not trim counts nothing)
+	float growth = max(mass_after - mass_before, 0.0) / (max(mass_before, 1e-9) * P[P_GROWTH_RATE] * P[P_DELTA]);
+	uint at = 2u * nearby_square(d, x, y);
+	atomicAdd(NEARBY[at], 1u);
+	atomicAdd(NEARBY[at + 1u], uint(growth * float(NEARBY_UNIT) + 0.5));
+}
+// field square c (the dish's square l) adds its neighbourhood's growth to the dish's sum, if it holds a neighbourhood's words
+void nearby_sum(uint c, uint d, uint l) {
+	uint a = DPU(d, DP_NEARBY);
+	if (l >= a * a) return;
+	uint growth = NEARBY[2u * c + 1u];
+	if (growth != 0u) atomicAdd(DS(d, DS_NEARBY_SUM), growth);
+}
+// how much faster than the dish's average the growth per bup is where the bup at (x, y) is (the dish's sum is not 0)
+float nearby_local(uint d, float x, float y) {
+	uint at = 2u * nearby_square(d, x, y);
+	float per_bup = float(NEARBY[at + 1u]) / float(max(NEARBY[at], 1u));  // (the neighbourhood holds the bup that asks)
+	return per_bup * float(DS(d, DS_COUNT)) / float(DS(d, DS_NEARBY_SUM));
+}
 
 float gamma_big(float shape, inout uint s) {
 	float d = shape - 0.3333333, c = 1.0 / sqrt(9.0 * d);
@@ -184,7 +236,12 @@ void life_slot(uint i, uint d, uint l) {
 	uint s = DISH_STREAM(d, l, 777U);  // (this dish's stream, this step, this bup)
 	float energy = BUPS[b + R_ENERGY], mass = BUPS[b + R_MASS], birth = BUPS[b + R_BIRTH_MASS], add_mass = P[P_ADD_MASS_FACTOR] * BUPS[b + R_SIZE] * BUPS[b + R_SIZE], rate = BUPS[b + R_MUTATOR], donor = BUPS[b + R_DONOR];
 	int reach = int(BUPS[b + R_REACH] + 0.5);  // (the building size from the size gene; the mutation rate of this bup, which its daughter is made at)
-	float trim = max(0.0, float(n_now) + float(DS(d, DS_GROWTH)) - float(DPU(d, DP_LIMIT))) / float(n_now);
+	float room = max(0.0, float(n_now) + float(DS(d, DS_GROWTH)) - float(DPU(d, DP_LIMIT)));  // (what to take from the dish this step)
+	float trim = room / float(n_now);
+	if (room > 0.0 && DS(d, DS_NEARBY_SUM) != 0u) {
+		float over = max(0.0, float(n_now) - float(DPU(d, DP_LIMIT)));  // (what is over the limit now is taken evenly, the rest near the growth)
+		trim = (over + (room - over) * nearby_local(d, BUPS[b + R_X], BUPS[b + R_Y])) / float(n_now);
+	}
 	bool natural;
 	if (FLAG(d, DPF_STATIONARY)) {  // the stationary phase: a starving bup (at the growth floor) dies at a constant rate that grows with its metabolism, or when it has shrunk to a share of its birth mass
 		natural = u01(s) < P[P_DEATH_CHANCE];

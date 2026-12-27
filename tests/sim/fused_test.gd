@@ -3,10 +3,11 @@ extends SceneTree
 ## pool_demand, pool_apply_count against pool_apply then pool_conj_count, and pool_ac_conj_life with pool_donor_life against pool_ac_apply,
 ## pool_conj_apply then pool_life, every other kernel the same, in the same order. Windowed only.
 ##
-## Expected values [derived]: on each of three states (400 donors and recipients packed in a 100 µm dish
+## Expected values [derived]: on each of four states (400 donors and recipients packed in a 100 µm dish
 ## with nutrient enough to divide and the donors' genes set apart from the others', so transfers happen and show; a 20 mm dish (a 400 µm grid, so a plankton's burst is a cloud, not cells) with the
 ## bloom at its most and scarce nutrient, so plankton clouds and
-## starvation's death clouds; the stationary phase on scarce nutrient), STEPS steps of 20 s (two hours: past the cloud compactions and husk
+## starvation's death clouds; the stationary phase on scarce nutrient; a dish of radius 3,000 µm with 4,000 bups at its limit of 4,000 with the most nutrient, whose trim
+## takes more than 1,000 bups over the run, so that the count of each neighbourhood is compared on both paths), STEPS steps of 20 s (two hours: past the cloud compactions and husk
 ## culls, and the first divisions) give 0 differing words between the two at every BATCH-th step (records, field, clouds, husks, DSTATE
 ## but the start, the events of the last batch, the stats; the canonical dumps' hashes equal): a fused pass calls the lone kernels' own functions for a bup in their order, and
 ## a donor lives only after every recipient has read it, as the lone pool_life after pool_conj_apply. The energy ledger is off (the lone
@@ -21,6 +22,7 @@ extends SceneTree
 
 const STEPS := 360
 const BATCH := 60
+const FULL_DEATHS_LEAST := 1000  ## the full dish's deaths over the run: its trim at the limit takes them (8,398 tried; chance alone gives about 30)
 
 
 func _init() -> void:
@@ -34,8 +36,11 @@ func _init() -> void:
 	clouds.nutrient_density = 2.0
 	var stationary := Scenario.small(300, 1500.0).with_flags({"stationary_phase": true}).seed(63)
 	stationary.nutrient_density = 2.0
-	for pair in [["donors", donors], ["clouds", clouds], ["stationary", stationary]]:
-		_compare(pair[0], pair[1])
+	var full := Scenario.small(4000, 3000.0).seed(64)
+	full.bup_limit = 4000
+	full.nutrient_density = StartConditions.MAX_NUTRIENT_DENSITY
+	for pair in [["donors", donors, 0], ["clouds", clouds, 0], ["stationary", stationary, 0], ["full", full, FULL_DEATHS_LEAST]]:
+		_compare(pair[0], pair[1], pair[2])
 	_compare_fields()
 	var fused := _made(donors)
 	var wrong := _made(donors)
@@ -68,7 +73,7 @@ static func _made(s: Scenario) -> SimHarness:
 	return h
 
 
-func _compare(label: String, s: Scenario) -> void:
+func _compare(label: String, s: Scenario, deaths_least := 0) -> void:
 	var fused := _made(s)
 	var lone := _made(s)
 	lone.core.lone_passes = true
@@ -89,6 +94,8 @@ func _compare(label: String, s: Scenario) -> void:
 			(a["husks"] as PackedByteArray).size() / 32, _hash(a), _hash(z)])
 		TestUtil.show(line == "", "%s, %d steps: the fused passes equal the lone kernels%s" % [label, (b + 1) * BATCH, ": " + line if line != "" else ""])
 	TestUtil.show(fused.core.overflow() == 0 and lone.core.overflow() == 0, "%s: no overflow" % label)
+	if deaths_least > 0:
+		TestUtil.show(deaths > deaths_least, "%s: %d deaths, more than %d" % [label, deaths, deaths_least])
 	fused.core.release()
 	lone.core.release()
 

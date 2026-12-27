@@ -30,7 +30,8 @@ const uint DS_BIRTHS = 13u;
 const uint DS_COUNT = 1u;
 const uint DS_DEATHS = 14u;
 const uint DS_GROWTH = 9u;
-const uint DS_LEDGER = 25u;
+const uint DS_LEDGER = 26u;
+const uint DS_NEARBY_SUM = 25u;
 const uint DS_NEWBORN = 3u;
 const uint DS_NEXT_COUNT = 4u;
 const uint DS_SEED = 7u;
@@ -45,7 +46,8 @@ const uint WD_LEDGER = 10u;
 const uint WD_SLOTS = 0u;
 // Each dish's counts after the bups' life and the scans, and the next layout (one group of 256 threads, POOL_ROWS_PER_THREAD rows each): for a
 // running row its kept bups and newborns (from the scans at its first and last slot), the count after the step (up to DP_CAP), what the trim expects
-// of the next step, its births and deaths; then over every row in row order the next layout's starts (segments of whole blocks) and the event ring's
+// of the next step (its growth is the room the trim takes near where the bups grow: `include/life.glsl`), its births and deaths; every row's sum of its
+// neighbourhoods' growth, which the step's trim has used, back to 0; then over every row in row order the next layout's starts (segments of whole blocks) and the event ring's
 // places of each dish's births and deaths this step (after every event of the iteration so far: the sum of DS_BIRTHS and DS_DEATHS over the rows),
 // and the next layout's slots in use.
 // What the pooled world's kernels share. A kernel over the pool is written as a function of one item and ends with the loop that calls it, which is
@@ -97,6 +99,7 @@ void main() {
 		uint d = t * POOL_ROWS_PER_THREAD + r;
 		size[r] = 0u; births[r] = 0u; deaths[r] = 0u;
 		tb += DS(d, DS_BIRTHS); td += DS(d, DS_DEATHS);
+		DS(d, DS_NEARBY_SUM) = 0u;
 		if (!FLAG(d, DPF_RUNNING)) continue;
 		uint n = DS(d, DS_COUNT), start = DS(d, DS_START);
 		uint surv = 0u, kids = 0u;

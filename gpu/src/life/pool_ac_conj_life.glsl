@@ -3,7 +3,7 @@
 // before, since a recipient's metabolism, which sets its yield, may then change; then conjugation, which reads only the donors' genes, places and
 // masses; then its life. Only a donor's record is read by another thread (a recipient's), and a donor's life changes its mass, so the donors (those
 // of the donors' index, CBKT) live in `pool_donor_life`, after every recipient has read them.
-#pragma buffers P BUPS CHILD SURV KID WORLD BLKDISH DSTATE DISHP WANT2 SQUARE2 SCALE2 CBKT DCNT DOFF DLIST DBIT
+#pragma buffers P BUPS CHILD SURV KID WORLD BLKDISH DSTATE DISHP WANT2 SQUARE2 SCALE2 CBKT DCNT DOFF DLIST DBIT NEARBY
 layout(local_size_x = 64) in;
 #include "include/random.glsl"
 #include "include/pool.glsl"

@@ -22,6 +22,8 @@ const TYPES := {
 	# the snapshot with the gradient: each cell's concentration, its central difference in x and its central difference in y (EFF4, a vec4
 	# a cell), packed by pool_grad so the swimmers and the probes read the field and its gradient in four vector taps and no divisions
 	"EFF4": "vec4",
+	# the neighbourhoods of the dishes (`include/nearby.glsl`): two words each, the bups in it and their growth, packed at the dish's first squares
+	"NEARBY": "uint",
 	# The bup records read as integers: a record holds its id as two uint words (0 and 21), and an id below 2^23 is a denormal float
 	# pattern that a float-typed move may flush, so ids are read through the uint views and records are moved whole through the
 	# uvec4 views (16 bytes at a time, so that neighbouring threads touch neighbouring memory). Never copy a record as floats.

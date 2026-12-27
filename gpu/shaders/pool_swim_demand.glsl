@@ -31,6 +31,7 @@ layout(set = 0, binding = 24, std430) buffer B_BMARK { uint BMARK[]; };
 layout(set = 0, binding = 25, std430) buffer B_PUFF { float PUFF[]; };
 layout(set = 0, binding = 26, std430) buffer B_PDLO { uint PDLO[]; };
 layout(set = 0, binding = 27, std430) buffer B_PDHI { uint PDHI[]; };
+layout(set = 0, binding = 28, std430) buffer B_NEARBY { uint NEARBY[]; };
 const uint BLK_SHIFT = 8u;
 const uint BLK_SLOTS = 256u;
 const uint DPF_STATIONARY = 0u;
@@ -39,6 +40,8 @@ const uint DP_BIN_BASE = 5u;
 const uint DP_BIN_SIZE = 7u;
 const uint DP_FIELD_BASE = 0u;
 const uint DP_FLAGS = 12u;
+const uint DP_LIMIT = 10u;
+const uint DP_NEARBY = 23u;
 const uint DP_NOISE_REFERENCE = 21u;
 const uint DP_RADIUS = 3u;
 const uint DP_SPACING = 2u;
@@ -46,13 +49,16 @@ const uint DP_SQUARES = 1u;
 const uint DP_UPKEEP_SCALE = 9u;
 const uint DP_WORDS = 32u;
 const uint DS_COUNT = 1u;
-const uint DS_LEDGER = 25u;
+const uint DS_GROWTH = 9u;
+const uint DS_LEDGER = 26u;
+const uint DS_NEARBY_SUM = 25u;
 const uint DS_SEED = 7u;
 const uint DS_START = 0u;
 const uint DS_STEP = 8u;
 const uint DS_WORDS = 36u;
 const uint LG_MADE = 2u;
 const uint LG_UPKEEP = 0u;
+const uint NEARBY_UNIT = 256u;
 const uint NO_DISH = 4294967295u;
 const uint PUFF_ROW_BASE = 1065353216u;
 const int P_BASE_UPKEEP = 16;
@@ -119,7 +125,8 @@ const uint WD_SLOTS = 0u;
 // demand reads only its own record, which only its own swim writes, and the field's snapshot and the clouds' lists, which swimming leaves alone. The
 // energy ledger's upkeep (LG_UPKEEP) is what its reserve and body (at COST_PER_MASS) lost in the swim: the upkeep, or a starving bup's maintenance
 // (its growth only moves reserve into body). A bup that wants of the clouds keeps what it read of them in CLOUDC for `pool_apply_count`, which would
-// read the same lists at the same place.
+// read the same lists at the same place. After the swim a bup of a dish that will trim adds itself and its growth to its neighbourhood
+// (`include/nearby.glsl`).
 #define KEEP_CLOUDC
 // Random numbers: a hash of 32 bits; a uniform number between 0 and 1 and a normal one, each drawn from a stream `s` that the draw moves on.
 
@@ -193,7 +200,8 @@ void readf_d(uint d, float x, float y, out float c, out float gx, out float gy) 
 	gx = gtop + (gbot - gtop) * ty;
 	gy = gleft + (gright - gleft) * tx;
 }
-// the pool square of dish d that holds a point
+// The pool square of dish d that holds a point, a place outside the grid being taken to the nearest square (`include/field_read.glsl` and
+// `include/nearby.glsl` read it).
 uint square_at(uint d, float x, float y) {
 	int n = int(DPU(d, DP_SQUARES)); float sp = DPF(d, DP_SPACING), org = DPF(d, DP_RADIUS);
 	int ix = clamp(int((x + org) / sp), 0, n - 1), iy = clamp(int((y + org) / sp), 0, n - 1);
@@ -443,6 +451,41 @@ void swim(uint i, uint d, uint l) {
 	}
 	BUPS[b + R_ENERGY] = energy; BUPS[b + R_MASS] = mass;
 }
+// A dish's neighbourhoods, for the trim at its limit (`include/life.glsl`): the dish's grid is cut into DP_NEARBY x DP_NEARBY equal blocks, and
+// NEARBY holds, for the dish's neighbourhoods numbered row by row and packed at the dish's first field squares (the pair of words at the pool square
+// `DP_FIELD_BASE` + the neighbourhood's number), the bups in the neighbourhood and their growth (NEARBY_UNIT to the unit). The bups add themselves
+// after their swim, in a dish that will trim this step (`nearby_count`); `pool_squares` adds the growth up into DS_NEARBY_SUM (`nearby_sum`), which
+// `pool_finalize` clears; the trim reads both (`nearby_local`). `pool_snapshot` clears the words at the start of every step. A bup's block is found
+// from its place clamped to the grid, as `square_at` does it, so a bup outside every square still has one.
+
+// the pool square of the pair of words of the neighbourhood that holds a place of dish d
+uint nearby_square(uint d, float x, float y) {
+	uint base = DPU(d, DP_FIELD_BASE), n = DPU(d, DP_SQUARES), a = DPU(d, DP_NEARBY);
+	uint at = square_at(d, x, y) - base;
+	return base + (at / n * a / n) * a + (at % n) * a / n;
+}
+// a bup that swam from `mass_before` to `mass_after` adds itself to its neighbourhood: one bup, and its growth, which is its gain in mass as a share of the
+// mass before it, over what the growth rate would give in the step (a share of its next division, whatever its size; a bup that shrank grew nothing)
+void nearby_count(uint d, float x, float y, float mass_before, float mass_after) {
+	if (DS(d, DS_COUNT) + DS(d, DS_GROWTH) <= DPU(d, DP_LIMIT)) return;  // (a dish that will not trim counts nothing)
+	float growth = max(mass_after - mass_before, 0.0) / (max(mass_before, 1e-9) * P[P_GROWTH_RATE] * P[P_DELTA]);
+	uint at = 2u * nearby_square(d, x, y);
+	atomicAdd(NEARBY[at], 1u);
+	atomicAdd(NEARBY[at + 1u], uint(growth * float(NEARBY_UNIT) + 0.5));
+}
+// field square c (the dish's square l) adds its neighbourhood's growth to the dish's sum, if it holds a neighbourhood's words
+void nearby_sum(uint c, uint d, uint l) {
+	uint a = DPU(d, DP_NEARBY);
+	if (l >= a * a) return;
+	uint growth = NEARBY[2u * c + 1u];
+	if (growth != 0u) atomicAdd(DS(d, DS_NEARBY_SUM), growth);
+}
+// how much faster than the dish's average the growth per bup is where the bup at (x, y) is (the dish's sum is not 0)
+float nearby_local(uint d, float x, float y) {
+	uint at = 2u * nearby_square(d, x, y);
+	float per_bup = float(NEARBY[at + 1u]) / float(max(NEARBY[at], 1u));  // (the neighbourhood holds the bup that asks)
+	return per_bup * float(DS(d, DS_COUNT)) / float(DS(d, DS_NEARBY_SUM));
+}
 // What a bup wants of the nutrient where it is, shared between the grid (WANT, of square SQUAREOF) and the clouds (WANTC) as it reads them there, and
 // added to what is asked of the square and of each cloud that reaches it. A bup with a full reserve wants nothing. KEEP_CLOUDC, for a kernel that
 // defines it, keeps what it read of the clouds in CLOUDC.
@@ -514,6 +557,7 @@ void swim_demand(uint i, uint d, uint l) {
 	uint b = i * RECORD_WORDS;
 	float energy0 = BUPS[b + R_ENERGY], mass0 = BUPS[b + R_MASS];
 	swim(i, d, l);
+	nearby_count(d, BUPS[b + R_X], BUPS[b + R_Y], mass0, BUPS[b + R_MASS]);
 	float lost = (energy0 - BUPS[b + R_ENERGY]) + P[P_COST_PER_MASS] * (mass0 - BUPS[b + R_MASS]);
 	LEDGER(d, LG_UPKEEP, lost)
 	LEDGER(d, LG_MADE, -lost)

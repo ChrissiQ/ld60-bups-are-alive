@@ -1,5 +1,5 @@
 // The donors' lives, after `pool_ac_conj_life`: every donor is in DLIST once, and the scatter leaves the last bucket's DOFF at their number.
-#pragma buffers P BUPS CHILD SURV KID WORLD BLKDISH DSTATE DISHP DOFF DLIST
+#pragma buffers P BUPS CHILD SURV KID WORLD BLKDISH DSTATE DISHP DOFF DLIST NEARBY
 layout(local_size_x = 64) in;
 #include "include/random.glsl"
 #include "include/pool.glsl"

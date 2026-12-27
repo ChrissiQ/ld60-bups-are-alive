@@ -113,7 +113,7 @@ A dish stowed in the freezer: it leaves the running world and the world's clock 
 _Avoid_: Saved dish (the game's save is another thing), paused dish
 
 **Bup limit**:
-The most bups a dish holds at once. Past it, each new bup takes the place of one already there, picked at random, and the displaced bup gives back no nutrient. Some interface text calls the same setting the population cap.
+The most bups a dish holds at once. Past it, the room for growth is made by removing bups near where the bups are growing, not from the whole dish, and a bup removed gives back no nutrient. Some interface text calls the same setting the population cap.
 
 **Nutrient detail**:
 How finely a dish tracks its nutrient: how many grid squares span the dish. Finer detail shows smaller clouds of nutrient but runs slower.

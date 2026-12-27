@@ -10,13 +10,15 @@ layout(set = 0, binding = 3, std430) buffer B_DISHP { uint DISHP[]; };
 layout(set = 0, binding = 4, std430) buffer B_CONC { float CONC[]; };
 layout(set = 0, binding = 5, std430) buffer B_OWNER { int OWNER[]; };
 layout(set = 0, binding = 6, std430) buffer B_EFF { float EFF[]; };
+layout(set = 0, binding = 7, std430) buffer B_NEARBY { uint NEARBY[]; };
 const uint BLK_SHIFT = 8u;
 const uint BLK_SLOTS = 256u;
 const uint DP_FIELD_BASE = 0u;
+const uint DP_NEARBY = 23u;
 const uint DP_SQUARES = 1u;
 const uint DP_WORDS = 32u;
 const uint DS_COUNT = 1u;
-const uint DS_LEDGER = 25u;
+const uint DS_LEDGER = 26u;
 const uint DS_SEED = 7u;
 const uint DS_START = 0u;
 const uint DS_STEP = 8u;
@@ -25,7 +27,8 @@ const uint NO_DISH = 4294967295u;
 const uint WD_LEDGER = 10u;
 const uint WD_SLOTS = 0u;
 const uint WD_SQUARES = 5u;
-// The field as the bups read it this step (EFF): each square the concentration of the square that owns it, 0 where none does.
+// The field as the bups read it this step (EFF): each square the concentration of the square that owns it, 0 where none does. And the words of the dish's
+// neighbourhoods (NEARBY, at the dish's first squares: `include/nearby.glsl`) cleared for the step's count.
 // What the pooled world's kernels share. A kernel over the pool is written as a function of one item and ends with the loop that calls it, which is
 // its `main`: every thread takes the items gid, gid + the grid's threads, ... up to a bound read on the device, so a kernel is dispatched with a
 // fixed number of groups whatever the counts (`GpuKernels.bup_groups`) and pays nothing for empty slots. A `return` in the function goes on to the
@@ -58,5 +61,9 @@ const uint WD_SQUARES = 5u;
 #define SQUARE_LOOP(F, BOUND) void main() { uint n_ = (BOUND); for (uint c_ = gl_GlobalInvocationID.x; c_ < n_; c_ += GRID_STRIDE) { uint d_ = SQUAREDISH[c_]; if (d_ == NO_DISH) continue; uint l_ = c_ - DPU(d_, DP_FIELD_BASE), m_ = DPU(d_, DP_SQUARES); if (l_ < m_ * m_) F(c_, d_, l_); } }
 #define LEDGER(d, t, amount) { if (WORLD[WD_LEDGER] != 0u) { float rest_ = (amount); uint lo_ = (d) * DS_WORDS + DS_LEDGER + 2u * (t), hi_ = lo_ + 1u; while (rest_ > 0.0) { float part_ = min(rest_, 4000.0); rest_ -= part_; uint q_ = uint(part_ * 1048576.0 + 0.5); uint old_ = atomicAdd(DSTATE[lo_], q_); if (old_ + q_ < old_) atomicAdd(DSTATE[hi_], 1u); } } }
 
-void f(uint c, uint d, uint l) { int o = OWNER[c]; EFF[c] = o >= 0 ? CONC[o] : 0.0; }
+void f(uint c, uint d, uint l) {
+	int o = OWNER[c]; EFF[c] = o >= 0 ? CONC[o] : 0.0;
+	uint a = DPU(d, DP_NEARBY);
+	if (l < a * a) { NEARBY[2u * c] = 0u; NEARBY[2u * c + 1u] = 0u; }
+}
 SQUARE_LOOP(f, WORLD[WD_SQUARES])
