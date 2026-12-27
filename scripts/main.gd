@@ -297,7 +297,7 @@ func _notification(what: int) -> void:
 
 func _process(delta: float) -> void:
 	var began := Time.get_ticks_usec()
-	if not menu_open and not tutorial.active:
+	if not tutorial.active:
 		stage_input.pan_with_keys(delta)
 	game.frame(delta, menu_open)
 	view.take_picture()  # (before the camera follows a bup: it follows the place this frame draws)

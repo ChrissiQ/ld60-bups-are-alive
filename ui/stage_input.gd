@@ -248,8 +248,11 @@ func _pan_camera(world_delta: Vector2) -> void:
 
 
 ## W, A, S and D move the view while held. The keys are taken by their place on the keyboard, so they are the same four
-## on any layout; nothing happens while a text box has the keyboard, or with Ctrl, Alt or Cmd held (those are shortcuts).
+## on any layout; nothing happens while a text box has the keyboard, or with Ctrl, Alt or Cmd held (those are shortcuts), or while
+## something modal is up (`blocked`).
 func pan_with_keys(delta: float) -> void:
+	if blocked.is_valid() and bool(blocked.call()):
+		return
 	var focus := host.get_viewport().gui_get_focus_owner()
 	if focus is LineEdit or focus is TextEdit or Input.is_key_pressed(KEY_CTRL) or Input.is_key_pressed(KEY_ALT) or Input.is_key_pressed(KEY_META):
 		return

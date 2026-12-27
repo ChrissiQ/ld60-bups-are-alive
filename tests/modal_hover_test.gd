@@ -1,7 +1,8 @@
 extends SceneTree
 ## Run: godot --headless --path . -s tests/modal_hover_test.gd
 ## While a modal is up (a dialog, the pause menu, a hold that stills the world) nothing under it is hovered: the pointer over the dish clears
-## the hover and the hover card, and the dish asks nothing about what is under the pointer. With the modal gone the same pointer hovers again.
+## the hover and the hover card, and the dish asks nothing about what is under the pointer. With the modal gone the same pointer hovers again. The keys
+## that pan the view do nothing behind a dialog or the menu.
 ## Over FakeWorld, with a bup at the middle of the dish and the pointer on it.
 
 
@@ -63,6 +64,28 @@ func _initialize() -> void:
 	input.update_pointer()
 	TestUtil.check(_looking(m.view), "...and the pointer hovers again once it is closed")
 	TestUtil.check(id >= 0, "(the bup exists)")
+
+	# The keys that pan the view do nothing behind a modal.
+	var pan_key: Key = KeyBindings.key("pan_right")
+	Input.parse_input_event(TestUtil.key_event(pan_key))
+	Input.flush_buffered_events()
+	m.camera.position = at - Vector2(100.0, 0.0)
+	var from: Vector2 = m.camera.position
+	m._process(0.1)
+	TestUtil.check(m.camera.position.x > from.x, "a pan key moves the view with no modal (%s, from %s)" % [m.camera.position, from])
+	m.old_dish_dialog.popup_centered()
+	await _frames()
+	from = m.camera.position
+	m._process(0.1)
+	TestUtil.check(m.camera.position == from, "...and does not behind an open question")
+	m.old_dish_dialog.hide()
+	m.pause_menu.visible = true
+	m.menu_open = true
+	from = m.camera.position
+	m._process(0.1)
+	TestUtil.check(m.camera.position == from, "...nor behind the pause menu")
+	Input.parse_input_event(TestUtil.key_event(pan_key, false))
+	Input.flush_buffered_events()
 	m.queue_free()
 	await process_frame
 	TestUtil.finish(self, "MODAL HOVER TESTS OK")
