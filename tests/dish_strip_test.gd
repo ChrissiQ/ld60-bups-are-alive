@@ -103,6 +103,10 @@ func _run() -> void:
 		most = maxi(most, strip.tabs_made())
 	TestUtil.check(most <= MOST_TABS and most > 0, "at most %d tabs are made at any scroll position (%d)" % [MOST_TABS, most])
 	TestUtil.check(wrong == 0, "each tab made shows the dish its place stands for (%d wrong)" % wrong)
+	strip.next_button.button_down.emit()  # (held at the right end, where the arrow is disabled under the pointer: no button_up comes)
+	await process_frame
+	await process_frame
+	TestUtil.check(strip.next_button.disabled and strip._held == 0, "an arrow that is disabled while it is held is let go")
 	var far: Dish = m.dishes[700]
 	m.set_main_dish(far)
 	await process_frame
