@@ -18,7 +18,15 @@ func _initialize() -> void:
 				worst = maxf(worst, absf(g._patch_noise(x, y) - want))
 				squares += 1
 		TestUtil.check(worst == 0.0, "dish %s: the %d squares' landscape equals the corner-hash formula exactly (off by at most %s)" % [c, squares, worst])
+	_neighbourhoods()
 	TestUtil.finish(self, "DISH GRID TEST OK")
+
+
+## The neighbourhoods across: about Biology.NEIGHBOURS bups a block at the limit, at least one block, never finer than a grid square.
+func _neighbourhoods() -> void:
+	for c: Array in [[2000000, 100, 100], [20000, 100, 29], [100, 100, 2], [10, 100, 1], [94, 100, 1], [95, 100, 2], [20000, 12, 12], [1, 100, 1]]:
+		var got := DishGrid.neighbourhoods_across(c[0], c[1])
+		TestUtil.check(got == c[2], "a limit of %d on %d squares across makes %d neighbourhoods across, expected %d" % [c[0], c[1], got, c[2]])
 
 
 static func _reference(g: DishGrid, x: float, y: float) -> float:

@@ -31,6 +31,13 @@ static func squares_across(dish_radius: float, resolution: int) -> int:
 	return clampi(wanted, Medium.FIELD_MIN_ACROSS, maxi(resolution, Medium.FIELD_MIN_ACROSS))
 
 
+## The neighbourhoods across a dish with a limit of `limit` bups and `squares` grid squares across: the dish's grid is cut into this many equal blocks
+## across and down, about Biology.NEIGHBOURS bups each when the dish is at its limit, and never a block finer than one grid square (a dish of fewer
+## than 95 bups is one block).
+static func neighbourhoods_across(limit: int, squares: int) -> int:
+	return clampi(floori(sqrt(limit * 4.0 / (PI * Biology.NEIGHBOURS))), 1, maxi(squares, 1))
+
+
 static func make(dish_radius: float, resolution: int, patchiness: float, patch_seed: int) -> DishGrid:
 	var g := DishGrid.new()
 	g._build(dish_radius, squares_across(dish_radius, resolution))

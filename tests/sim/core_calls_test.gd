@@ -12,7 +12,9 @@ extends SceneTree
 ##    the dish does not take (it still runs as X, and `gather` has its own). Y left alone differs (so the comparison can see it); sending X's
 ##    own values again after 20 steps changes nothing (0 words after 40); `gather`'s spec has X's values, the bloom's too. Every key the table
 ##    (StartConditions.SETTINGS) calls live has a value in X_LIVE, and each, sent alone in a spec equal to the dish's but for it, changes that
-##    key and no other; each, past either end of its run range, is held to that end.
+##    key and no other; each, past either end of its run range, is held to that end. After a change of the limit by set_params the dish's
+##    DISHP row holds the neighbourhoods across of that limit (`DishGrid.neighbourhoods_across`: 4, 29 and 6 on this dish's 100 squares for limits
+##    of 400, 20,000 and 1,000).
 ## Z  resize (a dish's grid and bodies): growing a 3 mm dish of 200 founders (20 steps run) to 4.5 mm keeps every
 ##    record byte for byte and the field's total (sum x spacing², the waiting deposits folded in) to within 1e-6 of itself, and the
 ##    diffusion's passes become max(2, 2 ceil(k_total / 0.4)) of the new spacing; shrinking it to 1.5 mm removes exactly the bups whose
@@ -174,6 +176,20 @@ func _set_params() -> void:
 	TestUtil.show(kept.is_empty(), "P gather keeps the new settings, the bloom's too%s" % ("" if kept.is_empty() else " (%s)" % [kept]))
 	TestUtil.show(spec.radius == 2000.0 and spec.nutrient_resolution == y.nutrient_resolution and spec.medium_thickness == DishSpec.new().medium_thickness and spec.stationary_phase and spec.death_husks and not spec.plankton_husks, "P a spec sent with another size, grid, medium and switches changes none of them")
 	TestUtil.show(cx.overflow() == 0 and cy.overflow() == 0, "P no overflow")
+	var across := func(limit: int) -> int:  # (the dish's DISHP row after a change of its limit)
+		var changed := cz.spec_of(rz).copy()
+		changed.bup_limit = limit
+		cz.set_params(rz, changed)
+		return cz.rd.buffer_get_data(cz.arena.buf("DISHP"), (rz * GpuLayout.DP_WORDS + GpuLayout.DP_NEARBY) * 4, 4).decode_u32(0)
+	var squares: int = (cz._dishes[rz] as SimCore.CoreDish).grid.n
+	var seen: Array[int] = []
+	var nearby_wrong: Array[String] = []
+	for limit: int in [400, 20000, 1000]:  # (the last is the dish's own again, which the checks below start from)
+		var got: int = across.call(limit)
+		seen.append(got)
+		if got != DishGrid.neighbourhoods_across(limit, squares):
+			nearby_wrong.append("a limit of %d gave %d" % [limit, got])
+	TestUtil.show(nearby_wrong.is_empty() and seen[0] != seen[1] and seen[1] != seen[2], "P set_params writes the neighbourhoods across of the new limit into the dish's row (%s on %d squares across)%s" % [seen, squares, "" if nearby_wrong.is_empty() else ": %s" % [nearby_wrong]])
 	var missed: Array[String] = []
 	for key: String in live:  # (each live key alone: a spec equal to the dish's but for it)
 		var before := cz.spec_of(rz).to_dict()
