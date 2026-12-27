@@ -128,7 +128,7 @@ func _run() -> void:
 		took_foreign += int(win[0])
 		without.append(win[1])
 	TestUtil.show(took_foreign == 0, "S the front view takes no picture of another dish in 4 switches (%d frames did)" % took_foreign)
-	TestUtil.show(int(without.max()) < 40, "S each dish has its own haze within 40 frames of a switch (frames without: %s)" % [without])
+	TestUtil.show(int(without.max()) <= 40, "S each dish has its own haze within 40 frames of a switch (frames without: %s)" % [without])
 	TestUtil.finish(self, "OK park_view_test")
 
 
