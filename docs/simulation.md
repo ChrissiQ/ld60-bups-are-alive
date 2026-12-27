@@ -469,7 +469,7 @@ The nutrient grid's squares across come from `StartConditions.nutrient_resolutio
 
 ## The nutrient field
 
-The field pass is fused. `pool_fdiff` (`gpu/src/field/pool_fdiff.glsl`) does the feed and the diffusion of glucose and acetate in 16x16 shared-memory tiles with a halo of 3, in rounds of at most 3 iterations. The count of rounds is odd, so the result always lands in `EFF` and `CONC2B`. The fixed `TILES` buffer, built by `SimCore._sync_tiles`, lists the tiles with the dishes that need the most rounds first.
+The field pass is fused. `pool_fdiff` (`gpu/src/field/pool_fdiff.glsl`) does the feed and the diffusion of glucose and acetate in 16x16 shared-memory tiles with a halo of 3, in rounds of at most 3 iterations; the feed is added in the first. The count of rounds is odd, so the result always lands in `EFF` and `CONC2B`. The fixed `TILES` buffer, built by `SimCore._sync_tiles`, lists the tiles with the dishes that need the most rounds first.
 
 - `pool_dep_land` copies `EFF` to `CONC` with the deposits added. `pool_clear` is out of the step (`pool_squares` zeroes the owner squares' sums).
 - `pool_snapshot` copies `CONC` into `EFF`, the grid swimming and demand read; `pool_grad` then packs each square's concentration with its central differences in x and y into `EFF4` (a vec4 a cell; a neighbour with no owner is left out, one-sided, so the dish's wall gives no gradient), so swimming and the probes read the field and its gradient in four vector taps and no divisions.
