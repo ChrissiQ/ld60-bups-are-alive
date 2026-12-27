@@ -82,7 +82,7 @@ func _run() -> void:
 	fake.kill(dying.handle)
 	for i in 8:
 		await process_frame
-	TestUtil.check(m._extinct_queue.has(dying) and m.game.paused and m.banner.text == Strings.t("hud.banner_dish_extinct", [m.game.labels[dying]]), "a dish out of view that dies out pauses the game and says which")
+	TestUtil.check(m.game.extinct.has(dying) and m.game.paused and m.banner.text == Strings.t("hud.banner_dish_extinct", [m.game.labels[dying]]), "a dish out of view that dies out pauses the game and says which")
 	TestUtil.check(m.dish == dying, "...and brings it into view, wherever the view was (a surprise, not the player's doing)")
 	m.toolbar.set_paused(false)
 	for i in 4:
@@ -94,7 +94,7 @@ func _run() -> void:
 	fake.kill(home.handle)
 	for i in 8:
 		await process_frame
-	TestUtil.check(m._extinct_queue.has(home) and m.dish == home and m.game.paused, "the dish in view dying out is the one shown")
+	TestUtil.check(m.game.extinct.has(home) and m.dish == home and m.game.paused, "the dish in view dying out is the one shown")
 	m.toolbar.set_paused(false)
 	for i in 4:
 		await process_frame

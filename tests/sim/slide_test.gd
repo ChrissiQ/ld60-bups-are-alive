@@ -261,7 +261,7 @@ func _read(v: ViewRenderer) -> Dictionary:
 func _fill(d: Dish, m: Node, n: int) -> void:
 	var spec: DishSpec = _perf.filled_spec(n, _perf.DISH_90MM, d.number)
 	spec.bloom_density = 1.0
-	m.view._leave_world()
+	m.dish.leave_world()
 	d.radius = spec.radius
 	d.game_settings.nutrient_resolution = spec.nutrient_resolution
 	d.game_settings.upkeep_factor = spec.upkeep_factor

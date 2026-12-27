@@ -9,7 +9,7 @@ extends RefCounted
 ## - A dish sits at `place`: PLACE by default, away from the world's origin, where the game's screen has every dish: a conversion between the
 ##   screen's world and the dish that is left out or made twice shows only there. A test comparing reads with a fixture to 1e-4 puts it at the origin: a world coordinate is a float32,
 ##   whose step at 4e5 µm is 0.03 µm, which moves a read on a cloud's flank by up to 0.2% (measured: point (1524, 247) of the fixture).
-## - `frame` tells the world the speed and pause each frame with the frame's real length (Main._advance_world's call).
+## - `frame` tells the world the speed and pause each frame with the frame's real length (as `Game.frame` does).
 ## - `settle` waits until the sim thread has drained what was sent and the workers have done what that queued (the LineageStore lags
 ##   the pool by the lineage worker's queue): a check of the store against the pool is made paused and settled.
 ## - `fixture_dish` loads the fixture state (tools/gpu/golden/parity: 20,000 bups, its nutrient grid and 60 clouds, radius 3000,

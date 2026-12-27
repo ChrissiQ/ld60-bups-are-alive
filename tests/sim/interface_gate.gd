@@ -231,7 +231,7 @@ func _run() -> void:
 ## puts one there, but with the founders' records of the spec (StartConditions.bups stops at 250).
 func _fill(d: Dish, m: Node, n: int, radius: float) -> void:
 	var spec: DishSpec = _perf.filled_spec(n, radius, d.number)
-	m.view_of(d)._leave_world()
+	d.leave_world()
 	d.radius = spec.radius
 	d.game_settings.nutrient_resolution = spec.nutrient_resolution
 	d.game_settings.upkeep_factor = spec.upkeep_factor

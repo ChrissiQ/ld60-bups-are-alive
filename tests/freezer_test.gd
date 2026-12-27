@@ -5,7 +5,7 @@ extends SceneTree
 ## freeze that the family tree's worker is slow to answer; the question after a pipette; the sections of the tray; the save, which holds every
 ## running and frozen dish; the game that cannot be played while its last dish is empty; and its end when the freezer is empty and no running dish has bups.
 ##
-## Expected values are derived from the rules in main.gd and FakeWorld, not read off the result. The fake's clock starts at 3,661 s and each
+## Expected values are derived from the rules in game.gd and FakeWorld, not read off the result. The fake's clock starts at 3,661 s and each
 ## frame stands for 1/60 s of real time, times the speed. A frozen blob is handed to the world as it was frozen, and its history is padded from
 ## the freeze moment: a level sample for each multiple of 120 s crossed, and a whole-run one for each multiple of 240 s.
 
@@ -321,7 +321,7 @@ func _save(fake: FakeWorld) -> void:
 		fake.kill(handle)
 	for i in 3:
 		await process_frame
-	empty.save_game()
+	empty.game.save()
 	TestUtil.check(empty.dish.population() == 0 and not FileAccess.file_exists(SCRATCH) and fake.calls_of(SimCommand.SaveAll).is_empty(), "a game with no bup alive is not saved, and the world is not asked to gather one")
 	empty.queue_free()
 	await process_frame
@@ -336,7 +336,7 @@ func _save(fake: FakeWorld) -> void:
 	m._sync_unlocks()
 	TestUtil.check(not m.toolbar.button_for(Toolbar.Tool.PLANKTON).disabled and m.toolbar.button_for(Toolbar.Tool.PIPETTE).disabled and not m.freezer_section.visible, "experiment 2 opens the nutrient tools and nothing more")
 	m.game.tracker.index = m.game.tracker.goals.size()
-	m._on_goal_completed(m.game.tracker.goals[-1])
+	m.game._on_goal_completed(m.game.tracker.goals[-1])
 	for i in 4:
 		await process_frame
 	TestUtil.check(m.banner.text == Strings.t("hud.banner_complete", [m.game.tracker.goals[-1].title]) and m.goal_text.text.contains(Strings.t("hud.goal_all_done_text")) and not m.toolbar.button_for(Toolbar.Tool.PIPETTE).disabled and m.freezer_section.visible and m.card_actions.visible, "the last experiment's banner says it is complete, the goal card what is new, and the pipette, the freezer and the card's buttons open")
@@ -376,7 +376,7 @@ func _save(fake: FakeWorld) -> void:
 	var shown: float = m.game.world_time() - m.game.began
 	var world_at_save: float = m.game.world_time()
 	var game_began_first: float = m.game.began
-	m.save_game()
+	m.game.save()
 	fake.reply_frames = 1
 	var frozen_blob: DishBlob = (entry.reply as SimReply).value()
 	var frozen_world_time: float = float(frozen_blob.world["time"]) if frozen_blob != null else -1.0
@@ -426,7 +426,7 @@ func _save(fake: FakeWorld) -> void:
 	var frozen_at_first := frozen_world_time + gap  # (the freeze moment on the clock this load's world is on: the pad's control below)
 	var frozen_at_game := frozen_world_time - game_began_first  # (the freeze moment on the game's clock, the same in every save)
 	var world_at_second_save: float = m.game.world_time()
-	m.save_game()
+	m.game.save()
 	var saved_again := SaveGame.read(SCRATCH)
 	var again_blob: DishBlob = DishCodec.read_blob(saved_again["frozen"][0]["dish"], SaveGame.settings_of(saved_again)) if not saved_again.is_empty() and saved_again["frozen"].size() == 1 else null
 	TestUtil.check(again_blob != null and absf(float(saved_again["frozen"][0]["frozen_at"]) - frozen_at_game) < 1e-6, "a second save writes the same freeze moment on the game's clock (%s, expected %.3f)" % [saved_again["frozen"][0].get("frozen_at") if again_blob != null else "none", frozen_at_game])
@@ -496,7 +496,7 @@ func _refused_thaw() -> void:
 	var world_number: int = entry.number
 	fake.refuse_next(SimCommand.Thaw)
 	m.game.thaw(entry)
-	m.save_game()  # (no frame between: the refusal has not come, and the entry still says thawing)
+	m.game.save()  # (no frame between: the refusal has not come, and the entry still says thawing)
 	var saved := SaveGame.read(SCRATCH)
 	var frozen: Array = saved.get("frozen", [])
 	var frozen_blob: DishBlob = DishCodec.read_blob(frozen[0]["dish"], SaveGame.settings_of(saved)) if frozen.size() == 1 else null
@@ -589,7 +589,7 @@ func _game_ends() -> void:
 	fake.kill(a.handle)
 	for i in 5:
 		await process_frame  # (a has died out and waits, with b still running)
-	TestUtil.check(m._extinct_queue.has(a) and m.game.dishes.size() == 2 and not m.game.holds.has(&"end"), "a dish dying out with another running waits, and the game does not end")
+	TestUtil.check(m.game.extinct.has(a) and m.game.dishes.size() == 2 and not m.game.holds.has(&"end"), "a dish dying out with another running waits, and the game does not end")
 	fake.refuse_next(SimCommand.Freeze)
 	m.freeze_dish(b)
 	for i in 3:
@@ -609,7 +609,7 @@ func _game_ends() -> void:
 	fake.kill(a.handle)
 	for i in 5:
 		await process_frame  # (a has died out and waits, with b still running)
-	TestUtil.check(m._extinct_queue.has(a) and m.game.dishes.size() == 2 and not m.game.holds.has(&"end"), "a dead dish waits to be retired, and the game does not end")
+	TestUtil.check(m.game.extinct.has(a) and m.game.dishes.size() == 2 and not m.game.holds.has(&"end"), "a dead dish waits to be retired, and the game does not end")
 	m.game.trash(b)
 	for i in 2:
 		await process_frame
@@ -687,7 +687,7 @@ func _game_ends() -> void:
 		fake.kill(a.handle)
 		for i in 5:
 			await process_frame
-		TestUtil.check(m._extinct_queue.size() == 1 and m.game.dishes.size() == 1 + empties and not m.game.holds.has(&"end"), "the dish that died out beside %d empty ones waits to be retired" % empties)
+		TestUtil.check(m.game.extinct.size() == 1 and m.game.dishes.size() == 1 + empties and not m.game.holds.has(&"end"), "the dish that died out beside %d empty ones waits to be retired" % empties)
 		m.toolbar.set_paused(false)
 		for i in 3:
 			await process_frame
@@ -788,7 +788,7 @@ func _empty_last_dish() -> void:
 	for i in 5:
 		await process_frame  # (a has died out: the last dish, empty, waiting for the freezer)
 	TestUtil.check(m.game.left_empty == a and not m.game.holds.has(&"end"), "the last dish dying out with a dish frozen waits")
-	m.save_game()  # (the game is left: it is saved with the empty dish and the frozen one)
+	m.game.save()  # (the game is left: it is saved with the empty dish and the frozen one)
 	var saved := SaveGame.read(SCRATCH)
 	TestUtil.check(not saved.is_empty() and saved["dishes"].size() == 1 and saved["frozen"].size() == 1, "the save holds the empty running dish and the frozen one")
 	m.queue_free()
@@ -800,10 +800,10 @@ func _empty_last_dish() -> void:
 	await process_frame
 	var empty_loaded: Dish = m.dish
 	TestUtil.check(m.game.dishes.size() == 1 and m.game.frozen.size() == 1, "the loaded game has the empty dish and the frozen one on the shelf")
-	TestUtil.check(m.game.left_empty == empty_loaded and not m.game.holds.has(&"end") and not m.end_dialog.visible and m._extinct_queue.is_empty(), "the empty dish is the last one, not extinct again, with no end of the game")
+	TestUtil.check(m.game.left_empty == empty_loaded and not m.game.holds.has(&"end") and not m.end_dialog.visible and m.game.extinct.is_empty(), "the empty dish is the last one, not extinct again, with no end of the game")
 	for i in 5:
 		await process_frame  # (a snapshot shows the empty dish with no bups)
-	TestUtil.check(m.dish == empty_loaded and not m.game.holds.has(&"end") and not m.end_dialog.visible and m._extinct_queue.is_empty(), "the empty dish is still not extinct again and the game goes on once a snapshot has shown it")
+	TestUtil.check(m.dish == empty_loaded and not m.game.holds.has(&"end") and not m.end_dialog.visible and m.game.extinct.is_empty(), "the empty dish is still not extinct again and the game goes on once a snapshot has shown it")
 	await _cannot_play(fake, m, "loaded with the last dish empty")
 	if not m.game.frozen.is_empty():
 		m.game.thaw(m.game.frozen[0])
@@ -829,8 +829,8 @@ func _empty_last_dish() -> void:
 	fake.kill(b.handle)
 	for i in 5:
 		await process_frame
-	TestUtil.check(m._extinct_queue.size() == 2 and m.game.frozen.size() == 1, "two dishes are dead and wait to be retired, and one is frozen")
-	m.save_game()
+	TestUtil.check(m.game.extinct.size() == 2 and m.game.frozen.size() == 1, "two dishes are dead and wait to be retired, and one is frozen")
+	m.game.save()
 	saved = SaveGame.read(SCRATCH)
 	TestUtil.check(not saved.is_empty() and saved["dishes"].size() == 1 and saved["frozen"].size() == 1, "the save holds one empty running dish, not the dead ones, and the frozen one")
 	m.queue_free()
@@ -842,10 +842,10 @@ func _empty_last_dish() -> void:
 	await process_frame
 	var several_loaded: Dish = m.dish
 	TestUtil.check(m.game.dishes.size() == 1 and m.game.dishes.has(several_loaded) and m.game.frozen.size() == 1, "after several dead dishes, the loaded game has the empty dish in view and the frozen one on the shelf")
-	TestUtil.check(m.game.left_empty == several_loaded and not m.game.holds.has(&"end") and not m.end_dialog.visible and m._extinct_queue.is_empty(), "after several dead dishes, the empty dish is the last one, not extinct again, with no end of the game")
+	TestUtil.check(m.game.left_empty == several_loaded and not m.game.holds.has(&"end") and not m.end_dialog.visible and m.game.extinct.is_empty(), "after several dead dishes, the empty dish is the last one, not extinct again, with no end of the game")
 	for i in 5:
 		await process_frame  # (a snapshot shows the empty dish with no bups)
-	TestUtil.check(m.dish == several_loaded and not m.game.holds.has(&"end") and not m.end_dialog.visible and m._extinct_queue.is_empty(), "after several dead dishes, the empty dish is still not extinct again and the game goes on once a snapshot has shown it")
+	TestUtil.check(m.dish == several_loaded and not m.game.holds.has(&"end") and not m.end_dialog.visible and m.game.extinct.is_empty(), "after several dead dishes, the empty dish is still not extinct again and the game goes on once a snapshot has shown it")
 	if not m.game.frozen.is_empty():
 		m.game.thaw(m.game.frozen[0])
 	for i in 5:
@@ -867,7 +867,7 @@ func _empty_last_dish() -> void:
 	fake.kill(a.handle)
 	for i in 5:
 		await process_frame
-	m.save_game()
+	m.game.save()
 	m.queue_free()
 	await process_frame
 	fake = TestUtil.use_fake_world(self)
@@ -890,13 +890,13 @@ func _empty_last_dish() -> void:
 	a = m.dish
 	for i in 3:
 		await process_frame
-	m.save_game()
+	m.game.save()
 	var old_save := FileAccess.get_file_as_string(SCRATCH)
 	TestUtil.check(not old_save.is_empty(), "a game with a living dish is saved")
 	fake.kill(a.handle)
 	for i in 5:
 		await process_frame
-	m.save_game()
+	m.game.save()
 	TestUtil.check(FileAccess.get_file_as_string(SCRATCH) == old_save, "with nothing frozen, nothing is written and the old save stays")
 	m.queue_free()
 	await process_frame
@@ -907,7 +907,7 @@ func _empty_last_dish() -> void:
 	m.toolbar.set_paused(false)
 	a = m.dish
 	await process_frame
-	m.save_game()
+	m.game.save()
 	var hand := SaveGame.read(SCRATCH)
 	TestUtil.check(not hand.is_empty() and hand["dishes"].size() == 1, "a game with a living dish is saved for the hand-made save")
 	var blob: Dictionary = hand["dishes"][0]["dish"]
@@ -979,7 +979,7 @@ func _slow_freeze(chosen: StartConditions) -> void:
 		await process_frame
 
 	# A free-mode save is not made (the goal's is the only one), pending freeze or not.
-	m.save_game(false)
+	m.game.save(false)
 	TestUtil.check(m.game.saving == null, "(slow) free mode saves nothing, so a save never waits for a freeze")
 
 	# A trash is done at once; its claims are let go of right after they are made.

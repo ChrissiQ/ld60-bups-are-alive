@@ -4,7 +4,7 @@ extends SceneTree
 ## of the dish lets go of it and nothing reads it after it is freed, and a refusal that comes after the dish was trashed is not the next
 ## dish's.
 ##
-## Expected values [derived from main.gd, dish_view.gd and WorldClient: a refusal lets the dish's handle go (`WorldClient.poll`) and
+## Expected values [derived from game.gd, dish.gd and WorldClient: a refusal lets the dish's handle go (`WorldClient.poll`) and
 ## `Game._on_refused` takes the dish out of the set the way a trash does, with no RemoveDish (the world never had it); a handle is never
 ## given out again, so a refusal of a trashed dish reaches no dish of the screen]:
 ##  - The game's own first dish, refused as it is added, stays as the screen's dish with no handle: the screen says why and its shown number goes

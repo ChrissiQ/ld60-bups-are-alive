@@ -738,8 +738,8 @@ func _initialize() -> void:
 	TestUtil.check(m.pause_menu.dish_row.slider.editable and is_equal_approx(m.pause_menu.dish_row.slider.min_value, StartConditions.MIN_DISH_RADIUS / StartConditions.UM_PER_MM) and is_equal_approx(m.pause_menu.dish_row.slider.value, StartConditions.MAX_DISH_RADIUS / StartConditions.UM_PER_MM), "a dish at its largest still has a live dish row, from the smallest size up to the largest")
 	TestUtil.check(m.pause_menu.limit_row.slider.editable, "...and the limit row is live too")
 	m._close_menu()
-	m.save_game()
-	m._on_goal_completed(m.game.tracker.goals[0])  # would normally save
+	m.game.save()
+	m.game._on_goal_completed(m.game.tracker.goals[0])  # would normally save
 	TestUtil.check(not FileAccess.file_exists(SCRATCH), "free mode must not write the save file")
 	SaveGame.delete(SCRATCH)
 	m.queue_free()

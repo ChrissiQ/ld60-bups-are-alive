@@ -125,7 +125,7 @@ func _game_starts() -> void:
 	m.game.next_number = 4
 	m.game.labels_given = 3
 	var mark := fake.calls.size()
-	m._start_again()
+	m.game.start_again()
 	kinds = fake.calls.slice(mark).map(SimCommand.name_of)
 	var removed := kinds.find("RemoveDish")
 	begin = kinds.find("BeginGame")

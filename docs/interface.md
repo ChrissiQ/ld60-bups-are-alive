@@ -16,7 +16,7 @@ The widgets and interface helpers are in `ui/`; a screen's own script and the di
 
 | Part | Files |
 |---|---|
-| The game being played: its dishes and their numbers, its freezer, clock, settings and limits | `scripts/game/game.gd` (`Game`; the game screen, `scripts/main.gd`, makes it and listens to its signals) |
+| The game being played: its dishes and their numbers, its freezer, clock, settings and limits, how it plays, its goals' completion and its save | `scripts/game/game.gd` (`Game`; the game screen, `scripts/main.gd`, makes it and listens to its signals) |
 | A dish in the game: its handle in the simulation, its edits, its figures from the newest snapshot, its watch list | `scripts/game/dish.gd` |
 | A dish on the screen: picking, layers, the placement preview | `scripts/dish_view.gd` |
 | Drawing a dish | `scripts/dish_drawing.gd` |
@@ -30,7 +30,7 @@ The widgets and interface helpers are in `ui/`; a screen's own script and the di
 | State carried between screens | `scripts/session.gd` |
 | How a dish begins | `scripts/model/start_conditions.gd` |
 | The settings a game holds once (its dishes hold a reference) | `Game.settings`, `Dish.game_settings`, `scripts/model/start_conditions.gd` |
-| The experiments' goals | `scripts/goal_tracker.gd` |
+| The experiments' goals | `scripts/game/goal_tracker.gd` |
 | Screen paths | `scripts/scenes.gd` |
 
 ## Styling and the design system

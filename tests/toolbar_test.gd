@@ -1069,7 +1069,7 @@ func _initialize() -> void:
 	g.dish.feed_density = 0.0
 	g.game.tracker.index = 1
 	g.toolbar.set_paused(false)
-	g._on_goal_completed(g.game.tracker.goals[0])
+	g.game._on_goal_completed(g.game.tracker.goals[0])
 	await process_frame
 	TestUtil.check(g.game.paused and g.toolbar.pause_button.button_pressed, "reaching a goal pauses the game")
 	TestUtil.check(g.game.settings.upkeep_factor == Dish.GOAL_UPKEEP_FACTOR and g.dish.settings_spec().upkeep_factor == Dish.GOAL_UPKEEP_FACTOR, "experiment 2 makes staying alive cost more, in the game's settings and so in the dish's")

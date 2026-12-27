@@ -68,7 +68,7 @@ extends SceneTree
 ##   retarget is done at once, one pipette pass; the result worker answers after the iteration it holds, without waiting for the family
 ##   tree, and the main thread sees the reply at its next frame: <= the longest iteration seen + its rest + the pass + a display frame]. The
 ##   bound of T_ITER + sync is a placeholder (Governor.T_ITER_MS is a target for an iteration's steps, not a bound on one: a 1M
-##   step alone is longer) and is printed beside it. The screen's side of the reply (a DishView adopting the receiver, as Main._finish_pipette does, and drawing it: its MultiMesh made for
+##   step alone is longer) and is printed beside it. The screen's side of the reply (a DishView adopting the receiver, as the Game does, and drawing it: its MultiMesh made for
 ##   twice the payload's count, at most the limit's): adopt < one display frame and no frame of the 20 after it over 3 display frames
 ##   [derived: adopt only sets fields and sends commands; the drawing makes its instance buffer once, for the moved bups, and its view
 ##   (ViewRenderer) from kernel text the first view of the run took].
@@ -736,7 +736,7 @@ func _clear_holder() -> void:
 
 
 ## The screen's side of a pipette's reply: DishView nodes for the source (out of the main view) and the receiver (adopted from the reply, in the
-## main view, as Main._finish_pipette makes it); [adopt's ms, the worst frame of the 20 after it in ms].
+## main view, as the Game makes it); [adopt's ms, the worst frame of the 20 after it in ms].
 func _adopted(w: WorldClient, row: int, spec: DishSpec, got: Variant, tell: Callable) -> Array:
 	if not (got is PipetteResult):
 		return [INF, INF]

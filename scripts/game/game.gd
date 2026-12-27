@@ -1,9 +1,10 @@
 class_name Game
 extends RefCounted
-## The game being played: the dishes that run in it, the numbers they are shown by, its clock, its settings, its limits and how it plays. A screen makes one,
+## The game being played: the dishes that run in it, the numbers they are shown by, its freezer, clock, settings and limits, how it plays,
+## its goals and its save. A screen makes one,
 ## listens to its signals and calls it; a test does the same with no screen. It says what happened and what the player should read, never how
 ## that is shown, and it moves no view: `in_view` is told to it.
-## A dish is taken out of the world here (`_remove`), and `leave` lets go of everything when the screen goes.
+## A dish is taken out of the world here (`_drop`), and `leave` lets go of everything when the screen goes.
 
 ## How a notice is to be shown.
 enum Notice {
@@ -22,6 +23,11 @@ signal pipette_wait(on: bool)  ## the timer has run out, and the game waits for 
 signal pipette_answered(source: Dish, receiver: Dish, moved: int)  ## `moved` bups of `source` are in the new dish `receiver`: `answer_old_dish` says what becomes of `source`
 signal dish_added(d: Dish, struck: bool)  ## a dish runs in the game, and in the world (`struck`: a new one, not one put back or made by a pipette)
 signal dish_leaving(d: Dish)  ## a dish is about to go: it is still among `dishes`, and out of them and of the world once this has been heard
+signal died_out(d: Dish)  ## a dish has no bups left, and the game pauses on it: this one is to be looked at
+signal retiring(d: Dish)  ## play goes on without a dish that died out: it is about to go (`dish_leaving` follows)
+signal ended(survived: float)  ## the last dish has no bups and nothing is frozen: only `start_again` goes on. The game lasted `survived` simulated seconds
+signal begun_again  ## `start_again` has begun the one dish afresh
+signal goal_completed(goal: Goal)
 signal freezer_changed  ## a dish went in or came out, or what is known of one changed
 signal place_taken(d: Dish)  ## an unfrozen dish takes the place of the last one, left empty, which goes next
 signal left_empty_changed  ## `left_empty` is another dish, or none
@@ -44,6 +50,7 @@ var labels_given := 0  ## the shown numbers handed out so far this game: one by 
 var next_number := 1  ## the world number (Dish.number) the next dish takes: never reused in a game, so no two bups ever share an id (a pipette's new dish takes the one the simulation gives it, and this moves past it)
 var began := 0.0  ## the world time this game began at: the world's clock runs from the start of the program, so what is shown is the time since
 var frozen: Array[FrozenDish] = []  ## the freezer's dishes, in the order they went in
+var extinct: Array[Dish] = []  ## dishes that have died out and are not yet deleted (the first is the one that has been said so about)
 var left_empty: Dish = null  ## the last running dish, empty while dishes are frozen: the game cannot be played until an unfrozen dish takes its place
 var thawing := {}  ## Dish -> its FrozenDish: an unfrozen dish the simulation has not shown yet (its entry stays in the freezer until it has; a refusal puts it back as it was)
 var paused := false
@@ -63,15 +70,18 @@ var _world_last := -1.0  ## the world's time at the last frame (-1: none yet)
 var pipetting := {}  ## a pipette waiting for the simulation's answer: {reply, source}
 var _freezing: Array[FrozenDish] = []  ## those whose freeze the simulation has not answered yet
 var _start: StartConditions  ## what a new game begins with
+var _save_path: String  ## where a goal game is saved and loaded from
 var _by_handle := {}  ## handle -> the running dish it names (`_dish_of`)
 var _by_handle_count := -1  ## how many dishes ran when `_by_handle` was made
 var _to_record: Array[Dish] = []  ## parked dishes holding history samples not yet recorded, oldest first (`record_parked_history`; one may be gone meanwhile)
 
 
-## A game in free mode or goal mode, that begins with `start`. Nothing runs until `begin_new` or a load.
-func _init(free: bool, start: StartConditions) -> void:
+## A game in free mode or goal mode, that begins with `start` (`save_path`: where a goal game is saved; free mode is not saved). Nothing runs until `begin`.
+func _init(free: bool, start: StartConditions, save_path := "") -> void:
 	free_mode = free
 	_start = start
+	_save_path = save_path
+	tracker.goal_completed.connect(_on_goal_completed)
 	WorldClient.shared().snapshot_changed.connect(_on_snapshot)
 
 
@@ -91,8 +101,83 @@ func leave() -> void:
 		w.snapshot_changed.disconnect(_on_snapshot)
 
 
+## Begins the game: the one saved, when `load_saved` asks for it, or a new one. A save that will not load is no save, and is deleted: the title screen
+## stops offering it.
+func begin(load_saved := false) -> void:
+	var data := SaveGame.read(_save_path) if load_saved and not free_mode else {}
+	if not data.is_empty():
+		if _load(data):
+			return
+		SaveGame.delete(_save_path)
+	_begin_new()
+
+
+## Puts back the game a save holds (`SaveGame`): every running dish, the one that was in view (`in_view`), the frozen dishes in the freezer, the
+## game's clock and numbering and the goals. A save whose running dish has no bups and that holds a
+## frozen dish is put back as the empty last dish (`set_left_empty`). False, with nothing changed,
+## when a dish of the save cannot be read, or when it holds an empty running dish and nothing frozen (the game never writes such a save, and nothing would end it).
+func _load(data: Dictionary) -> bool:
+	var saved_game := SaveGame.settings_of(data)
+	if saved_game == null:
+		return false
+	var running: Array[DishBlob] = []
+	if not _read_blobs(data["dishes"], running, saved_game):
+		return false
+	var frozen_blobs: Array[DishBlob] = []
+	if not _read_blobs(data["frozen"], frozen_blobs, saved_game):
+		return false
+	var has_bups := false
+	for blob: DishBlob in running:
+		if blob.count() > 0:
+			has_bups = true
+			break
+	if frozen_blobs.is_empty() and not has_bups:
+		return false  # (an empty running dish and nothing frozen: the game never writes such a save, and it would leave an empty dish that nothing ends)
+	var floor_number := int(data["next_dish_number"])
+	for blob: DishBlob in running + frozen_blobs:
+		floor_number = maxi(floor_number, blob.number() + 1)
+	var now := world_time()
+	begin_clock(now - float(data["clock"]), floor_number)  # (the world's numbers go on past every dish of the game, the frozen ones too, which are in no world)
+	settings = saved_game  # (its upkeep is the saved one: nothing applies the goals' costs again)
+	next_number = floor_number
+	labels_given = int(data["labels_given"])
+	label_of = SaveGame.label_of(data)
+	var main_dish: Dish = null
+	for k in running.size():
+		var blob := running[k]
+		_carry_by(blob, now - float(blob.world.get("time", now)))
+		var d := put_back(blob, int(data["dishes"][k]["label"]), k == int(data["main"]))
+		if k == int(data["main"]):
+			main_dish = d
+	if not has_bups and main_dish != null:
+		set_left_empty(main_dish)
+	for k in frozen_blobs.size():
+		frozen.append(SaveGame.shelf_entry(data["frozen"][k], frozen_blobs[k]))  # (its history origin moves at the thaw, not here)
+	freezer_changed.emit()
+	tracker.from_dict(data["goals"])
+	return true
+
+
+## Appends the blobs a save's dishes hold, in the save's order, to `into` (false: one of them cannot be read).
+static func _read_blobs(entries: Array, into: Array, of_game: StartConditions) -> bool:
+	for entry: Dictionary in entries:
+		var blob := DishCodec.read_blob(entry["dish"], of_game)
+		if blob == null:
+			return false
+		into.append(blob)
+	return true
+
+
+## A save is read into a world whose clock is not the one it was saved on: the world time a dish's history began at goes with the world's clock (`gap`: how
+## far it has moved from the one the blob was saved on).
+static func _carry_by(blob: DishBlob, gap: float) -> void:
+	var saved: Variant = blob.host.get("history")
+	if saved is Dictionary and Validate.is_number(saved.get("history_origin")):
+		saved["history_origin"] = float(saved["history_origin"]) + gap
+
+
 ## Begins with one new dish, at the world's time.
-func begin_new() -> void:
+func _begin_new() -> void:
 	begin_clock(world_time())
 	_take_new_settings()
 	var d := Dish.new()
@@ -106,16 +191,20 @@ func begin_new() -> void:
 
 
 ## A frame of `real_dt` real seconds (`frozen_behind_menu`: a menu is up, and the game stands still behind it). What the simulation has answered is taken before
-## it is told of the frame, and what follows its clock comes after. Returns how far the clock moved.
-func frame(real_dt: float, frozen_behind_menu := false) -> float:
+## it is told of the frame, and what follows its clock comes after.
+func frame(real_dt: float, frozen_behind_menu := false) -> void:
 	holds.enforce()  # (the game waits while the tour is up, even on a step that asks the player to act)
 	_take_pipette()
 	take_answers()
+	if saving != null and saving.is_done():
+		_write_save(saving.value())
+		saving = null
 	sync_waiting()
+	_settle()
 	record_parked_history()
 	var moved := _advance_world(real_dt, frozen_behind_menu)
 	if paused or frozen_behind_menu:
-		return moved
+		return
 	var snap := WorldClient.shared().latest()
 	if snap.seq > 0 and not holds.stills_world():
 		achieved_speed = snap.achieved_speed
@@ -123,7 +212,8 @@ func frame(real_dt: float, frozen_behind_menu := false) -> float:
 		_pipette_clock += moved
 		if _pipette_clock >= _pipette_hours * 3600.0:
 			_begin_pipette_wait()
-	return moved
+	if not free_mode:
+		tracker.update(in_view, moved)
 
 
 ## The world is told the speed, whether it stands still (the player's pause, the menu, a wait for the simulation's answer) and the frame's real length
@@ -143,6 +233,7 @@ func set_paused(on: bool) -> void:
 	paused = on
 	if not on:
 		achieved_speed = speed
+		_plays_on()
 	play_changed.emit()
 
 
@@ -152,8 +243,16 @@ func play_at(multiplier: float) -> void:
 	if speed == multiplier and paused == resume_locked:
 		return
 	speed = multiplier
+	if paused and not resume_locked:
+		_plays_on()
 	paused = resume_locked
 	play_changed.emit()
+
+
+## Play was resumed: a dish that died out goes, once whatever resumed it is done.
+func _plays_on() -> void:
+	if not extinct.is_empty():
+		_retire_extinct.call_deferred()
 
 
 ## The quiet hold (PlayHolds.hold_quietly) is on while an answer is awaited: a pipette's, an unfrozen dish not shown yet, a save. A freeze's is not
@@ -165,9 +264,10 @@ func sync_waiting() -> void:
 		holds.release(&"sim_reply")
 
 
-## A new game after this one, in the dish left (the only one): it leaves the world first, and the numbers (the world's and those shown) start again from 1
-## with it.
-func begin_again() -> void:
+## The last dish died out and the player chose to begin again: the same beginning as `begin`'s, a new game, so the dish (the only one left) leaves the world
+## first and the numbers (the world's and those shown) start again from 1 with it.
+func start_again() -> void:
+	holds.release(&"end", PlayHolds.Then.STAY)
 	var d := dishes[0]
 	end_pipette_wait(false)
 	_pipette_clock = 0.0
@@ -182,6 +282,7 @@ func begin_again() -> void:
 	d.game_settings = settings
 	d.strike(settings)
 	set_paused(free_mode)
+	begun_again.emit()
 
 
 ## What a new game runs with: its start held to the memory mode here, once (the value held is the one that runs), and what the experiments done cost
@@ -252,6 +353,7 @@ func register(d: Dish, shown_by := -1, struck := false) -> void:
 	labels[d] = shown_by
 	label_of[d.number] = shown_by
 	d.refused.connect(_on_refused)
+	d.extinct.connect(_on_extinct)
 	dish_added.emit(d, struck)
 
 
@@ -282,6 +384,7 @@ func _say_leaving(d: Dish) -> void:
 	dish_leaving.emit(d)
 	if in_view == d:
 		in_view = neighbour(d)
+	extinct.erase(d)
 
 
 func _drop(d: Dish) -> void:
@@ -475,9 +578,161 @@ func _thawed(d: Dish) -> void:
 	set_left_empty(null)
 
 
+## A dish has no bups left. The game pauses on that dish and says so; resuming goes on without it (it is deleted). When it was the last running dish,
+## `_settle` says whether the game is over.
+func _on_extinct(d: Dish) -> void:
+	if holds.has(&"end") or not dishes.has(d) or extinct.has(d):
+		return
+	extinct.append(d)
+	if extinct.size() == 1:
+		_announce_extinct()
+
+
+func _announce_extinct() -> void:
+	var d := extinct[0]
+	died_out.emit(d)
+	set_paused(true)
+	if dishes.size() == 1:
+		_settle()
+	else:
+		notice.emit(Strings.t("hud.banner_dish_extinct", [label(d)]), Notice.HELD)
+
+
+## Settles a game whose running dishes are all empty (a snapshot has shown each with no bups): the dish in view stays as the last one, any other goes, and
+## the game is over if the freezer is empty, else the last one waits for an unfrozen dish to take its place (`set_left_empty`). It does nothing while a thaw
+## or a pipette is under way (either can bring bups), and while one of several dishes that died out is still to be retired (`_retire_extinct`). Called once
+## a frame, so whatever emptied the last dish or the freezer is seen.
+func _settle() -> void:
+	if holds.has(&"end") or not thawing.is_empty() or not pipetting.is_empty():
+		return
+	if dishes.size() > 1 and not extinct.is_empty():
+		return
+	if not dishes.all(func(d: Dish) -> bool: return d.is_empty()):  # (a dish no snapshot has shown yet counts 0 bups too, and is not empty)
+		return
+	for d: Dish in dishes.duplicate():
+		if d != in_view:
+			remove(d)
+	if frozen.is_empty():
+		_end()
+	elif left_empty != in_view:
+		set_left_empty(in_view)
+
+
+## `d` is the last running dish and empty, with dishes frozen: there is nothing to play, so the game stays paused until an unfrozen dish has taken its place
+## (`place_taken`) or the game is over. Null: no dish is left so; play can then go on if nothing else holds it, but the game stays paused until the player resumes it.
 func set_left_empty(d: Dish) -> void:
+	if d != null:
+		extinct.clear()
 	left_empty = d
+	if d == null:
+		holds.release(&"empty", PlayHolds.Then.STAY)
+	else:
+		holds.hold(&"empty")
 	left_empty_changed.emit()
+
+
+## The game is over: the last dish has no bups and nothing is frozen. It lets go of `left_empty`: `start_again` uses the same dish.
+func _end() -> void:
+	extinct.clear()
+	set_left_empty(null)
+	holds.hold(&"end")
+	ended.emit(in_view.time - began)
+
+
+## Play was resumed after a dish died out: it is deleted as though it had never been.
+func _retire_extinct() -> void:
+	if extinct.is_empty() or holds.has(&"end") or dishes.size() < 2:  # (the last running dish is `_settle`'s)
+		return
+	var d: Dish = extinct.pop_front()
+	retiring.emit(d)
+	remove(d)
+	notice.emit("", Notice.CLEARED)
+	if not extinct.is_empty():
+		_announce_extinct()
+
+
+func _on_goal_completed(goal: Goal) -> void:
+	apply_costs()
+	set_paused(true)  # so the colony isn't left running while the player reads and sets up what comes next
+	goal_completed.emit(goal)
+	notice.emit(Strings.t("hud.banner_complete", [goal.title]), Notice.LONG)
+	save(false)
+
+
+## A goal game is saved whole: every running dish and every frozen one (free mode is not saved). It is saved when a running dish has a bup alive or the
+## freezer holds a dish, so a wipe-out with nothing frozen never overwrites a good save; with dishes frozen it is saved even when no running dish has a
+## bup alive, holding one empty running dish in its place (`_write_save`). The simulation gathers every running dish for it; the quit save (`now`) is the
+## one place the game waits for its answer, any other save is written when the answer comes.
+func save(now := true) -> void:
+	if free_mode:
+		return
+	if not dishes.any(func(d: Dish) -> bool: return d.population() > 0 and d.handle >= 0) and frozen.is_empty():
+		return
+	var reply := WorldClient.shared().save_all()
+	if now:
+		_write_save(reply.wait())
+	else:
+		saving = reply
+		sync_waiting()
+
+
+## Writes the save from the running dishes' blobs (`save_all`). The frozen dishes' blobs are the replies of their freezes, which the simulation answers in order
+## with a save asked after them (both are completed by the family tree's worker, in the order they were asked), so a freeze asked before the save has answered when the
+## save has, even in the quit save, which does not wait for `take_answers` to see it. A dish that has died out and waits to be retired is left out, as retiring it
+## would — unless no running dish has a bup alive and a frozen dish is saved, when one empty running dish (the main view's, or the first there is a blob for) is saved
+## in its place, and the load puts it back as the empty last dish.
+func _write_save(blobs: Variant) -> void:
+	var running := []
+	var main_at := 0
+	var clock_saved := 0.0  # (the game's clock at the save: the first saved running blob's world time less the game's)
+	var taken := {}
+	var by_number := {}  # (the running dishes by their world number, so each blob finds its dish once)
+	for d: Dish in dishes:
+		by_number[d.number] = d
+	var blobs_arr: Array = blobs if blobs is Array else []
+	for blob: DishBlob in blobs_arr:
+		var d: Dish = by_number.get(blob.number())
+		if d == null or blob.count() == 0:
+			continue
+		blob.host.merge(d.host_part(), true)
+		if d == in_view:
+			main_at = running.size()
+		if running.is_empty():
+			clock_saved = float(blob.world.get("time", 0.0)) - began
+		running.append(SaveGame.dish_entry(label(d), blob))
+		taken[blob.number()] = true
+	var had_living := not running.is_empty()
+	if not had_living:
+		# No running dish has a bup alive: save one empty running dish, the main view's or the first there is a blob for, chosen before the frozen
+		# dishes are gathered and added to `taken`, so a dish is never in both lists. Any other dead dish is left out, as retiring it would.
+		var empty_blob: DishBlob = null
+		for blob: DishBlob in blobs_arr:
+			if by_number.get(blob.number()) == in_view:
+				empty_blob = blob
+				break
+		if empty_blob == null:
+			for blob: DishBlob in blobs_arr:
+				if by_number.get(blob.number()) != null:
+					empty_blob = blob
+					break
+		if empty_blob == null:
+			return
+		var empty_dish: Dish = by_number[empty_blob.number()]
+		empty_blob.host.merge(empty_dish.host_part(), true)
+		main_at = 0
+		clock_saved = float(empty_blob.world.get("time", 0.0)) - began
+		running.append(SaveGame.dish_entry(label(empty_dish), empty_blob))
+		taken[empty_blob.number()] = true
+	var kept := []
+	for entry in frozen:
+		var blob := entry.blob()
+		if blob == null or taken.has(entry.number):
+			continue  # (a dish being unfrozen runs already and is saved as running; one the simulation refused its thaw has no running blob, and its entry is saved as frozen)
+		blob.host.merge(entry.host, true)
+		kept.append(SaveGame.frozen_entry(entry, blob, began))
+	if not had_living and kept.is_empty():
+		return  # (no running dish has a bup alive and nothing is frozen to save: a wipe-out never overwrites a good save)
+	SaveGame.write(SaveGame.make(running, main_at, kept, clock_saved, next_number, labels_given, label_of, tracker.to_dict(), settings), _save_path)
 
 
 ## Once a frame: the freezes that have answered. A dish whose blob has come is frozen; one the simulation could not freeze (it answered with nothing)
