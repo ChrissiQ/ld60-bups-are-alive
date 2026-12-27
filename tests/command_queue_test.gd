@@ -8,8 +8,8 @@ extends SceneTree
 ##    2,000, each writer's in its own order; a reader waiting in `wait` wakes on a push. After 10,000 pushes drained with no wait (a
 ##    running sim thread drains between iterations without waiting), one `wait` returns at once and the next sleeps until a push 60 ms
 ##    later (40 ms or more) [derived: a push posts only when no post is waiting, so 9,999 earlier pushes leave one post and one wait returns at once].
-##  - SimCommand: 18 classes; SimThread._handle and FakeWorld.submit each have a branch for every one (read in their text: `_handle` needs a
-##    GPU); RemoveDish, Freeze, Resize, SetParams and Inspect may make room, the other 13 not.
+##  - SimCommand: 18 classes; SimThread._handle and FakeWorld.submit each have a branch for every one (read in their text,
+##    comments left out: `_handle` needs a GPU); RemoveDish, Freeze, Resize, SetParams and Inspect may make room, the other 13 not.
 ##  - SimReply: not done and null at first; `complete(v)` makes it done with v; a second complete changes nothing; an error comes back.
 ##  - CpuSimBackend: cannot simulate; no device name (""); a command's reply is done at once with null and no error; the snapshot is empty
 ##    (seq 0, no dishes); no view source.
@@ -134,7 +134,7 @@ func _every_command_is_handled() -> void:
 	TestUtil.check(classes.size() == 18, "SimCommand has 18 commands (%d: %s)" % [classes.size(), classes.keys()])
 	var bodies := {"SimThread._handle": _body("res://scripts/sim/sim_thread.gd", "func _handle("), "FakeWorld.submit": _body("res://tests/fakes/fake_world.gd", "func submit(")}
 	for where: String in bodies:
-		var missing := classes.keys().filter(func(key: String) -> bool: return RegEx.create_from_string("is SimCommand\\.%s\\b" % key).search(bodies[where]) == null)
+		var missing := classes.keys().filter(func(key: String) -> bool: return RegEx.create_from_string("(?m)^[^#\\n]*\\bis SimCommand\\.%s\\b" % key).search(bodies[where]) == null)
 		TestUtil.check(missing.is_empty(), "%s has a branch for every command (missing %s)" % [where, missing])
 
 
