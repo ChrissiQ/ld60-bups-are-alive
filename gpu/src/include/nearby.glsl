@@ -2,7 +2,7 @@
 // NEARBY holds, for the dish's neighbourhoods numbered row by row and packed at the dish's first field squares (the pair of words at the pool square
 // `DP_FIELD_BASE` + the neighbourhood's number), the bups in the neighbourhood and their growth (NEARBY_UNIT to the unit). The bups add themselves
 // after their swim, in a dish that will trim this step (`nearby_count`); `pool_squares` adds the growth up into DS_NEARBY_SUM (`nearby_sum`), which
-// `pool_finalize` clears; the trim reads both (`nearby_local`). `pool_snapshot` clears the words at the start of every step. A bup's block is found
+// `pool_finalize` clears; the trim reads both (`nearby_local`) in a dish of more than one neighbourhood. `pool_snapshot` clears the words at the start of every step. A bup's block is found
 // from its place clamped to the grid, as `square_at` does it, so a bup outside every square still has one.
 #include "include/square_at.glsl"
 

@@ -46,10 +46,10 @@ void life_slot(uint i, uint d, uint l) {
 	int reach = int(BUPS[b + R_REACH] + 0.5);  // (the building size from the size gene; the mutation rate of this bup, which its daughter is made at)
 	float room = max(0.0, float(n_now) + float(DS(d, DS_GROWTH)) - float(DPU(d, DP_LIMIT)));  // (what to take from the dish this step)
 	float trim = room / float(n_now);
-	if (room > 0.0 && DPU(d, DP_NEARBY) == 1u) {  // (one neighbourhood: `take` bups go, neither more nor fewer)
-		uint take = min(n_now + DS(d, DS_GROWTH) - DPU(d, DP_LIMIT), min(n_now - 1u, 0xFFFFFFFFu / n_now - 1u));  // (never the last bup, and few enough for the product below to fit 32 bits)
+	if (room > 0.0 && DPU(d, DP_NEARBY) == 1u && n_now < 65536u) {  // (one neighbourhood: `take` bups go, neither more nor fewer; a limit cut under more bups than that, whose product below would not fit 32 bits, takes them by chance)
+		uint take = min(n_now + DS(d, DS_GROWTH) - DPU(d, DP_LIMIT), n_now - 1u);  // (never the last bup)
 		uint from = DISH_STREAM(d, 0u, 778U) % n_now;  // (the same for the whole dish in this step)
-		trim = (l * take + from) % n_now + take >= n_now ? 1.0 : 0.0;  // (true for `take` of the dish's bups, spread evenly over its slots, each as likely)
+		trim = (l * take + from) % n_now + take >= n_now ? 2.0 : 0.0;  // (2, above every draw, for `take` of the dish's bups, spread evenly over its slots, each as likely)
 	} else if (room > 0.0 && DS(d, DS_NEARBY_SUM) != 0u) {
 		float over = max(0.0, float(n_now) - float(DPU(d, DP_LIMIT)));  // (what is over the limit now is taken evenly, the rest near the growth)
 		trim = (over + (room - over) * nearby_local(d, BUPS[b + R_X], BUPS[b + R_Y])) / float(n_now);
