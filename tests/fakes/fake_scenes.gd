@@ -63,6 +63,7 @@ static func snapshot(dish_count: int, bups_per_dish: int, tracked := 2) -> Snaps
 	snap.payload.count = bups_per_dish
 	snap.payload.dish = 0
 	snap.field_view = FieldViewInfo.new()
+	snap.field_view.dish = 0
 	snap.field_view.texture_index = 0
 	snap.field_view.n = 100
 	snap.thumbs = ThumbsInfo.new()

@@ -143,6 +143,8 @@ func process() -> void:
 	var handles: Dictionary = w.texture_handles()
 	_take(w, handles)
 	var field := w.latest().field_view
+	if field != null and field.dish != dish.handle:
+		field = null  # (another dish's picture is not this dish's: it draws no haze and no map until the world publishes this dish's own)
 	var haze: Dictionary = handles.get("haze", {})
 	var offered_before := [_offered_field, _offered_steer]
 	if field != null and field.texture_index >= 0 and field.seq != _offered_field and not field.haze_bytes.is_empty():

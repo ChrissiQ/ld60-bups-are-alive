@@ -4,6 +4,7 @@ extends RefCounted
 ## two are published together, but a publish that finds no free texture of one kind leaves that kind's last picture in place: each kind
 ## keeps its own index and publish number.
 
+var dish := -1  ## the handle of the dish it shows
 var texture_index := -1  ## the haze's texture (-1: none yet)
 var n := 0
 var version := 0

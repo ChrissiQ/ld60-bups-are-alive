@@ -20,6 +20,12 @@ extends SceneTree
 ##    = 6 frames after the main side tells of a newer publish of the kind, or of that many frames with no use at all]; (3) back on dish 1
 ##    the haze and the steering map are made afresh again (at least once each), and over the 80 or more paused frames after it (the main
 ##    side's frames free them while nothing is published) none is left waiting; dish 1's view then has a haze texture to draw (a valid RID).
+## S  Switching between dishes of one grid never takes another dish's picture. The last picture a kind keeps when a publish writes none of
+##    it is kept only for the dish and grid it was made for (SimThread's `same`), and the view in front takes no field view of another dish:
+##    dishes C (40 founders) and F (60), both of radius 3000 and a grid of 100 squares, both with the medium shown, switch 4 times (F into
+##    the main view, then C, and so on), each switch 8 running then 32 paused frames. In every frame after a switch, a picture the front's
+##    drawing has taken (its _offered_field or _offered_steer equal to the seq or steer_seq of the field view just read) is of the front
+##    dish, and the front has its own haze within the 40 frames of the window (a view that takes nothing fails).
 
 var g: ParityGame
 
@@ -99,6 +105,30 @@ func _run() -> void:
 	var haze := a.drawing.view.texture("haze") if a.drawing.view != null else null
 	TestUtil.show(ViewRenderer.cpu_handover() or _made(retired_back, "haze") > _made(retired_there, "haze") and _made(retired_back, "steer") > _made(retired_there, "steer") and (retired_back[1] as Dictionary).is_empty(), "T back on dish 1 the haze and the map were made afresh again (%s); none waiting after the paused frames: %s" % [retired_back[0], retired_back[1]])
 	TestUtil.show(haze != null and haze.texture_rd_rid.is_valid(), "T dish 1's view has its haze to draw again (%s)" % [haze.texture_rd_rid if haze != null else "none"])
+	a.park()
+	g.place = ParityGame.PLACE + Vector2(8.0e5, 0.0)
+	var cdish: DishView = await g.add(_spec(3, 40, 21))
+	g.place = ParityGame.PLACE + Vector2(1.2e6, 0.0)
+	var fdish: DishView = await g.add(_spec(4, 60, 22))
+	fdish.park()
+	g.look_at(cdish, 0.5)
+	TestUtil.show(await g.wait_picture(cdish), "S dish C's picture is drawn")
+	var front: DishView = cdish
+	var back: DishView = fdish
+	var took_foreign := 0
+	var without: Array = []
+	for k in 4:
+		front.park()
+		back.unpark()
+		var swap := front
+		front = back
+		back = swap
+		g.look_at(front, 0.5)
+		var win: Array = await _watch(front, 8, 32)
+		took_foreign += int(win[0])
+		without.append(win[1])
+	TestUtil.show(took_foreign == 0, "S the front view takes no picture of another dish in 4 switches (%d frames did)" % took_foreign)
+	TestUtil.show(int(without.max()) < 40, "S each dish has its own haze within 40 frames of a switch (frames without: %s)" % [without])
 	TestUtil.finish(self, "OK park_view_test")
 
 
@@ -116,6 +146,29 @@ static func _made(got: Array, kind: String) -> int:
 func _retired() -> Array:
 	var got: Array = await g.inspect(func(core: SimCore, _rows: Dictionary) -> Array: return [core.textures_remade.duplicate(true), core.retired_textures()])
 	return got
+
+
+## `running` running frames then `paused` paused frames after a switch, checking each: [frames in which the front's drawing took a field
+## view of another dish (its _offered_field or _offered_steer equal to the seq or steer_seq of the field view just read, which is not of
+## the front dish), frames from the switch until the front took its own haze (one past the window: never)].
+func _watch(front: DishView, running: int, paused: int) -> Array:
+	var foreign := 0
+	var without := running + paused + 1
+	for i in running + paused:
+		if i < running:
+			await g.frame(1.0, false)
+		else:
+			await g.frame()
+		var fv: FieldViewInfo = g.world.latest().field_view
+		if fv == null:
+			continue
+		var drawing := front.drawing
+		if drawing._offered_field == fv.seq or drawing._offered_steer == fv.steer_seq:
+			if fv.dish != front.dish.handle:
+				foreign += 1
+			elif drawing._offered_field == fv.seq and without > running + paused:
+				without = i + 1
+	return [foreign, without]
 
 
 static func _spec(number: int, bups: int, seed_value: int, resolution := 100) -> DishSpec:

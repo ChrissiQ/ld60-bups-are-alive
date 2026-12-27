@@ -777,9 +777,10 @@ func _published(v: ViewRequest, out: Dictionary, husks: Variant, t0: float, d: f
 		_field_msec = now
 		_field_version += 1
 		var f := FieldViewInfo.new()  # (a new one: the snapshots hand the last one out to the main thread)
+		f.dish = _view.dish
 		var s := _core.spec_of(v.row)
 		f.n = DishGrid.squares_across(s.radius, s.nutrient_resolution)
-		var same := _field_view != null and _field_view.n == f.n  # (a kind not written this time keeps its last picture, of the same grid)
+		var same := _field_view != null and _field_view.dish == _view.dish and _field_view.n == f.n  # (a kind not written this time keeps its last picture, of the same dish and grid)
 		f.texture_index = out.get("haze", _field_view.texture_index if same else -1)
 		f.seq = _core.publish_seq if out.has("haze") else (_field_view.seq if same else 0)
 		f.steer_index = out.get("steer", _field_view.steer_index if same else -1)
