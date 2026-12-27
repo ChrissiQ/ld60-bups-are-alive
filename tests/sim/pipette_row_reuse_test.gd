@@ -3,12 +3,12 @@ extends SceneTree
 ## another dish. Windowed only. On macOS:
 ##   tools/run_windowed.sh <out> -- --path . --rendering-driver metal --position 6000,6000 -s tests/sim/pipette_row_reuse_test.gd
 ##
-## Expected values [derived from the code: SimThread._pipette keeps the number its source was asked under, SimCore gives a freed row out
+## Expected values [derived from the code: SimThread._pipette keeps its source's handle, SimCore gives a freed row out
 ## again at once, and the retarget looks the source up when the grid is ready]:
-## - dish 1 (asked under 0, 30 bups) is asked for a pipette that takes every bup (radius 600 over a 244 um colony), then trashed, and a
-##   different dish (number 5, 25 bups, another size) is added under 2, in the core row dish 1 had, all before the grid is ready (a grid of
+## - dish 1 (handle 0, 30 bups) is asked for a pipette that takes every bup (radius 600 over a 244 um colony), then trashed, and a
+##   different dish (number 5, 25 bups, another size) is added under handle 2, in the core row dish 1 had, all before the grid is ready (a grid of
 ##   100 grid squares takes some 100 ms in script, the three commands microseconds): the pipette's answer is a refusal (no bups moved: the
-##   dish it was asked about is gone), and dish 5 still has its 25 bups, alone in the world.
+##   dish it was asked about is gone), the snapshots list the new dish's handle (1) as refused, and dish 5 still has its 25 bups, alone in the world.
 
 func _init() -> void:
 	if not SimHarness.begin(self, "pipette_row_reuse_test", "the pooled core (SimCore)"):
@@ -59,6 +59,8 @@ func _run() -> void:
 	var moved := (value as PipetteResult).moved if value is PipetteResult else 0
 	TestUtil.show(moved == 0, "the pipette asked of the trashed dish moves nothing (moved %d, error '%s')" % [moved, pip.error()])
 	_frames(thread, 10, true)
+	var refused: Dictionary = thread.worker.latest().refused
+	TestUtil.show(refused.keys() == [1], "the handle kept for its new dish is refused (%s)" % [refused])
 	var counts := SimReply.new()
 	thread.submit(SimCommand.Inspect.new(func(core: SimCore, rows: Dictionary) -> Array:
 		var out: Array = []

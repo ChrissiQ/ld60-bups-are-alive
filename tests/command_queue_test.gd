@@ -18,7 +18,8 @@ extends SceneTree
 ##    pipette reserves a handle of its own; set_time, ask and set_view send nothing back; `poll` emits nothing for the stub's empty
 ##    snapshot.
 ##  - WorldClient on FakeSimBackend: the commands reach the backend in call order with their arguments (add_dish's handle and a
-##    copy of its spec; set_time's speed, pause and frame; ask's questions; set_view's handle); a reply scripted at 2 frames is done after
+##    copy of its spec; set_time's speed, pause and frame; ask's questions; set_view's handle); set_view, set_params and edit_world send
+##    copies, which a later change of the caller's object does not reach; a reply scripted at 2 frames is done after
 ##    2 ticks; a served snapshot with seq 1 is emitted once by `poll`, and a refused dish's handle is let go of, emitted, and never given out
 ##    again. A refusal carried again by a later snapshot (the worker carries one until a snapshot with it is acknowledged) is emitted
 ##    once, and one of a dish already removed is not emitted; neither lets another dish's handle go.
@@ -225,6 +226,16 @@ func _client_on_fake() -> void:
 	TestUtil.check((fake.calls[2] as SimCommand.Ask).questions.fractions["fast"] == ["speed", 30.0], "ask's questions")
 	var sv: SimCommand.SetView = fake.calls[3]
 	TestUtil.check(sv.view.dish == handle and sv.view.pixel_um == 3.0, "set_view's handle and view")
+	view.pixel_um = 4.0
+	TestUtil.check(sv.view.pixel_um == 3.0, "...the view a copy (%s)" % sv.view.pixel_um)
+	spec.feed_density = 7.0
+	w.set_params(handle, spec)
+	spec.feed_density = 8.0
+	TestUtil.check((fake.calls[4] as SimCommand.SetParams).spec.feed_density == 7.0, "set_params sends a copy of its spec")
+	var edit := WorldEdit.drop(Vector2(1.0, 2.0), 9.0)
+	w.edit_world(handle, edit)
+	edit.amount = 5.0
+	TestUtil.check((fake.calls[5] as SimCommand.EditWorld).edit.amount == 9.0, "edit_world sends a copy of its edit")
 	fake.script_reply(SimCommand.Freeze, "blob", 2)
 	var r := w.freeze(handle)
 	fake.tick()

@@ -38,7 +38,8 @@ extends SceneTree
 ## S  Through SimThread, with the main side's part played by the test (every texture it is shown told back as used, each frame): a 3 mm
 ##    dish with 300 husks shown with the haze and the husks wanted gives FieldViewInfo a steering texture and its publish (steer_index
 ##    >= 0), and over 2.4 s of frames at x60 (a field picture at most every 100 ms: about 24) more than 8 steering publishes come, so the
-##    textures are written again (an index is used for two publishes); the snapshots' husk_view is row 0's with 300 transforms; asked
+##    textures are written again (an index is used for two publishes); the snapshots' husk_view is dish 0's with 300 transforms, and its
+##    version rises with each read as the view goes to another dish and back; asked
 ##    after a husk's place, the answer finds it (50 energy); a source placed at 6 a minute: its copy's `emitted` plus 6 / 60 x the world
 ##    time since the copy's `time` is the world's own count to 1e-6 relative (Dish.source_details' rule), which is past 10 units after about
 ##    144 s at x60 (14.4).
@@ -431,7 +432,7 @@ func _through_thread() -> void:
 	_frames(thread, 150, 60.0, false, tell)
 	var reused := index_seqs.values().any(func(s: Dictionary) -> bool: return s.size() >= 2)
 	TestUtil.show(steer_seqs.size() > 8 and reused, "S the steering picture has its texture and publish: %d publishes over %d textures, one reused: %s" % [steer_seqs.size(), steer_indexes.size(), reused])
-	TestUtil.show(made.value() == 300 and husks_seen[0] == 300, "S the snapshots list row 0's 300 husks (%s, %d)" % [made.value(), husks_seen[0]])
+	TestUtil.show(made.value() == 300 and husks_seen[0] == 300, "S the snapshots list dish 0's 300 husks (%s, %d)" % [made.value(), husks_seen[0]])
 	var snap: Snapshot = thread.worker.latest()
 	var answers: Array = (snap.dishes.get(0, DishState.new()) as DishState).husks
 	var f: PackedFloat32Array = answers[0]["found"] if answers.size() == 1 else PackedFloat32Array()
@@ -445,6 +446,20 @@ func _through_thread() -> void:
 	var exact: float = (now["sources"] as Dictionary).values()[0]["emitted"]
 	var guessed: float = float(s.get("emitted", -1.0)) + 6.0 / 60.0 * (float(now["time"]) - (copy.time if copy != null else 0.0))
 	TestUtil.show(not s.is_empty() and exact > 10.0 and absf(guessed - exact) <= 1e-6 * exact, "S a source's release from its copy (%.3f at %.1f s) and its rate since is the world's own (%.3f, want %.3f)" % [float(s.get("emitted", -1.0)), copy.time if copy != null else -1.0, guessed, exact])
+	thread.submit(SimCommand.AddDish.new(1, _spec(2, 3000.0, true)))
+	var versions: Array[int] = [snap.husk_view.version]
+	for dish: int in [1, 0]:
+		var to := ViewRequest.new()
+		to.dish = dish
+		to.camera = v.camera
+		to.pixel_um = v.pixel_um
+		to.want_husks = true
+		thread.submit(SimCommand.SetView.new(to))
+		var until := Time.get_ticks_msec() + 20000
+		while thread.worker.latest().husk_view.dish != dish and Time.get_ticks_msec() < until:
+			_frames(thread, 1, 60.0, true)
+		versions.append(thread.worker.latest().husk_view.version if thread.worker.latest().husk_view.dish == dish else -1)
+	TestUtil.show(versions[0] < versions[1] and versions[1] < versions[2], "S the husks' version rises from dish to dish and back (%s)" % [versions])
 	thread.stop()
 
 

@@ -13,7 +13,7 @@ extends SceneTree
 ##    answer of its own the details stay what the hover's answer said; an answer there with none found makes them empty (it leaked away).
 ##    With the Husks layer hidden nothing is looked for.
 ##  - Questions: one ask is sent for a change of them and none while they stay the same; what is sent is a copy, down to a probe's figures; two sets are the same only when
-##    all five of their lists are.
+##    all five of their lists are. A dish struck again in the same node asks again, though its questions are the ones it had.
 ##  - The husks' picture: a list of 3 transforms makes 3 instances drawn in a room of 1,024 (Dish.HUSK_MIN_CAPACITY) (the headless
 ##    renderer keeps no transforms, so where they are is the windowed check's); a list of 2,000 makes a room of 2,048; the quad is the husk's drawn size (3 µm); the layer hidden, none is drawn; a list for
 ##    another dish is not taken, and neither is the list already drawn (a count of 7 set by hand stays).
@@ -95,6 +95,7 @@ func _run() -> void:
 	_probe(d)
 	_sources(d)
 	_drop(d)
+	_struck_again(d, start)
 	d.world.begin_game(123.0)
 	var began: SimCommand.BeginGame = _b.last(SimCommand.BeginGame)
 	TestUtil.check(began.game_began == 123.0 and began.first_number == 1, "begin_game tells the world when the game began, and that its dishes are numbered from 1 (%s, %d)" % [began.game_began, began.first_number])
@@ -203,6 +204,19 @@ func _asks(d: Dish) -> void:
 		var same := a.same_as(b)
 		b.set(field, differ[field])
 		TestUtil.check(same and not a.same_as(b) and not b.same_as(a) and b.same_as(b.copy()), "questions that differ in %s are not the same" % field)
+
+
+func _struck_again(d: Dish, start: StartConditions) -> void:
+	d.clear_hover()
+	d.fraction_with_gene_at_least("speed", 30.0)
+	d._process(0.0)
+	var before: SimCommand.Ask = _b.last(SimCommand.Ask)
+	d.leave_world()
+	d.strike(start)
+	d.fraction_with_gene_at_least("speed", 30.0)
+	d._process(0.0)
+	var after: SimCommand.Ask = _b.last(SimCommand.Ask)
+	TestUtil.check(before.dish != d.handle and after.dish == d.handle and after.questions.same_as(before.questions), "a dish struck again asks the same questions under its new handle (%d; %d, %d)" % [d.handle, before.dish, after.dish])
 
 
 func _husk_view(dish: int, version: int, transforms: PackedFloat32Array) -> HuskView:
