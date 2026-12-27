@@ -1,12 +1,12 @@
 extends SceneTree
 ## A dish at its bup limit makes room for its growth near where the bups grow, so a slower line keeps its ground until a faster one reaches it.
 ##
-## Expected values [tried on the software GPU, with the change and without it]: three dishes (seeds 81 to 83) of 6,000 bups at a limit of 6,000
+## Expected values [tried on the software GPU, with the change and without it; with it on an Apple and an NVIDIA GPU too]: three dishes (seeds 81 to 83) of 6,000 bups at a limit of 6,000
 ## (radius 30,000 µm, the most nutrient, no feed, no bloom), their founders moved before the first step to random places, even over the disc
 ## out to 0.97 of the radius (the scenario's own start bunches them in the middle, where the test would show nothing). Those with x > 0 are a
 ## faster line (metabolism x 1.25, hue 0.6), the others the slower one (hue 0.1); a bup belongs to the faster line when its hue is within 0.25
 ## of 0.6 (a hue drifts by mutation, far less than that in 4 hours). After 4 hours (720 steps of 20 s), in the strip x < -0.4 radius of each dish:
-## - the slower line has at least 85% of the bups it had in that strip at the start [with the change 99% to 114%, without it 52% to 59%: the
+## - the slower line has at least 85% of the bups it had in that strip at the start [with the change 90% to 114% over the three GPUs, without it 52% to 59%: the
 ##   dish's trim took the room for the growth from the whole dish, so a line that grew less than the average died out everywhere];
 ## - the faster line has at most 1% of the strip, so that the strip measures displacement at a distance and nothing else;
 ## - the dish holds at least 98% of its limit.
