@@ -72,7 +72,7 @@ func _pipette(m: Node) -> void:
 		await process_frame
 		frames += 1
 	if answers.is_empty():
-		var why := "refused" if m.game.pipetting.is_empty() else "no answer in %d s" % PIPETTE_WAIT
+		var why := "refused, or no bups in the circle" if m.game.pipetting.is_empty() else "no answer in %d s" % PIPETTE_WAIT
 		print("PIPETTE: %d bups before, new dish false (%s, %d ms, %d frames)" % [before, why, Time.get_ticks_msec() - started, frames])
 		return
 	var made: Dish = answers[0][0]
