@@ -14,4 +14,4 @@ At its limit (`StartConditions.bup_limit`) a dish has to remove as many bups as 
 
 - A better line that starts in one place takes longer to take a dish over, and evenly mixed lines take as long as before. An empty region is filled from its edge.
 - A block is never finer than a grid square, so a dish with a coarse grid has coarse blocks; a finer nutrient grid makes them finer, at no other cost.
-- The count is a pair of words a block, added to by every bup in a dish that trims. Packed at the dish's first grid squares it costs about 1% of the speed with 100 small dishes (Windows, Direct3D 12); a pair for every grid square, read and cleared in each, cost 5%. The kernel that swims and demands binds one buffer more (`gpu/src/field/pool_swim_demand.glsl`).
+- The count is a pair of words a block, added to by every bup in a dish that trims. Packed at the dish's first grid squares it costs about 2% of the speed with 100 small dishes and 1% with 2,000,000 bups in one (Windows, Direct3D 12); a pair for every grid square, read and cleared in each, cost 5%. The kernel that swims and demands binds one buffer more (`gpu/src/field/pool_swim_demand.glsl`).
