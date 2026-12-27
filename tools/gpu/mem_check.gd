@@ -375,9 +375,9 @@ func _sample(label: String) -> void:
 	var v := _vm()
 	var pop := 0
 	var dishes := 0
-	if _main != null and _main.get("dishes") != null:
-		dishes = _main.dishes.size()
-		for d: Dish in _main.dishes:
+	if _main != null and _main.get("game") != null:
+		dishes = _main.game.dishes.size()
+		for d: Dish in _main.game.dishes:
 			pop += d.population()
 	var s: Dictionary = sim if sim is Dictionary else {}
 	var m_buf := rd.get_memory_usage(RenderingDevice.MEMORY_BUFFERS) / 1048576.0 if rd != null else -1.0
@@ -415,7 +415,7 @@ func _game_start(radius: float, resolution: int, limit: int, bups: int, feed: fl
 
 func _game_wait_ready() -> void:
 	for i in 3600:
-		if _main == null or not _main.has_method("add_dish") or (_main.is_node_ready() and _main.dish != null and _main.dish.handle >= 0):
+		if _main == null or _main.get("game") == null or (_main.is_node_ready() and _main.dish != null and _main.dish.handle >= 0):
 			break
 		await process_frame
 	var w := WorldClient.shared()
@@ -453,7 +453,7 @@ func _game(mode: String, seconds: int) -> void:
 		await process_frame
 	await _sample("start (one dish)")
 	for i in copies - 1:
-		_main.add_dish(_game_start(45000.0, 100, 100000, 250, 3.0, 0.0))
+		_main.game.add_dish(_game_start(45000.0, 100, 100000, 250, 3.0, 0.0))
 		for j in 30:
 			await process_frame
 	if copies > 1:
@@ -473,7 +473,7 @@ func _game(mode: String, seconds: int) -> void:
 		if n % 600 == 0:
 			await _sample("running %.0f s" % ((Time.get_ticks_msec() - t0) / 1000.0))
 		var low := 1 << 30
-		for d: Dish in _main.dishes:
+		for d: Dish in _main.game.dishes:
 			low = mini(low, d.population())
 		if low >= target and n > 300:
 			break

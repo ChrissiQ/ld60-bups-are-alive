@@ -49,13 +49,13 @@ func _run() -> void:
 	var main: Node = null
 	for i in 3600:
 		main = current_scene
-		if main != null and main.get("holds") != null and not main.dishes.is_empty() and w.status().get("ready", false):
+		if main != null and main.get("game") != null and not main.game.dishes.is_empty() and w.status().get("ready", false):
 			break
 		await _frame()
 	for i in 20:
 		await _frame()
 	for i in DISHES - 1:
-		main.add_dish(start)
+		main.game.add_dish(start)
 	main.toolbar.set_paused(false)
 	main.sim_speed = 10000.0
 	for i in 20000:
@@ -63,7 +63,7 @@ func _run() -> void:
 		if main.dish.population() >= BIG:
 			break
 	var game: Dictionary = await _world_state()
-	var held: Array = main.dishes.map(func(d: Dish) -> int: return d.handle)
+	var held: Array = main.game.dishes.map(func(d: Dish) -> int: return d.handle)
 	held.sort()
 	TestUtil.show(held == game["rows"] and held.size() == DISHES and game["slots"] >= BIG, "G the game's world holds its %d dishes, under %s and %d slots" % [DISHES, game["rows"], game["slots"]])
 

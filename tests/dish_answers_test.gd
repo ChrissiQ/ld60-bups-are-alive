@@ -118,12 +118,12 @@ func _game_starts() -> void:
 	var begin := kinds.find("BeginGame")
 	var first_add := kinds.find("AddDish")
 	var began: float = (fake.calls[begin] as SimCommand.BeginGame).game_began if begin >= 0 else -1.0
-	TestUtil.check(begin >= 0 and begin < first_add and is_equal_approx(began, m.game_began), "the game screen tells the world when the game began (%s) before it asks for its dish (begin %d, add %d)" % [began, begin, first_add])
+	TestUtil.check(begin >= 0 and begin < first_add and is_equal_approx(began, m.game.began), "the game screen tells the world when the game began (%s) before it asks for its dish (begin %d, add %d)" % [began, begin, first_add])
 	var old_handle: int = m.dish.handle
-	m._dish_numbers[m.dish] = 3  # (as though dishes 2 and 3 had come and gone, and dish 3 was the last)
+	m.game.labels[m.dish] = 3  # (as though dishes 2 and 3 had come and gone, and dish 3 was the last)
 	m.dish.number = 3
-	m._next_dish_number = 4
-	m._labels_given = 3
+	m.game.next_number = 4
+	m.game.labels_given = 3
 	var mark := fake.calls.size()
 	m._start_again()
 	kinds = fake.calls.slice(mark).map(SimCommand.name_of)
@@ -132,7 +132,7 @@ func _game_starts() -> void:
 	var added := kinds.find("AddDish")
 	var spec: DishSpec = (fake.calls[mark + added] as SimCommand.AddDish).spec if added >= 0 else null
 	TestUtil.check(removed >= 0 and (fake.calls[mark + removed] as SimCommand.RemoveDish).dish == old_handle and removed < begin and begin < added, "starting again: the old dish leaves the world, then the game begins, then the new dish is asked for (%s)" % [kinds])
-	TestUtil.check(spec != null and spec.number == 1 and m._dish_numbers[m.dish] == 1 and m._next_dish_number == 2 and m._labels_given == 1, "starting again numbers the dish 1 (in the world and on screen) and the next 2 (%s, %d)" % [spec.number if spec != null else -1, m._next_dish_number])
+	TestUtil.check(spec != null and spec.number == 1 and m.game.labels[m.dish] == 1 and m.game.next_number == 2 and m.game.labels_given == 1, "starting again numbers the dish 1 (in the world and on screen) and the next 2 (%s, %d)" % [spec.number if spec != null else -1, m.game.next_number])
 	m.queue_free()
 	await process_frame
 

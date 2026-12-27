@@ -189,17 +189,17 @@ func _initialize() -> void:
 		TestUtil.check(m.toolbar.button_for(t) != null, "the toolbar has a button for tool %d" % t)
 	TestUtil.check(m.tool_options.toolbar == m.toolbar, "the options tray is wired to its toolbar by export, not by a hard-coded path")
 	var husk_pick: Button = m.tool_options.pick_buttons[DishView.PickMode.HUSKS]
-	m.game_settings.death_husks = false
-	m.game_settings.plankton_husks = false
+	m.game.settings.death_husks = false
+	m.game.settings.plankton_husks = false
 	m.layers_panel.sync_from(m.view)
 	m.tool_options.set_husks_available(m.dish.has_husks())
 	TestUtil.check(not m.dish.has_husks() and not husk_pick.visible and not m.layers_panel.husks_button.visible, "a dish without husks has no Husks layer button and no Husks mode")
-	m.game_settings.death_husks = true
+	m.game.settings.death_husks = true
 	m.layers_panel.sync_from(m.view)
 	m.tool_options.set_husks_available(m.dish.has_husks())
 	husk_pick.button_pressed = true
 	TestUtil.check(husk_pick.visible and m.layers_panel.husks_button.visible and m.view.pick_mode == DishView.PickMode.HUSKS, "with husks on both are there, and the mode can be picked")
-	m.game_settings.death_husks = false
+	m.game.settings.death_husks = false
 	m.tool_options.set_husks_available(m.dish.has_husks())
 	TestUtil.check(not husk_pick.visible and m.tool_options.pick_mode() == DishView.PickMode.ALL and m.view.pick_mode == DishView.PickMode.ALL, "when they go the mode falls back to All")
 	m.toolbar.select_tool(Toolbar.Tool.PAN)
@@ -1048,17 +1048,17 @@ func _initialize() -> void:
 		TestUtil.check(g.toolbar.button_for(locked_tool).disabled, "goal 1 locks the nutrient tools")
 	TestUtil.check(not g.toolbar.button_for(Toolbar.Tool.SELECT).disabled and not g.toolbar.button_for(Toolbar.Tool.PAN).disabled, "...but not select or pan")
 	TestUtil.check(g.toolbar.source_button.tooltip_text.contains("unlocks with experiment 2"), "a locked tool says why")
-	g.tracker.index = 1
+	g.game.tracker.index = 1
 	g._sync_unlocks()
 	for locked_tool in [Toolbar.Tool.NUTRIENT, Toolbar.Tool.SOURCE, Toolbar.Tool.ERASE, Toolbar.Tool.PLANKTON]:
 		TestUtil.check(not g.toolbar.button_for(locked_tool).disabled, "experiment 2 unlocks the nutrient tools")
 	TestUtil.check(g.toolbar.button_for(Toolbar.Tool.PIPETTE).disabled and g.toolbar.pipette_button.tooltip_text.contains("unlocks when every experiment is complete") and not g.freezer_section.visible and not g.card_actions.visible, "...but not the pipette, the freezer or the card's freeze and trash")
 	TestUtil.check(g._dish_lines() == Strings.t("hud.readout_bups", [g.dish.population()]), "the top bar's bups carry no limit while a mechanic is locked")
-	g.tracker.index = g.tracker.goals.size()
+	g.game.tracker.index = g.game.tracker.goals.size()
 	g._sync_unlocks()
-	TestUtil.check(not g.toolbar.button_for(Toolbar.Tool.PIPETTE).disabled and g.freezer_section.visible and g.card_actions.visible and g._all_unlocked(), "completing every experiment opens the pipette, the freezer and the card's buttons")
+	TestUtil.check(not g.toolbar.button_for(Toolbar.Tool.PIPETTE).disabled and g.freezer_section.visible and g.card_actions.visible and g.game.all_unlocked(), "completing every experiment opens the pipette, the freezer and the card's buttons")
 	TestUtil.check(g._dish_lines() == Strings.t("hud.readout_bups_limit", [g.dish.population(), g.dish.bup_limit]), "...and the top bar's bups gain the dish's limit")
-	g.tracker.index = 0
+	g.game.tracker.index = 0
 	g._sync_unlocks()
 	# The rate box: the feed is always there; the bloom comes with plankton, at experiment 2, and starts at none.
 	await process_frame
@@ -1067,13 +1067,13 @@ func _initialize() -> void:
 	g.feed_row.slider.value = 4.0
 	TestUtil.check(is_equal_approx(g.dish.feed_density, 4.0), "the feed control sets the dish's feed")
 	g.dish.feed_density = 0.0
-	g.tracker.index = 1
+	g.game.tracker.index = 1
 	g.toolbar.set_paused(false)
-	g._on_goal_completed(g.tracker.goals[0])
+	g._on_goal_completed(g.game.tracker.goals[0])
 	await process_frame
 	TestUtil.check(g.paused and g.toolbar.pause_button.button_pressed, "reaching a goal pauses the game")
-	TestUtil.check(g.game_settings.upkeep_factor == Dish.GOAL_UPKEEP_FACTOR and g.dish.settings_spec().upkeep_factor == Dish.GOAL_UPKEEP_FACTOR, "experiment 2 makes staying alive cost more, in the game's settings and so in the dish's")
-	g.game_settings.upkeep_factor = 1.0
+	TestUtil.check(g.game.settings.upkeep_factor == Dish.GOAL_UPKEEP_FACTOR and g.dish.settings_spec().upkeep_factor == Dish.GOAL_UPKEEP_FACTOR, "experiment 2 makes staying alive cost more, in the game's settings and so in the dish's")
+	g.game.settings.upkeep_factor = 1.0
 	g.dish.send_settings()
 	TestUtil.check(g.bloom_row.slider.editable and g.dish.bloom_density == 0.0, "experiment 2 unlocks the bloom control, at none until the player chooses")
 	TestUtil.check(g.bloom_row.global_position.y < g.feed_row.global_position.y, "the bloom control is above the feed control")
@@ -1086,7 +1086,7 @@ func _initialize() -> void:
 	TestUtil.check(is_equal_approx(g.bloom_row.value, 3.5) and is_equal_approx(g.feed_row.value, 6.0), "the controls follow the dish when it changes some other way")
 	g.dish.bloom_density = 0.0
 	g.dish.feed_density = 0.0
-	TestUtil.check(g.tracker.goals[1].text.contains("%.2f per mm² a day" % Dish.SUGGESTED_BLOOM_DENSITY), "the goal text suggests a bloom density")
+	TestUtil.check(g.game.tracker.goals[1].text.contains("%.2f per mm² a day" % Dish.SUGGESTED_BLOOM_DENSITY), "the goal text suggests a bloom density")
 	g.toolbar.set_paused(true)
 	g.toolbar.select_tool(Toolbar.Tool.PLANKTON)
 	TestUtil.check(g.tool == Toolbar.Tool.PLANKTON and g.toolbar.plankton_button.tooltip_text.begins_with("Place plankton"), "the plankton tool is selected from the toolbar")
@@ -1097,7 +1097,7 @@ func _initialize() -> void:
 	TestUtil.check(g.dish.plankton.size() == 5, "each click places a plankton, as many as the player likes (%d)" % g.dish.plankton.size())
 	await _clear_plankton(g)
 	g.toolbar.select_tool(Toolbar.Tool.SOURCE)
-	g.tracker.index = 0
+	g.game.tracker.index = 0
 	g._sync_unlocks()
 	TestUtil.check(g.tool == Toolbar.Tool.SELECT, "locking the selected tool falls back to select")
 	# The layers panel: six toggles, all lit at first; hiding a layer stops it being drawn and pointed at.

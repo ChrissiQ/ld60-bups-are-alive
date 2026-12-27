@@ -2,7 +2,7 @@ extends SceneTree
 ## Run: godot --headless --path . -s tests/tutorial_test.gd
 ## The guided tour: it starts when asked, holds the game, lights something real at each step, waits for what it asks,
 ## can be skipped at any time, and leaves the screen as it found it. In a goal game the steps of the dish card, the tools and the side column say
-## when the pipette, the freezer and the card's buttons open (three steps, `Main._all_unlocked`).
+## when the pipette, the freezer and the card's buttons open (three steps, `Game.all_unlocked`).
 
 
 func _screen(mode: Session.Mode, wanted: bool) -> Node:
@@ -187,7 +187,7 @@ func _initialize() -> void:
 	TestUtil.check(not g.paused, "a game that was running runs again when the tour ends")
 	g.queue_free()
 	var done: Node = await _screen(Session.Mode.GOALS, false)
-	done.tracker.index = done.tracker.goals.size()
+	done.game.tracker.index = done.game.tracker.goals.size()
 	done._sync_unlocks()
 	done._start_tutorial()
 	var notes_left: Array = done.tutorial._steps.filter(func(st: Dictionary) -> bool: return st["text"].contains("every experiment is complete"))
@@ -197,7 +197,7 @@ func _initialize() -> void:
 
 	# With several dishes the tour shows the dish tabs (the step is not there with one dish: the tabs are hidden then).
 	var several: Node = await _screen(Session.Mode.FREE, false)
-	several.add_dish(TestUtil.small_start())
+	several.game.add_dish(TestUtil.small_start())
 	await process_frame
 	several._start_tutorial()
 	await process_frame

@@ -120,13 +120,13 @@ func _dishes() -> void:
 	var m: Node = TestUtil.game_screen(self, chosen)
 	await process_frame
 	await process_frame
-	TestUtil.check(m.game_settings.nutrient_resolution == 200 and m.dish.game_settings == m.game_settings and m.game_settings != chosen and chosen.nutrient_resolution == 400, "a game begun over the grid limit holds its settings inside it, once: the dish holds that object, and the choice is as it was")
+	TestUtil.check(m.game.settings.nutrient_resolution == 200 and m.dish.game_settings == m.game.settings and m.game.settings != chosen and chosen.nutrient_resolution == 400, "a game begun over the grid limit holds its settings inside it, once: the dish holds that object, and the choice is as it was")
 	for i in 9:
-		TestUtil.check(m.add_dish(chosen) != null, "dish %d is added" % (i + 2))
-	TestUtil.check(m.dishes.size() == 10, "ten dishes run")
-	TestUtil.check(m.add_dish(chosen) == null and m.dishes.size() == 10, "an 11th is refused in low mode")
+		TestUtil.check(m.game.add_dish(chosen) != null, "dish %d is added" % (i + 2))
+	TestUtil.check(m.game.dishes.size() == 10, "ten dishes run")
+	TestUtil.check(m.game.add_dish(chosen) == null and m.game.dishes.size() == 10, "an 11th is refused in low mode")
 	TestUtil.check(m.banner.text == Strings.t("banner.low_dish_limit", [10]), "and the banner says why: " + m.banner.text)
 	m.pipette(Vector2.ZERO, 30.0)
-	TestUtil.check(m.dishes.size() == 10 and m._pipette_pending.is_empty(), "the pipette is refused too")
+	TestUtil.check(m.game.dishes.size() == 10 and m.game.pipetting.is_empty(), "the pipette is refused too")
 	m.queue_free()
 	await process_frame

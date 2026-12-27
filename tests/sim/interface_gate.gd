@@ -1,5 +1,5 @@
 extends SceneTree
-## The interface at 999 dishes: the game screen on the real pool with every dish it allows running (Main.MAX_DISHES,
+## The interface at 999 dishes: the game screen on the real pool with every dish it allows running (Game.MAX_DISHES,
 ## 999: an interface choice, not the world's 1,024 rows), the dish strip and the sections showing them, measured as the baseline's 20-dish
 ## scenarios were (`tools/gpu/baseline/perf_pre_pool.json`, made before the pooled world; the game screen, the dishes filled at once, an asked x10,000, 12 s of settling, then
 ## 30 s of frames between process_frame calls at 2560 x 1440 windowed). Run windowed; it is not a `*_test.gd`, so tools/run_sim_tests.sh skips it.
@@ -69,7 +69,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	SimConstants.apply()
-	var count: int = 999  # Main.MAX_DISHES, read from the screen below
+	var count: int = 999  # Game.MAX_DISHES, read from the screen below
 	var window := WINDOW_SECONDS
 	var scenario := ""
 	for a in OS.get_cmdline_user_args():
@@ -102,7 +102,7 @@ func _run() -> void:
 	start.spread_founders()
 	var m: Node = TestUtil.game_screen(self, start)
 	if count == 999:
-		count = int(m.MAX_DISHES)
+		count = int(m.game.MAX_DISHES)
 	for i in 3600:
 		await process_frame
 		if m.is_node_ready() and m.dish != null and m.dish.handle >= 0:
@@ -137,8 +137,8 @@ func _run() -> void:
 		small.feed_density = StartConditions.MAX_FEED_DENSITY
 		small.tutorial = false
 		small.spread_founders()
-		while m.dishes.size() < count:
-			var d: Dish = m.add_dish(small)
+		while m.game.dishes.size() < count:
+			var d: Dish = m.game.add_dish(small)
 			if d == null:
 				break
 			for i in 3600:
@@ -146,16 +146,16 @@ func _run() -> void:
 					break
 				await process_frame
 			_fill(d, m, 12000, _perf.DISH_45MM)
-	while m.dishes.size() < count:
-		if m.add_dish(start) == null:
+	while m.game.dishes.size() < count:
+		if m.game.add_dish(start) == null:
 			break
-		if m.dishes.size() % 50 == 0:
+		if m.game.dishes.size() % 50 == 0:
 			await process_frame
-	print("IFACE %d dishes asked for in %d ms" % [m.dishes.size(), Time.get_ticks_msec() - t0])
-	while Time.get_ticks_msec() - t0 < WAIT_MSEC and WorldClient.shared().latest().dishes.size() < m.dishes.size():
+	print("IFACE %d dishes asked for in %d ms" % [m.game.dishes.size(), Time.get_ticks_msec() - t0])
+	while Time.get_ticks_msec() - t0 < WAIT_MSEC and WorldClient.shared().latest().dishes.size() < m.game.dishes.size():
 		await process_frame
 	var in_world := WorldClient.shared().latest().dishes.size()
-	print("IFACE every dish in the world after %.1f s (%d of %d)" % [(Time.get_ticks_msec() - t0) / 1000.0, in_world, m.dishes.size()])
+	print("IFACE every dish in the world after %.1f s (%d of %d)" % [(Time.get_ticks_msec() - t0) / 1000.0, in_world, m.game.dishes.size()])
 	var settle_end := Time.get_ticks_msec() + int(SETTLE_SECONDS * 1000.0)
 	var last := Time.get_ticks_usec()
 	while Time.get_ticks_msec() < settle_end:
@@ -196,13 +196,13 @@ func _run() -> void:
 	var worst: float = sorted[-1]
 	var hz := DisplayServer.screen_get_refresh_rate()
 	var display_ms: float = 1000.0 / hz if hz > 0.0 else float(_perf.DISPLAY_FRAME_MS)
-	print("IFACE [measured] %d dishes running (%d in the snapshot), %d frames over %.1f s: mean %.2f ms, p50 %.2f, p95 %.2f, worst %.2f; speed reached x%.0f (asked x10,000); display %.1f Hz (%.3f ms)" % [m.dishes.size(), in_world, frames.size(), wall, mean, p50, p95, worst, reached, hz, display_ms])
+	print("IFACE [measured] %d dishes running (%d in the snapshot), %d frames over %.1f s: mean %.2f ms, p50 %.2f, p95 %.2f, worst %.2f; speed reached x%.0f (asked x10,000); display %.1f Hz (%.3f ms)" % [m.game.dishes.size(), in_world, frames.size(), wall, mean, p50, p95, worst, reached, hz, display_ms])
 	if gate_ab:
 		var base_speed_ab := float(_perf.lookup(baseline, ["scenarios", scenario, "achieved_speed_mean_of_runs"]))
 		print("IFACE %s [measured] p95 %.2f ms, mean %.2f, p50 %.2f, worst %.2f, speed x%.0f, population %d at the start of the window and %d at the end" % [scenario, p95, mean, p50, worst, reached, pop_start, m.dish.population()])
 		print("IFACE %s baseline [measured]: p95 %.2f ms, mean %.2f, worst %.2f, speed x%.0f" % [scenario, base_p95, base_mean, base_max, base_speed_ab])
 		var status_ab: Dictionary = WorldClient.shared().status()
-		TestUtil.show(in_world >= m.dishes.size() and m.dishes.size() >= count, "gate %s: %d dishes running in the world (%d asked)" % [scenario, in_world, count])
+		TestUtil.show(in_world >= m.game.dishes.size() and m.game.dishes.size() >= count, "gate %s: %d dishes running in the world (%d asked)" % [scenario, in_world, count])
 		TestUtil.show((status_ab.get("errors", []) as Array).is_empty() and status_ab.get("alive", false), "gate %s: the world is clean (%s)" % [scenario, status_ab])
 		TestUtil.show(_perf.gate_ab(p95, base_p95), "gate %s: p95 %.2f ms <= the baseline's %.2f ms (speed x%.0f against x%.0f)" % [scenario, p95, base_p95, reached, base_speed_ab])
 		TestUtil.finish(self, "OK interface_gate %s (p95 %.2f ms, mean %.2f ms, worst %.2f ms, x%.0f reached)" % [scenario, p95, mean, worst, reached])
@@ -221,10 +221,10 @@ func _run() -> void:
 		return
 	print("IFACE baseline (20 dishes, %s, 2560 x 1440): mean %.2f ms, p95 %.2f, worst %.2f [measured]; this run's bound: p95 <= %.2f ms, mean <= %.2f ms" % [BASELINE_KEY, base_mean, base_p95, base_max, base_p95, base_mean])
 	var status: Dictionary = WorldClient.shared().status()
-	TestUtil.show(in_world >= m.dishes.size() and m.dishes.size() >= count, "interface gate: %d dishes running in the world (%d asked)" % [in_world, count])
+	TestUtil.show(in_world >= m.game.dishes.size() and m.game.dishes.size() >= count, "interface gate: %d dishes running in the world (%d asked)" % [in_world, count])
 	TestUtil.show((status.get("errors", []) as Array).is_empty() and status.get("alive", false), "interface gate: the world is clean (%s)" % [status])
 	TestUtil.show(_perf.gate_interface(p95, mean, base_p95, base_mean), "interface gate: p95 %.2f ms <= the 20-dish baseline's %.2f and mean %.2f ms <= %.2f" % [p95, base_p95, mean, base_mean])
-	TestUtil.finish(self, "OK interface_gate (%d dishes: p95 %.2f ms, mean %.2f ms, worst %.2f ms, x%.0f reached)" % [m.dishes.size(), p95, mean, worst, reached])
+	TestUtil.finish(self, "OK interface_gate (%d dishes: p95 %.2f ms, mean %.2f ms, worst %.2f ms, x%.0f reached)" % [m.game.dishes.size(), p95, mean, worst, reached])
 
 
 ## Gate E's, A's and B's dish: a dish put in the world again as perf_gates_test.filled_spec (`n` bups at once) the way Dish.strike

@@ -21,7 +21,7 @@ func _run() -> void:
 			for i in 6:
 				await process_frame
 			for i in dishes - 1:
-				m.add_dish(chosen)
+				m.game.add_dish(chosen)
 			for i in 20:
 				await process_frame
 			var what := "at %d%% with %d dishes" % [int(scale * 100.0), dishes]
@@ -53,7 +53,7 @@ func _run() -> void:
 	for i in 6:
 		await process_frame
 	for i in 3:
-		m.add_dish(chosen)
+		m.game.add_dish(chosen)
 	for i in 20:
 		await process_frame
 	UserSettings.ui_scale = 1.0
@@ -104,7 +104,7 @@ func _speed_sweep() -> void:
 		for i in 6:
 			await process_frame
 		for i in 2:
-			m.add_dish(chosen)
+			m.game.add_dish(chosen)
 		for i in 20:
 			await process_frame
 		var what := "display scale %.4f at %d%%" % [setting[0], int(setting[1] * 100.0)]

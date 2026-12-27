@@ -704,12 +704,12 @@ func _initialize() -> void:
 	m.save_path = SCRATCH  # set before the screen is in the tree
 	root.add_child(m)
 	await process_frame
-	TestUtil.check(m.free_mode, "main.free_mode")
+	TestUtil.check(m.game.free_mode, "main.game.free_mode")
 	await _settle()
 	TestUtil.check(m.dish.population() == 150 and is_equal_approx(_spec().nutrient_density, 40.0) and m.dish.feed_density == 11.0, "free scene started with chosen conditions (%d bups, %.0f units/mm², feed %.0f)" % [m.dish.population(), _spec().nutrient_density, m.dish.feed_density])
 	for i in 60:
 		await process_frame
-	TestUtil.check(m.tracker.index == 0, "no goal progress in free mode (pop %d >= 1,000 would complete goal 1)" % m.dish.population())
+	TestUtil.check(m.game.tracker.index == 0, "no goal progress in free mode (pop %d >= 1,000 would complete goal 1)" % m.dish.population())
 	TestUtil.check(not m.goal_card.visible, "free mode has no goal card")
 	var hud_text: String = m.vitals.get_parsed_text()
 	TestUtil.check(hud_text.contains("150 / "), "the top bar shows the current population against the limit ('%s')" % hud_text)
@@ -739,7 +739,7 @@ func _initialize() -> void:
 	TestUtil.check(m.pause_menu.limit_row.slider.editable, "...and the limit row is live too")
 	m._close_menu()
 	m.save_game()
-	m._on_goal_completed(m.tracker.goals[0])  # would normally save
+	m._on_goal_completed(m.game.tracker.goals[0])  # would normally save
 	TestUtil.check(not FileAccess.file_exists(SCRATCH), "free mode must not write the save file")
 	SaveGame.delete(SCRATCH)
 	m.queue_free()
@@ -761,7 +761,7 @@ func _initialize() -> void:
 	Session.load_requested = false
 	var m3: Node = load(Scenes.GAME).instantiate()
 	root.add_child(m3)
-	TestUtil.check(not m3.free_mode and _spec().founders.size() == 4 * GpuLayout.RECORD_BYTES and is_equal_approx(_spec().nutrient_density, 32.0) and m3.dish.feed_density == 0.0, "goal mode default start: seeded with nutrient, no feed")
+	TestUtil.check(not m3.game.free_mode and _spec().founders.size() == 4 * GpuLayout.RECORD_BYTES and is_equal_approx(_spec().nutrient_density, 32.0) and m3.dish.feed_density == 0.0, "goal mode default start: seeded with nutrient, no feed")
 	await process_frame
 	TestUtil.check(m3.goal_card.visible and m3.goal_kicker.text.begins_with("EXPERIMENT 1 / "), "goal mode shows the goal card")
 	TestUtil.check(not m3.vitals.get_parsed_text().contains("dish"), "goal mode's readout has no dish line")

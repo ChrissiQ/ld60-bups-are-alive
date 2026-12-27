@@ -165,28 +165,28 @@ func _busy(out: String, count: int, frozen: int) -> void:
 	m.toolbar.set_paused(false)
 	m.sim_speed = 100.0
 	var t0 := Time.get_ticks_msec()
-	while m.dishes.size() < count + frozen:
-		if m.add_dish(start) == null:
+	while m.game.dishes.size() < count + frozen:
+		if m.game.add_dish(start) == null:
 			break
 	while Time.get_ticks_msec() - t0 < WAIT_MSEC:
 		await process_frame
-		if WorldClient.shared().latest().dishes.size() >= m.dishes.size():
+		if WorldClient.shared().latest().dishes.size() >= m.game.dishes.size():
 			break
 	await _frames(300)
 	for i in frozen:
-		m.freeze_dish(m.dishes[m.dishes.size() - 1 - i * 3])
+		m.freeze_dish(m.game.dishes[m.game.dishes.size() - 1 - i * 3])
 	while m.holds.stills_world() and Time.get_ticks_msec() - t0 < WAIT_MSEC:
 		await process_frame
 	await _frames(300)
-	print("PACK busy: running %d, in the snapshot %d, frozen %d" % [m.dishes.size(), WorldClient.shared().latest().dishes.size(), m.freezer_shelf.entries.size()])
+	print("PACK busy: running %d, in the snapshot %d, frozen %d" % [m.game.dishes.size(), WorldClient.shared().latest().dishes.size(), m.freezer_shelf.entries.size()])
 	var ids: PackedInt64Array = m.dish.bup_ids()
 	for i in mini(WATCHED, ids.size()):
 		m.dish.watch_bup(ids[i])
 	m.all_details.open = true
 	m.freezer_section.open = true
 	m.toolbar.select_tool(Toolbar.Tool.PIPETTE)
-	m.set_main_dish(m.dishes[m.dishes.size() / 2])
-	m.set_main_dish(m.dishes[0])
+	m.set_main_dish(m.game.dishes[m.game.dishes.size() / 2])
+	m.set_main_dish(m.game.dishes[0])
 	m.view.selected.bup = ids[0] if not ids.is_empty() else -1
 	await _frames(180)
 	print("PACK busy: picked bup %d, achieved x%.0f" % [m.view.selected.bup, m.achieved_speed])

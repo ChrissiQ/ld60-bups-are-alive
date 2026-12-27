@@ -350,7 +350,7 @@ func _within(d: Dish, r: float) -> Array:
 func _pipette(source: Dish, r: float) -> Dish:
 	main.pipette(Vector2.ZERO, r)
 	for i in 3000:
-		if main._pipette_pending.is_empty() and main._old_dish != null:
+		if main.game.pipetting.is_empty() and main._old_dish != null:
 			break
 		await frame()
 	await settle()
@@ -427,18 +427,18 @@ func _pipettes(source: Dish) -> void:
 		await frame()
 	pause()
 	await settle()
-	TestUtil.show(main.dishes.all(func(dd: Dish) -> bool: return dd.number != source_number) and main.freezer_shelf.entries.size() == 1 and _same_chains(store, receiver_chains) == 0, "frozen, the source left the running dishes; the receiver's chains unchanged")
+	TestUtil.show(main.game.dishes.all(func(dd: Dish) -> bool: return dd.number != source_number) and main.freezer_shelf.entries.size() == 1 and _same_chains(store, receiver_chains) == 0, "frozen, the source left the running dishes; the receiver's chains unchanged")
 	var pool_rows: Array = await inspect(func(core: SimCore, rows: Dictionary) -> Array: return [rows.has(source_handle), core.running_rows().size()])
-	TestUtil.show(not pool_rows[0] and pool_rows[1] == main.dishes.size(), "the frozen dish's row left the pool (still mapped %s; %d dishes run in the pool, %d on the screen)" % [pool_rows[0], pool_rows[1], main.dishes.size()])
+	TestUtil.show(not pool_rows[0] and pool_rows[1] == main.game.dishes.size(), "the frozen dish's row left the pool (still mapped %s; %d dishes run in the pool, %d on the screen)" % [pool_rows[0], pool_rows[1], main.game.dishes.size()])
 	var entry: Dictionary = main.freezer_shelf.entries[0]
 	main.thaw(entry)
 	for i in 600:
-		if main._thawing.is_empty():
+		if main.game.thawing.is_empty():
 			break
 		await frame()
 	await settle()
 	var thawed: Dish = null
-	for dd: Dish in main.dishes:
+	for dd: Dish in main.game.dishes:
 		if dd.number == source_number:
 			thawed = dd
 	var holds_ok := true
@@ -470,7 +470,7 @@ func _pipettes(source: Dish) -> void:
 	var pins_ok := true
 	for id: int in pins:  # (holds counts the record's children too, which births and deaths change: a pin keeps it at 1 or more)
 		pins_ok = pins_ok and store.has_record(id) and store.holds(id) >= 1 and second.is_watched(id)
-	TestUtil.show(main.dishes.all(func(dd: Dish) -> bool: return dd.number != receiver_number) and _same_chains(store, second_chains) == 0 and pins_ok and pins.size() >= 3, "the old dish trashed; the new receiver's %d chains unchanged, its %d watched bups' pins intact" % [second_ids.size(), pins.size()])
+	TestUtil.show(main.game.dishes.all(func(dd: Dish) -> bool: return dd.number != receiver_number) and _same_chains(store, second_chains) == 0 and pins_ok and pins.size() >= 3, "the old dish trashed; the new receiver's %d chains unchanged, its %d watched bups' pins intact" % [second_ids.size(), pins.size()])
 	await consistent("after the trash", second)
 
 
@@ -487,7 +487,7 @@ func _save(d: Dish) -> void:
 	if blob == null:
 		return
 	blob.host.merge(d.host_part(), true)
-	SaveGame.write(TestUtil.single(blob, main.tracker.to_dict(), main.game_settings), SAVE_PATH)
+	SaveGame.write(TestUtil.single(blob, main.game.tracker.to_dict(), main.game.settings), SAVE_PATH)
 	var data := SaveGame.read(SAVE_PATH)
 	var back: DishBlob = DishCodec.read_blob(data["dishes"][0]["dish"], SaveGame.settings_of(data)) if not data.is_empty() else null
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
@@ -497,7 +497,7 @@ func _save(d: Dish) -> void:
 		return
 	var loaded := DishView.new()
 	main.add_child(loaded)
-	loaded.dish.game_settings = main.game_settings
+	loaded.dish.game_settings = main.game.settings
 	loaded.dish.load_blob(back)
 	for i in 600:
 		if loaded.dish._state != null:

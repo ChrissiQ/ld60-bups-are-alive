@@ -11,8 +11,7 @@ signal info_opened
 const ELSEWHERE_MSEC := 30000  ## how often the list looks again for a line's bups alive in other dishes
 
 var view: DishView  ## the dish in the main view
-var dishes: Array[Dish] = []  ## every running dish (shared with the screen)
-var numbers := {}  ## Dish -> its number (shared with the screen)
+var game: Game  ## the game whose dishes a line's bups may be alive in
 var title: Label
 var entries: VBoxContainer  ## the rows of the list
 var stack: Array[Dictionary] = []
@@ -103,7 +102,7 @@ func step_back() -> void:
 ## ELSEWHERE_MSEC (a pass over the family tree for each other dish: its living bups whose home it is). Nothing while a pipette's bups still
 ## have their old dish as their home in the family tree (`Dish.homes_known`): the counts are not known yet.
 func alive_elsewhere(chain: PackedInt64Array) -> Dictionary:
-	if dishes.size() < 2 or chain.is_empty():
+	if game.dishes.size() < 2 or chain.is_empty():
 		return {}
 	if not view.dish.homes_known():
 		_elsewhere_stamp = []
@@ -113,7 +112,7 @@ func alive_elsewhere(chain: PackedInt64Array) -> Dictionary:
 		return _elsewhere
 	_elsewhere_stamp = stamp
 	_elsewhere = {}
-	for other in dishes:
+	for other in game.dishes:
 		if other == view.dish or not other.has_record(chain[0]):
 			continue
 		var counts := other.living_descendants_of(chain)
@@ -121,7 +120,7 @@ func alive_elsewhere(chain: PackedInt64Array) -> Dictionary:
 			if counts[k] > 0:
 				if not _elsewhere.has(chain[k]):
 					_elsewhere[chain[k]] = []
-				_elsewhere[chain[k]].append([counts[k], numbers[other]])
+				_elsewhere[chain[k]].append([counts[k], game.label(other)])
 	return _elsewhere
 
 

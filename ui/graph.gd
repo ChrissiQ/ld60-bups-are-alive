@@ -30,9 +30,8 @@ const BIG_STEPS := [1.0, 1.2, 1.6, 2.0, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0]  ## the l
 
 
 var dish: Dish  ## the dish in the main view
-var dishes: Array = []  ## every dish that runs (the screen's own list)
+var game: Game = null  ## the game whose dishes can be shown together (null: only `dish`)
 var all_dishes := false  ## show every dish together instead of the one in the main view (see `combined`)
-var game_began := 0.0  ## the world time the game began at: with every dish together the graph's clock counts from it
 var trait_index := 1
 var span := Span.LAST_24  ## the mode the player has chosen with G (it counts once `chosen`)
 var chosen := false  ## whether G has been pressed: until then the graph moves up a mode by itself (see `shown_span`)
@@ -60,11 +59,11 @@ func refresh() -> void:
 	_checked_msec = looked
 	var version := 0
 	if combined():
-		for d: Dish in dishes:
+		for d: Dish in game.dishes:
 			version += d.history_version()
 	elif dish != null:
 		version = dish.history_version()
-	var key := [version, trait_index, shown_span(), size, combined(), dishes.size()]
+	var key := [version, trait_index, shown_span(), size, combined(), game.dishes.size() if game != null else 1]
 	if key == _drawn_key:
 		return
 	var now := Time.get_ticks_msec()
@@ -78,7 +77,7 @@ func refresh() -> void:
 ## Whether the graph shows every dish together: asked for, and there is more than one. The population is the sum, a trait the mean over every bup
 ## of every dish (each dish counting by its bups).
 func combined() -> bool:
-	return all_dishes and dishes.size() > 1
+	return all_dishes and game != null and game.dishes.size() > 1
 
 
 ## How far the shown time has got: the main dish's own time (from the moment its history began, whatever the world's clock said then), or with every dish
@@ -88,9 +87,9 @@ func _now() -> float:
 		return 0.0
 	if combined():
 		var latest := 0.0
-		for d: Dish in dishes:
+		for d: Dish in game.dishes:
 			latest = maxf(latest, d.time)
-		return latest - game_began
+		return latest - game.began
 	return dish.time - dish.history.origin
 
 
@@ -268,7 +267,7 @@ func _draw() -> void:
 	for p in pops:
 		peak = maxf(peak, p.y)
 	var limit := 0
-	for d: Dish in (dishes if combined() else [dish]):
+	for d: Dish in (game.dishes if combined() else [dish]):
 		limit += d.bup_limit
 	var pop_max := pop_axis_max(peak, limit)
 	var margin_left := maxf(MARGIN_LEFT, font.get_string_size(UiText.thousands(pop_max), HORIZONTAL_ALIGNMENT_LEFT, -1, tick_size).x + 10.0)  # (room for the widest population label)
@@ -427,8 +426,8 @@ func _points_of(d: Dish, name: String, x_min: float, mode: Span, shift: float) -
 func _pops_per_dish(x_min: float, mode: Span) -> Array:
 	var out: Array = []
 	if combined():
-		for d: Dish in dishes:
-			out.append(_points_of(d, "pop", x_min, mode, d.history.origin - game_began))
+		for d: Dish in game.dishes:
+			out.append(_points_of(d, "pop", x_min, mode, d.history.origin - game.began))
 	return out
 
 
@@ -442,20 +441,20 @@ func _series(name: String, x_min: float, mode: Span, dish_pops: Array = []) -> P
 	var pops: Array = dish_pops if not dish_pops.is_empty() else _pops_per_dish(x_min, mode)
 	var vals: Array = []
 	var grid := PackedVector2Array()
-	for k in dishes.size():
+	for k in game.dishes.size():
 		var pop: PackedVector2Array = pops[k]
-		vals.append(pop if name == "pop" else _points_of(dishes[k], name, x_min, mode, dishes[k].history.origin - game_began))
+		vals.append(pop if name == "pop" else _points_of(game.dishes[k], name, x_min, mode, game.dishes[k].history.origin - game.began))
 		if pop.size() > grid.size():
 			grid = pop
 	var pop_cursor := []
-	pop_cursor.resize(dishes.size())
+	pop_cursor.resize(game.dishes.size())
 	pop_cursor.fill(0)
 	var val_cursor := pop_cursor.duplicate()
 	var out := PackedVector2Array()
 	for g in grid:
 		var total := 0.0
 		var weighted := 0.0
-		for k in dishes.size():
+		for k in game.dishes.size():
 			var n := _value_at(pops[k], g.x, pop_cursor, k)
 			if is_nan(n):
 				continue

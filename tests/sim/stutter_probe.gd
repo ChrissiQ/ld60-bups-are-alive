@@ -124,7 +124,7 @@ func _run() -> void:
 	if not grow:
 		_fill(main_dish, m, bups)
 	for k in (0 if pip else dishes - 1):
-		var d: Dish = m.add_dish(start)
+		var d: Dish = m.game.add_dish(start)
 		for i in 3600:
 			if d != null and d.handle >= 0:
 				break
@@ -135,7 +135,7 @@ func _run() -> void:
 	if played:
 		m.timing_overlay.visible = true
 		for layer: int in [DishView.Layer.MEDIUM, DishView.Layer.SOURCES, DishView.Layer.PLANKTON, DishView.Layer.STEERING, DishView.Layer.HUSKS]:
-			for d: Dish in m.dishes:
+			for d: Dish in m.game.dishes:
 				m.view_of(d).show_layer(layer, false)
 		m.graph_section.open = true
 		m.inspector.dish_card.open = true
@@ -262,7 +262,7 @@ func _measure(m: Node, w: WorldClient, main_dish: Dish, seconds: float, tag: Str
 	ss.sort()
 	var median: float = ss[ss.size() / 2] if not ss.is_empty() else 0.0
 	var jumps := speeds.filter(func(s: float) -> bool: return s > 3.0 * median).size() if median > 0.0 else 0
-	print("STUTTER %s dishes=%d bups=%d still=%s display %.2f ms: %d frames, late %d (%.3f), p50 %.2f p95 %.2f p99 %.2f worst %.2f ms; stalls %d, jumps %d; speed x%.0f; pops %s" % [tag, m.dishes.size(), bups, still, display_ms, frames.size(), late, float(late) / maxf(frames.size(), 1), _q(sorted, 0.5), _q(sorted, 0.95), _q(sorted, 0.99), sorted[-1] if not sorted.is_empty() else 0.0, stalls, jumps, reached, str(m.dishes.map(func(d: Dish) -> int: return d.population()))])
+	print("STUTTER %s dishes=%d bups=%d still=%s display %.2f ms: %d frames, late %d (%.3f), p50 %.2f p95 %.2f p99 %.2f worst %.2f ms; stalls %d, jumps %d; speed x%.0f; pops %s" % [tag, m.game.dishes.size(), bups, still, display_ms, frames.size(), late, float(late) / maxf(frames.size(), 1), _q(sorted, 0.5), _q(sorted, 0.95), _q(sorted, 0.99), sorted[-1] if not sorted.is_empty() else 0.0, stalls, jumps, reached, str(m.game.dishes.map(func(d: Dish) -> int: return d.population()))])
 	var a := iters.duplicate()
 	a.sort()
 	var b := sync.duplicate()
@@ -319,9 +319,9 @@ func _measure(m: Node, w: WorldClient, main_dish: Dish, seconds: float, tag: Str
 	for col: Array in [rest, rest_late, gpus, gpu_late, cpus]:
 		col.sort()
 	print("STUTTER outside the process step p50 %.2f p95 %.2f p99 %.2f ms, in late frames p50 %.2f max %.2f ms; viewport GPU p50 %.2f p95 %.2f p99 %.2f max %.2f ms, in late frames p50 %.2f; viewport CPU p50 %.2f p95 %.2f ms" % [_q(rest, 0.5), _q(rest, 0.95), _q(rest, 0.99), _q(rest_late, 0.5), rest_late[-1] if not rest_late.is_empty() else 0.0, _q(gpus, 0.5), _q(gpus, 0.95), _q(gpus, 0.99), gpus[-1] if not gpus.is_empty() else 0.0, _q(gpu_late, 0.5), _q(cpus, 0.5), _q(cpus, 0.95)])
-	print("STUTTER plankton in each dish %s" % str(m.dishes.map(func(d: Dish) -> int: return d.plankton.size())))
+	print("STUTTER plankton in each dish %s" % str(m.game.dishes.map(func(d: Dish) -> int: return d.plankton.size())))
 	var tm := w.latest().timing
-	print("STUTTER pool in use %s; dish husks %s; step_cost_ms %.1f" % [str(tm.pool_in_use), str(m.dishes.map(func(d: Dish) -> int: return d.husk_count())), tm.step_cost_ms])
+	print("STUTTER pool in use %s; dish husks %s; step_cost_ms %.1f" % [str(tm.pool_in_use), str(m.game.dishes.map(func(d: Dish) -> int: return d.husk_count())), tm.step_cost_ms])
 	print("STUTTER main thread process time p50 %.2f p95 %.2f p99 %.2f max %.2f ms; late frames whose process time (that frame's or the next's) passed a display frame: %d of %d" % [_q(proc_sorted, 0.5), _q(proc_sorted, 0.95), _q(proc_sorted, 0.99), proc_sorted[-1] if not proc_sorted.is_empty() else 0.0, late_proc, late_all])
 
 
@@ -335,20 +335,20 @@ func _pipette_run(m: Node, w: WorldClient, first: Dish, seconds: float, dump: St
 		m.set_main_dish(first)
 		for i in 30:
 			await process_frame
-		var before: int = m.dishes.size()
+		var before: int = m.game.dishes.size()
 		m.pipette(Vector2.ZERO, circle)
 		var waited := 0
-		while m.dishes.size() == before and waited < 1800:
+		while m.game.dishes.size() == before and waited < 1800:
 			await process_frame
 			waited += 1
 		for i in 10:
 			await process_frame
 		if m._old_dish != null:
 			m._answer_old_dish("keep")
-		if m.dishes.size() == before:
+		if m.game.dishes.size() == before:
 			print("STUTTER pipette made no dish at count %d" % count)
 			return
-		var made: Dish = m.dishes[-1]
+		var made: Dish = m.game.dishes[-1]
 		print("STUTTER count %d: pipette moved into dish %d; it starts with %d bups" % [count, made.number, made.population()])
 		await _grow(m, made, growmax)
 		m.set_main_dish(first)
@@ -367,7 +367,7 @@ func _pipette_run(m: Node, w: WorldClient, first: Dish, seconds: float, dump: St
 ## pipetted into a new one and kept (the game stays paused as the pipette's question left it), then the game runs on and is paused by the
 ## pause control. Each prints the frames, the snapshots the simulation made per second and the passes its thread timed.
 func _pause_scenarios(m: Node, w: WorldClient, seconds: float, dump: String, bups: int, circle: float) -> void:
-	var source: Dish = m.dishes[-1]
+	var source: Dish = m.game.dishes[-1]
 	m.set_main_dish(source)
 	m.sim_speed = 10000.0
 	if m.paused:
@@ -379,17 +379,17 @@ func _pause_scenarios(m: Node, w: WorldClient, seconds: float, dump: String, bup
 	m._set_paused(true)
 	for i in 60:
 		await process_frame
-	var before: int = m.dishes.size()
+	var before: int = m.game.dishes.size()
 	m.pipette(Vector2.ZERO, circle)
 	var waited := 0
-	while m.dishes.size() == before and waited < 1800:
+	while m.game.dishes.size() == before and waited < 1800:
 		await process_frame
 		waited += 1
 	for i in 10:
 		await process_frame
 	if m._old_dish != null:
 		m._answer_old_dish("keep")
-	print("STUTTER pipette into dish %d kept: dishes %d, paused %s, holds still the world %s, menu %s, pops %s" % [m.dishes[-1].number, m.dishes.size(), m.paused, m.holds.stills_world(), m.menu_open, str(m.dishes.map(func(d: Dish) -> int: return d.population()))])
+	print("STUTTER pipette into dish %d kept: dishes %d, paused %s, holds still the world %s, menu %s, pops %s" % [m.game.dishes[-1].number, m.game.dishes.size(), m.paused, m.holds.stills_world(), m.menu_open, str(m.game.dishes.map(func(d: Dish) -> int: return d.population()))])
 	await _phase(m, w, seconds, dump, bups, "pipette")
 	m.toolbar.set_paused(false)
 	m._set_paused(false)

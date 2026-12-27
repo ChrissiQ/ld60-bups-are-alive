@@ -1,6 +1,6 @@
 extends SceneTree
 ## Run: godot --headless --path . -s tests/dish_strip_test.gd
-## The strip and the tray's sections at Main.MAX_DISHES (999) dishes, over FakeWorld.
+## The strip and the tray's sections at Game.MAX_DISHES (999) dishes, over FakeWorld.
 ##
 ## Expected values:
 ##  - The strip is hidden with one dish and has k entries for k dishes; its count reads "..k". Every tab has one width, at least what "999"
@@ -57,22 +57,22 @@ func _run() -> void:
 	await process_frame
 	var strip: DishStrip = m.dish_strip
 	TestUtil.check(not strip.visible and strip.count() == 1, "one dish: no strip")
-	m.add_dish(chosen)
-	m.add_dish(chosen)
+	m.game.add_dish(chosen)
+	m.game.add_dish(chosen)
 	await process_frame
 	TestUtil.check(strip.visible and strip.count() == 3 and strip.count_label.text == "..3" and not strip.count_label.visible, "three dishes: three entries, and no count while every tab is in view (%s)" % strip.count_label.text)
 	var three_digits: float = strip._tab_width
 	TestUtil.check(strip._tabs.all(func(t: Button) -> bool: return t.size.x == three_digits) and three_digits >= _caption_width(strip._tabs[0], "999") and three_digits >= _caption_width(strip._tabs[0], "888"), "with one-digit numbers every tab already has room for three digits (%.0f)" % three_digits)
-	while m.dishes.size() < 20:
-		m.add_dish(chosen)
+	while m.game.dishes.size() < 20:
+		m.game.add_dish(chosen)
 	for i in 3:
 		await process_frame
 	var strip_20_us := _time(func() -> void: strip.refresh(1.0 / 60.0), 4000)
 	m.all_details.open = true
 	var all_20_us := _time(func() -> void: m._update_all_details(), 2000)
 	m.all_details.open = false
-	while m.dishes.size() < m.MAX_DISHES:
-		m.add_dish(chosen)
+	while m.game.dishes.size() < m.game.MAX_DISHES:
+		m.game.add_dish(chosen)
 	for i in 3:
 		await process_frame
 	TestUtil.check(strip.count() == 999 and strip.count_label.text == "..999", "999 entries, counted as '..999' (%s)" % strip.count_label.text)
@@ -96,21 +96,21 @@ func _run() -> void:
 		most = maxi(most, strip.tabs_made())
 		for k in strip.tabs_made():
 			var tab: Button = strip._tabs[k]
-			if tab.text != Strings.t("dishes.caption", [m._dish_numbers[m.dishes[strip._first + k]]]):
+			if tab.text != Strings.t("dishes.caption", [m.game.labels[m.game.dishes[strip._first + k]]]):
 				wrong += 1
 	for i in 30:
 		strip._step(7)
 		most = maxi(most, strip.tabs_made())
 	TestUtil.check(most <= MOST_TABS and most > 0, "at most %d tabs are made at any scroll position (%d)" % [MOST_TABS, most])
 	TestUtil.check(wrong == 0, "each tab made shows the dish its place stands for (%d wrong)" % wrong)
-	var far: Dish = m.dishes[700]
+	var far: Dish = m.game.dishes[700]
 	m.set_main_dish(far)
 	await process_frame
 	await process_frame
 	var lit := strip._tabs.filter(func(t: Button) -> bool: return t.button_pressed)
 	TestUtil.check(lit.size() == 1 and int(lit[0].get_meta(&"entry")) == 700, "dish 700 in view: its tab is scrolled into view and lit, and no other")
 	var other_tab: Button = strip._tabs[0] if int(strip._tabs[0].get_meta(&"entry")) != 700 else strip._tabs[1]
-	var other_dish: Dish = m.dishes[int(other_tab.get_meta(&"entry"))]
+	var other_dish: Dish = m.game.dishes[int(other_tab.get_meta(&"entry"))]
 	other_tab.pressed.emit()
 	await process_frame
 	TestUtil.check(m.dish == other_dish, "a click on a made tab brings its dish into view")

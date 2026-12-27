@@ -16,8 +16,7 @@ const UNWATCH_ICON := preload("res://icons/unwatch.svg")
 const FLASH_MSEC := 1500  ## how long the divisions number stays in the flash colour after the bup divides
 
 var view: DishView  ## the dish in the main view
-var number_of: Callable  ## the number a dish is shown by (Callable: Dish -> int)
-var label_of := func(world_number: int) -> int: return world_number  ## the number shown for a world number (Dish.number, as the family records keep it)
+var game: Game  ## says the number a dish is shown by
 var lineage: LineageView
 var readout: Readout
 
@@ -165,7 +164,7 @@ func _show_info(following: bool) -> void:
 		lineage.show(bup_id)
 	if bup_id >= 0:
 		var record := view.dish.lineage_info(bup_id) if dead else alive_info
-		var body := _deceased_text(record) if dead else PanelText.bup(alive_info, number_of.call(view.dish))
+		var body := _deceased_text(record) if dead else PanelText.bup(alive_info, game.label(view.dish))
 		info_genome.show_bup(record, true)
 		readout.set_text(info_tail, PanelText.tail(record), "tail %d" % bup_id)
 		var divided := note_divisions(bup_id, record) and not dead
@@ -222,7 +221,7 @@ func _show_hover(hover_point: Variant) -> void:
 	if bup_id >= 0:
 		_point_stamp = []
 		var record := view.dish.lineage_info(bup_id) if dead else alive_info
-		var body := _deceased_text(record) if dead else PanelText.bup(alive_info, number_of.call(view.dish))
+		var body := _deceased_text(record) if dead else PanelText.bup(alive_info, game.label(view.dish))
 		hover_genome.show_bup(record, false)
 		readout.set_text(hover_tail, PanelText.tail(record), "tail %d" % bup_id)
 		if waiting:
@@ -251,8 +250,8 @@ func _show_hover(hover_point: Variant) -> void:
 func _deceased_text(record: Dictionary) -> String:
 	if record.has("moved_to"):
 		record = record.duplicate()
-		record["moved_to"] = label_of.call(int(record["moved_to"]))
-	return PanelText.deceased(record, number_of.call(view.dish))
+		record["moved_to"] = game.label_for(int(record["moved_to"]))
+	return PanelText.deceased(record, game.label(view.dish))
 
 
 ## A card's words under their title (the info panel has the title beside its close button instead).

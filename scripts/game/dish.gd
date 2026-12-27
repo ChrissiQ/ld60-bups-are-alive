@@ -186,7 +186,7 @@ func record_history(deadline := 0) -> void:
 
 
 ## The history's version as far as it is recorded: reading it does not record the samples a parked dish is holding (those are recorded within
-## a budget each frame, `Main._record_parked_history`), so a screen that only looks for a change can ask every dish every frame.
+## a budget each frame, `Game.record_parked_history`), so a screen that only looks for a change can ask every dish every frame.
 func history_version() -> int:
 	return _history.version
 
