@@ -6,7 +6,7 @@ extends SceneTree
 ## out to 0.97 of the radius (the scenario's own start bunches them in the middle, where the test would show nothing). Those with x > 0 are a
 ## faster line (metabolism x 1.25, hue 0.6), the others the slower one (hue 0.1); a bup belongs to the faster line when its hue is within 0.25
 ## of 0.6 (a hue drifts by mutation, far less than that in 4 hours). After 4 hours (720 steps of 20 s), in the strip x < -0.4 radius of each dish:
-## - the slower line has at least 85% of the bups it had in that strip at the start [with the change 104% to 111%, without it 49% to 56%: the
+## - the slower line has at least 85% of the bups it had in that strip at the start [with the change 99% to 114%, without it 52% to 59%: the
 ##   dish's trim took the room for the growth from the whole dish, so a line that grew less than the average died out everywhere];
 ## - the faster line has at most 1% of the strip, so that the strip measures displacement at a distance and nothing else;
 ## - the dish holds at least 98% of its limit.

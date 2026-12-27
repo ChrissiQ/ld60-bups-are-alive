@@ -22,7 +22,7 @@ extends SceneTree
 
 const STEPS := 360
 const BATCH := 60
-const FULL_DEATHS_LEAST := 1000  ## the full dish's deaths over the run: its trim at the limit takes them (8,398 tried; chance alone gives about 30)
+const FULL_DEATHS_LEAST := 1000  ## the full dish's deaths over the run: its trim at the limit takes them (8,404 tried; chance alone gives about 30)
 
 
 func _init() -> void:
