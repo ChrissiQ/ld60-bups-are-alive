@@ -4,7 +4,7 @@ extends SceneTree
 ##
 ## Expected: a dish's sample and world copy, not acknowledged, are in the next snapshot too, beside its next sample; a second dish has only
 ## its own sample and no copy; once the first two snapshots are acknowledged, the next one holds neither their samples nor the copy, only what
-## came after.
+## came after. A refusal is in every snapshot until the first that carried it is acknowledged.
 
 func _item(dish: int, sample_time: float, worlds: Dictionary) -> Dictionary:
 	return {
@@ -35,4 +35,13 @@ func _init() -> void:
 	var d := w.latest()
 	TestUtil.check(not d.history.has(3) and not d.worlds.has(3), "acknowledged, the first dish's sample and copy go")
 	TestUtil.check(_times(d, 4) == [30.0, 40.0], "...and what came after stays (%s)" % [_times(d, 4)])
+	var no := _item(4, 50.0, {})
+	no["refused"] = {5: "no room"}
+	w._iteration(no)
+	var e := w.latest()
+	w._iteration(_item(4, 60.0, {}))
+	TestUtil.check(e.refused.has(5) and w.latest().refused.has(5), "a refusal is in every snapshot until one that carried it is acknowledged")
+	w.ack(e.seq)
+	w._iteration(_item(4, 70.0, {}))
+	TestUtil.check(not w.latest().refused.has(5), "...the first that carried it is enough")
 	TestUtil.finish(self, "OK result_worker_dishes_test")

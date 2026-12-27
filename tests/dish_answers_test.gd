@@ -16,7 +16,7 @@ extends SceneTree
 ##    all five of their lists are.
 ##  - The husks' picture: a list of 3 transforms makes 3 instances drawn in a room of 1,024 (Dish.HUSK_MIN_CAPACITY) (the headless
 ##    renderer keeps no transforms, so where they are is the windowed check's); a list of 2,000 makes a room of 2,048; the quad is the husk's drawn size (3 µm); the layer hidden, none is drawn; a list for
-##    another dish is not taken.
+##    another dish is not taken, and neither is the list already drawn (a count of 7 set by hand stays).
 ##  - The probe: an answer of way (0.6, 0.8), chance 0.7, concentration 1e-3, gradient's size 1e-5 reads as (1e-3, 6e-6, 8e-6); the point's
 ##    text says it rises to the south-east (y down: 53 degrees rounds to the eighth "se") by 1.0 x 100 = 100% per 100 µm, not "flat"; a
 ##    size of 0 reads as flat.
@@ -225,6 +225,10 @@ func _picture(d: Dish) -> void:
 	many.resize(2000 * 8)
 	d.drawing.refresh_husks(_husk_view(d.handle, 2, many))
 	TestUtil.check(d.drawing.husks_drawn() == 2000 and mm.instance_count == 2048, "2,000 husks fit a room of 2,048 (%d)" % mm.instance_count)
+	mm.visible_instance_count = 7
+	d.drawing.refresh_husks(_husk_view(d.handle, 2, many))
+	TestUtil.check(mm.visible_instance_count == 7, "a list already drawn is not put in again (%d)" % mm.visible_instance_count)
+	mm.visible_instance_count = 2000
 	d.drawing.refresh_husks(_husk_view(d.handle + 1, 3, t))
 	TestUtil.check(d.drawing.husks_drawn() == 2000, "another dish's list is not taken")
 	d.show_layer(Dish.Layer.HUSKS, false)

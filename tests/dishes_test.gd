@@ -37,7 +37,8 @@ extends SceneTree
 ##  - With the timer at 1 h and 1 s to go, at x100 (1.67 s a frame) the game pauses for the pipette within 20 frames and says so;
 ##    Space and a speed button do not resume; an empty pipette does not; one that moves bups holds the game until its question is answered,
 ##    and the answer resumes play.
-##  - A dish added while a pipette's answer is awaited takes another number than the one the simulation gives the new dish.
+##  - A dish added while a pipette's answer is awaited takes another number than the one the simulation gives the new dish, and one
+##    added after the answer takes a third.
 ##  - A size chosen for one dish goes to that dish; a layer key works with its buttons hidden; Follow centres the bup in the stage.
 ##  - The graph puts a dish's samples where the world took them: a history begun at world time 3,661 s with samples taken at 3,720.4,
 ##    3,840.2, 3,960.9 and 4,080.3 s (after the steps that crossed 3,720, 3,840, 3,960 and 4,080) shows them at 59, 179, 299 and 419 s of
@@ -384,6 +385,9 @@ func _pipette(m: Node, fake: FakeWorld, chosen: StartConditions) -> void:
 	TestUtil.check(sent.size() == 1 and sent[0].spec.bloom_density == 0.25 and sent[0].spec.feed_density == 7.0 and sent[0].spec.bup_limit == first.bup_limit, "the new dish is sent its source's settings once, and never others (a bloom sent as off and on again would start anew): %d sent" % sent.size())
 	TestUtil.check(made.game_settings == m.game_settings, "the dish a pipette makes holds the game's settings, the same object (not a copy)")
 	TestUtil.check(made != first and made != early and m.dishes.size() == 3 and made.number == fake.store.info(child)["home"] and early.number != made.number and m._dish_numbers[early] != m._dish_numbers[made], "the pipette makes a dish of the world number the simulation answers, and the dish added meanwhile another, each shown by its own number (%d, %d)" % [m._dish_numbers.get(made, -1), m._dish_numbers.get(early, -1)])
+	var later: Dish = m.add_dish(chosen)
+	TestUtil.check(later.number != early.number and later.number != made.number, "a dish added after the answer takes a number of its own (%d; %d, %d)" % [later.number, early.number, made.number])
+	m.trash_dish(later)
 	m.trash_dish(early)
 	TestUtil.check(made.has_bup(child) and made.bup_name(child) == "Zed" and made.lineage_chain(child) == PackedInt64Array([parent, child]), "a moved bup is the same bup: its id, its name and its family line come with it")
 	TestUtil.check(made.is_watched(child) and not first.is_watched(child) and m.watch_list.dishes.has(made), "...and so does its place on the watch list")
