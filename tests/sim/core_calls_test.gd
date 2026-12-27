@@ -36,6 +36,8 @@ extends SceneTree
 ##    Over a second of x600 frames while refused, the world is tried at most 1000 / SimThread.REFUSED_RETRY_MSEC + 1 = 5 times a second
 ##    [derived: after a refusal of one step the thread waits for a command that may make room or the retry time; a frame's set_time is
 ##    not such a command].
+## E  a read back that fails the world during a save or a freeze (a core whose `gather` sets `failure`): both reply with nothing and the reason, and
+##    the dish stays mapped, so no save is written from what was read.
 ## S  through SimThread with a LineageStore (the path WorldClient's calls take): a dish of 20 founders run a few iterations and frozen
 ##    replies with lineage bytes of more than 8 and lineage ids holding every live id of its blob; for a second dish of 40 founders,
 ##    asking for two of its ids and a probe gives, in a later snapshot, their records (ANSWER_BYTES each, the right ids), a steering
@@ -68,6 +70,7 @@ func _init() -> void:
 	_founders()
 	_refused()
 	_refused_through_thread()
+	_failed_read()
 	_memory_fraction()
 	_give_back()
 	_give_back_through_thread()
@@ -582,6 +585,27 @@ func _refused_through_thread() -> void:
 	TestUtil.show(freeze.is_done() and freeze.error() == "" and freeze.value() is DishBlob and (freeze.value() as DishBlob).count() == 8000, "O a freeze still replies with the dish's blob (%s)" % [freeze.error()])
 	thread.stop()
 	TestUtil.show(not thread.status()["alive"], "O the thread stops and joins")
+
+
+class FailingCore extends SimCore:
+	func gather(row: int) -> DishBlob:
+		var blob := super(row)
+		failure = "the device did not finish"
+		return blob
+
+
+func _failed_read() -> void:
+	var thread := SimThread.new(PoolLimits.new(), null)  # (never started: its commands are called here)
+	thread._core = FailingCore.new()
+	thread._add_dish(0, _spec(1, Scenario.small(20, 1000.0).seed(5)))
+	var save := SimReply.new()
+	thread._save_all(save)
+	TestUtil.show(save.is_done() and save.value() == null and save.error() == thread._core.failure, "E a save whose read failed the world replies with nothing (%s)" % save.error())
+	var freeze := SimReply.new()
+	thread._freeze(0, freeze)
+	TestUtil.show(freeze.is_done() and freeze.value() == null and freeze.error() == thread._core.failure and thread._dishes.has(0), "E ...and so does a freeze, which takes no dish away")
+	thread._core.release()
+	thread._core = null
 
 
 func _through_thread() -> void:

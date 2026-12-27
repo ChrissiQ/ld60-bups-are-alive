@@ -84,6 +84,8 @@ func _process(delta: float) -> void:
 	var at_end := scroll.scroll_horizontal >= bar.max_value - bar.page - 0.5
 	next_button.disabled = at_end
 	count_label.visible = _overflowing and not at_end  # (the count stands for the tabs out of view: none past the last one)
+	if (_held < 0 and previous_button.disabled) or (_held > 0 and next_button.disabled):
+		_held = 0  # (a button disabled while it is down never says it came up)
 	if _held != 0:
 		_held_for += delta
 		_held_total += delta

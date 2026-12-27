@@ -183,7 +183,9 @@ func _run() -> void:
 	await _all_dishes_and_source(fake)
 	await _limit(fake, chosen)
 	await _game_settings_once(fake, chosen)
+	await _switching(fake, chosen)
 	_graph_times()
+	_failed_pin()
 	TestUtil.finish(self, "DISHES TESTS OK")
 
 
@@ -352,8 +354,89 @@ func _graph_times() -> void:
 	var together: Array = xs.call(graph._series("pop", 0.0, HistoryGraph.Span.LAST_24))
 	var counts: Array = Array(graph._series("pop", 0.0, HistoryGraph.Span.LAST_24)).map(func(p: Vector2) -> float: return p.y)
 	TestUtil.check(together == [720.0, 840.0, 960.0, 1080.0] and counts == [20.0, 20.0, 20.0, 20.0], "with every dish together they are on the game's clock, and summed (%s, %s)" % [together, counts])
+	# A dish that began first, its whole run thinned to samples of 8, beside a younger one with more points: the sum starts where the older one's does.
+	for one: Dish in [d, other]:
+		one.history.reset()
+	d.history.whole_factor = 8
+	for k in range(1, 81):
+		d.history.record(k * DishHistory.INTERVAL, FakeScenes.stats(10))
+	other.history.begin(40 * DishHistory.INTERVAL)
+	for k in range(41, 81):
+		other.history.record(k * DishHistory.INTERVAL, FakeScenes.stats(10))
+	graph.game.began = 0.0
+	var run := graph._series("pop", 0.0, HistoryGraph.Span.ALL)
+	TestUtil.check(run.size() == 10 and run[0] == Vector2(960.0, 10.0) and run[-1] == Vector2(9600.0, 20.0), "every dish together goes along the longest history, not the one with the most points (%s)" % [run])
 	graph.game.leave()
 	graph.free()
+
+
+## A dish whose family tree has not reached a bup until `known`: a pin before that fails.
+class LateTree extends Dish:
+	var known := false
+	var pins := 0
+	func pin_bup(_id: int) -> bool:
+		pins += int(known)
+		return known
+	func unpin_bup(_id: int) -> void:
+		pins -= 1
+
+
+## A step whose pin failed lets go of none, so another's pin (the watch list's) stays.
+func _failed_pin() -> void:
+	var view := LineageView.new()
+	var late := LateTree.new()
+	view.view = DishView.new(late)
+	view.set_stack([{"view": "info", "id": 5}])
+	late.known = true
+	late.pin_bup(5)  # (the watch list's)
+	view.clear()
+	TestUtil.check(late.pins == 1, "a step whose pin failed leaves the watch list's pin alone (%d)" % late.pins)
+	view.set_stack([{"view": "info", "id": 5}])
+	view.clear()
+	TestUtil.check(late.pins == 1, "...and one whose pin was taken gives it back (%d)" % late.pins)
+	view.view.free()
+
+
+## What belongs to the dish being left stays with it: a number being typed, a selected source, the graph's picture. And the end's own button ends the end.
+func _switching(fake: FakeWorld, chosen: StartConditions) -> void:
+	var m: Node = TestUtil.game_screen(self, chosen)
+	await process_frame
+	await process_frame
+	var first: Dish = m.dish
+	var other: Dish = m.game.add_dish(chosen)
+	await process_frame
+	m.feed_row.value_field.grab_focus()
+	m.feed_row.value_field.text = "7"
+	var before := other.feed_density
+	m.set_main_dish(other)
+	TestUtil.check(is_equal_approx(first.feed_density, 7.0) and is_equal_approx(other.feed_density, before), "a number being typed goes to the dish it was typed for (%s, %s)" % [first.feed_density, other.feed_density])
+	first.history.reset()
+	other.history.reset()
+	first.history.version = other.history.version
+	m.graph._checked_msec = 0
+	m.graph.refresh()
+	var drawn: Array = m.graph._drawn_key
+	m.set_main_dish(first)
+	m.graph.refresh()
+	TestUtil.check(not drawn.is_empty() and m.graph._drawn_key != drawn, "the graph is drawn again for another dish with as many samples")
+	m.view.selected.source = NutrientSource.new(Vector2.ZERO, 1.0)
+	m._open_watched(first, first.bup_ids()[0])
+	TestUtil.check(m.view.selected.bup >= 0 and m.view.selected.source == null, "opening a watched bup lets go of the source that was selected")
+	m.queue_free()
+	await process_frame
+	m = TestUtil.game_screen(self, chosen)
+	await process_frame
+	await process_frame
+	fake.kill(m.dish.handle)
+	for i in 5:
+		await process_frame
+	TestUtil.check(m.end_dialog.visible, "(the game has ended)")
+	m.end_dialog.get_ok_button().pressed.emit()
+	for i in 4:
+		await process_frame
+	TestUtil.check(not m.game.holds.has(&"end") and not m.end_dialog.visible, "the end's button starts again, and the window does not come back")
+	m.queue_free()
+	await process_frame
 
 
 ## The screen is left while a pipette's answer is awaited.

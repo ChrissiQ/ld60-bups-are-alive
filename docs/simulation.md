@@ -425,7 +425,7 @@ The game's `stationary_phase` (`StartConditions.stationary_phase`, an advanced o
 - It dies at a constant rate that grows with its metabolism gene (`Biology.STARVE_DEATH_RATE`, `STARVE_DEATH_GROWTH_HOURS`), or when it has shrunk to `STARVE_MIN_MASS_SHARE` of its birth mass.
 - Without the option, a bup dies when the reserve is gone instead.
 
-The code is the end of `pool_life`.
+The shrinking is at the end of `swim` (`gpu/src/include/swim.glsl`), the deaths are in `life_slot` (`include/life.glsl`).
 
 ### Conjugation
 

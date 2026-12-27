@@ -217,7 +217,7 @@ func _finish_drag(kept: bool) -> void:
 	if _slot != null:
 		_slot.queue_free()
 		_slot = null
-	for c: Control in _accepting:
+	for c: Variant in _accepting:  # (not typed: a list rebuilt during the drag has freed some of them)
 		if is_instance_valid(c):
 			c.set_drag_forwarding(Callable(), Callable(), Callable())
 	_accepting = []

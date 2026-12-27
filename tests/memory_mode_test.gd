@@ -30,6 +30,7 @@ func _run() -> void:
 	_limits_in_ranges()
 	_notices()
 	_no_pool()
+	_reported_at_start()
 	await _dishes()
 	MachineMemory.reported = null
 	TestUtil.finish(self, "OK memory_mode_test")
@@ -94,6 +95,24 @@ func _no_pool() -> void:
 	MachineMemory.reported = _machine(4, 3)
 	TestUtil.check(MemoryMode.is_low(), "a machine set explicitly is still judged")
 	MachineMemory.reported = null
+
+
+## A backend that can simulate only once it is started, as the GPU's.
+class LateBackend extends FakeSimBackend:
+	func can_simulate() -> bool:
+		return started
+
+
+## The machine is judged by what it reported before the simulation took its memory.
+func _reported_at_start() -> void:
+	var service: Node = root.get_node("SimService")
+	service.use_backend(null)
+	service._world = null
+	MachineMemory.reported = null
+	service._start(LateBackend.new())
+	TestUtil.check(MachineMemory.reported != null and MachineMemory.reported == service._backend.start_limits.machine, "starting the simulation keeps what the machine reported before it")
+	MachineMemory.reported = null
+	service.use_backend(FakeSimBackend.new())
 
 
 func _notices() -> void:
