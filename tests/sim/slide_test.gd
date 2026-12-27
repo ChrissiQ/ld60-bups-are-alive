@@ -2,9 +2,8 @@ extends SceneTree
 ## Bups move between pictures at the played settings: the game screen, its dish put in the world again filled to `bups=` bups at once
 ## (default 2,000,000; perf_gates_test.filled_spec, as interface_gate's gate A), the 90 mm dish (perf_gates_test.DISH_90MM), bloom 1,
 ## nutrient and feed at the setup maxima, asked x10,000 (20 s steps: Governor's MAX_STEP), 10 s of settling. Windowed only, on either
-## path. On macOS:
-##   tools/run_windowed.sh <out> -- --path . --rendering-driver metal --position 6000,6000 --windowed --resolution 1600x1000 -s tests/sim/slide_test.gd
-##   (and with `-- --cpu-handover` after the script: the byte handover; `-- bups=N` for another count)
+## path. Godot's own options for a run by hand: `--windowed --resolution 1600x1000`.
+## Args (after --): `--cpu-handover` (the byte handover), `bups=N` (another count).
 ##
 ## Expected values [derived: between two pictures every frame draws each bup DishDrawing.share of the way from its place before to its
 ## place; at 20 s steps a swimming bup goes tens to hundreds of µm a picture, which is many µm a frame]:

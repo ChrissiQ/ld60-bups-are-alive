@@ -1,7 +1,6 @@
 extends SceneTree
 ## What the simulation thread does after it refuses an iteration for want of room (the memory budget), and a dish it refuses as it is added.
-## Windowed only. On macOS:
-##   tools/run_windowed.sh <out> -- --path . --rendering-driver metal --position 6000,6000 -s tests/sim/refusal_test.gd
+## Windowed only.
 ##
 ## Expected values [derived from SimThread: an iteration SimCore refuses runs no step and the world is tried again, half the steps and then one
 ## step every REFUSED_RETRY_MSEC or at once after a command that may make room (`_plan_steps`, `SimCommand.may_make_room`); the snapshot says

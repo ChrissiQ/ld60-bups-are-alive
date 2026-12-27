@@ -1,7 +1,6 @@
 extends SceneTree
 ## Where each bup was in the picture before (`pool_payload`'s PREVXY, found by id in the slot of the picture before; the ids texture's IDS_PREV_*, the bytes
-## handed over, a tracked bup's R_PX and R_PY), against the ids the pictures carry. Windowed only. On macOS:
-##   tools/run_windowed.sh <out> -- --path . --rendering-driver metal --position 6000,6000 -s tests/sim/places_before_test.gd
+## handed over, a tracked bup's R_PX and R_PY), against the ids the pictures carry. Windowed only.
 ##
 ## Expected values [derived: a bup's place before is its place in the last picture made of the same dish when its id is in it, else its
 ## own place; a dish's bups lie in the rising order of their ids, which compaction, a pipette into a new dish and a thaw keep]:

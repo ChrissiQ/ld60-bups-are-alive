@@ -1,8 +1,7 @@
 extends SceneTree
 ## The husks' layer (every husk drawn, what can be pointed at is what is drawn) on the real pool: a dish with plankton
 ## husks on at ParityGame.PLACE, given husks through the world's own events (an IterationPlan's "husks" rows on the sim thread), drawn by
-## its DishDrawing and pointed at with the select tool's hover. Windowed only. On macOS:
-##   tools/run_windowed.sh <out> -- --path . --rendering-driver metal --position 6000,6000 -s tests/sim/parity_husks_test.gd
+## its DishDrawing and pointed at with the select tool's hover. Windowed only.
 ##
 ## Expected values [derived unless marked]:
 ## 1  One husk of 50 energy: the husks' multimesh draws 1 instance, and the dish counts 1 (DishState.husk_count), within 3 s of frames.

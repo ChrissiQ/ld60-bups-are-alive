@@ -31,7 +31,7 @@ tools/run_headless_tests.sh toolbar strings  # only these (a name with or withou
 
 ## Writing a test
 
-Work out what the answer should be first, from sources or derivation, and use the test to confirm it once. Do not run a test in a loop to discover what is correct: write down the expected number and why, and size the sample so it can tell the effect from noise. Where a test's header lists expected values, a tag beside a figure says where it comes from (`[derived]`, `[measured]`; see [CONTRIBUTING.md](../CONTRIBUTING.md#tests)).
+Work out what the answer should be first, from sources or derivation, and use the test to confirm it once. Do not run a test in a loop to discover what is correct: write down the expected number and why, and size the sample so it can tell the effect from noise. A test's header does not repeat what its checks say: it gives an expected value only when the reason for the number is not obvious from the check. A tag beside a figure says where it comes from (`[derived]`, `[measured]`; see [CONTRIBUTING.md](../CONTRIBUTING.md#tests)).
 
 Outcomes are deterministic for a seed ([simulation.md](simulation.md#overview)); timings are noisy on a busy machine, so compare variants in the same sitting.
 
@@ -43,6 +43,7 @@ Helpers for the windowed tests in `tests/sim/` are `sim_harness.gd`, `scenario.g
 
 - **The shell is the platform's own, in a desktop session.** Terminal on macOS, Git Bash on Windows, a shell on Linux (under `xvfb-run -a -s "-screen 0 1280x720x24"` when there is no display). A Godot started outside the desktop session cannot make its window's swap chain: it logs `swap_chain_resize ... ERR_CANT_CREATE` (a test that only computes on its own device still passes). A shell of another system driving this system's Godot (WSL driving the Windows Godot) is not supported: the lock's process ids, its folder and the paths belong to one system.
 - **The driver** is `RUN_SIM_DRIVER`, by default the platform's own: `metal` on macOS, `d3d12` on Windows, `vulkan` on Linux. On Linux with no GPU driver, point `VK_ICD_FILENAMES` at the software driver's file (as `sim-tests.yml` does).
+- **A test with arguments** (its header lists them), or a script that is not a `*_test.gd`, runs as `tools/run_windowed.sh <log> -- --path . --rendering-driver <driver> -s tests/sim/<name>.gd -- <args>`.
 - **The binary** is `RUN_WINDOWED_BIN`, by default the macOS application or `godot` on the PATH. The timeout per test is `RUN_SIM_TIMEOUT` and the logs go to `RUN_SIM_OUT` (see the script's header).
 
 ### Goldens

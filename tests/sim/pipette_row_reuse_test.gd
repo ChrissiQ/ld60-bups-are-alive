@@ -1,7 +1,6 @@
 extends SceneTree
 ## A pipette waits for its new dish's grid (made on the worker pool); the source can leave the world meanwhile, and its core row be given to
-## another dish. Windowed only. On macOS:
-##   tools/run_windowed.sh <out> -- --path . --rendering-driver metal --position 6000,6000 -s tests/sim/pipette_row_reuse_test.gd
+## another dish. Windowed only.
 ##
 ## Expected values [derived from the code: SimThread._pipette keeps its source's handle, SimCore gives a freed row out
 ## again at once, and the retarget looks the source up when the grid is ready]:

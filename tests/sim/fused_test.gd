@@ -1,8 +1,7 @@
 extends SceneTree
 ## The step's fused passes against the lone kernels they stand for (SimCore.lone_passes): pool_swim_demand against pool_swim then
 ## pool_demand, pool_apply_count against pool_apply then pool_conj_count, and pool_ac_conj_life with pool_donor_life against pool_ac_apply,
-## pool_conj_apply then pool_life, every other kernel the same, in the same order. Windowed only. On macOS:
-##   tools/run_windowed.sh <out> -- --path . --rendering-driver metal --position 6000,6000 -s tests/sim/fused_test.gd
+## pool_conj_apply then pool_life, every other kernel the same, in the same order. Windowed only.
 ##
 ## Expected values [derived]: on each of three states (400 donors and recipients packed in a 100 µm dish
 ## with nutrient enough to divide and the donors' genes set apart from the others', so transfers happen and show; a 20 mm dish (a 400 µm grid, so a plankton's burst is a cloud, not cells) with the

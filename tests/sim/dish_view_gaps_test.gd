@@ -1,7 +1,6 @@
 extends SceneTree
 ## A Dish on the screen over the real world (SimService's GPU backend, the main device drawing): its steering map and its husks as the
-## player sees them. Needs a GPU (windowed). On macOS:
-##   tools/run_windowed.sh <out> -- --path . --rendering-driver metal --position 6000,6000 -s tests/sim/dish_view_gaps_test.gd
+## player sees them. Needs a GPU (windowed).
 ##
 ## Expected values [derived from the code's rules]:
 ## V  A 3 mm dish (death and plankton husks on, 30 founders, paused) given 300 plankton husks: within 3 s of frames the view is made, the

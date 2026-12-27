@@ -3,9 +3,8 @@ extends SceneTree
 ## pictures carry its place and its place before), then paused, the view holding the last picture; the share of the way between pictures
 ## set (`DishDrawing.share_override`) and the view's instances read back from the bups' MultiMesh. 150 µm radius, 100 founders, the
 ## camera at 1 px a µm (the whole dish well inside the window); density mode off, so every bup is a capsule and the instances are the
-## payload's texels in order. Windowed only, on either path. On macOS:
-##   tools/run_windowed.sh <out> -- --path . --rendering-driver metal --position 6000,6000 -s tests/sim/between_pictures_test.gd
-##   (and with `-- --cpu-handover` after the script: the byte handover)
+## payload's texels in order. Windowed only, on either path.
+## Args (after --): `--cpu-handover` (the byte handover).
 ## The run is paced as on a 60 Hz display (60 frames a second, the governor told a 60 Hz frame), where the commands the dish sends during
 ## the hold start passes of no steps that publish the picture again; such a picture carries the motion of the one before (SimCore,
 ## WorldClient's header), so M holds through them. The hold is no set_time once the run has gone on RUN_FRAMES frames; a publish that still comes during the checks (a command the dish

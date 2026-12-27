@@ -1,7 +1,6 @@
 extends SceneTree
 ## Two games in one process: a game is run until its bups have divided, ended (every dish trashed), and another begun in the same world.
-## Windowed only. On macOS:
-##   tools/run_windowed.sh <out> -- --path . --rendering-driver metal --position 6000,6000 -s tests/sim/two_games_test.gd
+## Windowed only.
 ##
 ## Expected values [derived from `SimCore.begin_game`, `LineageWorker` and the family tree's rules]:
 ##  - Game 1 (30 founders in dish 1, run for 2,400 s of world time at x600) has divided: the world's next id is past 31, so there are ids

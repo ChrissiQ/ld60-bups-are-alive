@@ -1,7 +1,6 @@
 extends SceneTree
 ## SimCore's own behaviour beyond the step and the calls of core_calls_test: the arena's growth and shrinking, the field edits, the publish into
-## the shared textures, and a dish whose clouds last (the other sim tests' dishes hand theirs to the grid within a step or two). Windowed only. On macOS:
-##   tools/run_windowed.sh <out> -- --path . --rendering-driver metal --position 6000,6000 -s tests/sim/core_test.gd
+## the shared textures, and a dish whose clouds last (the other sim tests' dishes hand theirs to the grid within a step or two). Windowed only.
 ##
 ## Expected values:
 ## C1 growth: a dish with every flag but plankton husks (200 founders, 900 µm, a bloom) among six random others, in a pool started at 256

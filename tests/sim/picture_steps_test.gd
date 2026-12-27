@@ -1,7 +1,6 @@
 extends SceneTree
 ## The bup pictures an iteration makes within its steps (IterationPlan.pictures, SimCore._record_shot) are the pictures of the dish as it
-## was after their steps, and making them changes nothing of the run. Windowed only. On macOS:
-##   tools/run_windowed.sh <out> -- --path . --rendering-driver metal --position 6000,6000 -s tests/sim/picture_steps_test.gd
+## was after their steps, and making them changes nothing of the run. Windowed only.
 ##
 ## Expected values [derived: a picture only reads the records, after the step it follows, into a slot or texture of its own]:
 ## On each path (shared textures, and the byte handover, SimCore.cpu_handover), two worlds made alike (a 900 µm dish of 2,000 founders,

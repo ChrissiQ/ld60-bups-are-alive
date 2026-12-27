@@ -2,8 +2,7 @@ extends SceneTree
 ## The windowed part of the info panel's follow (it keeps the selected bup in the middle of the stage), on the real pool at x10,000:
 ## the game screen itself (Main, free mode, on SimService's world), a bup selected and followed, and each frame where the bup is drawn
 ## that frame (between its place before and its place in the payload the dish's view drew, both read back from what the view holds, at
-## the frame's share of the way) against the stage's middle, in screen pixels. Windowed only. On macOS:
-##   tools/run_windowed.sh <out> -- --path . --rendering-driver metal --position 6000,6000 -s tests/sim/parity_follow_test.gd
+## the frame's share of the way) against the stage's middle, in screen pixels. Windowed only.
 ##
 ## Expected values [derived unless marked]:
 ## F  The bound: over 100 frames at x10,000, zoomed in to 2 px a µm, the followed bup is drawn within 2 px of the stage's middle

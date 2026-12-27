@@ -1,8 +1,7 @@
 extends SceneTree
 ## A dose of nutrient, the eraser, edits as the world's events and a resize (the field and the bups through a smaller dish and
 ## back) on the real pool: a Dish node at ParityGame.PLACE (away from the origin) edited as the screen
-## edits it, paused, the pool read before and after each edit (SimCore.gather). Needs a GPU (windowed). On macOS:
-##   tools/run_windowed.sh <out> -- --path . --rendering-driver metal --position 6000,6000 -s tests/sim/parity_edits_test.gd
+## edits it, paused, the pool read before and after each edit (SimCore.gather). Needs a GPU (windowed).
 ##
 ## Expected values [derived unless marked]:
 ## A dish of 3 mm (100 squares of 60 µm; a cloud goes to the grid at half a grid square, 30 µm), 32 units/mm², 50 founders, paused throughout.

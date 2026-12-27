@@ -2,8 +2,7 @@ extends SceneTree
 ## With no display frame known the step length does not depend on the frames' length. The same dish is run
 ## twice through the real sim thread (GpuSimBackend, WorldClient) at x1, once fed by frames of 1/120 s and once by frames of 1/240 s,
 ## for the same simulated time, and the two end states are compared word for word.
-## Windowed, through the lock. On macOS:
-##   tools/run_windowed.sh <out> -- --path . --rendering-driver metal --position 6000,6000 -s tests/sim/refresh_rate_test.gd
+## Windowed, through the lock.
 ##
 ## Expected values:
 ## - both runs take steps of 1/120 s (x1 with no display known: Governor.shortest_step(1) [derived]; the dish is small, a step costs far less than 1/120 s, so the governor keeps up and the step stays the shortest) and run exactly N = 240 steps from (N + 0.5) steps'

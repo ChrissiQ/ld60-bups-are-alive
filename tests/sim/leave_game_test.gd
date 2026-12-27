@@ -1,6 +1,5 @@
 extends SceneTree
-## Leaving a game for the menu: the game's dishes leave the world, and the menu's backdrop dish shows only its own bups. Windowed only. On macOS:
-##   tools/run_windowed.sh <out> -- --path . --rendering-driver metal --position 6000,6000 -s tests/sim/leave_game_test.gd
+## Leaving a game for the menu: the game's dishes leave the world, and the menu's backdrop dish shows only its own bups. Windowed only.
 ##
 ## Expected values [derived: a dish leaves the world when its node leaves the tree (Dish._exit_tree); the menu strikes one dish of
 ## StartConditions.new() with `spread_founders` (4 founders, a pool block of 256 slots) under a handle of its own (a handle is never given out

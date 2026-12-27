@@ -2,8 +2,6 @@ extends SceneTree
 ## A submit and wait that takes over a second leaves the world as a short one does. Windowed, Metal only: Metal's fence wait gives up
 ## after one second and RenderingDevice.sync goes on, so the bytes read after such a submit are the staging's old ones unless the read-back
 ## is held to the completion mark. Direct3D 12 and Vulkan wait without a limit: there this test prints that it does not apply and passes.
-## On macOS:
-##   tools/run_windowed.sh <out> -- --path . --rendering-driver metal --position 6000,6000 -s tests/sim/long_submit_test.gd
 ##
 ## Expected values [derived: a dish gives the same in a pool as alone (a dish's blocks are its own), and a read-back the device had not
 ## finished is waited for and read again; so the same dish run the same iterations gives the same bytes whether its iteration took

@@ -1,7 +1,6 @@
 extends SceneTree
 ## SimCore's calls beyond the step: right-sized reads, set_params, resize, the tracked
-## bups' records and the probes, the founders in the family tree, and a refused iteration (the memory budget). Windowed only. On macOS:
-##   tools/run_windowed.sh <out> -- --path . --rendering-driver metal --position 6000,6000 -s tests/sim/core_calls_test.gd
+## bups' records and the probes, the founders in the family tree, and a refused iteration (the memory budget). Windowed only.
 ##
 ## Expected values [derived unless marked]:
 ## R  reads: `records`, `live_ids` (the `pool_ids` kernel) and `gather`'s field equal what a straight `buffer_get_data` of the same range

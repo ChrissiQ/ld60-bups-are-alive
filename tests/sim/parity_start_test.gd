@@ -1,8 +1,7 @@
 extends SceneTree
 ## The starting nutrient, the feed and the grid's detail on the real pool:
 ## dishes struck as the game strikes them (Dish.strike from StartConditions) or added bare (no bups), at ParityGame.PLACE, read back from
-## the pool (SimCore.gather). Windowed only. On macOS:
-##   tools/run_windowed.sh <out> -- --path . --rendering-driver metal --position 6000,6000 -s tests/sim/parity_start_test.gd
+## the pool (SimCore.gather). Windowed only.
 ##
 ## Expected values [derived unless marked]:
 ## N  A 3 mm dish struck with 32 units/mm² (100 grid squares of 60 µm), paused: the grid holds 32 x Medium.CONCENTRATION_PER_DENSITY x (the grid squares

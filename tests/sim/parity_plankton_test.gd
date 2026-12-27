@@ -1,7 +1,6 @@
 extends SceneTree
 ## A plankton placed by hand floats, then bursts into a cloud that spreads into the grid, and the bloom's timing, on the real pool: a bare 20 mm dish (no bups, no nutrient, no feed) at ParityGame.PLACE, the plankton seen as the screen sees them
-## (Dish.plankton, from the world's copies), the nutrient read from the pool (SimCore.gather). Windowed only. On macOS:
-##   tools/run_windowed.sh <out> -- --path . --rendering-driver metal --position 6000,6000 -s tests/sim/parity_plankton_test.gd
+## (Dish.plankton, from the world's copies), the nutrient read from the pool (SimCore.gather). Windowed only.
 ##
 ## Expected values [derived unless marked]:
 ## The dish: 20 mm, 100 grid squares of 400 µm; a cloud goes to the grid once its sigma reaches half a grid square (200 µm); D = 600 / 25 = 24 µm²/s.
