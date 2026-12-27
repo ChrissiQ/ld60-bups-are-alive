@@ -12,7 +12,7 @@ extends SceneTree
 ##    off). A click where the hover rests picks it, and the next questions ask after (100.5, 50) within 0.01 µm. While that place has no
 ##    answer of its own the details stay what the hover's answer said; an answer there with none found makes them empty (it leaked away).
 ##    With the Husks layer hidden nothing is looked for.
-##  - Questions: one ask is sent for a change of them and none while they stay the same; what is sent is a copy; two sets are the same only when
+##  - Questions: one ask is sent for a change of them and none while they stay the same; what is sent is a copy, down to a probe's figures; two sets are the same only when
 ##    all five of their lists are.
 ##  - The husks' picture: a list of 3 transforms makes 3 instances drawn in a room of 1,024 (Dish.HUSK_MIN_CAPACITY) (the headless
 ##    renderer keeps no transforms, so where they are is the windowed check's); a list of 2,000 makes a room of 2,048; the quad is the husk's drawn size (3 µm); the layer hidden, none is drawn; a list for
@@ -185,6 +185,11 @@ func _asks(d: Dish) -> void:
 	d._process(0.0)
 	TestUtil.check(asks.call() == before, "nothing is asked again while the questions stay the same (%d, %d)" % [before, asks.call()])
 	var sent: DishQuestions = (_b.last(SimCommand.Ask) as SimCommand.Ask).questions
+	var full := DishQuestions.new()
+	full.probes = [[0.0, 0.0, 20.0, 50.0]]
+	var copied := full.copy()
+	full.probes[0][0] = 9.0
+	TestUtil.check(copied.probes[0][0] == 0.0, "a copy shares no probe with the questions it was made of (%s)" % [copied.probes])
 	var was := sent.copy()
 	d._asked.tracked.append(99)
 	d._asked.husks[0][0] = 7.0
