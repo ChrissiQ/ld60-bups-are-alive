@@ -29,7 +29,7 @@ var tool_options: ToolOptions
 var banner: Label  ## the stage's banner, which sits at the top of the stage over the dish's frame
 var dish_view: DishView  ## the dish in the main view
 var tool := Toolbar.Tool.SELECT  ## the selected tool (the screen sets it)
-var blocked := Callable()  ## () -> bool, the screen's: something modal is up (a dialog, the menu, a hold that takes the screen's input), so nothing under it is hovered or previewed
+var blocked := Callable()  ## () -> bool, the screen's: something modal is up (a dialog, the menu, a hold that takes the screen's input), so nothing under it is hovered or previewed and the pan keys do nothing
 var following_id := -1  ## the bup the camera is keeping in the middle of the view, or -1
 var hover_point := Vector2.ZERO  ## the spot in the dish the pointer is over, for the select tool's readout
 var hovering_point := false  ## whether that spot is what the select tool is over (the medium, with nothing else under the pointer)

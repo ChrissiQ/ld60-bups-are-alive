@@ -135,7 +135,7 @@ func _run() -> void:
 	TestUtil.check(m.game.paused and m.dish == first and m.banner.text == Strings.t(EXTINCT_BANNER, [1]), "the first dish dies out: it is shown")
 	m.readout.forget(m.vitals)
 	await process_frame
-	TestUtil.check(m.vitals.get_parsed_text().contains("0 bups") and not m.vitals.get_parsed_text().begins_with("40 /") and m.colony._rows["speed"].value_text == TraitRows.format("speed", 0.0), "the top bar shows no bups and no averages beside it, not the figures it had (%s)" % m.vitals.get_parsed_text())
+	TestUtil.check(m.vitals.get_parsed_text().begins_with("0 /") and m.colony._rows["speed"].value_text == TraitRows.format("speed", 0.0), "the top bar shows no bups and no averages beside it, not the figures it had (%s)" % m.vitals.get_parsed_text())
 	m.toolbar.set_paused(false)
 	for i in 3:
 		await process_frame

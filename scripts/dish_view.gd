@@ -160,11 +160,6 @@ func refresh_picks() -> void:
 		selected.source = placed
 
 
-## The dish is asked after what is picked, outside a frame of its own (`park`).
-func _ask() -> void:
-	dish.ask(selected.bup, hovered.bup, pointed_bup, _picked_husks())
-
-
 func _picked_husks() -> Array[Vector2]:
 	var places: Array[Vector2] = []
 	for pick: DishPick in [selected, hovered]:

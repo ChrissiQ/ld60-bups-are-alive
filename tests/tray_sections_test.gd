@@ -98,11 +98,11 @@ func _run() -> void:
 	TestUtil.check(m.graph_section._can_drop(Vector2.ZERO, dragged) and not m.graph_section._can_drop(Vector2.ZERO, m.graph_section) and m.graph_section._can_drop(Vector2.ZERO, m.dish_details), "a section can be dropped on another's heading, not on itself, and the dish's details take part like the rest")
 	dragged._drag_data(Vector2(5, 5))
 	var slot: DropSlot = dragged._slot
-	TestUtil.check(not dragged.visible and slot != null and slot.get_parent() == tray and slot.get_index() == dragged.get_index() - 1 + 0 or slot.get_index() < dragged.get_index(), "dragging leaves a slot in the section's place and lifts the section out")
+	TestUtil.check(not dragged.visible and slot != null and slot.get_parent() == tray and slot.get_index() == dragged.get_index() - 1, "dragging leaves a slot in the section's place and lifts the section out")
 	TestUtil.check(TraySection.order_of(tray) == before, "the order does not change while dragging")
 	TestUtil.check(TraySection._movable(tray).all(func(s: TraySection) -> bool: return not dragged._accepting.has(s.header)), "a drag leaves every heading's own drag handlers alone")
 	dragged._finish_drag(false)
-	TestUtil.check(dragged.visible and TraySection.order_of(tray) == before and UserSettings.tray_order.is_empty() and not is_instance_valid(slot) or slot.is_queued_for_deletion(), "cancelling puts it back and keeps nothing")
+	TestUtil.check(dragged.visible and TraySection.order_of(tray) == before and UserSettings.tray_order.is_empty() and (not is_instance_valid(slot) or slot.is_queued_for_deletion()), "cancelling puts it back and keeps nothing")
 	dragged._drag_data(Vector2(5, 5))
 	var rebuilt := Control.new()
 	dragged._accepting.push_front(rebuilt)

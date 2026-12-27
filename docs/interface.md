@@ -153,7 +153,7 @@ A section is a `TraySection` (`ui/tray_section.gd`): a `SectionButton` heading w
 
 ### Hover under a modal
 
-While a dialog is open, the Escape menu is up, or a quiet hold stills the world, nothing is hovered. Dialogs are windows of their own that `gui_get_hovered_control` does not count, so `DialogStyle.is_open()` is the test for them. `StageInput.blocked` (set by `Main`) makes `update_pointer` clear the dish's hover and the placement preview and look at nothing. The hover card is then hidden and the dish asks no question about what is under the pointer. `tests/modal_hover_test.gd` covers it.
+While a dialog is open, the Escape menu is up, or a quiet hold stills the world, nothing is hovered. Dialogs are windows of their own that `gui_get_hovered_control` does not count, so `DialogStyle.is_open()` is the test for them. `StageInput.blocked` (set by `Main`) makes `update_pointer` clear the dish's hover and the placement preview and look at nothing. The hover card is then hidden and the dish asks no question about what is under the pointer. The keys that pan the view do nothing either. `tests/modal_hover_test.gd` covers it.
 
 ## Panels
 
