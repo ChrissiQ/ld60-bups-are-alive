@@ -247,12 +247,15 @@ func _apply_tray_order() -> void:
 	TraySection.apply_order(graph_section.get_parent())
 
 
-## The freezer is kept beyond the game only in a goal game's save: the family tree lets go of what it kept for the frozen dishes.
+## The freezer is kept beyond the game only in a goal game's save: the family tree lets go of what it kept for the frozen dishes. The running dishes
+## have left the world by now (`Dish._exit_tree`), and so does the one a pipette still under way makes, which has no node yet.
 func _exit_tree() -> void:
 	var w := WorldClient.shared()
 	if w != null:
 		for entry: Dictionary in freezer_shelf.entries:
 			w.discard_frozen(int(entry["number"]))  # (ordered after a freeze still under way: its claims are let go of when they are made)
+		if not _pipette_pending.is_empty():
+			w.remove_dish((_pipette_pending["reply"] as SimReply).new_dish)  # (nothing to do if it was refused, or is when its turn comes: its source has left)
 		if w.snapshot_changed.is_connected(_on_snapshot):
 			w.snapshot_changed.disconnect(_on_snapshot)
 	UserSettings.unlisten_tray(_apply_tray_order)

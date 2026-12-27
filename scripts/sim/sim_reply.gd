@@ -3,6 +3,8 @@ extends RefCounted
 ## What a command that answers later hands back: a flag, a value and an error, behind a mutex so the thread that completes it and the
 ## one that polls it never see half of it. The main thread polls `is_done` each frame; only the quit save calls `wait`.
 
+var new_dish := -1  ## a pipette's: the handle its new dish has once it is made (WorldClient.pipette), known before the answer; the main thread's alone
+
 var _mutex := Mutex.new()
 var _done := false
 var _value: Variant = null

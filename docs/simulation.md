@@ -312,6 +312,7 @@ A goal game stays single until its last experiment is complete (`Main._all_unloc
 `Dish.pipette(world_pos, radius)` asks the simulation for a retarget: a zero-step iteration that moves the bups in the circle to a new row, with the same ids (`SimCore.pipette`, kernels `pool_pip_*`). The new dish's grid is made ahead on the worker pool.
 
 - The waiting pipette is refused if its source dish has left the world by the time the grid is ready; it looks the dish up then, because `SimCore` gives a freed core row out again at once (`tests/sim/pipette_row_reuse_test.gd`).
+- A game left before the answer is taken removes the new dish as it goes (`Main._exit_tree`, by `SimReply.new_dish`): no node has adopted it, so nothing else would.
 - `Main._finish_pipette` adopts the new `Dish` (`adopt`) and then asks Keep, Freeze or Trash about the old one (`_ask_about_old_dish`).
 - The family tree stays in `LineageStore` under the same ids; the lineage worker gives the moved bups their new home (`retarget_ids`), which the reply's `lineage` ticket tells (`WorldClient.moved`).
 

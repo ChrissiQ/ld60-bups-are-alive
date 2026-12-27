@@ -37,6 +37,7 @@ extends SceneTree
 ##  - With the timer at 1 h and 1 s to go, at x100 (1.67 s a frame) the game pauses for the pipette within 20 frames and says so;
 ##    Space and a speed button do not resume; an empty pipette does not; one that moves bups holds the game until its question is answered,
 ##    and the answer resumes play.
+##  - A game left while a pipette's answer is awaited takes the pipette's new dish out of the world with its own.
 ##  - A dish added while a pipette's answer is awaited takes another number than the one the simulation gives the new dish, and one
 ##    added after the answer takes a third.
 ##  - A size chosen for one dish goes to that dish; a layer key works with its buttons hidden; Follow centres the bup in the stage.
@@ -177,6 +178,7 @@ func _run() -> void:
 	await _pipette(m, fake, chosen)
 	m.queue_free()
 	await process_frame
+	await _left_waiting(fake, chosen)
 	await _all_dishes_and_source(fake)
 	await _limit(fake, chosen)
 	await _game_settings_once(fake, chosen)
@@ -353,6 +355,19 @@ func _graph_times() -> void:
 
 
 ## The pipette, its timer, and what follows.
+## The screen is left while a pipette's answer is awaited.
+func _left_waiting(fake: FakeWorld, chosen: StartConditions) -> void:
+	var m: Node = TestUtil.game_screen(self, chosen)
+	for i in 3:
+		await process_frame
+	m.pipette(m.dish.global_position, 1e5)
+	TestUtil.check(not m._pipette_pending.is_empty() and fake.handles().size() == 2, "the world has made the pipette's new dish and the screen has not taken it yet (%s)" % [fake.handles()])
+	m.queue_free()
+	for i in 3:
+		await process_frame
+	TestUtil.check(fake.handles().is_empty() and WorldClient.shared().handles().is_empty(), "a game left while its pipette is awaited leaves no dish in the world (%s, %s)" % [fake.handles(), WorldClient.shared().handles()])
+
+
 func _pipette(m: Node, fake: FakeWorld, chosen: StartConditions) -> void:
 	var first: Dish = m.dish
 	var handle: int = first.handle

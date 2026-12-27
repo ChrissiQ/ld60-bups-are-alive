@@ -193,10 +193,13 @@ func thaw(blob: DishBlob) -> int:
 
 
 ## The bups of dish `dish` within `radius` µm of `centre` (dish-local) move, alive and with their ids, into a new dish like it. The reply's
-## value is a PipetteResult; null with an error when it was refused (its handle is let go of).
+## value is a PipetteResult; null with an error when it was refused (its handle is let go of). The reply's
+## `new_dish` is that dish's handle at once: a caller that will not wait for the answer sends `remove_dish` for it.
 func pipette(dish: int, centre: Vector2, radius: float) -> SimReply:
 	var dest := _reserve()
-	return _send(SimCommand.Pipette.new(dish, centre, radius, dest), true)
+	var reply := _send(SimCommand.Pipette.new(dish, centre, radius, dest), true)
+	reply.new_dish = dest
+	return reply
 
 
 ## The dish's new size about its centre (µm), and with `resolution` > 0 its grid's most grid squares across (SimCore.resize). The reply's value:
