@@ -507,7 +507,7 @@ Every kernel is a GLSL file, `gpu/src/<folder>/<kernel>.glsl`, and `gpu/src/incl
 
 A kernel's file starts with what it does, then:
 
-- `#pragma buffers P WORLD BUPS`: the buffers it binds, in the order of their bindings. Their types are in `GpuKernels.TYPES`.
+- `#pragma buffers P WORLD BUPS`: the buffers it binds, in the order of their bindings. Their types are in `GpuKernels.TYPES`. A Metal kernel has 31 buffer slots and its push constants (every kernel has them) take one; `tests/gpu_shaders_test.gd` fails on a kernel that binds more. Images take no buffer slot.
 - `layout(local_size_x = 64) in;`: the threads of a group, as a number or a name the host shares (below, [Layouts](#layouts)).
 - `#include "include/pool.glsl"`: the shared files, as paths from `gpu/src/`. Each is taken once. `pool.glsl` has the loops over the pooled world and the dish tables' macros. A kernel that does what another does with one difference defines a macro and includes it: `pool_swim_all.glsl` is `#define LISTED_ALL` and `#include "field/pool_swim.glsl"`.
 - The code, which ends with `main` or one of `pool.glsl`'s loops.
