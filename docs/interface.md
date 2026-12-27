@@ -180,7 +180,7 @@ A new gene or flag goes in `Genome.LOCI`, the ribbon's `show_bup` and the `[geno
 
 ### The freezer
 
-**Freezing.** A dish is frozen with the Freezer section's button ("Freeze this dish": the one in the main view) or by answering a pipette's question. After the pipette makes its new dish, the game holds and a dialog asks Keep, Freeze or Trash for the dish the bups came from (`_ask_about_old_dish`). Only a button answers it, and play, which the pipette timer was holding, goes on after.
+**Freezing.** A dish is frozen with the Freezer section's button ("Freeze this dish": the one in the main view) or by answering a pipette's question. After the pipette makes its new dish, the game holds and a dialog asks Keep, Freeze or Trash for the dish the bups came from (`Main._on_pipette_answered`). Only a button answers it, and play, which the pipette timer was holding, goes on after.
 
 `Game.freeze` keeps the dish's shown number, its host part (`Dish.host_part()`), its bup count and its picture (which the screen hands it) as a `FrozenDish` in `Game.frozen`, and asks the simulation for the dish (`Dish.freeze()`: a `SimReply` holding a `DishBlob`, whose lineage is `host["lineage"]`). The dish leaves the game's running ones with that. A frozen dish is in no running list and has no row in the pool, so it is outside the world's clock and the all-dishes graph.
 
