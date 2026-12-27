@@ -2,7 +2,7 @@ extends SceneTree
 ## Run: godot --headless --path . -s tests/bup_gauges_test.gd
 ## Checks the two bars of a bup's panel (BupGauges, GaugeBar) from the figures they are given: the lengths, ticks and marks (derived below from the figures), the tone that says how
 ## the bup stands, and the grey of a dead bup. The bars read only an info dictionary, so no simulation is involved.
-## Constants the expectations come from: Bup.MAINTENANCE_FLOOR = 5, food-limited at or below 1.25 x the floor (6.25), starving below 0.5 x the floor (2.5),
+## Constants the expectations come from: Bup.MAINTENANCE_FLOOR = 5, food-limited at or below 1.25 x the floor (6.25), starving below 0.5 x the floor (2.5) with starvation off and below the floor with it on,
 ## Biology.STARVE_MIN_MASS_SHARE = 0.25.
 
 
@@ -46,6 +46,14 @@ func _initialize() -> void:
 	TestUtil.check(mass_bar.tone == GaugeBar.Tone.STARVING and reserve_bar.tone == GaugeBar.Tone.STARVING and is_equal_approx(mass_bar.mark, 0.125) and is_equal_approx(mass_bar.fraction, 0.375), "with starvation on, a bup below its birth mass is starving and the mass bar has its red tick at 0.125 (mark %.3f)" % mass_bar.mark)
 	g.show_bup(_info(6.0, 20.0), true, true)
 	TestUtil.check(mass_bar.tone == GaugeBar.Tone.NORMAL and is_equal_approx(mass_bar.mark, 0.125), "...and a bup at or above its birth mass is not, though the tick stays")
+
+	# Starvation on, a body still over its birth mass: starving as soon as the reserve is under the floor (4.9 < 5), food-limited at it, where growth leaves it.
+	g.show_bup(_info(6.0, 4.9), true, true)
+	TestUtil.check(reserve_bar.tone == GaugeBar.Tone.STARVING and g._reserve_state.text == Strings.t("gauges.starving"), "with starvation on, a reserve under the floor is starving whatever the mass")
+	g.show_bup(_info(6.0, 5.0), true, true)
+	TestUtil.check(reserve_bar.tone == GaugeBar.Tone.LIMITED, "...and one at the floor is food-limited")
+	g.show_bup(_info(6.0, 4.9), false, true)
+	TestUtil.check(reserve_bar.tone == GaugeBar.Tone.LIMITED, "...as one just under it is with no starvation option")
 
 	# A dead bup: grey, no word, the figures as they were (reserve 2 would be starving if it were alive).
 	g.show_bup(_info(3.0, 2.0), true, false)

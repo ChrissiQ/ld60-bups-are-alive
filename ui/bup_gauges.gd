@@ -8,6 +8,7 @@ extends VBoxContainer
 const VALUE_WIDTH := 110.0  ## the room at the end of a row: its number and the word beside the reserve's
 const FOOD_LIMITED_BELOW := 1.25  ## the reserve is food-limited while it is within this many times the floor
 const STARVING_BELOW := 0.5  ## and starving, with no starvation option, below this share of the floor
+const SHRINKING_BELOW := 0.999  ## with the option it is starving as soon as it is under the floor (it stops growing and can die): growth leaves the reserve at the floor, give or take rounding
 
 var _mass_bar: GaugeBar
 var _mass_value: Label
@@ -79,7 +80,7 @@ func show_bup(info: Dictionary, starvation: bool, alive: bool) -> void:
 	var energy: float = info["energy"]
 	var capacity: float = maxf(info["max_energy"], 0.001)
 	var floor_energy: float = Bup.MAINTENANCE_FLOOR
-	var starving := alive and ((starvation and mass < birth) or energy < floor_energy * STARVING_BELOW)
+	var starving := alive and ((starvation and mass < birth) or energy < floor_energy * (SHRINKING_BELOW if starvation else STARVING_BELOW))
 	var limited := alive and not starving and energy <= floor_energy * FOOD_LIMITED_BELOW
 	var tone := GaugeBar.Tone.DEAD if not alive else (GaugeBar.Tone.STARVING if starving else GaugeBar.Tone.NORMAL)
 	var share: Array[float] = [birth / divides]
