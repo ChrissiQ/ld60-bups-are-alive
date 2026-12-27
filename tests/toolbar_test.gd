@@ -703,6 +703,8 @@ func _initialize() -> void:
 	TestUtil.check(m.lineage.entries.get_child(1).get_child(1).disabled and not m.lineage.entries.get_child(0).get_child(1).disabled, "the bup itself is marked, its ancestors can be clicked")
 	TestUtil.check(m.inspector.lineage_back_button.visible and m.inspector.lineage_back_button.tooltip_text == "Back", "the lineage panel has a back icon")
 	var stack_before: int = m.lineage.depth()
+	m.lineage.open_lineage()
+	TestUtil.check(m.lineage.depth() == stack_before, "asking for the lineage on show adds no step to go back through")
 	m.inspector.lineage_back_button.pressed.emit()
 	await process_frame
 	TestUtil.check(m.lineage.depth() == stack_before - 1 and not m.inspector.lineage_panel.visible and m.inspector.info_panel.visible, "the back icon closes the lineage, like Escape, back to the bup's info")

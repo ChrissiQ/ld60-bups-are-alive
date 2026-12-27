@@ -16,6 +16,7 @@ var numbers := {}  ## Dish -> its number (shared with the screen)
 var title: Label
 var entries: VBoxContainer  ## the rows of the list
 var stack: Array[Dictionary] = []
+var _pinned: Array[bool] = []  ## for each step of the stack, whether its pin was taken (`set_stack`)
 var _shown := {}  ## what the list was last built from, so it is only rebuilt when that changes
 var _elsewhere := {}  ## see alive_elsewhere, and when it was worked out
 var _elsewhere_stamp := []
@@ -42,6 +43,7 @@ func is_open_on(id: int) -> bool:
 ## Starts afresh with nothing pinned (the dish's simulation has been reset, so its pins are gone).
 func reset() -> void:
 	stack.clear()
+	_pinned.clear()
 	_shown = {}
 
 
@@ -51,13 +53,17 @@ func forget_elsewhere() -> void:
 
 
 ## Every step holds a pin on its bup (pins are counted, so a bup on two steps holds two). The new steps are pinned
-## before the old are let go, so a bup staying on the stack is never unpinned in between.
+## before the old are let go, so a bup staying on the stack is never unpinned in between. A pin can fail (the family tree has not
+## reached the bup yet): that step then lets go of nothing, or it would take away the watch list's pin.
 func set_stack(new_stack: Array) -> void:
+	var pinned: Array[bool] = []
 	for step in new_stack:
-		dish.pin_bup(step["id"])
-	for step in stack:
-		dish.unpin_bup(step["id"])  # (that may drop its record, if nothing needs it now)
+		pinned.append(dish.pin_bup(step["id"]))
+	for k in stack.size():
+		if _pinned[k]:
+			dish.unpin_bup(stack[k]["id"])  # (that may drop its record, if nothing needs it now)
 	stack.assign(new_stack)
+	_pinned = pinned
 
 
 func clear() -> void:
@@ -76,9 +82,9 @@ func on_selection_changed() -> void:
 		set_stack([])
 
 
-## The lineage icon: the family line of the bup on show, over its info.
+## The lineage icon: the family line of the bup on show, over its info (nothing when it is on show already).
 func open_lineage() -> void:
-	if stack.is_empty() or dish.selected.bup < 0:
+	if stack.is_empty() or dish.selected.bup < 0 or stack.back()["view"] == "lineage":
 		return
 	set_stack(stack + [{"view": "lineage", "id": dish.selected.bup}])
 

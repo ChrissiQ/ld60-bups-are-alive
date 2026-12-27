@@ -64,7 +64,7 @@ func refresh() -> void:
 			version += d.history_version()
 	elif dish != null:
 		version = dish.history_version()
-	var key := [version, trait_index, shown_span(), size, combined(), dishes.size()]
+	var key := [version, trait_index, shown_span(), size, combined(), dishes.size(), 0 if combined() or dish == null else dish.get_instance_id()]
 	if key == _drawn_key:
 		return
 	var now := Time.get_ticks_msec()
@@ -442,11 +442,14 @@ func _series(name: String, x_min: float, mode: Span, dish_pops: Array = []) -> P
 	var pops: Array = dish_pops if not dish_pops.is_empty() else _pops_per_dish(x_min, mode)
 	var vals: Array = []
 	var grid := PackedVector2Array()
+	var began := INF
 	for k in dishes.size():
 		var pop: PackedVector2Array = pops[k]
 		vals.append(pop if name == "pop" else _points_of(dishes[k], name, x_min, mode, dishes[k].history.origin - game_began))
-		if pop.size() > grid.size():
+		var origin: float = dishes[k].history.origin
+		if not pop.is_empty() and (origin < began or (origin == began and pop.size() > grid.size())):  # (the longest history: a younger dish can hold more points, its whole run thinned less)
 			grid = pop
+			began = origin
 	var pop_cursor := []
 	pop_cursor.resize(dishes.size())
 	pop_cursor.fill(0)

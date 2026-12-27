@@ -164,7 +164,9 @@ func _ready() -> void:
 	end_dialog.get_cancel_button().pressed.connect(_quit_to_menu)  # (only the button leaves: the window's cross and Escape do not, so the choice is always a deliberate one)
 	end_dialog.visibility_changed.connect(func() -> void:
 		if holds.has(&"end") and not end_dialog.visible:
-			end_dialog.popup_centered.call_deferred())
+			(func() -> void:  # (the button hides the dialog before `confirmed` answers it: look again once the answer has been given)
+				if holds.has(&"end") and not end_dialog.visible:
+					end_dialog.popup_centered()).call_deferred())
 	pause_menu.resume_requested.connect(_close_menu)
 	pause_menu.quit_requested.connect(_quit_to_menu)
 	pause_menu.tour_requested.connect(_replay_tour)
@@ -574,6 +576,9 @@ func _open_watched(watched_in: Dish, id: int) -> void:
 	set_main_dish(watched_in)  # (the bup may be in another dish: the view goes there)
 	if not dish.has_record(id) and dish.lineage_has(dish.lineage_ticket()):
 		return  # (its record is gone; one the family tree has not reached yet, as a thawed dish's, is selected and shown once it comes)
+	dish.selected.source = null  # (what was selected is no longer shown: Delete must not remove it)
+	dish.selected.plankton = null
+	dish.selected.husk = DishPick.NO_HUSK
 	dish.selected.bup = id
 	stage_input.stop_following()
 
@@ -1244,6 +1249,9 @@ func _step_dish(by: int) -> void:
 func set_main_dish(d: Dish) -> void:
 	if d == dish or not dishes.has(d):
 		return
+	var typing := get_viewport().gui_get_focus_owner() as LineEdit
+	if typing != null:
+		typing.release_focus()  # (what is being typed belongs to this dish: it is taken before the view leaves it)
 	_clear_selection()
 	stage_input.remember_view()
 	var old := dish
