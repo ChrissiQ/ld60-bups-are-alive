@@ -20,7 +20,7 @@ enum OldDish { KEEP, FREEZE, TRASH }
 
 signal play_changed  ## paused or playing, the speed, whether only the game can resume it (`resume_locked`), or whether it waits for the simulation
 signal pipette_wait(on: bool)  ## the timer has run out, and the game waits for the pipette; or it no longer does
-signal pipette_answered(source: Dish, receiver: Dish, moved: int)  ## `moved` bups of `source` are in the new dish `receiver`: `answer_old_dish` says what becomes of `source`
+signal pipette_answered(source: Dish, receiver: Dish, moved: int, left: int)  ## `moved` bups of `source` are in the new dish `receiver` and `left` are still in `source` (as the simulation counted them when it answered): `answer_old_dish` says what becomes of `source`
 signal dish_added(d: Dish, struck: bool)  ## a dish runs in the game, and in the world (`struck`: a new one, not one put back or made by a pipette)
 signal dish_leaving(d: Dish)  ## a dish is about to go: it is still among `dishes`, and out of them and of the world once this has been heard
 signal died_out(d: Dish)  ## a dish has no bups left, and the game pauses on it: this one is to be looked at
@@ -466,7 +466,7 @@ func _take_pipette() -> void:
 			receiver.watch_bup(id)
 	old_dish = source
 	holds.hold(&"old_dish")
-	pipette_answered.emit(source, receiver, got.moved)
+	pipette_answered.emit(source, receiver, got.moved, got.left)
 
 
 ## The player has said what becomes of the dish a pipette took bups from (`picture`: of it, for the freezer).

@@ -202,6 +202,7 @@ func set_field(row: int, values: PackedFloat32Array) -> SimHarness:
 ## The pipette's retarget into dish row `dest`, or (-1) a new dish like the source (its size, grid and limit; a world with nothing in it):
 ## returns the number moved; the destination's row is `last_pipette_row`.
 var last_pipette_row := -1
+var last_pipette_left := 0  ## the bups the source had left after it
 
 
 func pipette(row: int, centre: Vector2, radius: float, dest := -1) -> int:
@@ -209,6 +210,7 @@ func pipette(row: int, centre: Vector2, radius: float, dest := -1) -> int:
 	if reply.is_empty():
 		return 0
 	last_pipette_row = int(reply["new_row"])
+	last_pipette_left = int(reply["left"])
 	if dest >= 0:
 		return int(reply["moved"])
 	var s := Scenario.small(0, scenarios[row].radius)

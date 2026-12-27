@@ -206,7 +206,7 @@ func _run() -> void:
 	await process_frame
 	m.game.old_dish = first
 	m.game.holds.hold(&"old_dish")
-	m.game.pipette_answered.emit(first, other, 3)
+	m.game.pipette_answered.emit(first, other, 3, 0)
 	TestUtil.check(m.old_dish_dialog.visible and m.game.paused and m.toolbar.resume_locked, "the question is up and the game holds")
 	m.old_dish_dialog.get_ok_button().pressed.emit()  # (the real button: OK hides the dialog before it answers, and the dialog must stay closed)
 	for i in 3:

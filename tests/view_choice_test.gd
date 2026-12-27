@@ -13,6 +13,7 @@ extends SceneTree
 ##  - A pipette that takes every bup of a dish: the view is on the new dish (or on the dish the player chose meanwhile), the question about the old one is
 ##    the only thing said of it, and the view does not move to it. Freeze and Trash say no more; Keep running announces it as a dish that died out, and
 ##    resuming goes back to the dish the view was on.
+##  - The question about the old dish counts the bups it has left after the pipette, even when its answer comes before the snapshot that shows them.
 ##  - A dead dish that is trashed, not resumed from, leaves nothing behind: when another dies out later, resuming goes back to the dish in view
 ##    then, whether the dish in view at the first death still runs or not.
 
@@ -164,6 +165,22 @@ func _run() -> void:
 			TestUtil.check(not m.game.dishes.has(emptied) and m.dish == receiver, "keep: resuming deletes it and the view goes back to the new dish")
 		else:
 			TestUtil.check(m.banner.text != extinct_text and m.game.extinct.is_empty() and m.dish == receiver and not m.game.dishes.has(emptied), "%s: nothing more is said of it" % choice)
+	# A pipette whose answer comes before the snapshot that has its effect: the question counts the bups left after it.
+	fake.reply_frames = 0
+	var counted: Dish = m.game.dishes[0]
+	m.set_main_dish(counted)
+	var kept_at: Array = [Vector2(250.0, 0.0), Vector2(251.0, 0.0), Vector2(252.0, 0.0)]
+	fake.kill(counted.handle)
+	fake.add_bups(counted.handle, kept_at + [Vector2(1.0, 0.0), Vector2(2.0, 0.0)])
+	for i in 3:
+		await process_frame
+	m.game.pipette(counted, Vector2.ZERO, 20.0)
+	await process_frame
+	var left_after: int = fake.ids_in(counted.handle).size()
+	TestUtil.check(left_after == 3, "the pipette left 3 bups in the dish (%d)" % left_after)
+	TestUtil.check(m.old_dish_dialog.visible and m.old_dish_dialog.dialog_text == Strings.t("hud.old_text", [2, m.game.labels[m.game.dishes.back()], 3]), "the question counts the bups left after the pipette, not those the newest snapshot shows (%s)" % m.old_dish_dialog.dialog_text)
+	m._answer_old_dish("keep")
+	fake.reply_frames = 4
 	# The same with the player on another dish when the answer comes: the view stays on it.
 	while m.game.dishes.size() < 3:
 		m.game.add_dish(chosen)

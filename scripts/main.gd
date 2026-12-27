@@ -509,12 +509,12 @@ func _on_pipette_wait(on: bool) -> void:
 
 ## The pipette's new dish runs: the view follows the bups there, unless the player chose another dish while the answer was awaited, and the player is asked
 ## about the old one. Nothing else can be done until they have answered.
-func _on_pipette_answered(source: Dish, receiver: Dish, moved: int) -> void:
+func _on_pipette_answered(source: Dish, receiver: Dish, moved: int, left: int) -> void:
 	if dish == source:
 		set_main_dish(receiver)
 	toolbar.select_tool(Toolbar.Tool.SELECT)  # (the pipette is done: the next click inspects)
 	old_dish_dialog.title = Strings.t("hud.old_title", [game.label(source)])
-	old_dish_dialog.dialog_text = Strings.t("hud.old_text", [UiText.thousands(moved), game.label(receiver), UiText.thousands(source.population())])
+	old_dish_dialog.dialog_text = Strings.t("hud.old_text", [UiText.thousands(moved), game.label(receiver), UiText.thousands(left)])
 	old_dish_dialog.popup_centered()
 
 

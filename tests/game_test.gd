@@ -178,7 +178,7 @@ func _pipette() -> void:
 	var waits: Array[bool] = []
 	var answers: Array = []
 	g.pipette_wait.connect(func(on: bool) -> void: waits.append(on))
-	g.pipette_answered.connect(func(source: Dish, receiver: Dish, moved: int) -> void: answers.append([source, receiver, moved]))
+	g.pipette_answered.connect(func(source: Dish, receiver: Dish, moved: int, left: int) -> void: answers.append([source, receiver, moved, left]))
 	TestUtil.check(g.paused, "free mode begins paused")
 
 	# The timer: an hour of the simulation's clock.
@@ -209,7 +209,7 @@ func _pipette() -> void:
 	_play(g, 4)
 	var receiver: Dish = g.dishes[-1]
 	var moved: int = answers[0][2] if answers.size() == 1 else 0
-	TestUtil.check(answers.size() == 1 and answers[0][0] == first and answers[0][1] == receiver and receiver != first and moved >= 2 and receiver.population() == moved and first.population() == before - moved, "an answered pipette adds the dish its bups moved to (%d moved)" % moved)
+	TestUtil.check(answers.size() == 1 and answers[0][0] == first and answers[0][1] == receiver and receiver != first and moved >= 2 and receiver.population() == moved and first.population() == before - moved and answers[0][3] == before - moved, "an answered pipette adds the dish its bups moved to (%d moved)" % moved)
 	TestUtil.check(receiver.is_watched(ids[0]) and not first.is_watched(ids[0]), "...and a watched bup stays watched there")
 	TestUtil.check(g.old_dish == first and g.holds.has(&"old_dish") and g.paused, "the game holds until the player says what becomes of the old dish")
 	g.answer_old_dish(Game.OldDish.FREEZE)

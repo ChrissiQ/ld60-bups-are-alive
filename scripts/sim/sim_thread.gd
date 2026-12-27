@@ -1234,6 +1234,7 @@ func _retarget(dish_handle: int, centre: Vector2, radius: float, dest: int, repl
 	result.dish = dest
 	result.number = number
 	result.moved = moved
+	result.left = res["left"]
 	result.ids = ids
 	result.lineage = ticket
 	result.pass_ms = pass_ms

@@ -26,7 +26,8 @@ extends SceneTree
 ##    from 30 to 90 minutes, so bursts begin after 90 steps and keep pace with the bloom's arrivals after 270), with clouds there at the end:
 ##    the bursts alone make about 73 once they do [derived: 2.9 bursts a step x 25 steps], so more than 30.
 ## C6 numbers: dishes 1 and 2; 2 is frozen; a pipette from 1 with no destination makes dish 3 (not 2 again: numbers are never reused);
-##    after 2 is thawed and the three run 40 steps, no id is in two dishes [derived: the new dish's ids carry its own number].
+##    after 2 is thawed and the three run 40 steps, no id is in two dishes [derived: the new dish's ids carry its own number]; the pipette's `left` is the
+##    source's count after it (what it held less what moved).
 ## C7 edits and rows: a drop queued on a dish that is then trashed does not reach the dish that takes its row next (its grid total is
 ##    its start's within 1e-5); a drop queued on a dish that is then frozen is in the blob (the blob's grid total is the total before
 ##    plus the drop within 1e-5) [derived: the drop adds 1,000 units to the total].
@@ -280,8 +281,10 @@ func c6_numbers() -> void:
 	var core: SimCore = h.core
 	h.step(40)
 	var blob: Variant = h.freeze(1)
+	var held := h.count(0)
 	var moved := h.pipette(0, Vector2.ZERO, 300.0)
 	var dst := h.last_pipette_row
+	TestUtil.show(moved > 0 and h.last_pipette_left == h.count(0) and moved + h.last_pipette_left == held, "C6 the pipette says how many bups the source has left: %d, the source holds %d, %d moved of %d" % [h.last_pipette_left, h.count(0), moved, held])
 	TestUtil.show(moved > 0 and dst >= 0 and core.spec_of(dst).number == 3, "C6 the pipette's new dish is number 3 with dish 2 frozen (moved %d, number %d)" % [moved, core.spec_of(dst).number if dst >= 0 else -1])
 	var thawed := h.thaw(blob)
 	h.step(40)

@@ -422,9 +422,9 @@ func thaw(blob: DishBlob) -> int:
 ## The pipette's retarget: the bups of dish `row` within `radius` of `centre` (dish-local) move, with their ids and every
 ## word but their place (shifted by -centre), to `dest`: a row, a DishSpec for a new dish, or null for a new dish like the source (its
 ## size, grid, limit and settings, fresh medium, `next_number`). A pass of its own: no step, no draw, no event; the stats after it
-## count the moved bups in the destination. Returns {new_row, moved, ids} ({} when the destination could not be made or the room for
+## count the moved bups in the destination. Returns {new_row, moved, left, ids} ({} when the destination could not be made or the room for
 ## the move would pass the memory budget: then nothing moved, a destination made for it is gone again, and `errors` says so; nothing
-## ran, so OVERFLOW_BUDGET is not set). `grid`: a new destination's grid made already (see `add_dish`).
+## ran, so OVERFLOW_BUDGET is not set). `left` is the bups the source has after it. `grid`: a new destination's grid made already (see `add_dish`).
 func pipette(row: int, centre: Vector2, radius: float, dest: Variant = null, grid: DishGrid = null) -> Dictionary:
 	var dst := -1
 	var made := false
@@ -467,7 +467,7 @@ func pipette(row: int, centre: Vector2, radius: float, dest: Variant = null, gri
 	_mark_stats_fresh()
 	version += 1
 	var moved := _ds(dst, GpuLayout.DS_MOVED_IN)
-	return {"new_row": dst, "moved": moved, "ids": _ids_from(_ds(dst, GpuLayout.DS_START) + before, moved)}
+	return {"new_row": dst, "moved": moved, "left": _ds(row, GpuLayout.DS_COUNT), "ids": _ids_from(_ds(dst, GpuLayout.DS_START) + before, moved)}
 
 
 ## The pipette's retarget pass as one list's dispatches.

@@ -492,6 +492,7 @@ func _pipette(dish: int, centre: Vector2, radius: float, dest: int, reply: SimRe
 	result.dish = dest
 	result.number = number
 	result.moved = ids.size()
+	result.left = source["bups"].size()
 	result.ids = ids
 	result.lineage = ticket
 	_answer(reply, result)
