@@ -26,8 +26,8 @@ func _run() -> void:
 			break
 		await process_frame
 	m.toolbar.set_paused(false)
-	m._set_paused(false)
-	m.sim_speed = 3000.0
+	m.game.set_paused(false)
+	m.game.speed = 3000.0
 	var second: Dish = m.game.add_dish(start)
 	var third_start := StartConditions.new()
 	third_start.bups = 100

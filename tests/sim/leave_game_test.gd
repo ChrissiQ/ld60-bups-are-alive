@@ -57,7 +57,7 @@ func _run() -> void:
 	for i in DISHES - 1:
 		main.game.add_dish(start)
 	main.toolbar.set_paused(false)
-	main.sim_speed = 10000.0
+	main.game.speed = 10000.0
 	for i in 20000:
 		await _frame()
 		if main.dish.population() >= BIG:

@@ -111,7 +111,7 @@ The screen asks questions of the simulation (`WorldClient.ask`: shares, tracked 
 
 ## Time and speed
 
-Every dish shares one world clock ([why](adr/0001-all-dishes-share-one-world-clock.md)). `Main._advance_world` sends `WorldClient.set_time(sim_speed, paused, real_dt)`, and the `Governor` (`scripts/sim/governor.gd`) turns it into steps. If the machine cannot keep up, the whole world slows together (`achieved_speed`).
+Every dish shares one world clock ([why](adr/0001-all-dishes-share-one-world-clock.md)). `Game.frame` sends `WorldClient.set_time(speed, paused, real_dt)`, and the `Governor` (`scripts/sim/governor.gd`) turns it into steps. If the machine cannot keep up, the whole world slows together (`achieved_speed`).
 
 ### Step length
 
@@ -313,10 +313,10 @@ A goal game stays single until its last experiment is complete (`Game.all_unlock
 
 - The waiting pipette is refused if its source dish has left the world by the time the grid is ready; it looks the dish up then, because `SimCore` gives a freed core row out again at once (`tests/sim/pipette_row_reuse_test.gd`).
 - A game left before the answer is taken removes the new dish as it goes (`Game.leave`, by `SimReply.new_dish`): no `Dish` has adopted it, so nothing else would.
-- `Main._finish_pipette` adopts the new `Dish` (`adopt`) and then asks Keep, Freeze or Trash about the old one (`_ask_about_old_dish`).
+- `Game.frame` takes the answer and adopts the new `Dish` (`adopt`); the screen then asks Keep, Freeze or Trash about the old one (`Game.pipette_answered`, `Game.answer_old_dish`).
 - The family tree stays in `LineageStore` under the same ids; the lineage worker gives the moved bups their new home (`retarget_ids`), which the reply's `lineage` ticket tells (`WorldClient.moved`).
 
-The watch list is one for all dishes (`WatchList`), the layer buttons are one choice for every dish, and each dish keeps the zoom and position the camera had when it was last looked at (`DishView.view_zoom`). With the timer on (`tool_options.pipette_timer_changed`), the game pauses every so many simulated hours until a pipette moves bups (`Toolbar.resume_locked`).
+The watch list is one for all dishes (`WatchList`), the layer buttons are one choice for every dish, and each dish keeps the zoom and position the camera had when it was last looked at (`DishView.view_zoom`). With the timer on (`tool_options.pipette_timer_changed`), the game pauses every so many simulated hours until a pipette moves bups (`Game.resume_locked`).
 
 ### Husks
 

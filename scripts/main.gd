@@ -64,23 +64,15 @@ var view: DishView = null  ## and its view: the only one shown, the others are p
 var _views := {}  ## Dish -> its DishView, for every running dish
 var _view_before_extinct: Dish = null  ## the dish that was in the main view when the first dish in `_extinct_queue` was brought into view: the view goes back to it afterwards
 var _extinct_queue: Array[Dish] = []  ## dishes that have died out and are not yet deleted (the first is the one the screen has said so about)
-var _world_last := -1.0  ## the world's time at the last frame (-1: none yet)
-var holds: PlayHolds  ## what holds the game besides the player: the pipette's timer (&"pipette"), the question about the old dish (&"old_dish"), the tour (&"tour"), the last dish left empty (&"empty"), the end of the game (&"end"), and quietly the wait for the simulation's answer to a pipette, an unfreeze or a save (&"sim_reply"; a freeze holds nothing: its row in the freezer says it is under way)
-var _pipette_hours := 0.0  ## the pipette timer: the game pauses for the pipette every this many simulated hours (0: off)
-var _pipette_clock := 0.0  ## simulated seconds since the last pause for the pipette
 var _pipette_pulse: Tween
+var _was_paused := false  ## as the game last said (`_on_play_changed`)
 var _unfreeze_pulse: Tween
 var stage_input := StageInput.new()  ## the camera and the pointer on the stage
 var tool: Toolbar.Tool:  ## the selected tool (kept in step with the toolbar's selection: see _on_tool_selected)
 	get:
 		return stage_input.tool
-var sim_speed := 1.0  ## seconds of simulation per real second (the toolbar sets it)
-var achieved_speed := 1.0  ## what the simulation actually managed lately: lower than sim_speed when the frame budget cut a step short
-var paused := false
 var _entry_to_trash: FrozenDish = null  ## the frozen dish the trash question is about (null: it is about `_to_trash`)
 var _to_trash: Dish  ## the dish the trash question (from its card or the freezer) is about
-var _old_dish: Dish  ## the dish a pipette took bups from, while the question about it is up (null: no question)
-var _save_pending: SimReply = null  ## a save waiting for the simulation's dishes (the goal's: the quit save waits for them instead)
 var _banner_flash: Tween
 var _vitals_full_width := 0.0  ## the width the top bar's readout keeps in one row: its longest possible text with the playback speed at its end (see _measure_readouts)
 var _vitals_short_width := 0.0  ## and with the speed in the second row
@@ -105,24 +97,25 @@ var _banner_left := 0.0
 
 func _ready() -> void:
 	UserSettings.ensure_applied()
-	holds = PlayHolds.new(toolbar)
 	var free_mode := Session.mode == Session.Mode.FREE
 	game = Game.new(free_mode, Session.free_start if free_mode else StartConditions.new())
 	game.dish_added.connect(_on_dish_added)
 	game.dish_leaving.connect(_on_dish_leaving)
 	game.notice.connect(_on_notice)
-	game.freezer_changed.connect(_sync_reply_hold)
+	game.play_changed.connect(_on_play_changed)
+	game.pipette_wait.connect(_on_pipette_wait)
+	game.pipette_answered.connect(_on_pipette_answered)
 	game.place_taken.connect(set_main_dish)
 	game.left_empty_changed.connect(_on_left_empty_changed)
 	stage_input.host = self
-	stage_input.blocked = func() -> bool: return menu_open or holds.stills_world() or get_node("/root/DialogStyle").is_open()
+	stage_input.blocked = func() -> bool: return menu_open or game.holds.stills_world() or get_node("/root/DialogStyle").is_open()
 	stage_input.camera = camera
 	stage_input.stage = stage
 	stage_input.tool_options = tool_options
 	stage_input.banner = banner
 	stage_input.clicked.connect(_click)
 	lineage.game = game
-	readout.is_live = func() -> bool: return not paused and sim_speed >= Readout.LIVE_TEXT_FROM_SPEED
+	readout.is_live = func() -> bool: return not game.paused and game.speed >= Readout.LIVE_TEXT_FROM_SPEED
 	inspector.game = game
 	inspector.bind(self, lineage, readout)
 	inspector.follow_pressed.connect(stage_input.toggle_follow)
@@ -137,16 +130,14 @@ func _ready() -> void:
 	toolbar.zoom_in_requested.connect(stage_input.zoom_by.bind(StageInput.ZOOM_BUTTON_STEP))
 	toolbar.zoom_out_requested.connect(stage_input.zoom_by.bind(1.0 / StageInput.ZOOM_BUTTON_STEP))
 	tool_options.pick_mode_selected.connect(_on_pick_mode_selected)
-	tool_options.pipette_timer_changed.connect(_set_pipette_timer)
-	toolbar.speed_selected.connect(func(multiplier: float) -> void:
-		sim_speed = multiplier
-		achieved_speed = multiplier)
-	toolbar.pause_toggled.connect(_set_paused)
+	tool_options.pipette_timer_changed.connect(game.set_pipette_timer)
+	toolbar.speed_selected.connect(game.play_at)
+	toolbar.pause_selected.connect(game.set_paused.bind(true))
 	toolbar.resume_refused.connect(_on_resume_refused)
 	end_dialog.confirmed.connect(_start_again)
 	end_dialog.get_cancel_button().pressed.connect(_quit_to_menu)  # (only the button leaves: the window's cross and Escape do not, so the choice is always a deliberate one)
 	end_dialog.visibility_changed.connect(func() -> void:
-		if holds.has(&"end") and not end_dialog.visible:
+		if game.holds.has(&"end") and not end_dialog.visible:
 			end_dialog.popup_centered.call_deferred())
 	pause_menu.resume_requested.connect(_close_menu)
 	pause_menu.quit_requested.connect(_quit_to_menu)
@@ -194,7 +185,7 @@ func _ready() -> void:
 		if not data.is_empty():
 			SaveGame.delete(save_path)  # (a save that will not load is no save: the title screen stops offering it)
 		game.begin_new()
-		_show_beginning()
+		stage_input.fit_camera()
 	_on_tool_selected(toolbar.current_tool())  # the toolbar decides the starting tool
 	_on_pick_mode_selected(tool_options.pick_mode())  # and its tray the starting mode
 	_adapt_layout()
@@ -284,13 +275,6 @@ func _exit_tree() -> void:
 	Input.set_default_cursor_shape(Input.CURSOR_ARROW)
 
 
-## A new game's first dish is framed; the playground starts paused so you can set the scene.
-func _show_beginning() -> void:
-	stage_input.fit_camera()
-	if game.free_mode:
-		toolbar.set_paused(true)
-
-
 ## Puts the tray's sections in the order the player chose (Options' reset puts them back as the scene has them).
 func _apply_tray_order() -> void:
 	TraySection.apply_order(graph_section.get_parent())
@@ -361,17 +345,6 @@ static func _read_blobs(entries: Array, into: Array, game: StartConditions) -> b
 	return true
 
 
-## Once a frame: the world is told the speed, whether it stands still (the player's pause, the menu, a wait for the simulation's answer)
-## and the frame's real length (it owes speed x the frame, and caps it). Returns how far its clock moved since the last frame.
-func _advance_world(real_dt: float) -> float:
-	var w := WorldClient.shared()
-	w.set_time(sim_speed, paused or menu_open or holds.stills_world(), real_dt)
-	var now := w.latest().sim_time
-	var moved := 0.0 if _world_last < 0.0 else maxf(now - _world_last, 0.0)
-	_world_last = now
-	return moved
-
-
 ## What is locked or hidden follows the experiments done: the tools, and the freezer's section and the dish card's freeze and trash buttons.
 func _sync_unlocks() -> void:
 	var locked := not game.tools_unlocked()
@@ -380,14 +353,6 @@ func _sync_unlocks() -> void:
 	toolbar.set_tool_locked(Toolbar.Tool.PIPETTE, not game.all_unlocked(), Strings.t("toolbar.pipette_locked_reason"))
 	freezer_section.visible = game.all_unlocked()
 	card_actions.visible = game.all_unlocked()
-
-
-## A red ring around the window while paused, so it's never unclear why nothing is moving.
-func _set_paused(is_paused: bool) -> void:
-	paused = is_paused
-	pause_ring.visible = is_paused
-	if not is_paused and not _extinct_queue.is_empty():
-		_retire_extinct.call_deferred()  # (play was resumed: the dish that died out goes)
 
 
 ## A goal game is saved whole: every running dish and every frozen one (free mode is not saved). It is saved when a running dish has a bup alive or the
@@ -403,8 +368,8 @@ func save_game(now := true) -> void:
 	if now:
 		_write_save(reply.wait())
 	else:
-		_save_pending = reply
-		_sync_reply_hold()
+		game.saving = reply
+		game.sync_waiting()
 
 
 ## Writes the save from the running dishes' blobs (`save_all`). The frozen dishes' blobs are the replies of their freezes, which the simulation answers in order
@@ -473,30 +438,16 @@ func _notification(what: int) -> void:
 
 func _process(delta: float) -> void:
 	var began := Time.get_ticks_usec()
-	holds.enforce()  # (the game waits while the tour is up, even on a step that asks the player to act)
 	if not menu_open and not tutorial.active:
 		stage_input.pan_with_keys(delta)
-	_finish_pipette()
-	game.take_answers()
-	if _save_pending != null and _save_pending.is_done():
-		_write_save(_save_pending.value())
-		_save_pending = null
-	_sync_reply_hold()
+	if game.saving != null and game.saving.is_done():
+		_write_save(game.saving.value())
+		game.saving = null
 	_settle_last_dish()
-	game.record_parked_history()
-	# The playback speed is how many seconds of simulation pass per real second: the simulation is told the frame's real length.
-	var done := _advance_world(delta)
+	var done := game.frame(delta, menu_open)
 	view.take_picture()  # (before the camera follows a bup: it follows the place this frame draws)
-	if not paused and not menu_open:
-		var snap := WorldClient.shared().latest()
-		if snap.seq > 0 and not holds.stills_world():
-			achieved_speed = snap.achieved_speed
-		if _pipette_hours > 0.0 and not holds.has(&"pipette"):
-			_pipette_clock += done
-			if _pipette_clock >= _pipette_hours * 3600.0:
-				_begin_pipette_wait()
-		if not game.free_mode:
-			game.tracker.update(dish, done)
+	if not game.paused and not menu_open and not game.free_mode:
+		game.tracker.update(dish, done)
 	_show_memory_warning()
 	_banner_left = maxf(0.0, _banner_left - delta)
 	if _banner_left == 0.0:
@@ -569,9 +520,6 @@ func _on_tool_selected(new_tool: Toolbar.Tool) -> void:
 ## What only this screen knows, for the log.
 func debug_state() -> Dictionary:
 	return game.debug_state().merged({
-		"sim_speed": sim_speed,
-		"achieved_speed": achieved_speed,
-		"paused": paused,
 		"menu_open": menu_open,
 		"tutorial_step": tutorial.index if tutorial.active else -1,
 		"tool": Toolbar.Tool.keys()[tool],
@@ -591,15 +539,14 @@ func debug_state() -> Dictionary:
 		},
 		"tray_open": {"dish": inspector.dish_card.open, "graph": graph_section.open, "dish_details": dish_details.open, "all_details": all_details.open},
 		"dish_strip": {"visible": dish_strip.visible, "tabs_made": dish_strip.tabs_made()},
-		"waiting_for_sim": holds.stills_world(),
 	})
 
 
 ## Only input the GUI didn't consume arrives here, so clicks on the toolbar never reach the dish.
 func _unhandled_input(event: InputEvent) -> void:
-	if _old_dish != null:
+	if game.old_dish != null:
 		return  # (a question about the old dish is up: nothing else is done until it is answered)
-	if holds.stills_world():
+	if game.holds.stills_world():
 		return  # (the simulation has not answered yet: a frame or a few)
 	if menu_open:  # only Escape reaches the game while the menu is up, and it closes the menu
 		if UiInput.is_escape_press(event) and not pause_menu.close_panel():
@@ -686,39 +633,41 @@ func _close_menu() -> void:
 	_sync_hud_input()
 
 
-## The top bar, the tools and the tray take input unless the menu is up or the game waits for the simulation's answer.
-func _sync_hud_input() -> void:
-	hud_layer.process_mode = Node.PROCESS_MODE_DISABLED if menu_open or holds.stills_world() else Node.PROCESS_MODE_INHERIT
-
-
-## The quiet hold (PlayHolds.hold_quietly) is on while an answer is awaited: a pipette's, an unfrozen dish not shown yet, a save. A freeze's is not
-## waited for: the dish has left the running dishes and its row in the freezer says it is freezing.
-func _sync_reply_hold() -> void:
-	var waiting := not game.pipetting.is_empty() or not game.thawing.is_empty() or _save_pending != null
-	if waiting:
-		holds.hold_quietly(&"sim_reply")
-	else:
-		holds.release(&"sim_reply")
+## The game was paused or resumed, plays at another speed, or began or stopped waiting for the simulation. A red ring around the window while it is
+## paused, so it's never unclear why nothing is moving (not at its end: the dialog says what happened).
+func _on_play_changed() -> void:
+	toolbar.show_play(game.paused, game.speed, game.resume_locked)
+	if _was_paused and not game.paused and not _extinct_queue.is_empty():
+		_retire_extinct.call_deferred()  # (play was resumed: the dish that died out goes)
+	_was_paused = game.paused
+	pause_ring.visible = game.paused and not game.holds.has(&"end")
 	_sync_hud_input()
 
 
-## The pipette timer was switched or set (hours; 0 is off). Switching it off ends a wait for the pipette (play stays paused).
-func _set_pipette_timer(hours: float) -> void:
-	_pipette_hours = hours
-	_pipette_clock = 0.0
-	if hours <= 0.0:
-		_end_pipette_wait(false)
-
-
-## The timer has run out: the game pauses, and only using the pipette resumes it. Tools can still be changed; the pipette's button pulses.
-func _begin_pipette_wait() -> void:
-	_pipette_clock = 0.0
-	holds.hold(&"pipette")
+## The game waits for the pipette (its button pulses; tools can still be changed), or no longer does.
+func _on_pipette_wait(on: bool) -> void:
+	if _pipette_pulse != null:
+		_pipette_pulse.kill()
 	var button := toolbar.button_for(Toolbar.Tool.PIPETTE)
-	if UserSettings.reduce_motion:
-		button.modulate.a = PIPETTE_STILL_ALPHA
-		return
-	_pipette_pulse = _pulse(button, ^"modulate:a")
+	button.modulate.a = PIPETTE_STILL_ALPHA if on and UserSettings.reduce_motion else 1.0
+	if on and not UserSettings.reduce_motion:
+		_pipette_pulse = _pulse(button, ^"modulate:a")
+
+
+## The pipette's new dish runs: the view follows the bups there, unless the player chose another dish while the answer was awaited, and the player is asked
+## about the old one. Nothing else can be done until they have answered.
+func _on_pipette_answered(source: Dish, receiver: Dish, moved: int) -> void:
+	if dish == source:
+		set_main_dish(receiver)
+	toolbar.select_tool(Toolbar.Tool.SELECT)  # (the pipette is done: the next click inspects)
+	old_dish_dialog.title = Strings.t("hud.old_title", [game.label(source)])
+	old_dish_dialog.dialog_text = Strings.t("hud.old_text", [UiText.thousands(moved), game.label(receiver), UiText.thousands(source.population())])
+	old_dish_dialog.popup_centered()
+
+
+## The top bar, the tools and the tray take input unless the menu is up or the game waits for the simulation's answer.
+func _sync_hud_input() -> void:
+	hud_layer.process_mode = Node.PROCESS_MODE_DISABLED if menu_open or game.holds.stills_world() else Node.PROCESS_MODE_INHERIT
 
 
 ## Fades the opacity at `property` of `target` down and back until the tween is killed: how the screen shows the button it waits for.
@@ -729,69 +678,15 @@ func _pulse(target: Object, property: NodePath) -> Tween:
 	return tween
 
 
-func _end_pipette_wait(resume: bool) -> void:
-	if not holds.has(&"pipette"):
-		return
-	holds.release(&"pipette", PlayHolds.Then.RESUME if resume else PlayHolds.Then.STAY)
-	if _pipette_pulse != null:
-		_pipette_pulse.kill()
-	toolbar.button_for(Toolbar.Tool.PIPETTE).modulate.a = 1.0
-
-
-## The pipette: every bup in the circle about `at` (a point of the dish) moves to a new dish (a droplet in the middle of a fresh dish like this one, as the player started it), and the old dish
-## goes on without them. The simulation moves them (a retarget: the same bups, alive, with their ids) and answers a frame or a few later (`_finish_pipette`):
-## then the new dish takes its place in the strip and the main view moves to it; a circle with nothing in it, or no room, makes none. The world stands
-## still meanwhile, so the circle takes the bups that were in it.
-func pipette(at: Vector2, circle_radius: float) -> void:
-	if game.at_dish_limit():
-		return
-	if not game.pipetting.is_empty():
-		return
-	var reply := dish.pipette(at, circle_radius)
-	if reply != null:
-		game.pipetting = {"reply": reply, "source": dish}
-		game.next_number += 1  # (the simulation gives the new dish a number past every dish's so far: one added before it answers must not take that one)
-		_sync_reply_hold()
-
-
-## The pipette's answer has come: the new dish takes its place in the strip and the main view moves to it, and the player is asked about
-## the old one; a circle with no bups makes no dish. A refusal while the dish is still there means the graphics memory had no room
-## for the new dish (the pipette is then undone in the simulation).
-func _finish_pipette() -> void:
-	if game.pipetting.is_empty() or not (game.pipetting["reply"] as SimReply).is_done():
-		return
-	var source: Dish = game.pipetting["source"]
-	var reply: SimReply = game.pipetting["reply"]
-	var got: PipetteResult = reply.value()
-	game.pipetting = {}
-	_sync_reply_hold()
-	if got == null:
-		if game.dishes.has(source) and reply.error() != "":  # (the stub backend, CpuSimBackend, answers with nothing and no error: nothing ran)
-			_show_banner(Strings.t("banner.memory_budget"), BANNER_SECONDS, true)
-		return
-	if got.moved == 0 or not game.dishes.has(source):
-		WorldClient.shared().remove_dish(got.dish)
-		_show_banner(Strings.t("hud.banner_pipette_empty"), BANNER_BRIEF_SECONDS)
-		return
-	game.next_number = maxi(game.next_number, got.number + 1)
-	WorldClient.shared().moved(got.ids, got.number, got.lineage)  # (their homes in the family tree follow when it gets to the retarget)
-	var receiver := Dish.new()
-	receiver.adopt(got.dish, got.number, source)
-	game.register(receiver)
-	for id: int in got.ids:  # (the same bup in its new dish: a watched one stays on the watch list, now as one of that dish's)
-		if source.is_watched(id):
-			source.unwatch_bup(id)
-			receiver.watch_bup(id)
-	if dish == source:  # (the view follows the bups to their new dish, unless the player chose another dish while the answer was awaited)
-		set_main_dish(receiver)
-	toolbar.select_tool(Toolbar.Tool.SELECT)  # (the pipette is done: the next click inspects)
-	_ask_about_old_dish(source, got.moved, receiver)  # (play, which the pipette's timer was holding, goes on once that is answered)
-
-
 ## Puts a dish in the freezer, with the picture the strip has of it.
 func freeze_dish(d: Dish) -> void:
+	game.freeze(d, _picture_of(d))
+
+
+## The strip's picture of a dish, to keep (null: it has none).
+func _picture_of(d: Dish) -> Texture2D:
 	var picture := dish_strip.picture_of(d)
-	game.freeze(d, ImageTexture.create_from_image(picture) if picture != null else null)
+	return ImageTexture.create_from_image(picture) if picture != null else null
 
 
 ## Asks before a frozen dish is trashed.
@@ -813,16 +708,6 @@ func _ask_to_trash() -> void:
 	trash_dialog.popup_centered()
 
 
-## After a pipette: the dish the bups came from is what the player decides about, and nothing else can be done until they have. The game holds meanwhile.
-func _ask_about_old_dish(source: Dish, moved: int, receiver: Dish) -> void:
-	_old_dish = source
-	holds.hold(&"old_dish")
-	var number: int = game.label(source)
-	old_dish_dialog.title = Strings.t("hud.old_title", [number])
-	old_dish_dialog.dialog_text = Strings.t("hud.old_text", [UiText.thousands(moved), game.label(receiver), UiText.thousands(source.population())])
-	old_dish_dialog.popup_centered()
-
-
 func _setup_old_dish_dialog() -> void:
 	old_dish_dialog.ok_button_text = Strings.t("hud.old_freeze")  # (the main answer: freezing is safe and spares the computer)
 	old_dish_dialog.add_button(Strings.t("hud.old_keep"), false, "keep")
@@ -831,24 +716,16 @@ func _setup_old_dish_dialog() -> void:
 	old_dish_dialog.confirmed.connect(_answer_old_dish.bind("freeze"))
 	old_dish_dialog.custom_action.connect(func(action: StringName) -> void: _answer_old_dish(String(action)))
 	old_dish_dialog.visibility_changed.connect(func() -> void:  # (only a button answers: nothing else closes it, as with the end of the game)
-		if _old_dish != null and not old_dish_dialog.visible:
+		if game.old_dish != null and not old_dish_dialog.visible:
 			(func() -> void:  # (OK hides the dialog before `confirmed` answers it: look again once the answer has been given)
-				if _old_dish != null and not old_dish_dialog.visible:
+				if game.old_dish != null and not old_dish_dialog.visible:
 					old_dish_dialog.popup_centered()).call_deferred())
 
 
 func _answer_old_dish(choice: String) -> void:
-	var source := _old_dish
-	_old_dish = null
+	var picture := _picture_of(game.old_dish)
+	game.answer_old_dish({"freeze": Game.OldDish.FREEZE, "trash": Game.OldDish.TRASH}.get(choice, Game.OldDish.KEEP), picture)
 	old_dish_dialog.hide()
-	if game.dishes.has(source):
-		match choice:
-			"freeze":
-				freeze_dish(source)
-			"trash":
-				game.trash(source)
-	holds.release(&"old_dish")  # (the question held the game; answering gives it back as it was, unless the pipette's timer still holds it ...)
-	_end_pipette_wait(true)  # (... the pause the pipette's timer held is what using the pipette ends)
 
 
 ## The rect of something in the tray, scrolled into view first (the tray scrolls when its sections are taller than the window).
@@ -948,7 +825,7 @@ func _click(world: Vector2) -> void:
 				dish.erase_nutrient(at, tool_options.brush_radius())
 		Toolbar.Tool.PIPETTE:
 			if view.contains(world):
-				pipette(at, tool_options.pipette_radius())
+				game.pipette(dish, at, tool_options.pipette_radius())
 
 
 ## The memory warning (PoolLimits.warning_state) as the banner while it holds, kept up a moment at a time; it never replaces a banner
@@ -987,7 +864,7 @@ func _show_banner(text: String, seconds: float, note := false) -> void:
 
 func _on_goal_completed(goal: Goal) -> void:
 	game.apply_costs()
-	toolbar.set_paused(true)  # so the colony isn't left running while the player reads and sets up what comes next
+	game.set_paused(true)  # so the colony isn't left running while the player reads and sets up what comes next
 	_sync_unlocks()
 	_show_banner(Strings.t("hud.banner_complete", [goal.title]), BANNER_SECONDS)
 	save_game(false)
@@ -996,7 +873,7 @@ func _on_goal_completed(goal: Goal) -> void:
 ## A dish has no bups left. The game pauses on that dish and says so; resuming goes on without it (the dish before it, or the next when it was the first, comes
 ## into view and the extinct one is deleted). When it was the last running dish, `_settle_last_dish` says whether the game is over.
 func _on_dish_extinct(d: Dish) -> void:
-	if holds.has(&"end") or not game.dishes.has(d) or _extinct_queue.has(d):
+	if game.holds.has(&"end") or not game.dishes.has(d) or _extinct_queue.has(d):
 		return
 	_extinct_queue.append(d)
 	if _extinct_queue.size() == 1:
@@ -1009,7 +886,7 @@ func _announce_extinct() -> void:
 		if _view_before_extinct == null:
 			_view_before_extinct = dish
 		set_main_dish(d)
-	toolbar.set_paused(true)
+	game.set_paused(true)
 	if game.dishes.size() == 1:
 		_settle_last_dish()
 		if game.left_empty == d:
@@ -1023,7 +900,7 @@ func _announce_extinct() -> void:
 ## or a pipette is under way (either can bring bups), and while one of several dishes that died out is still to be retired (`_retire_extinct`). Called once
 ## a frame, so whatever emptied the last dish or the freezer is seen, and by `_announce_extinct`, whose banner follows the outcome.
 func _settle_last_dish() -> void:
-	if holds.has(&"end") or not game.thawing.is_empty() or not game.pipetting.is_empty():
+	if game.holds.has(&"end") or not game.thawing.is_empty() or not game.pipetting.is_empty():
 		return
 	if game.dishes.size() > 1 and not _extinct_queue.is_empty():
 		return
@@ -1052,10 +929,10 @@ func _leave_empty(d: Dish) -> void:
 func _on_left_empty_changed() -> void:
 	_stop_unfreeze_pulse()
 	if game.left_empty == null:
-		holds.release(&"empty", PlayHolds.Then.STAY)
+		game.holds.release(&"empty", PlayHolds.Then.STAY)
 		toolbar.set_speeds_locked("")
 		return
-	holds.hold(&"empty")
+	game.holds.hold(&"empty")
 	toolbar.set_speeds_locked(Strings.t("toolbar.speed_locked_reason"))
 	_show_section(freezer_section)
 	if not UserSettings.reduce_motion:
@@ -1095,7 +972,7 @@ func _game_over() -> void:
 	_extinct_queue.clear()
 	_view_before_extinct = null
 	game.set_left_empty(null)
-	holds.hold(&"end")
+	game.holds.hold(&"end")
 	pause_ring.visible = false  # (the game is over, not paused: the dialog says what happened)
 	end_dialog.dialog_text = Strings.t("hud.end_text") + "\n" + Strings.t("hud.end_survived", [SimClock.format(dish.time - game.began)])
 	end_dialog.popup_centered()
@@ -1103,7 +980,7 @@ func _game_over() -> void:
 
 ## Play was resumed after a dish went extinct: it is deleted as though it had never been, and the view goes to its neighbour.
 func _retire_extinct() -> void:
-	if _extinct_queue.is_empty() or holds.has(&"end") or game.dishes.size() < 2:  # (the last running dish is `_settle_last_dish`'s)
+	if _extinct_queue.is_empty() or game.holds.has(&"end") or game.dishes.size() < 2:  # (the last running dish is `_settle_last_dish`'s)
 		return
 	var d: Dish = _extinct_queue.pop_front()
 	if d == dish and _view_before_extinct != null and game.dishes.has(_view_before_extinct) and _view_before_extinct != d and not _extinct_queue.has(_view_before_extinct):
@@ -1119,17 +996,14 @@ func _retire_extinct() -> void:
 ## The last dish died out and the player chose to begin again: the same beginning as the game screen's own, a new game, so the dish (the
 ## only one left) leaves the world first and the numbers (the world's and those shown) start again from 1 with it.
 func _start_again() -> void:
-	holds.release(&"end", PlayHolds.Then.STAY)
+	game.holds.release(&"end", PlayHolds.Then.STAY)
 	lineage.reset()
-	_end_pipette_wait(false)
-	_pipette_clock = 0.0
 	view.selected.bup = -1
 	game.begin_again()
 	dish_strip.remove(dish)
 	dish_strip.add(dish, 1)
 	dish_strip.light(dish)
-	_show_beginning()
-	toolbar.set_paused(game.free_mode)
+	stage_input.fit_camera()
 
 
 ## The rate box sits just under the readout. The feed is always there; the bloom comes with plankton. Both follow the dish.
@@ -1149,7 +1023,7 @@ func _update_hud() -> void:
 	_fit_top_bar()
 	if dish.population() == 0:
 		return
-	var about := "hud %s" % sim_speed
+	var about := "hud %s" % game.speed
 	if not readout.due(vitals, about) and not (top_bar_more_row.visible and readout.due(speed_readout, about)):
 		return  # (nothing below is worth working out: the text would not be shown yet; the speed in the second row keeps its own time)
 	if top_bar_more_row.visible:
@@ -1190,7 +1064,7 @@ func _replay_tour() -> void:
 ## that what only shows while it is in use (the info panel, the watch list, the lineage) is there to be explained.
 func _start_tutorial() -> void:
 	_tutorial_watched_before = dish.watched.duplicate()
-	holds.hold(&"tour", false)
+	game.holds.hold(&"tour", false)
 	var steps: Array[Dictionary] = []
 	steps.append(_tour("welcome"))
 	if not game.free_mode:
@@ -1275,7 +1149,7 @@ func _on_tutorial_closed(_completed: bool) -> void:
 		view.pointed_bup = -1
 		_clear_selection()
 		stage_input.fit_camera()
-	holds.release(&"tour")
+	game.holds.release(&"tour")
 
 
 ## A narrow window gives the side column less width; the graph, in the column, is as tall as the window allows.
@@ -1410,10 +1284,10 @@ func _dish_lines() -> String:
 
 ## The playback speed, and the speed actually achieved when the simulation can't keep up with it.
 func _playback_text() -> String:
-	var slow := sim_speed > 1.0 and achieved_speed < 0.85 * sim_speed  # (while paused the speed it reached stays what it was: nothing updates it)
+	var slow := game.speed > 1.0 and game.achieved_speed < 0.85 * game.speed  # (while paused the speed it reached stays what it was: nothing updates it)
 	if slow:
-		return Strings.t("hud.playback_slow", [int(sim_speed), int(achieved_speed)])
-	return Strings.t("hud.playback_speed", [int(sim_speed)])
+		return Strings.t("hud.playback_slow", [int(game.speed), int(game.achieved_speed)])
+	return Strings.t("hud.playback_speed", [int(game.speed)])
 
 
 ## The goal card: which experiment, its title and text, a bar of how near it is to being met, and the progress line.

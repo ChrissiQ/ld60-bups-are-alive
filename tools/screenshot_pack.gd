@@ -124,7 +124,7 @@ func _game_views(out: String) -> void:
 		if m.is_node_ready() and m.dish != null and i > 5:
 			break
 	m.toolbar.set_paused(false)
-	m.sim_speed = 100.0
+	m.game.speed = 100.0
 	var placed := 0
 	for a in 6:
 		var at: Vector2 = m.view.global_position + Vector2.from_angle(a * TAU / 6.0 + 0.3) * 330.0
@@ -163,7 +163,7 @@ func _busy(out: String, count: int, frozen: int) -> void:
 		if m.is_node_ready() and m.dish != null and i > 5:
 			break
 	m.toolbar.set_paused(false)
-	m.sim_speed = 100.0
+	m.game.speed = 100.0
 	var t0 := Time.get_ticks_msec()
 	while m.game.dishes.size() < count + frozen:
 		if m.game.add_dish(start) == null:
@@ -175,7 +175,7 @@ func _busy(out: String, count: int, frozen: int) -> void:
 	await _frames(300)
 	for i in frozen:
 		m.freeze_dish(m.game.dishes[m.game.dishes.size() - 1 - i * 3])
-	while m.holds.stills_world() and Time.get_ticks_msec() - t0 < WAIT_MSEC:
+	while m.game.holds.stills_world() and Time.get_ticks_msec() - t0 < WAIT_MSEC:
 		await process_frame
 	await _frames(300)
 	print("PACK busy: running %d, in the snapshot %d, frozen %d" % [m.game.dishes.size(), WorldClient.shared().latest().dishes.size(), m.game.frozen.size()])
@@ -189,7 +189,7 @@ func _busy(out: String, count: int, frozen: int) -> void:
 	m.set_main_dish(m.game.dishes[0])
 	m.view.selected.bup = ids[0] if not ids.is_empty() else -1
 	await _frames(180)
-	print("PACK busy: picked bup %d, achieved x%.0f" % [m.view.selected.bup, m.achieved_speed])
+	print("PACK busy: picked bup %d, achieved x%.0f" % [m.view.selected.bup, m.game.achieved_speed])
 	for pct: int in SCALES:
 		UserSettings.native_override = 1.0
 		UserSettings.ui_scale = pct / 100.0
@@ -218,7 +218,7 @@ func _fix_views(out: String) -> void:
 		if m.is_node_ready() and m.dish != null and i > 5:
 			break
 	m.toolbar.set_paused(false)
-	m.sim_speed = 1000.0
+	m.game.speed = 1000.0
 	await _frames(900)
 	m.toolbar.set_paused(true)
 	await _frames(30)

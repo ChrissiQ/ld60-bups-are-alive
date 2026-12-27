@@ -65,9 +65,9 @@ func _run() -> void:
 	UserSettings.ui_scale = 2.5
 	UserSettings._applied = false
 	UserSettings.apply()
-	m.sim_speed = 10000.0
-	m.achieved_speed = 1.0
-	m.paused = true
+	m.game.speed = 10000.0
+	m.game.achieved_speed = 1.0
+	m.game.paused = true
 	for i in 40:
 		await process_frame
 	TestUtil.check(m.top_bar_more_row.visible and m.speed_readout.size.x >= m.speed_readout.get_content_width() - 1.0, "after going from 100%% to 250%% the speed is shown whole (%.0f of %.0f)" % [m.speed_readout.size.x, m.speed_readout.get_content_width()])
@@ -115,13 +115,13 @@ func _speed_sweep() -> void:
 		var cut := []
 		for step: Array in [[1.0, 1.0, false, false], [100.0, 100.0, false, false], [1000.0, 1000.0, false, false], [10000.0, 10000.0, false, false],
 				[10000.0, 8499.0, false, false], [10000.0, 8499.0, true, false], [10000.0, 8499.0, true, true], [1.0, 1.0, false, false]]:
-			m.sim_speed = step[0]
-			m.achieved_speed = step[1]
-			m.paused = step[2]
+			m.game.speed = step[0]
+			m.game.achieved_speed = step[1]
+			m.game.paused = step[2]
 			if step[3]:
-				m.holds.hold(&"pipette")
-			elif m.holds.has(&"pipette"):
-				m.holds.release(&"pipette", PlayHolds.Then.STAY)
+				m.game.holds.hold(&"pipette")
+			elif m.game.holds.has(&"pipette"):
+				m.game.holds.release(&"pipette", PlayHolds.Then.STAY)
 			m.readout.forget(m.vitals)
 			m.readout.forget(m.speed_readout)
 			for i in 4:

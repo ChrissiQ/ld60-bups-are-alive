@@ -65,8 +65,8 @@ func _run() -> void:
 			break
 		await process_frame
 	m.toolbar.set_paused(false)
-	m._set_paused(false)
-	m.sim_speed = 10000.0
+	m.game.set_paused(false)
+	m.game.speed = 10000.0
 	_fill(m.dish, m, bups)
 	for i in 3600:
 		await process_frame
@@ -75,10 +75,10 @@ func _run() -> void:
 	var t0 := Time.get_ticks_msec()
 	while Time.get_ticks_msec() - t0 < SETTLE_MSEC:
 		await process_frame
-		if m.paused:  # (the screen may pause on its own as the dish is put in again: a goal reached, the emptied row's notice)
+		if m.game.paused:  # (the screen may pause on its own as the dish is put in again: a goal reached, the emptied row's notice)
 			m.toolbar.set_paused(false)
-			m._set_paused(false)
-			m.sim_speed = 10000.0
+			m.game.set_paused(false)
+			m.game.speed = 10000.0
 	var d: Dish = m.dish
 	var v: ViewRenderer = m.view.drawing.view
 	if v == null:

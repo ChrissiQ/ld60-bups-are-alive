@@ -118,8 +118,8 @@ func _run() -> void:
 			break
 		await process_frame
 	m.toolbar.set_paused(false)
-	m._set_paused(false)
-	m.sim_speed = 10000.0
+	m.game.set_paused(false)
+	m.game.speed = 10000.0
 	var main_dish: Dish = m.dish
 	if not grow:
 		_fill(main_dish, m, bups)
@@ -151,15 +151,15 @@ func _run() -> void:
 	var t0 := Time.get_ticks_msec()
 	while Time.get_ticks_msec() - t0 < settle * 1000.0:
 		await process_frame
-		if m.paused:
+		if m.game.paused:
 			m.toolbar.set_paused(false)
-			m._set_paused(false)
-			m.sim_speed = 10000.0
-	m.sim_speed = asked
+			m.game.set_paused(false)
+			m.game.speed = 10000.0
+	m.game.speed = asked
 	if still:
 		m.view_of(main_dish).drawing.share_override = 1.0
 	if hold:
-		m._set_paused(true)
+		m.game.set_paused(true)
 		for i in 60:
 			await process_frame
 	var stamp := EndStamp.new()
@@ -336,14 +336,14 @@ func _pipette_run(m: Node, w: WorldClient, first: Dish, seconds: float, dump: St
 		for i in 30:
 			await process_frame
 		var before: int = m.game.dishes.size()
-		m.pipette(Vector2.ZERO, circle)
+		m.game.pipette(m.dish, Vector2.ZERO, circle)
 		var waited := 0
 		while m.game.dishes.size() == before and waited < 1800:
 			await process_frame
 			waited += 1
 		for i in 10:
 			await process_frame
-		if m._old_dish != null:
+		if m.game.old_dish != null:
 			m._answer_old_dish("keep")
 		if m.game.dishes.size() == before:
 			print("STUTTER pipette made no dish at count %d" % count)
@@ -352,9 +352,9 @@ func _pipette_run(m: Node, w: WorldClient, first: Dish, seconds: float, dump: St
 		print("STUTTER count %d: pipette moved into dish %d; it starts with %d bups" % [count, made.number, made.population()])
 		await _grow(m, made, growmax)
 		m.set_main_dish(first)
-		m.sim_speed = 10000.0
-		if m.paused:
-			m._set_paused(false)
+		m.game.speed = 10000.0
+		if m.game.paused:
+			m.game.set_paused(false)
 		for i in 120:
 			await process_frame
 		if counts.has(count):
@@ -369,35 +369,35 @@ func _pipette_run(m: Node, w: WorldClient, first: Dish, seconds: float, dump: St
 func _pause_scenarios(m: Node, w: WorldClient, seconds: float, dump: String, bups: int, circle: float) -> void:
 	var source: Dish = m.game.dishes[-1]
 	m.set_main_dish(source)
-	m.sim_speed = 10000.0
-	if m.paused:
+	m.game.speed = 10000.0
+	if m.game.paused:
 		m.toolbar.set_paused(false)
-		m._set_paused(false)
+		m.game.set_paused(false)
 	for i in 180:
 		await process_frame
 	m.toolbar.set_paused(true)  # (paused before the pipette: the pipette's question holds the game and gives it back paused, one continuous pause)
-	m._set_paused(true)
+	m.game.set_paused(true)
 	for i in 60:
 		await process_frame
 	var before: int = m.game.dishes.size()
-	m.pipette(Vector2.ZERO, circle)
+	m.game.pipette(m.dish, Vector2.ZERO, circle)
 	var waited := 0
 	while m.game.dishes.size() == before and waited < 1800:
 		await process_frame
 		waited += 1
 	for i in 10:
 		await process_frame
-	if m._old_dish != null:
+	if m.game.old_dish != null:
 		m._answer_old_dish("keep")
-	print("STUTTER pipette into dish %d kept: dishes %d, paused %s, holds still the world %s, menu %s, pops %s" % [m.game.dishes[-1].number, m.game.dishes.size(), m.paused, m.holds.stills_world(), m.menu_open, str(m.game.dishes.map(func(d: Dish) -> int: return d.population()))])
+	print("STUTTER pipette into dish %d kept: dishes %d, paused %s, holds still the world %s, menu %s, pops %s" % [m.game.dishes[-1].number, m.game.dishes.size(), m.game.paused, m.game.holds.stills_world(), m.menu_open, str(m.game.dishes.map(func(d: Dish) -> int: return d.population()))])
 	await _phase(m, w, seconds, dump, bups, "pipette")
 	m.toolbar.set_paused(false)
-	m._set_paused(false)
+	m.game.set_paused(false)
 	for i in 240:
 		await process_frame
 	m.toolbar.set_paused(true)
-	m._set_paused(true)
-	print("STUTTER ordinary pause: paused %s, holds still the world %s" % [m.paused, m.holds.stills_world()])
+	m.game.set_paused(true)
+	print("STUTTER ordinary pause: paused %s, holds still the world %s" % [m.game.paused, m.game.holds.stills_world()])
 	await _phase(m, w, seconds, dump, bups, "ordinary")
 
 
@@ -448,10 +448,10 @@ func _grow(m: Node, d: Dish, limit: float) -> void:
 	var t0 := Time.get_ticks_msec()
 	while Time.get_ticks_msec() - t0 < limit * 1000.0:
 		await process_frame
-		if m.paused and m._old_dish == null:
+		if m.game.paused and m.game.old_dish == null:
 			m.toolbar.set_paused(false)
-			m._set_paused(false)
-		m.sim_speed = 10000.0
+			m.game.set_paused(false)
+		m.game.speed = 10000.0
 		if d.population() >= int(d.bup_limit * 0.97):
 			break
 	print("STUTTER dish %d grown to %d of %d in %.0f s" % [d.number, d.population(), d.bup_limit, (Time.get_ticks_msec() - t0) / 1000.0])

@@ -50,8 +50,8 @@ func _run() -> void:
 	main.camera.zoom = Vector2.ONE * 2.0
 	main.stage_input.toggle_follow()
 	main.toolbar.set_paused(false)  # (presses the last play speed's button, x1: the speed is set after it)
-	main._set_paused(false)
-	main.sim_speed = 10000.0
+	main.game.set_paused(false)
+	main.game.speed = 10000.0
 	for f in 60:
 		await process_frame
 	var errors: Array = []

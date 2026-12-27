@@ -205,7 +205,7 @@ func _initialize() -> void:
 	m.toolbar.select_tool(Toolbar.Tool.PAN)
 	TestUtil.check(m.toolbar.current_tool() == Toolbar.Tool.PAN and m.tool == Toolbar.Tool.PAN, "current_tool() follows the selection")
 	m.toolbar.select_tool(Toolbar.Tool.SELECT)
-	TestUtil.check(m.paused and m.pause_ring.visible and m.toolbar.pause_button.button_pressed, "free mode starts paused with the ring")
+	TestUtil.check(m.game.paused and m.pause_ring.visible and m.toolbar.pause_button.button_pressed, "free mode starts paused with the ring")
 	await process_frame
 	TestUtil.check(m.pause_ring.visible and m.pause_ring.mouse_filter == Control.MOUSE_FILTER_IGNORE, "a ring shows while paused and does not swallow clicks")
 	TestUtil.check(_top_text(m).contains("x1") and not _top_text(m).contains("paused"), "while paused the top bar keeps the speed and has no word for the pause ('%s')" % _top_text(m))
@@ -215,7 +215,7 @@ func _initialize() -> void:
 	TestUtil.check(m.dish.time == t0, "paused: the sim doesn't advance")
 	TestUtil.check(m.view.flash == 0.0, "paused: the opening lightning flash still fades (flash=%.2f)" % m.view.flash)
 	m.toolbar.set_paused(false)
-	TestUtil.check(not m.paused and not m.pause_ring.visible, "resuming removes the ring")
+	TestUtil.check(not m.game.paused and not m.pause_ring.visible, "resuming removes the ring")
 	await create_timer(0.2).timeout
 	TestUtil.check(m.dish.time > t0, "resumed: the sim advances")
 	m.toolbar.set_paused(true)
@@ -904,35 +904,35 @@ func _initialize() -> void:
 	m.camera.position = pan_before
 	TestUtil.check(_exclusive(m.toolbar), "exactly one playback button is selected at the start")
 	await _key(KEY_SPACE)
-	TestUtil.check(m.paused and m.pause_ring.visible and _exclusive(m.toolbar) and m.toolbar.pause_button.button_pressed, "Space pauses, shows the ring, and only Pause is lit")
+	TestUtil.check(m.game.paused and m.pause_ring.visible and _exclusive(m.toolbar) and m.toolbar.pause_button.button_pressed, "Space pauses, shows the ring, and only Pause is lit")
 	await _key(KEY_SPACE)
-	TestUtil.check(not m.paused and not m.pause_ring.visible and _exclusive(m.toolbar) and not m.toolbar.pause_button.button_pressed, "Space resumes, hides the ring, and Pause is not lit")
+	TestUtil.check(not m.game.paused and not m.pause_ring.visible and _exclusive(m.toolbar) and not m.toolbar.pause_button.button_pressed, "Space resumes, hides the ring, and Pause is not lit")
 	m.toolbar.speed_100_button.button_pressed = true
-	TestUtil.check(m.sim_speed == 100.0 and not m.paused and _exclusive(m.toolbar), "x100 plays at 100x")
+	TestUtil.check(m.game.speed == 100.0 and not m.game.paused and _exclusive(m.toolbar), "x100 plays at 100x")
 	m.toolbar.pause_button.button_pressed = true
-	TestUtil.check(m.paused and not m.toolbar.speed_100_button.button_pressed and _exclusive(m.toolbar), "clicking Pause deselects the speed button")
+	TestUtil.check(m.game.paused and not m.toolbar.speed_100_button.button_pressed and _exclusive(m.toolbar), "clicking Pause deselects the speed button")
 	m.toolbar.speed_100_button.button_pressed = true
 	m.toolbar.pause_button.button_pressed = true
 	await _key(KEY_SPACE)
-	TestUtil.check(not m.paused and m.sim_speed == 100.0 and m.toolbar.speed_100_button.button_pressed and _exclusive(m.toolbar), "Space resumes at the last speed (x100)")
+	TestUtil.check(not m.game.paused and m.game.speed == 100.0 and m.toolbar.speed_100_button.button_pressed and _exclusive(m.toolbar), "Space resumes at the last speed (x100)")
 	m.toolbar.speed_1_button.button_pressed = true
-	TestUtil.check(m.sim_speed == 1.0 and not m.paused and _exclusive(m.toolbar), "back to normal speed")
+	TestUtil.check(m.game.speed == 1.0 and not m.game.paused and _exclusive(m.toolbar), "back to normal speed")
 	m.toolbar.pause_button.button_pressed = true
 	await _key(KEY_2)
-	TestUtil.check(not m.paused and m.sim_speed == 100.0 and not m.pause_ring.visible and _exclusive(m.toolbar), "a speed key while paused resumes")
+	TestUtil.check(not m.game.paused and m.game.speed == 100.0 and not m.pause_ring.visible and _exclusive(m.toolbar), "a speed key while paused resumes")
 	m.toolbar.speed_1_button.button_pressed = true
 	await _key(KEY_3)
-	TestUtil.check(m.sim_speed == 1000.0, "3 key sets x1000")
+	TestUtil.check(m.game.speed == 1000.0, "3 key sets x1000")
 	await _key(KEY_2)
-	TestUtil.check(m.sim_speed == 100.0, "2 key sets x100")
+	TestUtil.check(m.game.speed == 100.0, "2 key sets x100")
 	await _key(KEY_1)
-	TestUtil.check(m.sim_speed == 1.0, "1 key sets x1")
+	TestUtil.check(m.game.speed == 1.0, "1 key sets x1")
 	await _key(KEY_4)
-	TestUtil.check(m.sim_speed == 10000.0 and _exclusive(m.toolbar) and m.toolbar.speed_ultra_button.button_pressed, "4 key sets the ultra speed, x10000")
-	TestUtil.check(m.achieved_speed == 10000.0 and not m._playback_text().contains("running"), "a speed just chosen reads as itself, not as 'running slower'")
-	m.achieved_speed = 4000.0
+	TestUtil.check(m.game.speed == 10000.0 and _exclusive(m.toolbar) and m.toolbar.speed_ultra_button.button_pressed, "4 key sets the ultra speed, x10000")
+	TestUtil.check(m.game.achieved_speed == 10000.0 and not m._playback_text().contains("running"), "a speed just chosen reads as itself, not as 'running slower'")
+	m.game.achieved_speed = 4000.0
 	TestUtil.check(m._playback_text() == "x10000 (x4000)", "when the sim can't keep up the readout says what it achieves: '%s'" % m._playback_text())
-	m.achieved_speed = 10000.0
+	m.game.achieved_speed = 10000.0
 	await _key(KEY_1)
 	await _key(KEY_EQUAL)
 	TestUtil.check(m.camera.zoom.x > 1.0, "= key zooms in")
@@ -1029,7 +1029,7 @@ func _initialize() -> void:
 	fake = TestUtil.use_fake_world(self)  # (a new game is a new world)
 	var g: Node = TestUtil.goal_game(self, SCRATCH)
 	await _settle()
-	TestUtil.check(not g.paused and not g.pause_ring.visible, "goal mode starts running, no ring")
+	TestUtil.check(not g.game.paused and not g.pause_ring.visible, "goal mode starts running, no ring")
 	TestUtil.check(_exclusive(g.toolbar) and g.toolbar.speed_1_button.button_pressed, "goal mode start: only Play is lit")
 	# Escape in goal mode: the menu has no dish settings, and quitting saves.
 	var quits := [0]
@@ -1043,7 +1043,7 @@ func _initialize() -> void:
 	await _key(KEY_ESCAPE)
 	TestUtil.check(not g.menu_open, "Escape closes it")
 	g.toolbar.set_paused(true)
-	TestUtil.check(g.paused and g.pause_ring.visible, "goal mode pause shows the ring too")
+	TestUtil.check(g.game.paused and g.pause_ring.visible, "goal mode pause shows the ring too")
 	for locked_tool in [Toolbar.Tool.NUTRIENT, Toolbar.Tool.SOURCE, Toolbar.Tool.ERASE, Toolbar.Tool.PLANKTON]:
 		TestUtil.check(g.toolbar.button_for(locked_tool).disabled, "goal 1 locks the nutrient tools")
 	TestUtil.check(not g.toolbar.button_for(Toolbar.Tool.SELECT).disabled and not g.toolbar.button_for(Toolbar.Tool.PAN).disabled, "...but not select or pan")
@@ -1071,7 +1071,7 @@ func _initialize() -> void:
 	g.toolbar.set_paused(false)
 	g._on_goal_completed(g.game.tracker.goals[0])
 	await process_frame
-	TestUtil.check(g.paused and g.toolbar.pause_button.button_pressed, "reaching a goal pauses the game")
+	TestUtil.check(g.game.paused and g.toolbar.pause_button.button_pressed, "reaching a goal pauses the game")
 	TestUtil.check(g.game.settings.upkeep_factor == Dish.GOAL_UPKEEP_FACTOR and g.dish.settings_spec().upkeep_factor == Dish.GOAL_UPKEEP_FACTOR, "experiment 2 makes staying alive cost more, in the game's settings and so in the dish's")
 	g.game.settings.upkeep_factor = 1.0
 	g.dish.send_settings()

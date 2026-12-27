@@ -108,7 +108,7 @@ func _run() -> void:
 	fake.kill(other_handle)
 	for i in 5:
 		await process_frame
-	TestUtil.check(m.paused and m.dish == other and m.banner.text == Strings.t(EXTINCT_BANNER, [2]), "a dish that dies out out of view: the game pauses, shows it and says which (%s)" % m.banner.text)
+	TestUtil.check(m.game.paused and m.dish == other and m.banner.text == Strings.t(EXTINCT_BANNER, [2]), "a dish that dies out out of view: the game pauses, shows it and says which (%s)" % m.banner.text)
 	TestUtil.check(m.game.dishes.size() == 3 and not m.toolbar.resume_locked, "...and it stays until play is resumed")
 	TestUtil.check(signals[0] == 1, "it says so once, though every snapshot since has it extinct (%d)" % signals[0])
 	var removes_before := fake.calls_of(SimCommand.RemoveDish).size()
@@ -119,12 +119,12 @@ func _run() -> void:
 	var removed := fake.calls_of(SimCommand.RemoveDish).slice(removes_before)
 	TestUtil.check(m.game.dishes.size() == 2 and not m.game.dishes.has(other) and not is_instance_valid(other_view), "resuming deletes the dish")
 	TestUtil.check(removed.size() == 1 and removed[0].dish == other_handle and not fake.handles().has(other_handle), "...and takes it out of the world: one RemoveDish for it")
-	TestUtil.check(m.dish == first and m.banner.text == "" and not m.paused, "the view goes to the dish before it, the banner clears and play goes on")
+	TestUtil.check(m.dish == first and m.banner.text == "" and not m.game.paused, "the view goes to the dish before it, the banner clears and play goes on")
 	TestUtil.check(m.dish_strip.count() == 2 and m.game.labels.values().has(3) and not m.game.labels.values().has(2), "its number is not shown, nor reused before every number has been handed out")
 	fake.kill(first.handle)
 	for i in 5:
 		await process_frame
-	TestUtil.check(m.paused and m.dish == first and m.banner.text == Strings.t(EXTINCT_BANNER, [1]), "the first dish dies out: it is shown")
+	TestUtil.check(m.game.paused and m.dish == first and m.banner.text == Strings.t(EXTINCT_BANNER, [1]), "the first dish dies out: it is shown")
 	m.toolbar.set_paused(false)
 	for i in 3:
 		await process_frame
@@ -134,14 +134,14 @@ func _run() -> void:
 	fake.kill(third.handle)
 	for i in 5:
 		await process_frame
-	TestUtil.check(m.holds.has(&"end") and m.paused and m.toolbar.resume_locked and m.end_dialog.visible, "the last dish dying out ends the game with the window up")
+	TestUtil.check(m.game.holds.has(&"end") and m.game.paused and m.toolbar.resume_locked and m.end_dialog.visible, "the last dish dying out ends the game with the window up")
 	m.toolbar.set_paused(false)
 	m.toolbar._shortcut_input(TestUtil.key_event(KEY_SPACE))
-	TestUtil.check(m.paused, "...and neither the pause button nor Space resumes it")
+	TestUtil.check(m.game.paused, "...and neither the pause button nor Space resumes it")
 	m.end_dialog.confirmed.emit()
 	await process_frame
 	await process_frame
-	TestUtil.check(not m.holds.has(&"end") and not m.toolbar.resume_locked and m.dish.population() > 0 and m.game.dishes.size() == 1, "starting again begins the dish afresh")
+	TestUtil.check(not m.game.holds.has(&"end") and not m.toolbar.resume_locked and m.dish.population() > 0 and m.game.dishes.size() == 1, "starting again begins the dish afresh")
 
 	# A dish that dies out while another is being looked at: afterwards the view goes back to what was being looked at, not to the dish before the dead one.
 	var base: Dish = m.dish
@@ -153,7 +153,7 @@ func _run() -> void:
 	fake.kill(dying.handle)
 	for i in 5:
 		await process_frame
-	TestUtil.check(m.paused and m.dish == dying, "a dish that dies out while another is in view is shown, as before")
+	TestUtil.check(m.game.paused and m.dish == dying, "a dish that dies out while another is in view is shown, as before")
 	m.toolbar.set_paused(false)
 	for i in 3:
 		await process_frame
@@ -276,7 +276,7 @@ func _limit(fake: FakeWorld, chosen: StartConditions) -> void:
 	m.banner.text = ""
 	TestUtil.check(m.game.add_dish(chosen) == null and m.banner.text == Strings.t("banner.dish_limit"), "adding a dish is refused with the banner (%s)" % m.banner.text)
 	m.banner.text = ""
-	m.pipette(Vector2.ZERO, 50.0)
+	m.game.pipette(m.dish, Vector2.ZERO, 50.0)
 	TestUtil.check(m.game.pipetting.is_empty() and m.banner.text == Strings.t("banner.dish_limit"), "a pipette is refused with the banner")
 	for i in 2:
 		await process_frame
@@ -320,11 +320,11 @@ func _limit(fake: FakeWorld, chosen: StartConditions) -> void:
 	m.game.trash(m.game.dishes[500])
 	await process_frame
 	var bups_at: Vector2 = fake.place_of(m.dish.handle, fake.ids_in(m.dish.handle)[0])
-	m.pipette(bups_at, 30.0)
+	m.game.pipette(m.dish, bups_at, 30.0)
 	TestUtil.check(fake.calls_of(SimCommand.Pipette).size() == pipettes + 1 and m.game.add_dish(chosen) == null, "a pipette is sent, and while it is awaited no dish can take its number")
 	for i in 3:
 		await process_frame
-	TestUtil.check(m.game.dishes.size() == m.game.MAX_DISHES and m._old_dish != null and m.game.labels[m.dish] == freed_too, "...and its dish is shown by the freed number %d (%d)" % [freed_too, m.game.labels.get(m.dish, -1)])
+	TestUtil.check(m.game.dishes.size() == m.game.MAX_DISHES and m.game.old_dish != null and m.game.labels[m.dish] == freed_too, "...and its dish is shown by the freed number %d (%d)" % [freed_too, m.game.labels.get(m.dish, -1)])
 	m._answer_old_dish("keep")
 	m.queue_free()
 	await process_frame
@@ -361,7 +361,7 @@ func _left_waiting(fake: FakeWorld, chosen: StartConditions) -> void:
 	var m: Node = TestUtil.game_screen(self, chosen)
 	for i in 3:
 		await process_frame
-	m.pipette(Vector2.ZERO, 1e5)
+	m.game.pipette(m.dish, Vector2.ZERO, 1e5)
 	TestUtil.check(not m.game.pipetting.is_empty() and fake.handles().size() == 2, "the world has made the pipette's new dish and the screen has not taken it yet (%s)" % [fake.handles()])
 	m.queue_free()
 	for i in 3:
@@ -387,11 +387,11 @@ func _pipette(m: Node, fake: FakeWorld, chosen: StartConditions) -> void:
 	await process_frame
 	await process_frame
 	var before := first.population()
-	var was_paused: bool = m.paused
+	var was_paused: bool = m.game.paused
 	first.bloom_density = 0.25
 	first.feed_density = 7.0
-	m.pipette(Vector2(18.0, 0.0), 30.0)
-	TestUtil.check(m.holds.stills_world() and m.game.dishes.size() == 1 and m.hud_layer.process_mode == Node.PROCESS_MODE_DISABLED and m.paused == was_paused, "the pipette's answer comes later: meanwhile the game waits quietly (the pause button as it was)")
+	m.game.pipette(m.dish, Vector2(18.0, 0.0), 30.0)
+	TestUtil.check(m.game.holds.stills_world() and m.game.dishes.size() == 1 and m.hud_layer.process_mode == Node.PROCESS_MODE_DISABLED and m.game.paused == was_paused, "the pipette's answer comes later: meanwhile the game waits quietly (the pause button as it was)")
 	TestUtil.check(fake.calls_of(SimCommand.Pipette).size() == 1 and fake.calls_of(SimCommand.Pipette)[0].centre == Vector2(18.0, 0.0), "the simulation is asked to move the bups within the circle (dish-local)")
 	var early: Dish = m.game.add_dish(chosen)  # (a dish added before the answer: it must not take the new dish's number)
 	await process_frame
@@ -417,9 +417,9 @@ func _pipette(m: Node, fake: FakeWorld, chosen: StartConditions) -> void:
 	TestUtil.check(m.graph._now() < 1.0 and m.graph._series("pop", 0.0, HistoryGraph.Span.ALL).size() <= 1, "the graph of the new dish counts its own time, not the world's (%.1f s)" % m.graph._now())
 	await process_frame
 	TestUtil.check(made.population() == 11 and first.population() == 6 and before == 17, "the bups in the circle moved (%d in the new dish, %d left of %d)" % [made.population(), first.population(), before])
-	TestUtil.check(m.old_dish_dialog.visible and m._old_dish == first and m.paused, "the pipette asks what to do with the old dish, and the game holds until it is answered")
+	TestUtil.check(m.old_dish_dialog.visible and m.game.old_dish == first and m.game.paused, "the pipette asks what to do with the old dish, and the game holds until it is answered")
 	m._answer_old_dish("keep")
-	TestUtil.check(not m.old_dish_dialog.visible and m.game.dishes.has(first) and m.paused, "keeping it leaves both dishes there, and the game as paused as it was")
+	TestUtil.check(not m.old_dish_dialog.visible and m.game.dishes.has(first) and m.game.paused, "keeping it leaves both dishes there, and the game as paused as it was")
 	var moved_id: int = made.bup_ids()[0]
 	m.view_of(made).selected.bup = moved_id
 	for i in 3:  # (the dish asks after the frame's snapshot was published: the answer comes in the one after)
@@ -445,43 +445,43 @@ func _pipette(m: Node, fake: FakeWorld, chosen: StartConditions) -> void:
 	var elsewhere: Dictionary = m.lineage.alive_elsewhere(first.lineage_chain(parent))
 	TestUtil.check(elsewhere.get(parent, []) == [[1, m.game.labels[made]]], "a lineage entry says how many bups of that line are alive in another dish (%s)" % [elsewhere])
 	var removes_before := fake.calls_of(SimCommand.RemoveDish).size()
-	m.pipette(Vector2(5000.0, 5000.0), 30.0)
+	m.game.pipette(m.dish, Vector2(5000.0, 5000.0), 30.0)
 	await process_frame
 	await process_frame
 	var removed := fake.calls_of(SimCommand.RemoveDish).slice(removes_before)
 	TestUtil.check(m.game.dishes.size() == 3 and removed.size() == 1 and m.banner.text == Strings.t("hud.banner_pipette_empty"), "a circle with no bups makes no dish (its empty new dish leaves the world)")
 	fake.refuse_next(SimCommand.Pipette)
-	m.pipette(Vector2.ZERO, 250.0)
+	m.game.pipette(m.dish, Vector2.ZERO, 250.0)
 	for i in 3:
 		await process_frame
-	TestUtil.check(m.game.dishes.size() == 3 and m.banner.text == Strings.t("banner.memory_budget") and not m.holds.stills_world(), "a pipette the graphics memory has no room for makes no dish and says why (%s)" % m.banner.text)
+	TestUtil.check(m.game.dishes.size() == 3 and m.banner.text == Strings.t("banner.memory_budget") and not m.game.holds.stills_world(), "a pipette the graphics memory has no room for makes no dish and says why (%s)" % m.banner.text)
 
 	# The pipette timer: the game pauses for the pipette after the set hours, Space cannot resume, and a pipette that moves something does.
-	m._set_pipette_timer(1.0)
+	m.game.set_pipette_timer(1.0)
 	m.toolbar.set_paused(false)
-	m._pipette_clock = 3599.0
+	m.game._pipette_clock = 3599.0
 	fake.add_bups(first.handle, [Vector2.ZERO])
-	m.sim_speed = 100.0
+	m.game.speed = 100.0
 	for i in 20:
 		await process_frame
-	TestUtil.check(m.holds.has(&"pipette") and m.paused and m.toolbar.resume_locked, "after the hours the game pauses, held for the pipette, with resume locked")
+	TestUtil.check(m.game.holds.has(&"pipette") and m.game.paused and m.toolbar.resume_locked, "after the hours the game pauses, held for the pipette, with resume locked")
 	m.toolbar._shortcut_input(TestUtil.key_event(KEY_SPACE))
 	m.toolbar.speed_1000_button.button_pressed = true
-	TestUtil.check(m.paused, "neither Space nor a speed button resumes while it waits")
-	m.pipette(Vector2(5000.0, 5000.0), 30.0)
+	TestUtil.check(m.game.paused, "neither Space nor a speed button resumes while it waits")
+	m.game.pipette(m.dish, Vector2(5000.0, 5000.0), 30.0)
 	for i in 2:
 		await process_frame
-	TestUtil.check(m.holds.has(&"pipette") and m.paused, "a pipette that moves nothing does not resume it")
+	TestUtil.check(m.game.holds.has(&"pipette") and m.game.paused, "a pipette that moves nothing does not resume it")
 	TestUtil.check(m.dish == first, "an empty pipette leaves the view where it is")
-	m.pipette(Vector2.ZERO, 250.0)
+	m.game.pipette(m.dish, Vector2.ZERO, 250.0)
 	for i in 2:
 		await process_frame
 	var again: Dish = m.dish
-	TestUtil.check(again != first and m.paused and m.holds.has(&"pipette") and m.old_dish_dialog.visible, "a pipette that moves bups holds the game until its question is answered")
+	TestUtil.check(again != first and m.game.paused and m.game.holds.has(&"pipette") and m.old_dish_dialog.visible, "a pipette that moves bups holds the game until its question is answered")
 	m._answer_old_dish("keep")
-	TestUtil.check(m.dish == again and not m.holds.has(&"pipette") and not m.paused and not m.toolbar.resume_locked, "...and the answer resumes play (waiting %s, paused %s, locked %s)" % [m.holds.has(&"pipette"), m.paused, m.toolbar.resume_locked])
-	m._set_pipette_timer(0.0)
-	m.sim_speed = 1.0
+	TestUtil.check(m.dish == again and not m.game.holds.has(&"pipette") and not m.game.paused and not m.toolbar.resume_locked, "...and the answer resumes play (waiting %s, paused %s, locked %s)" % [m.game.holds.has(&"pipette"), m.game.paused, m.toolbar.resume_locked])
+	m.game.set_pipette_timer(0.0)
+	m.game.speed = 1.0
 
 	# A size chosen for a dish goes to that dish, whichever is in view when it arrives.
 	var sized: Dish = m.game.dishes[0]

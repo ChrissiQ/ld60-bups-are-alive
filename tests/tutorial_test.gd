@@ -28,7 +28,7 @@ func _initialize() -> void:
 	var m: Node = await _screen(Session.Mode.FREE, true)
 	var tour: Tutorial = m.tutorial
 	TestUtil.check(tour.active and tour.visible and not Session.tutorial_wanted, "the tour starts when asked, and the request is used up")
-	TestUtil.check(m.paused and tour.blocking and tour.index == 0, "it holds the game and starts by being read")
+	TestUtil.check(m.game.paused and tour.blocking and tour.index == 0, "it holds the game and starts by being read")
 	TestUtil.check(tour.skip_button.visible and tour.next_button.visible and tour.next_button.text == "Next", "Skip and Next are there")
 	TestUtil.check(m.get_viewport().gui_get_focus_owner() == tour.next_button, "each step starts with the keyboard on Next")
 	tour._cycle_focus(false)
@@ -59,7 +59,7 @@ func _initialize() -> void:
 			TestUtil.check(not tour.blocking and tour.next_button.visible and tour.next_button.disabled and tour.waiting_label.visible and tour.waiting_label.text == "Try it", "step %d asks for something: Next is there but shut, and it says Try it" % (tour.index + 1))
 			TestUtil.check(tour.waiting_label.get_index() < tour.card.get_node("Box/Actions").get_index(), "step %d: Try it is on its own line above the buttons" % (tour.index + 1))
 			TestUtil.check(tour.mouse_filter == Control.MOUSE_FILTER_IGNORE and tour.scrims[0].mouse_filter == Control.MOUSE_FILTER_STOP and tour.scrims[3].mouse_filter == Control.MOUSE_FILTER_STOP, "step %d: the dimming takes every click but those on what is lit" % (tour.index + 1))
-			TestUtil.check(m.paused, "the game stays held on a step that asks for something")
+			TestUtil.check(m.game.paused, "the game stays held on a step that asks for something")
 			var before: int = tour.index
 			tour.next()
 			TestUtil.check(tour.index == before, "Next does nothing while step %d is not done" % (before + 1))
@@ -93,7 +93,7 @@ func _initialize() -> void:
 		seen_steps += 1
 	TestUtil.check(not tour.active and not tour.visible, "the tour ends after the last step")
 	TestUtil.check(seen_steps == 18, "a free-mode tutorial has 18 steps (%d)" % seen_steps)
-	TestUtil.check(m.paused and m.view.selected.bup < 0 and not m.dish.is_watched(m._tutorial_bup) and m.camera.zoom.is_equal_approx(was_zoom) and m.camera.position.distance_to(was_position) < 4.0, "afterwards it is paused as before, with nothing selected or watched and the camera where it was (%s %s, was %s %s)" % [m.camera.zoom, m.camera.position, was_zoom, was_position])
+	TestUtil.check(m.game.paused and m.view.selected.bup < 0 and not m.dish.is_watched(m._tutorial_bup) and m.camera.zoom.is_equal_approx(was_zoom) and m.camera.position.distance_to(was_position) < 4.0, "afterwards it is paused as before, with nothing selected or watched and the camera where it was (%s %s, was %s %s)" % [m.camera.zoom, m.camera.position, was_zoom, was_position])
 	await process_frame
 	await process_frame
 	TestUtil.check(m.dish.watched.is_empty() and m.lineage.is_empty() and m.watch_list.empty_note.visible and not m.inspector.info_panel.visible, "and the panels the tour opened are shut again")
@@ -160,7 +160,7 @@ func _initialize() -> void:
 	TestUtil.check(s.tutorial.index == 2, "Next goes on one step")
 	s.tutorial.skip_button.pressed.emit()
 	await process_frame
-	TestUtil.check(not s.tutorial.active and not s.tutorial.visible and s.paused, "Skip ends the tour at once")
+	TestUtil.check(not s.tutorial.active and not s.tutorial.visible and s.game.paused, "Skip ends the tour at once")
 	s.queue_free()
 
 	# Skipped on a step that asked for something, after the view was changed for it.
@@ -181,10 +181,10 @@ func _initialize() -> void:
 	TestUtil.check(g.tutorial._steps[1]["text"].begins_with("Your experiment") and g.tutorial._steps[6]["text"].contains("experiment 2"), "it explains the goal and that the nutrient tools unlock later")
 	var locked_notes: Array = g.tutorial._steps.filter(func(st: Dictionary) -> bool: return st["text"].contains("every experiment is complete"))
 	TestUtil.check(locked_notes.size() == 3, "while mechanics are locked the dish card, tools and side column steps say when they open (%d steps)" % locked_notes.size())
-	TestUtil.check(g.paused, "goal mode is held for the tour")
+	TestUtil.check(g.game.paused, "goal mode is held for the tour")
 	g.tutorial.skip()
 	await process_frame
-	TestUtil.check(not g.paused, "a game that was running runs again when the tour ends")
+	TestUtil.check(not g.game.paused, "a game that was running runs again when the tour ends")
 	g.queue_free()
 	var done: Node = await _screen(Session.Mode.GOALS, false)
 	done.game.tracker.index = done.game.tracker.goals.size()

@@ -159,14 +159,14 @@ func frames(n: int) -> void:
 ## Play at `speed`, as the toolbar's buttons do (the play button brings back the last speed: the speed is set after it).
 func play(speed: float) -> void:
 	main.toolbar.set_paused(false)
-	main._set_paused(false)
-	main.sim_speed = speed
-	main.achieved_speed = speed
+	main.game.set_paused(false)
+	main.game.speed = speed
+	main.game.achieved_speed = speed
 
 
 func pause() -> void:
 	main.toolbar.set_paused(true)
-	main._set_paused(true)
+	main.game.set_paused(true)
 
 
 func value_of(reply: SimReply) -> Variant:
@@ -348,9 +348,9 @@ func _within(d: Dish, r: float) -> Array:
 
 ## Main's pipette from `source` (its middle, radius r): waits for its answer and the question about the old dish. Returns the receiver.
 func _pipette(source: Dish, r: float) -> Dish:
-	main.pipette(Vector2.ZERO, r)
+	main.game.pipette(main.dish, Vector2.ZERO, r)
 	for i in 3000:
-		if main.game.pipetting.is_empty() and main._old_dish != null:
+		if main.game.pipetting.is_empty() and main.game.old_dish != null:
 			break
 		await frame()
 	await settle()
@@ -376,7 +376,7 @@ func _pipettes(source: Dish) -> void:
 		source.watch_bup(id)
 	var source_number := source.number  # (a frozen dish is out of the world)
 	var receiver := await _pipette(source, 3000.0)
-	TestUtil.show(receiver != null and main._old_dish == source and main.old_dish_dialog.visible, "the pipette made dish %s and asks about the old dish" % (receiver.number if receiver != null else -1))
+	TestUtil.show(receiver != null and main.game.old_dish == source and main.old_dish_dialog.visible, "the pipette made dish %s and asks about the old dish" % (receiver.number if receiver != null else -1))
 	if receiver == null:
 		return
 	var moved := _sorted(receiver.bup_ids())

@@ -126,7 +126,7 @@ func _dishes() -> void:
 	TestUtil.check(m.game.dishes.size() == 10, "ten dishes run")
 	TestUtil.check(m.game.add_dish(chosen) == null and m.game.dishes.size() == 10, "an 11th is refused in low mode")
 	TestUtil.check(m.banner.text == Strings.t("banner.low_dish_limit", [10]), "and the banner says why: " + m.banner.text)
-	m.pipette(Vector2.ZERO, 30.0)
+	m.game.pipette(m.dish, Vector2.ZERO, 30.0)
 	TestUtil.check(m.game.dishes.size() == 10 and m.game.pipetting.is_empty(), "the pipette is refused too")
 	m.queue_free()
 	await process_frame

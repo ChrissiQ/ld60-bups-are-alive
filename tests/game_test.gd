@@ -18,6 +18,7 @@ func _run() -> void:
 	_registry()
 	_limits()
 	_freezer()
+	_pipette()
 	TestUtil.finish(self, "OK game_test")
 
 
@@ -164,3 +165,63 @@ func _freezer() -> void:
 	TestUtil.check(after != null and g.label(after) != kept, "...and a new dish takes another (%d, not %d)" % [g.label(after), kept])
 	g.leave()
 	TestUtil.check(fake.calls_of(SimCommand.DiscardFrozen).size() == 2, "leaving discards what is frozen")
+
+
+## The pipette and its timer. A game frame is a snapshot taken and `Game.frame`.
+func _pipette() -> void:
+	var g := _game()
+	var first := g.dishes[0]
+	var waits: Array[bool] = []
+	var answers: Array = []
+	g.pipette_wait.connect(func(on: bool) -> void: waits.append(on))
+	g.pipette_answered.connect(func(source: Dish, receiver: Dish, moved: int) -> void: answers.append([source, receiver, moved]))
+	TestUtil.check(g.paused, "free mode begins paused")
+
+	# The timer: an hour of the simulation's clock.
+	g.set_pipette_timer(1.0)
+	g.play_at(10000.0)
+	fake.speed = 1.0
+	_play(g, 3)
+	TestUtil.check(not g.paused and waits.is_empty(), "the timer lets the game play until its hours are up")
+	fake.jump_clock(3600.0)
+	_play(g, 2)
+	TestUtil.check(g.paused and g.resume_locked and g.holds.has(&"pipette") and waits == [true], "then the game is held for the pipette")
+	g.set_paused(false)
+	TestUtil.check(g.paused, "...and nothing else resumes it")
+
+	# A circle with nothing in it.
+	var known := added.size()
+	g.pipette(first, Vector2(250.0, 0.0), 0.5)
+	TestUtil.check(g.holds.stills_world(), "the world stands still while a pipette's answer is awaited")
+	_play(g, 4)
+	TestUtil.check(added.size() == known and g.pipetting.is_empty() and _said(Strings.t("hud.banner_pipette_empty")) and g.holds.has(&"pipette") and not g.holds.stills_world(), "a circle with no bups makes no dish, and the game still waits for the pipette")
+
+	# Bups moved.
+	var ids := fake.add_bups(first.handle, [Vector2(100.0, 0.0), Vector2(101.0, 0.0)])
+	_play(g, 2)
+	var before := first.population()
+	first.watch_bup(ids[0])
+	g.pipette(first, Vector2(100.0, 0.0), 5.0)
+	_play(g, 4)
+	var receiver: Dish = g.dishes[-1]
+	var moved: int = answers[0][2] if answers.size() == 1 else 0
+	TestUtil.check(answers.size() == 1 and answers[0][0] == first and answers[0][1] == receiver and receiver != first and moved >= 2 and receiver.population() == moved and first.population() == before - moved, "an answered pipette adds the dish its bups moved to (%d moved)" % moved)
+	TestUtil.check(receiver.is_watched(ids[0]) and not first.is_watched(ids[0]), "...and a watched bup stays watched there")
+	TestUtil.check(g.old_dish == first and g.holds.has(&"old_dish") and g.paused, "the game holds until the player says what becomes of the old dish")
+	g.answer_old_dish(Game.OldDish.FREEZE)
+	TestUtil.check(g.old_dish == null and g.dishes == [receiver] and g.frozen.size() == 1 and not g.paused and not g.resume_locked and waits == [true, false], "the answer freezes it, and the pipette having been used the game plays on")
+
+	# At the limit of dishes nothing is pipetted.
+	while not g.labels_full():
+		g.add_dish(TestUtil.small_start())
+	_play(g, 1)
+	var asked := fake.calls_of(SimCommand.Pipette).size()
+	g.pipette(receiver, Vector2(100.0, 0.0), 5.0)
+	TestUtil.check(fake.calls_of(SimCommand.Pipette).size() == asked and g.pipetting.is_empty() and _said(Strings.t("banner.dish_limit")), "with every number held nothing is pipetted, and a notice says why")
+	g.leave()
+
+
+func _play(g: Game, frames: int) -> void:
+	for i in frames:
+		WorldClient.shared().poll()
+		g.frame(1.0 / 60.0)

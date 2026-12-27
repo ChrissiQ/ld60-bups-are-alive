@@ -1,6 +1,6 @@
 class_name Game
 extends RefCounted
-## The game being played: the dishes that run in it, the numbers they are shown by, its clock, its settings and its limits. A screen makes one,
+## The game being played: the dishes that run in it, the numbers they are shown by, its clock, its settings, its limits and how it plays. A screen makes one,
 ## listens to its signals and calls it; a test does the same with no screen. It says what happened and what the player should read, never how
 ## that is shown, and it moves no view: `in_view` is told to it.
 ## A dish is taken out of the world here (`_remove`), and `leave` lets go of everything when the screen goes.
@@ -14,6 +14,12 @@ enum Notice {
 	CLEARED,  ## the one that was up is taken away
 }
 
+## What becomes of the dish a pipette took bups from.
+enum OldDish { KEEP, FREEZE, TRASH }
+
+signal play_changed  ## paused or playing, the speed, whether only the game can resume it (`resume_locked`), or whether it waits for the simulation
+signal pipette_wait(on: bool)  ## the timer has run out, and the game waits for the pipette; or it no longer does
+signal pipette_answered(source: Dish, receiver: Dish, moved: int)  ## `moved` bups of `source` are in the new dish `receiver`: `answer_old_dish` says what becomes of `source`
 signal dish_added(d: Dish, struck: bool)  ## a dish runs in the game, and in the world (`struck`: a new one, not one put back or made by a pipette)
 signal dish_leaving(d: Dish)  ## a dish is about to go: it is still among `dishes`, and out of them and of the world once this has been heard
 signal freezer_changed  ## a dish went in or came out, or what is known of one changed
@@ -40,6 +46,20 @@ var began := 0.0  ## the world time this game began at: the world's clock runs f
 var frozen: Array[FrozenDish] = []  ## the freezer's dishes, in the order they went in
 var left_empty: Dish = null  ## the last running dish, empty while dishes are frozen: the game cannot be played until an unfrozen dish takes its place
 var thawing := {}  ## Dish -> its FrozenDish: an unfrozen dish the simulation has not shown yet (its entry stays in the freezer until it has; a refusal puts it back as it was)
+var paused := false
+var speed := 1.0  ## seconds of simulation per real second
+var achieved_speed := 1.0  ## what the simulation actually managed lately: lower than `speed` when the frame budget cut a step short
+var resume_locked := false:  ## only a hold's release resumes play (`PlayHolds`)
+	set(value):
+		if value != resume_locked:
+			resume_locked = value
+			play_changed.emit()
+var holds := PlayHolds.new(self)  ## what holds the game besides the player: the pipette's timer (&"pipette"), the question about the old dish (&"old_dish"), the tour (&"tour"), the last dish left empty (&"empty"), the end of the game (&"end"), and quietly the wait for the simulation's answer to a pipette, an unfreeze or a save (&"sim_reply"; a freeze holds nothing: its row in the freezer says it is under way)
+var old_dish: Dish = null  ## the dish a pipette took bups from, while the question about it is up (null: no question)
+var saving: SimReply = null  ## a save waiting for the simulation's dishes
+var _pipette_hours := 0.0  ## the pipette timer: the game pauses for the pipette every this many simulated hours (0: off)
+var _pipette_clock := 0.0  ## simulated seconds since the last pause for the pipette
+var _world_last := -1.0  ## the world's time at the last frame (-1: none yet)
 var pipetting := {}  ## a pipette waiting for the simulation's answer: {reply, source}
 var _freezing: Array[FrozenDish] = []  ## those whose freeze the simulation has not answered yet
 var _start: StartConditions  ## what a new game begins with
@@ -82,12 +102,75 @@ func begin_new() -> void:
 	d.strike(settings)
 	in_view = d
 	register(d, -1, true)
+	set_paused(free_mode)  # (the playground starts paused so you can set the scene)
+
+
+## A frame of `real_dt` real seconds (`frozen_behind_menu`: a menu is up, and the game stands still behind it). What the simulation has answered is taken before
+## it is told of the frame, and what follows its clock comes after. Returns how far the clock moved.
+func frame(real_dt: float, frozen_behind_menu := false) -> float:
+	holds.enforce()  # (the game waits while the tour is up, even on a step that asks the player to act)
+	_take_pipette()
+	take_answers()
+	sync_waiting()
+	record_parked_history()
+	var moved := _advance_world(real_dt, frozen_behind_menu)
+	if paused or frozen_behind_menu:
+		return moved
+	var snap := WorldClient.shared().latest()
+	if snap.seq > 0 and not holds.stills_world():
+		achieved_speed = snap.achieved_speed
+	if _pipette_hours > 0.0 and not holds.has(&"pipette"):
+		_pipette_clock += moved
+		if _pipette_clock >= _pipette_hours * 3600.0:
+			_begin_pipette_wait()
+	return moved
+
+
+## The world is told the speed, whether it stands still (the player's pause, the menu, a wait for the simulation's answer) and the frame's real length
+## (it owes speed x the frame, and caps it). Returns how far its clock moved since the last frame.
+func _advance_world(real_dt: float, frozen_behind_menu: bool) -> float:
+	WorldClient.shared().set_time(speed, paused or frozen_behind_menu or holds.stills_world(), real_dt)
+	var now := world_time()
+	var moved := 0.0 if _world_last < 0.0 else maxf(now - _world_last, 0.0)
+	_world_last = now
+	return moved
+
+
+## Pauses the game, or plays it on at the speed it had (not while a hold locks it: `resume_locked`).
+func set_paused(on: bool) -> void:
+	if on == paused or (not on and resume_locked):
+		return
+	paused = on
+	if not on:
+		achieved_speed = speed
+	play_changed.emit()
+
+
+## Plays at `multiplier` seconds of simulation per real second; while a hold locks the game the speed is kept for when it resumes.
+func play_at(multiplier: float) -> void:
+	achieved_speed = multiplier
+	if speed == multiplier and paused == resume_locked:
+		return
+	speed = multiplier
+	paused = resume_locked
+	play_changed.emit()
+
+
+## The quiet hold (PlayHolds.hold_quietly) is on while an answer is awaited: a pipette's, an unfrozen dish not shown yet, a save. A freeze's is not
+## waited for: the dish has left the running dishes and its row in the freezer says it is freezing.
+func sync_waiting() -> void:
+	if not pipetting.is_empty() or not thawing.is_empty() or saving != null:
+		holds.hold_quietly(&"sim_reply")
+	else:
+		holds.release(&"sim_reply")
 
 
 ## A new game after this one, in the dish left (the only one): it leaves the world first, and the numbers (the world's and those shown) start again from 1
 ## with it.
 func begin_again() -> void:
 	var d := dishes[0]
+	end_pipette_wait(false)
+	_pipette_clock = 0.0
 	d.leave_world()
 	d.number = 1
 	next_number = 2
@@ -98,6 +181,7 @@ func begin_again() -> void:
 	_take_new_settings()
 	d.game_settings = settings
 	d.strike(settings)
+	set_paused(free_mode)
 
 
 ## What a new game runs with: its start held to the memory mode here, once (the value held is the one that runs), and what the experiments done cost
@@ -207,8 +291,93 @@ func _drop(d: Dish) -> void:
 	if thawing.has(d):
 		(thawing[d] as FrozenDish).thawing = false
 		thawing.erase(d)
+		sync_waiting()
 		freezer_changed.emit()
 	d.leave_world()
+
+
+## The pipette timer was switched or set (hours; 0 is off). Switching it off ends a wait for the pipette (play stays paused).
+func set_pipette_timer(hours: float) -> void:
+	_pipette_hours = hours
+	_pipette_clock = 0.0
+	if hours <= 0.0:
+		end_pipette_wait(false)
+
+
+## The timer has run out: the game pauses, and only using the pipette resumes it.
+func _begin_pipette_wait() -> void:
+	_pipette_clock = 0.0
+	holds.hold(&"pipette")
+	pipette_wait.emit(true)
+
+
+func end_pipette_wait(resume: bool) -> void:
+	if not holds.has(&"pipette"):
+		return
+	holds.release(&"pipette", PlayHolds.Then.RESUME if resume else PlayHolds.Then.STAY)
+	pipette_wait.emit(false)
+
+
+## The pipette: every bup of `d` in the circle about `at` (a point of the dish) moves to a new dish (a droplet in the middle of a fresh dish like this one, as the
+## player started it), and the old dish goes on without them. The simulation moves them (a retarget: the same bups, alive, with their ids) and answers a frame or
+## a few later (`_take_pipette`); a circle with nothing in it, or no room, makes no dish. The world stands still meanwhile, so the circle takes the bups that
+## were in it.
+func pipette(d: Dish, at: Vector2, circle_radius: float) -> void:
+	if at_dish_limit() or not pipetting.is_empty():
+		return
+	var reply := d.pipette(at, circle_radius)
+	if reply == null:
+		return
+	pipetting = {"reply": reply, "source": d}
+	next_number += 1  # (the simulation gives the new dish a number past every dish's so far: one added before it answers must not take that one)
+	sync_waiting()
+
+
+## The pipette's answer has come: the new dish runs in the game, and what becomes of the old one is the player's to say (the game holds until they have:
+## `answer_old_dish`). A circle with no bups makes no dish. A refusal while the dish is still there means the graphics memory had no room for the new dish
+## (the pipette is then undone in the simulation).
+func _take_pipette() -> void:
+	if pipetting.is_empty() or not (pipetting["reply"] as SimReply).is_done():
+		return
+	var source: Dish = pipetting["source"]
+	var reply: SimReply = pipetting["reply"]
+	var got: PipetteResult = reply.value()
+	pipetting = {}
+	sync_waiting()
+	if got == null:
+		if dishes.has(source) and reply.error() != "":  # (the stub backend, CpuSimBackend, answers with nothing and no error: nothing ran)
+			notice.emit(Strings.t("banner.memory_budget"), Notice.ADVICE)
+		return
+	if got.moved == 0 or not dishes.has(source):
+		WorldClient.shared().remove_dish(got.dish)
+		notice.emit(Strings.t("hud.banner_pipette_empty"), Notice.BRIEF)
+		return
+	next_number = maxi(next_number, got.number + 1)
+	WorldClient.shared().moved(got.ids, got.number, got.lineage)  # (their homes in the family tree follow when it gets to the retarget)
+	var receiver := Dish.new()
+	receiver.adopt(got.dish, got.number, source)
+	register(receiver)
+	for id: int in got.ids:  # (the same bup in its new dish: a watched one stays on the watch list, now as one of that dish's)
+		if source.is_watched(id):
+			source.unwatch_bup(id)
+			receiver.watch_bup(id)
+	old_dish = source
+	holds.hold(&"old_dish")
+	pipette_answered.emit(source, receiver, got.moved)
+
+
+## The player has said what becomes of the dish a pipette took bups from (`picture`: of it, for the freezer).
+func answer_old_dish(choice: OldDish, picture: Texture2D = null) -> void:
+	var source := old_dish
+	old_dish = null
+	if dishes.has(source):
+		match choice:
+			OldDish.FREEZE:
+				freeze(source, picture)
+			OldDish.TRASH:
+				trash(source)
+	holds.release(&"old_dish")  # (the question held the game; answering gives it back as it was, unless the pipette's timer still holds it ...)
+	end_pipette_wait(true)  # (... the pause the pipette's timer held is what using the pipette ends)
 
 
 ## Whether a pipette's answer is awaited from `d`: until it comes the dish stays as it is (it is neither frozen nor trashed meanwhile).
@@ -284,6 +453,7 @@ func thaw(entry: FrozenDish) -> void:
 	var d := put_back(blob, entry.label)  # (not struck: a new dish under its number would put founders' records under the frozen dish's own ids)
 	entry.thawing = true
 	thawing[d] = entry
+	sync_waiting()
 	if WorldClient.shared().can_simulate():
 		freezer_changed.emit()
 	else:
@@ -294,6 +464,7 @@ func thaw(entry: FrozenDish) -> void:
 func _thawed(d: Dish) -> void:
 	frozen.erase(thawing[d])
 	thawing.erase(d)
+	sync_waiting()
 	freezer_changed.emit()
 	if left_empty == null:
 		return
@@ -400,6 +571,7 @@ func _on_refused(d: Dish) -> void:
 	if thawed:
 		(thawing[d] as FrozenDish).thawing = false
 		thawing.erase(d)
+		sync_waiting()
 		freezer_changed.emit()
 	_by_handle_count = -1  # (the handles' table is made again)
 	if not thawed and label(d) == labels_given:
@@ -468,6 +640,10 @@ func debug_state() -> Dictionary:
 		"game_settings": settings.to_dict() if settings != null else {},
 		"goal_index": tracker.index,
 		"watched_total": dishes.reduce(func(n: int, d: Dish) -> int: return n + d.watched.size(), 0),
+		"sim_speed": speed,
+		"achieved_speed": achieved_speed,
+		"paused": paused,
+		"waiting_for_sim": holds.stills_world(),
 		"world_time": world_time(),
 		"game_time": time(),
 		"dishes": dishes.map(func(d: Dish) -> Dictionary: return {"number": labels[d], "world_number": d.number, "bups": d.population(), "time": d.time, "history_origin": d.history.origin, "handle": d.handle, "husks": d.husk_count()}),

@@ -112,8 +112,8 @@ func _run() -> void:
 			break
 		await process_frame
 	m.toolbar.set_paused(false)
-	m._set_paused(false)
-	m.sim_speed = 10000.0
+	m.game.set_paused(false)
+	m.game.speed = 10000.0
 	var t0 := Time.get_ticks_msec()
 	if gate_e:
 		count = 1

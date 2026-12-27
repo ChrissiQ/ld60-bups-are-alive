@@ -55,12 +55,12 @@ func _run() -> void:
 		at.append(Vector2(i * 4.0, 0.0))
 	fake.add_bups(home.handle, at)
 	await process_frame
-	m.pipette(Vector2(8.0, 0.0), 30.0)
+	m.game.pipette(m.dish, Vector2(8.0, 0.0), 30.0)
 	m.set_main_dish(other)
 	var count: int = m.game.dishes.size()
 	for i in 8:
 		await process_frame
-	TestUtil.check(m.game.dishes.size() == count + 1 and m._old_dish == home, "the pipette made its dish and asks about the old one")
+	TestUtil.check(m.game.dishes.size() == count + 1 and m.game.old_dish == home, "the pipette made its dish and asks about the old one")
 	TestUtil.check(m.dish == other, "the pipette's answer leaves the view on the dish chosen while it was awaited")
 	var made: Dish = m.game.dishes.back()
 	TestUtil.check(made.is_parked() and not m.view_of(made).visible, "...and the new dish waits parked")
@@ -69,7 +69,7 @@ func _run() -> void:
 	m.set_main_dish(home)
 	fake.add_bups(home.handle, at)
 	await process_frame
-	m.pipette(Vector2(8.0, 0.0), 30.0)
+	m.game.pipette(m.dish, Vector2(8.0, 0.0), 30.0)
 	for i in 8:
 		await process_frame
 	TestUtil.check(m.dish == m.game.dishes.back() and m.dish != home, "a pipette answered while the player is still on its dish brings the new dish into view")
@@ -82,7 +82,7 @@ func _run() -> void:
 	fake.kill(dying.handle)
 	for i in 8:
 		await process_frame
-	TestUtil.check(m._extinct_queue.has(dying) and m.paused and m.banner.text == Strings.t("hud.banner_dish_extinct", [m.game.labels[dying]]), "a dish out of view that dies out pauses the game and says which")
+	TestUtil.check(m._extinct_queue.has(dying) and m.game.paused and m.banner.text == Strings.t("hud.banner_dish_extinct", [m.game.labels[dying]]), "a dish out of view that dies out pauses the game and says which")
 	TestUtil.check(m.dish == dying, "...and brings it into view, wherever the view was (a surprise, not the player's doing)")
 	m.toolbar.set_paused(false)
 	for i in 4:
@@ -94,7 +94,7 @@ func _run() -> void:
 	fake.kill(home.handle)
 	for i in 8:
 		await process_frame
-	TestUtil.check(m._extinct_queue.has(home) and m.dish == home and m.paused, "the dish in view dying out is the one shown")
+	TestUtil.check(m._extinct_queue.has(home) and m.dish == home and m.game.paused, "the dish in view dying out is the one shown")
 	m.toolbar.set_paused(false)
 	for i in 4:
 		await process_frame

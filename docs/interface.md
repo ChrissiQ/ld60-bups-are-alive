@@ -25,7 +25,7 @@ The widgets and interface helpers are in `ui/`; a screen's own script and the di
 | The screen's camera and pointer input | `ui/stage_input.gd` |
 | The info panel and the hover card | `ui/inspector.gd`, `ui/panel_text.gd` |
 | The lineage browser and its stack | `ui/lineage_view.gd` |
-| What holds the game (pauses and holds) | `scripts/play_holds.gd` |
+| What holds the game (pauses and holds) | `scripts/game/play_holds.gd` |
 | A dish's selection and hover | `DishView.selected`, `DishView.hovered`, `scripts/dish_pick.gd` |
 | State carried between screens | `scripts/session.gd` |
 | How a dish begins | `scripts/model/start_conditions.gd` |

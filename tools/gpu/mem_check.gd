@@ -459,9 +459,9 @@ func _game(mode: String, seconds: int) -> void:
 	if copies > 1:
 		await _sample("added %d dishes" % copies)
 	_main.toolbar.set_paused(false)
-	_main._set_paused(false)
-	_main.sim_speed = 10000.0
-	_main.achieved_speed = 10000.0
+	_main.game.set_paused(false)
+	_main.game.speed = 10000.0
+	_main.game.achieved_speed = 10000.0
 	var t0 := Time.get_ticks_msec()
 	var n := 0
 	while Time.get_ticks_msec() - t0 < seconds * 1000:
@@ -478,7 +478,7 @@ func _game(mode: String, seconds: int) -> void:
 		if low >= target and n > 300:
 			break
 	_main.toolbar.set_paused(true)
-	_main._set_paused(true)
+	_main.game.set_paused(true)
 	for i in 120:
 		await process_frame
 	await _sample("end")
