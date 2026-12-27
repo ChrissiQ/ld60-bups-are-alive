@@ -481,6 +481,8 @@ func answer_old_dish(choice: OldDish, picture: Texture2D = null) -> void:
 				trash(source)
 	holds.release(&"old_dish")  # (the question held the game; answering gives it back as it was, unless the pipette's timer still holds it ...)
 	end_pipette_wait(true)  # (... the pause the pipette's timer held is what using the pipette ends)
+	if choice == OldDish.KEEP and dishes.has(source) and source.is_empty():  # (a pipette that took every bup: the dish is one that died out, as it would have been with no question)
+		_on_extinct(source)
 
 
 ## Whether a pipette's answer is awaited from `d`: until it comes the dish stays as it is (it is neither frozen nor trashed meanwhile).
@@ -581,7 +583,7 @@ func _thawed(d: Dish) -> void:
 ## A dish has no bups left. The game pauses on that dish and says so; resuming goes on without it (it is deleted). When it was the last running dish,
 ## `_settle` says whether the game is over.
 func _on_extinct(d: Dish) -> void:
-	if holds.has(&"end") or not dishes.has(d) or extinct.has(d):
+	if holds.has(&"end") or not dishes.has(d) or extinct.has(d) or pipetting_from(d) or d == old_dish:  # (a pipette emptied it: the question about it comes first, see `answer_old_dish`)
 		return
 	extinct.append(d)
 	if extinct.size() == 1:

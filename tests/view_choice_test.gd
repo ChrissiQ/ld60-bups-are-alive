@@ -10,6 +10,9 @@ extends SceneTree
 ##    new dish; when they chose another dish while the answer was awaited, it stays on that dish and the new dish is parked, with its question asked.
 ##  - A dish out of view that dies out pauses the game and says which dish, with the view on the dish the player chose; resuming deletes it and the
 ##    view is still on that dish. A dish in view that dies out is the one shown, and resuming moves the view to its neighbour.
+##  - A pipette that takes every bup of a dish: the view is on the new dish (or on the dish the player chose meanwhile), the question about the old one is
+##    the only thing said of it, and the view does not move to it. Freeze and Trash say no more; Keep running announces it as a dish that died out, and
+##    resuming goes back to the dish the view was on.
 ##  - A dead dish that is trashed, not resumed from, leaves nothing behind: when another dies out later, resuming goes back to the dish in view
 ##    then, whether the dish in view at the first death still runs or not.
 
@@ -130,6 +133,55 @@ func _run() -> void:
 		for i in 4:
 			await process_frame
 		TestUtil.check(not m.game.dishes.has(dead) and m.dish == looked_at, "resuming goes back to the dish in view at the second death, with the one in view at the first %s" % ("gone" if gone else "still running"))
+
+	# A pipette that takes every bup of the dish in view, and one that leaves some.
+	fake.reply_frames = 4
+	for choice: String in ["keep", "freeze", "trash"]:
+		while m.game.dishes.size() < 3:
+			m.game.add_dish(chosen)
+		for i in 3:
+			await process_frame
+		var emptied: Dish = m.game.dishes[0]
+		m.set_main_dish(emptied)
+		fake.add_bups(emptied.handle, [Vector2(1.0, 0.0)])
+		await process_frame
+		var extinct_text := Strings.t("hud.banner_dish_extinct", [m.game.labels[emptied]])
+		m.toolbar.set_paused(false)
+		m.game.pipette(emptied, Vector2.ZERO, 1e5)
+		for i in 12:
+			await process_frame
+		var receiver: Dish = m.game.dishes.back()
+		TestUtil.check(m.game.old_dish == emptied and m.old_dish_dialog.visible and m.dish == receiver and receiver != emptied, "%s: a pipette that takes every bup brings the new dish into view and asks about the old one" % choice)
+		TestUtil.check(m.banner.text != extinct_text and m.game.extinct.is_empty() and m.dish == receiver, "%s: ...and nothing announces the empty dish or moves the view, while the question is open" % choice)
+		m._answer_old_dish(choice)
+		for i in 4:
+			await process_frame
+		if choice == "keep":
+			TestUtil.check(m.game.extinct == [emptied] and m.banner.text == extinct_text and m.dish == emptied and m.game.paused, "keep: the empty dish is then announced, and shown, as any dish that died out")
+			m.toolbar.set_paused(false)
+			for i in 4:
+				await process_frame
+			TestUtil.check(not m.game.dishes.has(emptied) and m.dish == receiver, "keep: resuming deletes it and the view goes back to the new dish")
+		else:
+			TestUtil.check(m.banner.text != extinct_text and m.game.extinct.is_empty() and m.dish == receiver and not m.game.dishes.has(emptied), "%s: nothing more is said of it" % choice)
+	# The same with the player on another dish when the answer comes: the view stays on it.
+	while m.game.dishes.size() < 3:
+		m.game.add_dish(chosen)
+	for i in 3:
+		await process_frame
+	var taken: Dish = m.game.dishes[0]
+	var chosen_dish: Dish = m.game.dishes[1]
+	m.set_main_dish(taken)
+	fake.add_bups(taken.handle, [Vector2(1.0, 0.0)])
+	await process_frame
+	m.game.pipette(taken, Vector2.ZERO, 1e5)
+	m.set_main_dish(chosen_dish)
+	for i in 12:
+		await process_frame
+	TestUtil.check(m.game.old_dish == taken and m.dish == chosen_dish and m.game.extinct.is_empty(), "a pipette that takes every bup leaves the view on the dish the player chose meanwhile")
+	m._answer_old_dish("trash")
+	await process_frame
+	TestUtil.check(m.dish == chosen_dish and m.game.extinct.is_empty(), "...also once the old dish is trashed")
 	m.queue_free()
 	await process_frame
 	TestUtil.finish(self, "VIEW CHOICE TESTS OK")

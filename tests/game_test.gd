@@ -21,6 +21,7 @@ func _run() -> void:
 	_pipette()
 	_extinction()
 	_extinction_beside_others()
+	_pipette_takes_everything()
 	_goals_and_save()
 	TestUtil.finish(self, "OK game_test")
 
@@ -330,6 +331,63 @@ func _extinction_beside_others() -> void:
 	g.set_paused(false)
 	g._retire_extinct()
 	TestUtil.check(retired.is_empty() and g.dishes == [kept] and not g.paused, "resuming then deletes nothing")
+	g.leave()
+
+
+## A pipette that takes every bup of a dish: the question about the old dish is the only thing said of it. While it is up nothing announces the empty dish
+## (no `died_out`, no notice, no pause of its own, nothing in `extinct`); Freeze or Trash then say no more, and Keep running announces it as any dish that
+## died out.
+func _pipette_takes_everything() -> void:
+	for choice: Game.OldDish in [Game.OldDish.KEEP, Game.OldDish.FREEZE, Game.OldDish.TRASH]:
+		var name: String = Game.OldDish.find_key(choice)
+		var g := _game()
+		var source := g.dishes[0]
+		var died: Array[Dish] = []
+		g.died_out.connect(func(d: Dish) -> void: died.append(d))
+		fake.reply_frames = 4
+		g.play_at(100.0)
+		g.pipette(source, Vector2.ZERO, source.radius * 2.0)
+		for i in 12:
+			_play(g, 1)
+			if g.old_dish != null:
+				break
+		_play(g, 4)  # (snapshots that show the dish empty come both before and after the answer)
+		source.extinct.emit(source)  # (the order the real simulation may take: its snapshot with the count 0 after the answer)
+		var extinct_text := Strings.t("hud.banner_dish_extinct", [g.label(source)])
+		var said_extinct := func() -> bool: return notices.any(func(n: Array) -> bool: return n[0] == extinct_text)
+		TestUtil.check(g.old_dish == source and g.holds.has(&"old_dish") and g.paused, "%s: the question about the emptied dish is up and holds the game" % name)
+		TestUtil.check(died.is_empty() and g.extinct.is_empty() and not said_extinct.call(), "%s: while it is up nothing announces the dish's extinction (%d said, %d waiting)" % [name, died.size(), g.extinct.size()])
+		g.answer_old_dish(choice)
+		_play(g, 3)
+		if choice == Game.OldDish.KEEP:
+			TestUtil.check(died == [source] and g.extinct == [source] and g.paused and said_extinct.call(), "%s: the dish is then announced as any dish that died out" % name)
+			g.set_paused(false)
+			g._retire_extinct()
+			TestUtil.check(not g.dishes.has(source) and g.dishes.size() == 1 and not g.holds.has(&"end"), "%s: resuming deletes it, and the game goes on with the new dish" % name)
+		else:
+			TestUtil.check(died.is_empty() and g.extinct.is_empty() and not said_extinct.call() and not g.paused, "%s: nothing more is said of it, and the game plays on" % name)
+		g.leave()
+
+	# The new dish dies out too while the question is up: with both empty the game still ends.
+	var g := _game()
+	var source := g.dishes[0]
+	var lasted: Array[float] = []
+	g.ended.connect(func(survived: float) -> void: lasted.append(survived))
+	fake.reply_frames = 4
+	g.play_at(100.0)
+	g.pipette(source, Vector2.ZERO, source.radius * 2.0)
+	for i in 12:
+		_play(g, 1)
+		if g.old_dish != null:
+			break
+	fake.kill(g.dishes[1].handle)
+	_play(g, 3)
+	g.answer_old_dish(Game.OldDish.KEEP)
+	_play(g, 2)
+	g.set_paused(false)
+	g._retire_extinct()
+	_play(g, 2)
+	TestUtil.check(lasted.size() == 1 and g.holds.has(&"end"), "with the new dish dead too, keeping the empty one ends the game once the dead one is deleted")
 	g.leave()
 
 
