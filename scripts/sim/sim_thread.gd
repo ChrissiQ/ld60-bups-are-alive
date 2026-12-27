@@ -1094,6 +1094,10 @@ func _freeze(dish_handle: int, reply: SimReply) -> void:
 	var number := dish.number
 	var cr := dish.core_row
 	var blob := _core.gather(cr)
+	if _core.failure != "":
+		if reply != null:
+			reply.complete(null, _core.failure)
+		return
 	var live := _core.remove_dish(cr)
 	blob.world = dish.world.save()
 	_unmap(dish_handle)
@@ -1308,6 +1312,10 @@ func _save_all(reply: SimReply) -> void:
 	for dish_handle: int in handles:
 		var dish := _dishes[dish_handle] as MappedDish
 		var blob := _core.gather(dish.core_row)
+		if _core.failure != "":  # (what was read back is not the dish: nothing is saved over a good save)
+			if reply != null:
+				reply.complete(null, _core.failure)
+			return
 		blob.world = dish.world.save()
 		var live := _core.live_ids(dish.core_row)
 		var number := dish.number
