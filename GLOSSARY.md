@@ -49,7 +49,7 @@ _Avoid_: Playback speed, simulation speed
 The gene for how many times the usual rate a bup's daughters get mutations: 1 is the usual rate, and the raised alleles are about 10, 100 and 150 times. "A mutator" is a bup or line carrying a raised allele; it has no advantage of its own and pays for its rate in harm.
 
 **Donor**:
-A bup carrying the F factor, which passes genes to a bup without it that it touches in conjugation. Every donor in the game is of the Hfr kind, and a receiver that gains the F factor becomes a donor too.
+A bup carrying the F factor, which passes genes to a bup without it that it touches in conjugation. Every donor in the game is of the Hfr kind, and a receiver gets genes, never the F factor: only a mutation at birth makes or unmakes a donor.
 
 **Key**:
 The acetate key: a rare change in two steps that lets a line take acetate up about 2.2 times faster, nearly as fast as glucose. "Key" alone in design text means this and nothing else.
@@ -65,7 +65,7 @@ The food-energy a bup holds in store, against the most its body can carry, and s
 _Avoid_: Energy (only as the encyclopedia's gloss "Reserve (energy)"; say reserve)
 
 **Upkeep**:
-The energy a bup spends to stay alive, swim and sense, paid from its reserve all the time; a bigger or faster bup pays more. As a game setting it scales that cost: no player chooses it, and the goals raise it.
+The energy a bup spends to stay alive, swim and sense, paid from its reserve all the time; a bigger or faster bup pays more. As a game setting it scales the cost of staying alive, not of swimming or sensing: no player chooses it, and the goals raise it.
 
 ## Time
 
