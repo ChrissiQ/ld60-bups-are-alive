@@ -890,7 +890,7 @@ func _tour(key: String, target := Callable(), wait := Callable(), enter := Calla
 
 ## `step` of the tour as one that is shown only while the dish has a bup to explain.
 func _needs_a_bup(step: Dictionary) -> Dictionary:
-	step["needs"] = func() -> bool: return not dish.bup_ids().is_empty()
+	step["needs"] = func() -> bool: return not dish.is_empty()  # (asked every frame: the snapshot's count, not a walk through the family tree)
 	return step
 
 

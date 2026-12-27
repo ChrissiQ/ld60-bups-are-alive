@@ -214,6 +214,15 @@ func _initialize() -> void:
 			TestUtil.check(not stuck and not bt.active and seen == left, "the tour of a dish with no bups has no step that needs one: %d steps shown of %d, %s" % [seen, left, "stuck on " + bt.title_label.text if stuck else "ended"])
 		bare.queue_free()
 
+	# A dish no snapshot has shown and whose bups have no family records yet is not one with no bups: the tour that starts with it counts every step.
+	var early: Node = await _screen(Session.Mode.FREE, false)
+	(WorldClient.shared().backend as FakeWorld).hold_worker = true
+	early.game.add_dish(TestUtil.small_start())
+	early.set_main_dish(early.game.dishes[-1])
+	early._start_tutorial()
+	TestUtil.check(early.tutorial.step_label.text == Strings.t("tutorial.step", [1, early.tutorial._steps.size()]), "a tour that starts with its dish counts the steps about a bup (%s)" % early.tutorial.step_label.text)
+	early.queue_free()
+
 	# Goal mode: the goal's own step is there, and a game that was playing plays again afterwards.
 	var g: Node = await _screen(Session.Mode.GOALS, true)
 	TestUtil.check(g.tutorial.active and g.tutorial._steps.size() == 19, "goal mode's tour has the goal step as well (%d steps)" % g.tutorial._steps.size())
