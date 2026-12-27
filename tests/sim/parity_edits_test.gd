@@ -5,17 +5,17 @@ extends SceneTree
 ##
 ## Expected values [derived unless marked]:
 ## A dish of 3 mm (100 squares of 60 µm; a cloud goes to the grid at half a grid square, 30 µm), 32 units/mm², 50 founders, paused throughout.
-## D1 A dose of 9 (DishView.drop_nutrients: 144 energy over DishView.scatter_radius(9) = 15 µm; variance max(15² / 4, 100) = 100, sigma 10 < 30)
+## D1 A dose of 9 (Dish.drop_nutrients: 144 energy over Dish.scatter_radius(9) = 15 µm; variance max(15² / 4, 100) = 100, sigma 10 < 30)
 ##    is one more cloud at the click's point exactly (dish-local (310, -220)), mass 144, variance 100; the nutrient's total rises by 144
 ##    within 1e-4 relative. The bups are unchanged word for word.
 ## D2 A dose of 400 (6,400 energy over 100 µm, sigma 50 >= 30) goes onto the squares in its disc, an equal share each: the total rises by
 ##    6,400 within 1e-4 relative, no new cloud, and the added nutrient's centroid lies within a cell (60 µm) of the click (-900, 400).
-## E  The eraser (DishView.erase_nutrient, brush 300 µm at the cell centre (330, -210), where D1's cloud lies 22.4 µm off): each inside cell
+## E  The eraser (Dish.erase_nutrient, brush 300 µm at the cell centre (330, -210), where D1's cloud lies 22.4 µm off): each inside cell
 ##    whose centre is within 300 µm keeps (1 - 0.9 (1 - d / 300)) of what it held (the centre cell 0.1 of it), and so does the cloud;
 ##    nothing else changes (each value within 1e-5 relative of that, in float32 against doubles); the total falls by the sum of what they
 ##    lost, within 1e-5 relative; the bups are unchanged word for word. erase_nutrient returns 0 (the simulation erases on its own thread:
 ##    "the total drops by the returned amount" cannot hold, so the drop is checked against the squares instead).
-## R  A dish of 1250 µm (100 squares of 25 µm) with 300 founders spread over 0.9 of it, paused. Shrunk to 1000 µm (DishView.resize_to; 80 squares of
+## R  A dish of 1250 µm (100 squares of 25 µm) with 300 founders spread over 0.9 of it, paused. Shrunk to 1000 µm (Dish.resize_to; 80 squares of
 ##    25 µm, the old grid's squares on the new one's centres): every cell inside the new rim holds the old cell's value there exactly (a
 ##    bilinear read at a cell centre; no rescale when shrinking), the bups past 1000 µm go (as many as the records say lie past it) and die
 ##    in the family tree, every other bup keeps its record word for word, or (a bup straddling the rim) is moved in to the rim less half its
@@ -49,7 +49,7 @@ func _run() -> void:
 	g.look_at(dish, 0.2)
 	var before: DishBlob = await g.gather(dish)
 	var spot := Vector2(310.0, -220.0)
-	TestUtil.show(dish.drop_nutrients(dish.global_position + spot, 9), "D1 the dose is taken")
+	TestUtil.show(dish.dish.drop_nutrients(spot, 9), "D1 the dose is taken")
 	await g.settle()
 	var after: DishBlob = await g.gather(dish)
 	var found := false
@@ -60,7 +60,7 @@ func _run() -> void:
 	TestUtil.show(found and after.clouds.size() == before.clouds.size() + 8 and absf(rise - 144.0) <= 1e-4 * 144.0 and after.records == before.records, "D1 a dose of 9 is one more cloud at %s (found %s; clouds %d -> %d), the total rises by %.6f (want 144), the bups unchanged %s" % [spot, found, before.clouds.size() / 8, after.clouds.size() / 8, rise, after.records == before.records])
 	before = after
 	var big := Vector2(-900.0, 400.0)
-	dish.drop_nutrients(dish.global_position + big, 400)
+	dish.dish.drop_nutrients(big, 400)
 	await g.settle()
 	after = await g.gather(dish)
 	rise = ParityGame.total(after) - ParityGame.total(before)
@@ -89,7 +89,7 @@ func _erase(dish: DishView, before: DishBlob) -> void:
 	var r := float(before.spec["radius"])
 	var at := Vector2(330.0, -210.0)
 	var brush := 300.0
-	var got := dish.erase_nutrient(dish.global_position + at, brush)
+	var got := dish.dish.erase_nutrient(at, brush)
 	await g.settle()
 	var after: DishBlob = await g.gather(dish)
 	var grid := DishGrid.make(r, int(before.spec["nutrient_resolution"]), float(before.spec["patchiness"]), int(before.spec["patch_seed"]))
@@ -133,7 +133,7 @@ func _resize() -> void:
 	var dish: DishView = await g.add(spec)
 	await g.settle()
 	var big: DishBlob = await g.gather(dish)
-	dish.resize_to(1000.0)
+	dish.dish.resize_to(1000.0)
 	await g.settle()
 	var small: DishBlob = await g.gather(dish)
 	var gb := ParityGame.grid_of(big)
@@ -178,14 +178,14 @@ func _resize() -> void:
 				moved += 1
 			else:
 				wrong += 1
-	var store := dish.lineage_store()
+	var store := dish.dish.lineage_store()
 	var dead := 0
 	for id: int in gone:
 		var info: Dictionary = store.info(id) if store != null else {}
 		dead += 1 if info.is_empty() or not info["alive"] else 0  # (a founder with no living descendant is pruned with its death)
 	TestUtil.show(squares_ok, "R shrunk to 1000 µm: every cell inside the new rim holds the old cell's value there exactly (%d squares of %.0f µm)" % [int(gs.x), gs.y])
 	TestUtil.show(wrong == 0 and small.count() == big.count() - past and dead == past, "R %d bups past 1000 µm went and died in the family tree (%d dead); %d kept word for word, %d moved in to the rim, %d wrong" % [past, dead, same, moved, wrong])
-	dish.resize_to(1250.0)
+	dish.dish.resize_to(1250.0)
 	await g.settle()
 	var again: DishBlob = await g.gather(dish)
 	var ga := ParityGame.grid_of(again)

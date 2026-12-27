@@ -377,7 +377,7 @@ func _sample(label: String) -> void:
 	var dishes := 0
 	if _main != null and _main.get("dishes") != null:
 		dishes = _main.dishes.size()
-		for d: DishView in _main.dishes:
+		for d: Dish in _main.dishes:
 			pop += d.population()
 	var s: Dictionary = sim if sim is Dictionary else {}
 	var m_buf := rd.get_memory_usage(RenderingDevice.MEMORY_BUFFERS) / 1048576.0 if rd != null else -1.0
@@ -473,7 +473,7 @@ func _game(mode: String, seconds: int) -> void:
 		if n % 600 == 0:
 			await _sample("running %.0f s" % ((Time.get_ticks_msec() - t0) / 1000.0))
 		var low := 1 << 30
-		for d: DishView in _main.dishes:
+		for d: Dish in _main.dishes:
 			low = mini(low, d.population())
 		if low >= target and n > 300:
 			break

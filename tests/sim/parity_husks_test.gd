@@ -36,8 +36,8 @@ func _run() -> void:
 	g.look_at(dish, 0.01)
 	var first := Vector2(1234.0, -567.0)
 	await _put(PackedFloat64Array([1.0, first.x, first.y, 50.0]))
-	var one := await g.wait_until(func() -> bool: return dish.drawing.husks_drawn() == 1 and dish.husk_count() == 1, 180)
-	TestUtil.show(one, "1 one husk: %d drawn, the dish counts %d" % [dish.drawing.husks_drawn(), dish.husk_count()])
+	var one := await g.wait_until(func() -> bool: return dish.drawing.husks_drawn() == 1 and dish.dish.husk_count() == 1, 180)
+	TestUtil.show(one, "1 one husk: %d drawn, the dish counts %d" % [dish.drawing.husks_drawn(), dish.dish.husk_count()])
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 9
 	for chunk in 4:
@@ -46,26 +46,26 @@ func _run() -> void:
 			var p := Vector2.from_angle(rng.randf() * TAU) * 0.9 * spec.radius * sqrt(rng.randf())
 			rows.append_array(PackedFloat64Array([1.0, p.x, p.y, 50.0]))
 		await _put(rows)
-	var many := await g.wait_until(func() -> bool: return dish.drawing.husks_drawn() == 200000 and dish.husk_count() == 200000, 600)
-	TestUtil.show(many, "M 200,000 husks: %d drawn, the dish counts %d" % [dish.drawing.husks_drawn(), dish.husk_count()])
+	var many := await g.wait_until(func() -> bool: return dish.drawing.husks_drawn() == 200000 and dish.dish.husk_count() == 200000, 600)
+	TestUtil.show(many, "M 200,000 husks: %d drawn, the dish counts %d" % [dish.drawing.husks_drawn(), dish.dish.husk_count()])
 	dish.show_layer(DishView.Layer.HUSKS, false)
 	var hidden_seen := false
 	for k in 30:
 		dish.hover_at(dish.global_position + first, 0.0)
 		await g.frame()
-		hidden_seen = hidden_seen or dish.hovered.husk != DishView.NO_HUSK
+		hidden_seen = hidden_seen or dish.hovered.husk != DishPick.NO_HUSK
 	TestUtil.show(dish.drawing.husks_drawn() == 0 and not hidden_seen and not dish.looks_at_husks(), "H the layer hidden: %d drawn, the pointer on a husk outlines none (%s)" % [dish.drawing.husks_drawn(), hidden_seen])
 	dish.show_layer(DishView.Layer.HUSKS, true)
 	var found := await g.wait_until(func() -> bool:
 		dish.hover_at(dish.global_position + first, 0.0)
-		return dish.hovered.husk != DishView.NO_HUSK and dish.hovered.husk.distance_to(first) < 0.01, 180)
+		return dish.hovered.husk != DishPick.NO_HUSK and dish.hovered.husk.distance_to(first) < 0.01, 180)
 	TestUtil.show(found and dish.drawing.husks_drawn() == 200000, "H shown again: the pointer on the husk outlines it (%s), %d drawn" % [dish.hovered.husk, dish.drawing.husks_drawn()])
 	TestUtil.finish(self, "OK parity_husks_test")
 
 
 ## Husks put into the dish as its world's events of one step (rows: step, x, y, energy), run on the sim thread.
 func _put(rows: PackedFloat64Array) -> void:
-	var handle := dish.handle
+	var handle := dish.dish.handle
 	await g.inspect(func(core: SimCore, map: Dictionary) -> int:
 		var plan := IterationPlan.new()
 		plan.events = {map[handle]: {"discs": PackedFloat64Array(), "husks": rows, "puffs": PackedFloat64Array(), "deposits": PackedFloat64Array()}}

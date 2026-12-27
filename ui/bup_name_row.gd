@@ -17,7 +17,7 @@ var editing: bool:
 	get:
 		return edit.visible
 
-var _dish: DishView = null
+var _dish: Dish = null
 var _id := -1
 var _shown_name := ""  ## the name the field stands for (a number-bearing default name may be shown cut short with an ellipsis)
 var _finishing := false  ## true while typing is being ended, so losing focus doesn't count as a second commit
@@ -36,7 +36,7 @@ func _ready() -> void:
 	_show_label()
 
 
-func show_bup(dish: DishView, id: int, can_rename: bool) -> void:
+func show_bup(dish: Dish, id: int, can_rename: bool) -> void:
 	if dish != _dish or id != _id:
 		cancel_editing()
 		_dish = dish

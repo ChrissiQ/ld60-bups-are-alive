@@ -63,7 +63,7 @@ func _run() -> void:
 		if main.dish.population() >= BIG:
 			break
 	var game: Dictionary = await _world_state()
-	var held: Array = main.dishes.map(func(d: DishView) -> int: return d.handle)
+	var held: Array = main.dishes.map(func(d: Dish) -> int: return d.handle)
 	held.sort()
 	TestUtil.show(held == game["rows"] and held.size() == DISHES and game["slots"] >= BIG, "G the game's world holds its %d dishes, under %s and %d slots" % [DISHES, game["rows"], game["slots"]])
 
@@ -78,9 +78,9 @@ func _run() -> void:
 		var menu := current_scene
 		if menu == null or menu.scene_file_path != Scenes.MENU:
 			continue
-		backdrop = menu.dish
-		var d: DishView = menu.dish
-		var pop := d.population()
+		backdrop = menu.view
+		var d: DishView = menu.view
+		var pop := d.dish.population()
 		if pop != 0 and pop != FOUNDERS_BACKDROP:
 			foreign += 1
 		var view := d.drawing.view
@@ -98,7 +98,7 @@ func _run() -> void:
 	TestUtil.show(bad_picture == 0 and seen_pictures > 0, "B every picture its view held was its own, of %d bups (%d of %d were not)" % [FOUNDERS_BACKDROP, bad_picture, seen_pictures])
 	TestUtil.show(shown_own, "L the backdrop shows its %d bups" % FOUNDERS_BACKDROP)
 	var menu_world: Dictionary = await _world_state()
-	var backdrop_handle: int = backdrop.handle if is_instance_valid(backdrop) else -1
+	var backdrop_handle: int = backdrop.dish.handle if is_instance_valid(backdrop) else -1
 	TestUtil.show(menu_world["rows"] == [backdrop_handle] and menu_world["slots"] == 256, "L the world holds only the backdrop, under %s with %d slots in use" % [menu_world["rows"], menu_world["slots"]])
 	TestUtil.finish(self, "OK leave_game_test")
 

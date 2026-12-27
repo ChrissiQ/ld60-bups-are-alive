@@ -7,7 +7,7 @@ extends SceneTree
 ##   the events of the last iteration, which the family tree has already taken; all are empty or zero in a dish that has not stepped since
 ##   its load)
 ## - a dish with 40 bups, a source and plankton, run at x600 for a while and then paused, saved (`save_all`), written through
-##   DishCodec and SaveGame to a scratch file, read back, the dish trashed and the saved one loaded (a thaw, as Main/DishView.load_blob do):
+##   DishCodec and SaveGame to a scratch file, read back, the dish trashed and the saved one loaded (a thaw, as Main/Dish.load_blob do):
 ##   its canonical dump equals the one taken just before the save (CanonicalDump.diff == ""), a second save_all gives the same device
 ##   blocks (records, field, clouds, husks) and the same world (DishWorld.save), and the family tree answers for every living bup as it
 ##   did before (LineageStore.info equal, id by id).

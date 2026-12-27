@@ -6,7 +6,7 @@ extends SceneTree
 ## - Round trip: a blob with records, device blocks, clouds, husks, a world, history, watch list and lineage bytes, written, put through JSON text
 ##   and read back, is the same blob: every block byte for byte, the spec and the world as dictionaries (equal and equal in hash), the
 ##   host's history keys, watch list (order kept), lineage bytes and nutrients_placed [derived: the blocks are bytes and the spec and
-##   world are binary variants, so nothing is rounded]. Every key `DishView.host_part()` gives a dish comes back from a round trip with its value.
+##   world are binary variants, so nothing is rounded]. Every key `Dish.host_part()` gives a dish comes back from a round trip with its value.
 ##   The lineage bytes imported into an empty LineageStore give the family tree the
 ##   source store exported: the same record count, the same `info` for every id [derived: import_bytes inserts every id of an export].
 ## - Malformed blobs refused: a dict that is of another format, lacks a block, has a block that does not decompress to its size or of the wrong size for
@@ -198,16 +198,15 @@ func _round_trip(original: DishBlob, parsed: Variant, store: LineageStore) -> vo
 		TestUtil.check(fresh.holds(id) > 0, "the watched bup %d is held after the merge" % id)
 
 
-## Every key DishView.host_part() gives a dish comes back from a round trip, with its value (DishCodec names the host's keys in
+## Every key Dish.host_part() gives a dish comes back from a round trip, with its value (DishCodec names the host's keys in
 ## write_blob and read_blob; this catches the two drifting apart).
 func _host_part_round_trips(original: DishBlob) -> void:
-	var dish := DishView.new()
+	var dish := Dish.new()
 	var stats := {"count": 5, "harm": 0.1, "mutator": 1.0, "donor": 0.2, "key": 0.0, "generation": 2.0}
 	for gene in Genome.GENES:
 		stats[gene] = 0.5
 	dish.history.record(DishHistory.INTERVAL, stats)
 	var part := dish.host_part()
-	dish.free()
 	var blob := DishBlob.new()
 	blob.version = original.version
 	blob.spec = original.spec

@@ -28,13 +28,13 @@ func _run() -> void:
 	m.toolbar.set_paused(false)
 	m._set_paused(false)
 	m.sim_speed = 3000.0
-	var second: DishView = m.add_dish(start)
+	var second: Dish = m.add_dish(start)
 	var third_start := StartConditions.new()
 	third_start.bups = 100
 	third_start.radius = 3000.0
 	third_start.nutrient_density = 8.0
 	third_start.spread_founders()
-	var third: DishView = m.add_dish(third_start)
+	var third: Dish = m.add_dish(third_start)
 	for i in 240:
 		await process_frame
 	TestUtil.show(m.dishes.size() == 3 and m.dish_strip.visible, "three dishes, the strip shows")

@@ -232,7 +232,7 @@ func _drop() -> void:
 	var spot := Vector2(310.0, -220.0)
 	var probe_q := PackedFloat32Array([spot.x, spot.y, 20.0, 50.0])
 	var read_before := core.probe(row, probe_q)
-	core.queue_edit(row, WorldEdit.drop(spot, 144.0, DishView.scatter_radius(9)))
+	core.queue_edit(row, WorldEdit.drop(spot, 144.0, Dish.scatter_radius(9)))
 	core.run(0, 20.0)
 	var clouds: PackedFloat32Array = core._slots_of(row)[0]
 	var found := false

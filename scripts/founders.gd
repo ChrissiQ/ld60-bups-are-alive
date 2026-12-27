@@ -59,7 +59,7 @@ func _add_row(index: int) -> void:
 	number.theme_type_variation = &"Bright"
 	row.add_child(number)
 	var name_edit := LineEdit.new()
-	name_edit.placeholder_text = DishView.default_founder_name(index + 1)
+	name_edit.placeholder_text = Dish.default_founder_name(index + 1)
 	name_edit.text = chosen.get("name", "")
 	name_edit.max_length = BupNames.MAX_LENGTH
 	name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -113,7 +113,7 @@ func _collect() -> Array:
 	var out := []
 	for i in _names.size():
 		var entry := {}
-		var typed := DishView.cleaned_name(_names[i].text)
+		var typed := Dish.cleaned_name(_names[i].text)
 		if typed != "":
 			entry["name"] = typed
 		var hex := Genome.hex_of(_colors[i].color)

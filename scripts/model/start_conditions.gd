@@ -9,7 +9,7 @@ const MIN_BUP_LIMIT := 10
 const DEFAULT_RADIUS := 45000.0  ## µm: 45 mm, the dish goal mode uses and free mode starts with
 const DEFAULT_BUP_LIMIT := 100000  ## what goal mode uses, and free mode starts with
 const MAX_BUP_LIMIT := 2000000  ## how far the limit slider goes: how many the machine can run is for the player to find out (crowds near the top are for a machine with a strong GPU)
-const MAX_SQUARES := 300  ## the smallest carrying limit; see `DishView.cap_for`. Past the limit each birth displaces a random bup (a Moran process)
+const MAX_SQUARES := 300  ## the smallest carrying limit; see `Dish.cap_for`. Past the limit each birth displaces a random bup (a Moran process)
 const MAX_NUTRIENT_DENSITY := 1000.0  ## units of nutrient in each mm² of the dish at the start (the info panel reads the nutrient in the same units/mm²)
 const MAX_FEED_DENSITY := 20.0  ## units of nutrient added to each mm² of the dish every hour
 const MIN_NUTRIENT_RESOLUTION := 100  ## the fewest grid squares across the dish's nutrient grid (the default: what a dish up to 2.5 mm across gets anyway)
@@ -27,7 +27,7 @@ const MIN_UPKEEP_FACTOR := 1.0  ## what staying alive costs in `Bup`'s figures; 
 const MAX_UPKEEP_FACTOR := 100.0  ## the most the cost of staying alive is raised to
 
 ## Each dish setting, named once. The key is the `StartConditions` var (its kind is the default's type, as `from_dict` reads it).
-## `run`: the range the game accepts once a dish exists (`DishView`'s setters, `set_params`, the codec); null for a switch.
+## `run`: the range the game accepts once a dish exists (`Dish`'s setters, `set_params`, the codec); null for a switch.
 ## `chosen`: the range a player chooses within (the setup screens, `from_dict`, `free_settings.json`); null: not chosen and not
 ##   in that file. A switch is chosen (read from the file) with no range of its own.
 ## `scope`: "game" (held once for the game), "dish" (per dish) or "start" (read when a dish is struck).

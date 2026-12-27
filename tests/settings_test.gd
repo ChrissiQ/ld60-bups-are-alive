@@ -94,12 +94,12 @@ func _init() -> void:
 	shorter.founders = [{"name": "A"}, {"color": "#00ff00"}]
 	var canned := TestUtil.use_fake_world(self)  # (the headless world runs nothing: this one takes the dish and serves its five bups back)
 	var shorter_dish := TestUtil.dish_from(self, shorter)
-	canned.serve_dish(shorter_dish.number, 5)
+	canned.serve_dish(shorter_dish.dish.number, 5)
 	await process_frame
 	var added: Array = canned.calls_of(SimCommand.AddDish)
 	var sent: DishSpec = added[-1].spec
 	var hue := func(i: int) -> float: return sent.founders.decode_float(i * GpuLayout.RECORD_BYTES + (GpuLayout.R_HUE) * 4)
-	TestUtil.check(shorter_dish.bup_name((1)) == "A" and shorter_dish.bup_name((2)).contains("#") and shorter_dish.bup_name((5)).contains("#") and absf(hue.call(1) - Color.html("#00ff00").h) < 0.01 and absf(hue.call(2) - Genome.founder()["hue"]) < 0.001, "with fewer saved than founders the first ones get theirs and the rest the defaults (hues %.3f, %.3f)" % [hue.call(1), hue.call(2)])
+	TestUtil.check(shorter_dish.dish.bup_name((1)) == "A" and shorter_dish.dish.bup_name((2)).contains("#") and shorter_dish.dish.bup_name((5)).contains("#") and absf(hue.call(1) - Color.html("#00ff00").h) < 0.01 and absf(hue.call(2) - Genome.founder()["hue"]) < 0.001, "with fewer saved than founders the first ones get theirs and the rest the defaults (hues %.3f, %.3f)" % [hue.call(1), hue.call(2)])
 	shorter_dish.free()
 	var squeezed := StartConditions.from_dict({"bups": 50, "bup_limit": 10})
 	TestUtil.check(squeezed.bup_limit == 50, "the limit is never below the founders (%d)" % squeezed.bup_limit)
@@ -161,12 +161,12 @@ func _init() -> void:
 	TestUtil.check(asked.call() == 0, "the preview has asked for no plankton the moment it is made")
 	await create_timer(preview.PLANKTON_SETTLE_SECONDS + 0.3).timeout
 	var floating: int = asked.call()
-	TestUtil.check(floating == roundi(preview.dish.bloom_per_day() * Plankton.MEAN_LIFE / 86400.0) and floating > 20, "once still, the preview asks for the plankton a bloom keeps floating (%d, a day's %.0f over 24)" % [floating, preview.dish.bloom_per_day()])
+	TestUtil.check(floating == roundi(preview.view.dish.bloom_per_day() * Plankton.MEAN_LIFE / 86400.0) and floating > 20, "once still, the preview asks for the plankton a bloom keeps floating (%d, a day's %.0f over 24)" % [floating, preview.view.dish.bloom_per_day()])
 	preview.bloom_row.slider.value = 1.0
 	await process_frame
 	TestUtil.check(asked.call() == 0, "moving a slider rebuilds the preview, without them until it is still again")
 	await create_timer(preview.PLANKTON_SETTLE_SECONDS + 0.3).timeout
-	TestUtil.check(asked.call() == roundi(preview.dish.bloom_per_day() * Plankton.MEAN_LIFE / 86400.0), "...and they come back for the new bloom (%d)" % asked.call())
+	TestUtil.check(asked.call() == roundi(preview.view.dish.bloom_per_day() * Plankton.MEAN_LIFE / 86400.0), "...and they come back for the new bloom (%d)" % asked.call())
 	preview.bloom_row.slider.value = 0.0
 	await create_timer(preview.PLANKTON_SETTLE_SECONDS + 0.3).timeout
 	TestUtil.check(asked.call() == 0, "no bloom, no plankton in the preview")
@@ -186,11 +186,11 @@ func _init() -> void:
 	TestUtil.check(adv.advanced_toggle.text.contains(Strings.t("free_setup.advanced_changed").strip_edges()), "a changed advanced option shows 'changed' on the heading, and still no reset while they are shut")
 	for settle in 6:
 		await process_frame  # (the first layout pass of the rows, which sets the panel's width, takes a few frames)
-	var dish_before: Vector2 = adv.dish.position
+	var dish_before: Vector2 = adv.view.position
 	adv.advanced_toggle.pressed.emit()
 	await process_frame
 	await process_frame
-	TestUtil.check(adv.dish.position.is_equal_approx(dish_before), "opening the advanced options does not move the preview dish (%s, then %s)" % [dish_before, adv.dish.position])
+	TestUtil.check(adv.view.position.is_equal_approx(dish_before), "opening the advanced options does not move the preview dish (%s, then %s)" % [dish_before, adv.view.position])
 	TestUtil.check(adv.reset_button.is_visible_in_tree() and not adv.get_node("Panel/Box/Scroll/Rows/Advanced/NoteRow").get_children().any(func(n: Node) -> bool: return n is Button and not (n as Button).disabled), "the one reset at the top right stays in reach, and the advanced options have none of their own")
 	var widths_before := []
 	for row: SettingRow in [adv.bups_row, adv.nutrients_row, adv.rate_row, adv.limit_row]:

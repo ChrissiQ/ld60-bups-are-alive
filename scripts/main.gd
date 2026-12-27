@@ -11,7 +11,6 @@ const MAX_DISHES := 999  ## the most dishes running at once, and the highest num
 const RECORD_BUDGET_USEC := 1000  ## the most of a frame spent recording the parked dishes' history samples (about 10 us a dish)
 const LONGEST_CLOCK_HOURS := 999999  ## the top bar keeps room for the clock up to this many hours: about 114 years of simulated time, 100 hours of play at x10,000
 
-@onready var dish: DishView = $Dish
 @onready var camera: Camera2D = $Camera
 @onready var vitals: RichTextLabel = %Readout  ## the top bar: how many bups, the time and the playback speed
 @onready var placed_row: StatRow = %PlacedRow  ## the dish card's details: how many nutrient doses you placed
@@ -63,16 +62,19 @@ const LONGEST_CLOCK_HOURS := 999999  ## the top bar keeps room for the clock up 
 ## bup limit) locked until `_all_unlocked`.
 var free_mode := Session.mode == Session.Mode.FREE
 var save_path := SaveGame.PATH  ## where the game is saved and loaded from (a test sets a scratch file before the screen is in the tree)
-## The game's settings, held once for the game and by every dish of it (`DishView.game_settings`): how a free game began, kept as it was (the setup screens'
+## The game's settings, held once for the game and by every dish of it (`Dish.game_settings`): how a free game began, kept as it was (the setup screens'
 ## choices change later), or goal mode's defaults; the load of a goal game puts back the saved ones. Its upkeep is the one key that changes during a game
 ## (`_apply_costs`).
 var game_settings: StartConditions = null
 var tracker := GoalTracker.new()
-var dishes: Array[DishView] = []  ## every dish that runs; `dish` is the one in the main view and the only one shown (the others are parked, DishView.park: see the strip). Every dish sits at the screen's origin, so what is drawn is in the main dish's own coordinates
-var _view_before_extinct: DishView = null  ## the dish that was in the main view when the first dish in `_extinct_queue` was brought into view: the view goes back to it afterwards
-var _extinct_queue: Array[DishView] = []  ## dishes that have died out and are not yet deleted (the first is the one the screen has said so about)
-var _dish_numbers := {}  ## DishView -> the number it is shown by, 1 to MAX_DISHES (`_take_label`); its ids and the family tree use its world number, DishView.number
-var _next_dish_number := 1  ## the world number (DishView.number) the next dish takes: never reused in a game, so no two bups ever share an id (a pipette's new dish takes the one the simulation gives it, and this moves past it)
+var dish := Dish.new()  ## the dish in the main view (one of `dishes`: `set_main_dish`)
+var view: DishView = null  ## and its view
+var _views := {}  ## Dish -> its DishView, for every running dish
+var dishes: Array[Dish] = []  ## every dish that runs; `dish` is the one in the main view and the only one shown (the others are parked, DishView.park: see the strip). Every dish sits at the screen's origin, so what is drawn is in the main dish's own coordinates
+var _view_before_extinct: Dish = null  ## the dish that was in the main view when the first dish in `_extinct_queue` was brought into view: the view goes back to it afterwards
+var _extinct_queue: Array[Dish] = []  ## dishes that have died out and are not yet deleted (the first is the one the screen has said so about)
+var _dish_numbers := {}  ## Dish -> the number it is shown by, 1 to MAX_DISHES (`_take_label`); its ids and the family tree use its world number, Dish.number
+var _next_dish_number := 1  ## the world number (Dish.number) the next dish takes: never reused in a game, so no two bups ever share an id (a pipette's new dish takes the one the simulation gives it, and this moves past it)
 var _labels_given := 0  ## the shown numbers handed out so far this game: one by one up to MAX_DISHES, then the lowest free one is taken again
 var _label_of := {}  ## world number -> the number it was shown by, for every dish of this game (a bup that moved to a dish since gone names it so)
 var game_began := 0.0  ## the world time this game began at: the world's clock runs from the start of the program, so what the screen shows is the time since
@@ -90,16 +92,16 @@ var sim_speed := 1.0  ## seconds of simulation per real second (the toolbar sets
 var achieved_speed := 1.0  ## what the simulation actually managed lately: lower than sim_speed when the frame budget cut a step short
 var paused := false
 var _entry_to_trash := {}  ## the frozen dish (a freezer entry) the trash question is about, or empty when it is about `_to_trash`
-var _to_trash: DishView  ## the dish the trash question (from its card or the freezer) is about
-var _old_dish: DishView  ## the dish a pipette took bups from, while the question about it is up (null: no question)
+var _to_trash: Dish  ## the dish the trash question (from its card or the freezer) is about
+var _old_dish: Dish  ## the dish a pipette took bups from, while the question about it is up (null: no question)
 var _pipette_pending := {}  ## a pipette waiting for the simulation's answer: {reply, source}
-var _thawing := {}  ## DishView -> its freezer entry: an unfrozen dish the simulation has not shown yet (its entry stays in the freezer until it has; a refusal puts it back as it was)
+var _thawing := {}  ## Dish -> its freezer entry: an unfrozen dish the simulation has not shown yet (its entry stays in the freezer until it has; a refusal puts it back as it was)
 var _freezing: Array[Dictionary] = []  ## the freezer entries whose freeze the simulation has not answered yet (the dishes are out of the world; their rows say "freezing")
 var _by_handle := {}  ## handle -> the running dish it names (`_dish_of`)
 var _by_handle_count := -1  ## how many dishes ran when `_by_handle` was made
-var _to_record: Array = []  ## parked dishes holding history samples not yet recorded, oldest first (`_record_parked_history`; untyped: one may be freed meanwhile)
+var _to_record: Array[Dish] = []  ## parked dishes holding history samples not yet recorded, oldest first (`_record_parked_history`; one may be gone meanwhile)
 var _save_pending: SimReply = null  ## a save waiting for the simulation's dishes (the goal's: the quit save waits for them instead)
-var _left_empty: DishView = null  ## the last running dish, empty while dishes are frozen: the game cannot be played until an unfrozen dish takes its place (`_leave_empty`)
+var _left_empty: Dish = null  ## the last running dish, empty while dishes are frozen: the game cannot be played until an unfrozen dish takes its place (`_leave_empty`)
 var _banner_flash: Tween
 var _vitals_full_width := 0.0  ## the width the top bar's readout keeps in one row: its longest possible text with the playback speed at its end (see _measure_readouts)
 var _vitals_short_width := 0.0  ## and with the speed in the second row
@@ -132,14 +134,15 @@ func _ready() -> void:
 	stage_input.stage = stage
 	stage_input.tool_options = tool_options
 	stage_input.banner = banner
-	stage_input.dish = dish
+	view = _add_view(dish)
+	stage_input.dish_view = view
 	stage_input.clicked.connect(_click)
 	lineage.dishes = dishes
 	lineage.numbers = _dish_numbers
-	lineage.dish = dish
+	lineage.view = view
 	readout.is_live = func() -> bool: return not paused and sim_speed >= Readout.LIVE_TEXT_FROM_SPEED
-	inspector.dish = dish
-	inspector.number_of = func(d: DishView) -> int: return _dish_numbers[d]
+	inspector.view = view
+	inspector.number_of = func(d: Dish) -> int: return _dish_numbers[d]
 	inspector.bind(self, lineage, readout)
 	inspector.follow_pressed.connect(stage_input.toggle_follow)
 	inspector.close_pressed.connect(_clear_selection)
@@ -175,14 +178,14 @@ func _ready() -> void:
 	banner.text = ""
 	feed_row.configure(0.0, StartConditions.MAX_FEED_DENSITY, 0.1, 0.0, Strings.t("hud.rate_unit_feed"))
 	feed_row.value_changed.connect(func(v: float) -> void: dish.feed_density = v)
-	bloom_row.configure(0.0, StartConditions.MAX_BLOOM_DENSITY, DishView.BLOOM_DENSITY_STEP, 0.0, Strings.t("hud.rate_unit_bloom"))
+	bloom_row.configure(0.0, StartConditions.MAX_BLOOM_DENSITY, Dish.BLOOM_DENSITY_STEP, 0.0, Strings.t("hud.rate_unit_bloom"))
 	bloom_row.disabled_reason = Strings.t("hud.rate_bloom_locked")
 	bloom_row.value_changed.connect(func(v: float) -> void: dish.bloom_density = v)
 	watch_list.dishes = dishes
 	watch_list.numbers = _dish_numbers
 	layers_panel.layer_toggled.connect(func(layer: DishView.Layer, shown: bool) -> void:  # (what is shown is one choice for every dish)
 		for d in dishes:
-			d.show_layer(layer, shown))
+			view_of(d).show_layer(layer, shown))
 	watch_list.bup_chosen.connect(_open_watched)
 	stage.resized.connect(stage_input.on_stage_resized)
 	get_viewport().size_changed.connect(_adapt_layout)
@@ -198,7 +201,7 @@ func _ready() -> void:
 	trash_dialog.confirmed.connect(func() -> void:
 		if not _entry_to_trash.is_empty():
 			_trash_frozen(_entry_to_trash)
-		elif is_instance_valid(_to_trash):
+		elif _to_trash != null:
 			trash_dish(_to_trash)
 		_entry_to_trash = {})
 	trash_dialog.canceled.connect(func() -> void: _entry_to_trash = {})
@@ -219,7 +222,7 @@ func _ready() -> void:
 		_register_dish(dish)
 		_begin_dish()
 	_sync_unlocks()
-	layers_panel.sync_from(dish)
+	layers_panel.sync_from(view)
 	tool_options.set_husks_available(dish.has_husks())
 	stage_input.refit_when_laid_out.call_deferred()
 	tutorial.closed.connect(_on_tutorial_closed)
@@ -242,13 +245,34 @@ func _show_memory_notices() -> void:
 	memory_notice.popup_centered()
 
 
+## Makes the view of a dish, parked unless it is the one in the main view, showing the layers the main view shows (what is shown is one choice for every
+## dish). It is freed with the dish's removal (`_remove_dish`).
+func _add_view(d: Dish) -> DishView:
+	var made := DishView.new(d)
+	made.visible = d == dish  # (what a parked dish draws is made when it is first shown)
+	add_child(made)
+	_views[d] = made
+	if view != null:
+		for layer: int in DishView.Layer.values():
+			made.show_layer(layer, view.layer_shown(layer))
+	made.selection_changed.connect(func() -> void:
+		if made == view:
+			lineage.on_selection_changed())
+	return made
+
+
+## The view of a running dish.
+func view_of(d: Dish) -> DishView:
+	return _views.get(d)
+
+
 ## Puts the tray's sections in the order the player chose (Options' reset puts them back as the scene has them).
 func _apply_tray_order() -> void:
 	TraySection.apply_order(graph_section.get_parent())
 
 
 ## The freezer is kept beyond the game only in a goal game's save: the family tree lets go of what it kept for the frozen dishes. The running dishes
-## have left the world by now (`DishView._exit_tree`), and so does the one a pipette still under way makes, which has no node yet.
+## have left the world by now (`DishView._exit_tree`), and so does the one a pipette still under way makes, which has no view yet.
 func _exit_tree() -> void:
 	var w := WorldClient.shared()
 	if w != null:
@@ -277,7 +301,7 @@ func _begin_dish() -> void:
 ## What the experiments done cost: the game's upkeep (`GoalTracker.apply_costs`), sent to every running dish.
 func _apply_costs() -> void:
 	tracker.apply_costs(game_settings)
-	for d: DishView in dishes:
+	for d: Dish in dishes:
 		d.send_settings()
 
 
@@ -305,7 +329,7 @@ func _frozen_at(entry: Dictionary, blob: DishBlob) -> float:
 
 
 ## Puts back the game a save holds (`SaveGame`): every running dish, the main view on the one that was in it, the frozen dishes on the freezer's shelf, the
-## game's clock and numbering and the goals. The scene's own dish takes the one that was in the main view. A save whose running dish has no bups and that holds a
+## game's clock and numbering and the goals. The dish in the main view takes the one that was in it. A save whose running dish has no bups and that holds a
 ## frozen dish is put back as the empty last dish (`_leave_empty`). False, with nothing changed,
 ## when a dish of the save cannot be read, or when it holds an empty running dish and nothing frozen (the game never writes such a save, and nothing would end it).
 func _load_game(data: Dictionary) -> bool:
@@ -334,7 +358,7 @@ func _load_game(data: Dictionary) -> bool:
 	_next_dish_number = floor_number
 	_labels_given = int(data["labels_given"])
 	_label_of = SaveGame.label_of(data)
-	var main_dish: DishView = null
+	var main_dish: Dish = null
 	for k in running.size():
 		var blob := running[k]
 		_carry_by(blob, now - float(blob.world.get("time", now)))
@@ -360,18 +384,12 @@ static func _read_blobs(entries: Array, into: Array, game: StartConditions) -> b
 	return true
 
 
-## Puts a dish's blob back into the world as a running dish shown by `label`: into `node` when it is given (the scene's own dish, the main
-## view's), else into a new parked dish.
-func _put_back(blob: DishBlob, label: int, node: DishView = null) -> DishView:
-	var d := node if node != null else DishView.new()
-	if node == null:
-		d.visible = false  # (parked: what it draws is made when it is first shown)
-		add_child(d)
+## Puts a dish's blob back into the world as a running dish shown by `label`: into `into` when it is given (the dish in the main view), else
+## into a new parked one.
+func _put_back(blob: DishBlob, label: int, into: Dish = null) -> Dish:
+	var d := into if into != null else Dish.new()
 	d.game_settings = game_settings
 	d.load_blob(blob)
-	if node == null:
-		for layer: int in DishView.Layer.values():
-			d.show_layer(layer, dish.layer_shown(layer))
 	_register_dish(d, label)
 	return d
 
@@ -429,7 +447,7 @@ func _set_paused(is_paused: bool) -> void:
 func save_game(now := true) -> void:
 	if free_mode:
 		return
-	if not dishes.any(func(d: DishView) -> bool: return d.population() > 0 and d.handle >= 0) and freezer_shelf.entries.is_empty():
+	if not dishes.any(func(d: Dish) -> bool: return d.population() > 0 and d.handle >= 0) and freezer_shelf.entries.is_empty():
 		return
 	var reply := WorldClient.shared().save_all()
 	if now:
@@ -450,11 +468,11 @@ func _write_save(blobs: Variant) -> void:
 	var clock_saved := 0.0  # (the game's clock at the save: the first saved running blob's world time less the game's)
 	var taken := {}
 	var by_number := {}  # (the running dishes by their world number, so each blob finds its dish once)
-	for d: DishView in dishes:
+	for d: Dish in dishes:
 		by_number[d.number] = d
 	var blobs_arr: Array = blobs if blobs is Array else []
 	for blob: DishBlob in blobs_arr:
-		var d: DishView = by_number.get(blob.number())
+		var d: Dish = by_number.get(blob.number())
 		if d == null or blob.count() == 0:
 			continue
 		blob.host.merge(d.host_part(), true)
@@ -480,7 +498,7 @@ func _write_save(blobs: Variant) -> void:
 					break
 		if empty_blob == null:
 			return
-		var empty_dish: DishView = by_number[empty_blob.number()]
+		var empty_dish: Dish = by_number[empty_blob.number()]
 		empty_blob.host.merge(empty_dish.host_part(), true)
 		main_at = 0
 		clock_saved = float(empty_blob.world.get("time", 0.0)) - game_began
@@ -515,7 +533,7 @@ func _process(delta: float) -> void:
 	_record_parked_history()
 	# The playback speed is how many seconds of simulation pass per real second: the simulation is told the frame's real length.
 	var done := _advance_world(delta)
-	dish.take_picture()  # (before the camera follows a bup: it follows the place this frame draws)
+	view.take_picture()  # (before the camera follows a bup: it follows the place this frame draws)
 	if not paused and not menu_open:
 		var snap := WorldClient.shared().latest()
 		if snap.seq > 0 and not holds.stills_world():
@@ -538,11 +556,11 @@ func _process(delta: float) -> void:
 	_update_info_panel()
 	inspector.place_hover_card()
 	stage_input.follow_selected()
-	dish.refresh_drawing()
+	view.refresh_drawing()
 	graph.refresh()
 	_show_graph_choices()
 	watch_list.refresh()
-	dish.want_thumbnails = dish_strip.visible
+	view.want_thumbnails = dish_strip.visible
 	dish_strip.refresh(delta)
 	_update_hud()
 	_sync_bloom_panel()
@@ -555,11 +573,11 @@ func _frame_flags() -> int:
 	var flags := 0
 	if stage.get_global_rect().has_point(mouse):
 		flags |= FrameRecord.POINTER_STAGE
-		if dish.contains(get_global_mouse_position()):
+		if view.contains(get_global_mouse_position()):
 			flags |= FrameRecord.POINTER_DISH
 	if inspector.hover_card.visible:
 		flags |= FrameRecord.HOVER_CARD
-	if not dish.selected.is_empty():
+	if not view.selected.is_empty():
 		flags |= FrameRecord.SELECTION
 	return flags
 
@@ -570,17 +588,17 @@ func _update_info_panel() -> void:
 
 
 ## An entry of the watch list was clicked: that bup (living or not), in whichever dish it is in, in the inspect panel.
-func _open_watched(watched_in: DishView, id: int) -> void:
+func _open_watched(watched_in: Dish, id: int) -> void:
 	set_main_dish(watched_in)  # (the bup may be in another dish: the view goes there)
 	if not dish.has_record(id) and dish.lineage_has(dish.lineage_ticket()):
 		return  # (its record is gone; one the family tree has not reached yet, as a thawed dish's, is selected and shown once it comes)
-	dish.selected.bup = id
+	view.selected.bup = id
 	stage_input.stop_following()
 
 
 ## The select tool now looks at something else: what it can pick changes, what is selected (and followed) does not.
 func _on_pick_mode_selected(mode: DishView.PickMode) -> void:
-	dish.pick_mode = mode
+	view.pick_mode = mode
 
 
 func _on_tool_selected(new_tool: Toolbar.Tool) -> void:
@@ -623,11 +641,11 @@ func debug_state() -> Dictionary:
 		},
 		"tray_open": {"dish": inspector.dish_card.open, "graph": graph_section.open, "dish_details": dish_details.open, "all_details": all_details.open},
 		"dish_strip": {"visible": dish_strip.visible, "tabs_made": dish_strip.tabs_made()},
-		"watched_total": dishes.reduce(func(n: int, d: DishView) -> int: return n + d.watched.size(), 0),
+		"watched_total": dishes.reduce(func(n: int, d: Dish) -> int: return n + d.watched.size(), 0),
 		"world_time": world_time(),
 		"game_time": world_time() - game_began,
 		"waiting_for_sim": holds.stills_world(),
-		"dishes": dishes.map(func(d: DishView) -> Dictionary: return {"number": _dish_numbers[d], "world_number": d.number, "bups": d.population(), "time": d.time, "history_origin": d.history.origin, "handle": d.handle, "husks": d.husk_count()}),
+		"dishes": dishes.map(func(d: Dish) -> Dictionary: return {"number": _dish_numbers[d], "world_number": d.number, "bups": d.population(), "time": d.time, "history_origin": d.history.origin, "handle": d.handle, "husks": d.husk_count()}),
 		"freezer": freezer_shelf.entries.map(func(entry: Dictionary) -> Dictionary: return {"number": entry["label"], "world_number": entry["number"], "bups": entry["bups"], "frozen_at": entry["data"].get("time", 0.0)}),
 	}
 
@@ -675,10 +693,10 @@ func _on_key(event: InputEventKey) -> void:
 	elif KeyBindings.matches("frame", event):
 		stage_input.fit_camera()
 	elif KeyBindings.matches("follow", event):
-		if dish.selected.bup >= 0 and dish.has_bup(dish.selected.bup):
+		if view.selected.bup >= 0 and dish.has_bup(view.selected.bup):
 			stage_input.toggle_follow()
 	elif KeyBindings.matches("watch", event):
-		if dish.selected.bup >= 0 and dish.has_record(dish.selected.bup):
+		if view.selected.bup >= 0 and dish.has_record(view.selected.bup):
 			inspector.toggle_watch()
 	elif KeyBindings.matches("lineage", event):
 		lineage.open_lineage()
@@ -698,7 +716,7 @@ func _on_key(event: InputEventKey) -> void:
 func _escape() -> void:
 	if lineage.depth() > 1:  # a lineage (or a bup reached through one) is open: back one step
 		lineage.step_back()
-	elif dish.has_selection():
+	elif view.has_selection():
 		_clear_selection()
 	else:
 		_open_menu()
@@ -707,14 +725,14 @@ func _escape() -> void:
 ## Lets go of everything selected: the bup (with whatever views were opened on it) and any source.
 func _clear_selection() -> void:
 	lineage.clear()
-	dish.clear_selection()
+	view.clear_selection()
 	stage_input.stop_following()
 
 
 func _open_menu() -> void:
 	hud_layer.process_mode = Node.PROCESS_MODE_DISABLED  # no toolbar shortcuts or clicks behind the menu
-	dish.clear_hover()
-	Encyclopedia.set_fact("husks", dishes.any(func(d: DishView) -> bool: return d.has_husks()))  # (the game's husk options: any running dish having one)
+	view.clear_hover()
+	Encyclopedia.set_fact("husks", dishes.any(func(d: Dish) -> bool: return d.has_husks()))  # (the game's husk options: any running dish having one)
 	pause_menu.open(dish, free_mode, _all_unlocked(), game_settings)
 
 
@@ -781,7 +799,7 @@ func _on_snapshot(snap: Snapshot) -> void:
 			var had := d.has_unrecorded()
 			if d.take_parked(snap) and not had:
 				_to_record.append(d)
-	for d: DishView in _thawing.keys():
+	for d: Dish in _thawing.keys():
 		if snap.dishes.has(d.handle):
 			_thawed(d)
 
@@ -792,10 +810,10 @@ func _record_parked_history() -> void:
 	var until := Time.get_ticks_usec() + RECORD_BUDGET_USEC
 	var k := 0
 	while k < _to_record.size() and Time.get_ticks_usec() < until:
-		var d: Variant = _to_record[k]
-		if is_instance_valid(d):
-			(d as DishView).record_history(until)
-			if (d as DishView).has_unrecorded():  # (the time ran out part way through it: it goes on next frame)
+		var d := _to_record[k]
+		if dishes.has(d):
+			d.record_history(until)
+			if d.has_unrecorded():  # (the time ran out part way through it: it goes on next frame)
 				break
 		k += 1
 	if k > 0:
@@ -804,9 +822,9 @@ func _record_parked_history() -> void:
 
 ## The running dish named `handle` (null: none). The table is made again after a dish came, went or lost its handle (`_by_handle_count` -1),
 ## and when a dish it has goes by another handle now.
-func _dish_of(handle: int) -> DishView:
-	var found: Variant = _by_handle.get(handle)  # (untyped: a dish freed since the table was made is no DishView)
-	if _by_handle_count != dishes.size() or (found != null and (not is_instance_valid(found) or (found as DishView).handle != handle)):
+func _dish_of(handle: int) -> Dish:
+	var found: Dish = _by_handle.get(handle)
+	if _by_handle_count != dishes.size() or (found != null and found.handle != handle):
 		_by_handle.clear()
 		_by_handle_count = dishes.size()
 		for each in dishes:
@@ -816,7 +834,7 @@ func _dish_of(handle: int) -> DishView:
 	return found
 
 
-func _thawed(d: DishView) -> void:
+func _thawed(d: Dish) -> void:
 	var entry: Dictionary = _thawing[d]
 	_thawing.erase(d)
 	freezer_shelf.remove(entry)
@@ -828,9 +846,9 @@ func _thawed(d: DishView) -> void:
 
 
 ## The simulation refused a dish this screen added or unfroze: there was no room for it in the graphics memory (with MAX_DISHES rows far
-## below the world's, that is the only refusal it can have). An unfrozen dish's entry stays in the freezer, as it was; the dish's node goes.
+## below the world's, that is the only refusal it can have). An unfrozen dish's entry stays in the freezer, as it was; the dish goes.
 ## A pipette's refusal comes with its reply (`_finish_pipette`).
-func _on_refused(d: DishView) -> void:
+func _on_refused(d: Dish) -> void:
 	var thawed := _thawing.has(d)
 	if thawed:
 		(_thawing[d] as Dictionary).erase("thawing")
@@ -880,16 +898,16 @@ func _end_pipette_wait(resume: bool) -> void:
 	toolbar.button_for(Toolbar.Tool.PIPETTE).modulate.a = 1.0
 
 
-## The pipette: every bup in the circle moves to a new dish (a droplet in the middle of a fresh dish like this one, as the player started it), and the old dish
+## The pipette: every bup in the circle about `at` (a point of the dish) moves to a new dish (a droplet in the middle of a fresh dish like this one, as the player started it), and the old dish
 ## goes on without them. The simulation moves them (a retarget: the same bups, alive, with their ids) and answers a frame or a few later (`_finish_pipette`):
 ## then the new dish takes its place in the strip and the main view moves to it; a circle with nothing in it, or no room, makes none. The world stands
 ## still meanwhile, so the circle takes the bups that were in it.
-func pipette(world: Vector2, circle_radius: float) -> void:
+func pipette(at: Vector2, circle_radius: float) -> void:
 	if _at_dish_limit():
 		return
 	if not _pipette_pending.is_empty():
 		return
-	var reply := dish.pipette(world, circle_radius)
+	var reply := dish.pipette(at, circle_radius)
 	if reply != null:
 		_pipette_pending = {"reply": reply, "source": dish}
 		_next_dish_number += 1  # (the simulation gives the new dish a number past every dish's so far: one added before it answers must not take that one)
@@ -902,7 +920,7 @@ func pipette(world: Vector2, circle_radius: float) -> void:
 func _finish_pipette() -> void:
 	if _pipette_pending.is_empty() or not (_pipette_pending["reply"] as SimReply).is_done():
 		return
-	var source: DishView = _pipette_pending["source"]
+	var source: Dish = _pipette_pending["source"]
 	var reply: SimReply = _pipette_pending["reply"]
 	var got: PipetteResult = reply.value()
 	_pipette_pending = {}
@@ -917,12 +935,8 @@ func _finish_pipette() -> void:
 		return
 	_next_dish_number = maxi(_next_dish_number, got.number + 1)
 	WorldClient.shared().moved(got.ids, got.number, got.lineage)  # (their homes in the family tree follow when it gets to the retarget)
-	var receiver := DishView.new()
-	receiver.visible = false  # (it comes into view below; what it draws is made then)
-	add_child(receiver)
+	var receiver := Dish.new()
 	receiver.adopt(got.dish, got.number, source)
-	for layer: int in DishView.Layer.values():
-		receiver.show_layer(layer, dish.layer_shown(layer))
 	_register_dish(receiver)
 	for id: int in got.ids:  # (the same bup in its new dish: a watched one stays on the watch list, now as one of that dish's)
 		if source.is_watched(id):
@@ -936,8 +950,8 @@ func _finish_pipette() -> void:
 
 ## Takes a dish into the set under the number it is shown by (`label`; -1: a new one, `_take_label`; a dish out of the freezer comes back under the
 ## one it had): the screen hears when it dies out or its selection changes (when it is the one in the main view), and the strip gets its tab. A dish
-## that is not the one in the main view is parked (hidden, and doing nothing a frame). Its world number (DishView.number) is set already.
-func _register_dish(d: DishView, label := -1) -> void:
+## that is not the one in the main view is parked (hidden, and doing nothing a frame). Its world number (Dish.number) is set already.
+func _register_dish(d: Dish, label := -1) -> void:
 	if label < 0:
 		label = _take_label()
 	dishes.append(d)
@@ -945,12 +959,9 @@ func _register_dish(d: DishView, label := -1) -> void:
 	_dish_numbers[d] = label
 	_label_of[d.number] = label
 	if d != dish:
-		d.park()
-	d.extinct.connect(_on_dish_extinct.bind(d))
-	d.refused.connect(_on_refused.bind(d))
-	d.selection_changed.connect(func() -> void:
-		if d == dish:
-			lineage.on_selection_changed())
+		_add_view(d).park()
+	d.extinct.connect(_on_dish_extinct)
+	d.refused.connect(_on_refused)
 	dish_strip.add(d, label)
 	dish_strip.light(dish)
 	dish_strip.reveal_newest()
@@ -963,7 +974,7 @@ func _take_label() -> int:
 		_labels_given += 1
 		return _labels_given
 	var held := {}
-	for d: DishView in _dish_numbers:
+	for d: Dish in _dish_numbers:
 		held[_dish_numbers[d]] = true
 	for entry: Dictionary in freezer_shelf.entries:
 		held[entry["label"]] = true
@@ -978,7 +989,7 @@ func _take_label() -> int:
 func _label_for(world_number: int) -> int:
 	if not _label_of.has(world_number):
 		return world_number
-	for d: DishView in dishes:
+	for d: Dish in dishes:
 		if d.number == world_number:
 			return int(_label_of[world_number])
 	for entry: Dictionary in freezer_shelf.entries:
@@ -1025,31 +1036,27 @@ func _too_many_running() -> bool:
 ## Another dish, run beside the main one in the same world (parked: it shows in the strip). It is started as `start` says (null: the usual dish) at the
 ## world's time; the main view stays where it is. Returns it, or null when no dish can be added (`_at_dish_limit`: nothing changes then); a dish the
 ## graphics memory has no room for goes again (`_on_refused`).
-func add_dish(start: StartConditions) -> DishView:
+func add_dish(start: StartConditions) -> Dish:
 	if _at_dish_limit():
 		return null
-	var d := DishView.new()
+	var d := Dish.new()
 	d.number = _next_dish_number
 	_next_dish_number += 1
-	d.visible = false  # (parked from the start: what it draws is made when it is first shown)
-	add_child(d)
 	d.game_settings = game_settings
 	d.strike(start)
-	for layer: int in DishView.Layer.values():
-		d.show_layer(layer, dish.layer_shown(layer))  # (what is shown is one choice for every dish)
 	_register_dish(d)
 	return d
 
 
 ## The dish the view goes to when `d` leaves it: the one before it in the tabs, or the next when it is the first.
-func _neighbour(d: DishView) -> DishView:
+func _neighbour(d: Dish) -> Dish:
 	var at := dishes.find(d)
 	return dishes[at - 1] if at > 0 else dishes[1]
 
 
-## Takes a dish out of the running set for good: the view goes to its neighbour if it was the one in the main view, the strip and the lists forget it, and it is freed
-## (leaving the world, unless a freeze took it out already).
-func _remove_dish(d: DishView) -> void:
+## Takes a dish out of the running set for good: the view goes to its neighbour if it was the one in the main view, the strip and the lists forget it, and it leaves the world
+## (unless a freeze took it out already) and its view is freed.
+func _remove_dish(d: Dish) -> void:
 	if d == dish:
 		set_main_dish(_neighbour(d))
 	dishes.erase(d)
@@ -1061,12 +1068,14 @@ func _remove_dish(d: DishView) -> void:
 		_thawing.erase(d)
 	dish_strip.remove(d)
 	dish_strip.light(dish)
-	d.queue_free()
+	d.leave_world()
+	view_of(d).queue_free()
+	_views.erase(d)
 	lineage.forget_elsewhere()
 
 
 ## Whether a pipette's answer is awaited from `d`: until it comes the dish stays as it is (it is neither frozen nor trashed meanwhile).
-func _pipetting_from(d: DishView) -> bool:
+func _pipetting_from(d: Dish) -> bool:
 	return not _pipette_pending.is_empty() and _pipette_pending["source"] == d
 
 
@@ -1074,7 +1083,7 @@ func _pipetting_from(d: DishView) -> bool:
 ## a frame or a few later: longer for a big dish, or while the family tree's worker is behind). Its row in the freezer says it is freezing until then, and the
 ## screen and the other dishes go on meanwhile (another dish can be frozen, thawed or pipetted from, any can be trashed, nothing is held). It does not advance until `thaw` brings it back under its own number. The last running dish cannot be frozen. The main view leaves it
 ## first, so its lineage stack lets go of the bups it held before the dish's family is written out.
-func freeze_dish(d: DishView) -> void:
+func freeze_dish(d: Dish) -> void:
 	if not dishes.has(d) or dishes.size() < 2 or _pipetting_from(d):
 		return
 	if d == dish:
@@ -1129,7 +1138,7 @@ func _ask_to_trash() -> void:
 
 
 ## Takes a dish out of the game: its bups die with it and nothing of it is kept. The last running dish cannot be trashed.
-func trash_dish(d: DishView) -> void:
+func trash_dish(d: Dish) -> void:
 	if not dishes.has(d) or dishes.size() < 2 or _pipetting_from(d):
 		return
 	var number: int = _dish_numbers[d]
@@ -1167,7 +1176,7 @@ func thaw(entry: Dictionary) -> void:
 
 
 ## After a pipette: the dish the bups came from is what the player decides about, and nothing else can be done until they have. The game holds meanwhile.
-func _ask_about_old_dish(source: DishView, moved: int, receiver: DishView) -> void:
+func _ask_about_old_dish(source: Dish, moved: int, receiver: Dish) -> void:
 	_old_dish = source
 	holds.hold(&"old_dish")
 	var number: int = _dish_numbers[source]
@@ -1194,7 +1203,7 @@ func _answer_old_dish(choice: String) -> void:
 	var source := _old_dish
 	_old_dish = null
 	old_dish_dialog.hide()
-	if is_instance_valid(source) and dishes.has(source):
+	if dishes.has(source):
 		match choice:
 			"freeze":
 				freeze_dish(source)
@@ -1241,30 +1250,31 @@ func _step_dish(by: int) -> void:
 ## screen, and when a dish dies out, which the player did not ask for: the view goes to it wherever it was and back once play resumes
 ## (`_announce_extinct`, `_retire_extinct`). An answer from the simulation that arrives later never moves the view off a dish the player chose.
 ## The panels and the graph follow it, and the camera goes back to where (and how close) it last looked at that dish, or frames the dish if it has not looked yet; what was open on the old dish (a selection, a lineage) is closed.
-func set_main_dish(d: DishView) -> void:
+func set_main_dish(d: Dish) -> void:
 	if d == dish or not dishes.has(d):
 		return
 	_clear_selection()
 	stage_input.remember_view()
-	var old := dish
+	var old := view
 	dish = d
+	view = view_of(d)
 	old.clear_hover()
 	old.park()
-	d.unpark()
-	stage_input.dish = d
-	lineage.dish = d
-	inspector.dish = d
-	d.clear_hover()  # (what it was hovering when last in view is stale)
-	d.pick_mode = tool_options.pick_mode()
+	view.unpark()
+	stage_input.dish_view = view
+	lineage.view = view
+	inspector.view = view
+	view.clear_hover()  # (what it was hovering when last in view is stale)
+	view.pick_mode = tool_options.pick_mode()
 	graph.dish = d
-	layers_panel.sync_from(d)
+	layers_panel.sync_from(view)
 	tool_options.set_husks_available(d.has_husks())
 	dish_strip.light(d)
 	stage_input.restore_view()
 
 
 ## The player chose another size for a dish (in the pause menu): the view stays inside it.
-func _resize_dish(target: DishView, new_radius: float) -> void:
+func _resize_dish(target: Dish, new_radius: float) -> void:
 	if not dishes.has(target):  # (frozen or gone since the menu was opened)
 		return
 	target.resize_to(new_radius)
@@ -1282,29 +1292,30 @@ func _quit_to_menu() -> void:
 # engine's drag threshold the gesture is a pan; if the button comes back up first it is a
 # click. The middle button, and the left button with the pan tool, always pan.
 func _click(world: Vector2) -> void:
+	var at := view.to_dish(world)
 	match tool:
 		Toolbar.Tool.SELECT:
-			dish.select_at(world, stage_input.pick_slack())
+			view.select_at(world, stage_input.pick_slack())
 		Toolbar.Tool.NUTRIENT:
-			dish.drop_nutrients(world, tool_options.nutrient_count())
+			dish.drop_nutrients(at, tool_options.nutrient_count())
 		Toolbar.Tool.SOURCE:
-			if dish.place_source(world, tool_options.source_rate(), true):
+			if dish.place_source(at, tool_options.source_rate(), true):
 				# The new source is what you will want to look at or adjust next: it is selected when the world's copy has it (its panel opens); the tool stays.
 				tool_options.show_all()  # (a mode that skips sources would hide the one just placed)
-			elif dish.contains(world):
-				if dish.sources.size() >= DishView.MAX_SOURCES:
+			elif view.contains(world):
+				if dish.sources.size() >= Dish.MAX_SOURCES:
 					_show_banner(Strings.t("hud.banner_source_limit"), BANNER_BRIEF_SECONDS)
 				else:
 					_show_banner(Strings.t("hud.banner_edge"), BANNER_BRIEF_SECONDS)
 		Toolbar.Tool.PLANKTON:
-			if not dish.place_plankton(world) and dish.contains(world):
+			if not dish.place_plankton(at) and view.contains(world):
 				_show_banner(Strings.t("hud.banner_plankton_limit" if dish.plankton.size() >= Plankton.MAX_FLOATING else "hud.banner_edge"), BANNER_BRIEF_SECONDS)
 		Toolbar.Tool.ERASE:
-			if dish.contains(world):
-				dish.erase_nutrient(world, tool_options.brush_radius())
+			if view.contains(world):
+				dish.erase_nutrient(at, tool_options.brush_radius())
 		Toolbar.Tool.PIPETTE:
-			if dish.contains(world):
-				pipette(world, tool_options.pipette_radius())
+			if view.contains(world):
+				pipette(at, tool_options.pipette_radius())
 
 
 ## The memory warning (PoolLimits.warning_state) as the banner while it holds, kept up a moment at a time; it never replaces a banner
@@ -1336,7 +1347,7 @@ func _on_goal_completed(goal: Goal) -> void:
 
 ## A dish has no bups left. The game pauses on that dish and says so; resuming goes on without it (the dish before it, or the next when it was the first, comes
 ## into view and the extinct one is deleted). When it was the last running dish, `_settle_last_dish` says whether the game is over.
-func _on_dish_extinct(d: DishView) -> void:
+func _on_dish_extinct(d: Dish) -> void:
 	if holds.has(&"end") or not dishes.has(d) or _extinct_queue.has(d):
 		return
 	_extinct_queue.append(d)
@@ -1368,9 +1379,9 @@ func _settle_last_dish() -> void:
 		return
 	if dishes.size() > 1 and not _extinct_queue.is_empty():
 		return
-	if not dishes.all(func(d: DishView) -> bool: return d.is_empty()):  # (a dish no snapshot has shown yet counts 0 bups too, and is not empty)
+	if not dishes.all(func(d: Dish) -> bool: return d.is_empty()):  # (a dish no snapshot has shown yet counts 0 bups too, and is not empty)
 		return
-	for d: DishView in dishes.duplicate():
+	for d: Dish in dishes.duplicate():
 		if d != dish:
 			_remove_dish(d)
 	if freezer_shelf.entries.is_empty():
@@ -1382,7 +1393,7 @@ func _settle_last_dish() -> void:
 ## `d` is the last running dish and empty, with dishes frozen: there is nothing to play, so the game stays paused until an unfrozen dish has taken its place
 ## (`_thawed`) or the game is over. The screen says so: the banner stays (`_show_left_empty`), the speed buttons are off, the freezer's section is in view and its
 ## Unfreeze buttons pulse.
-func _leave_empty(d: DishView) -> void:
+func _leave_empty(d: Dish) -> void:
 	_left_empty = d
 	_extinct_queue.clear()
 	_view_before_extinct = null
@@ -1445,7 +1456,7 @@ func _game_over() -> void:
 func _retire_extinct() -> void:
 	if _extinct_queue.is_empty() or holds.has(&"end") or dishes.size() < 2:  # (the last running dish is `_settle_last_dish`'s)
 		return
-	var d: DishView = _extinct_queue.pop_front()
+	var d: Dish = _extinct_queue.pop_front()
 	if d == dish and _view_before_extinct != null and dishes.has(_view_before_extinct) and _view_before_extinct != d and not _extinct_queue.has(_view_before_extinct):
 		set_main_dish(_view_before_extinct)  # (back to what was being looked at: the dish before this one only if this was the one being looked at)
 	if _extinct_queue.is_empty():
@@ -1463,7 +1474,7 @@ func _start_again() -> void:
 	lineage.reset()
 	_end_pipette_wait(false)
 	_pipette_clock = 0.0
-	dish.selected.bup = -1
+	view.selected.bup = -1
 	dish.leave_world()
 	_next_dish_number = 2
 	_dish_numbers[dish] = 1
@@ -1484,7 +1495,7 @@ func _sync_bloom_panel() -> void:
 		bloom_row.set_enabled(plankton_unlocked)
 	if not feed_row.is_dragging() and not is_equal_approx(feed_row.value, snappedf(dish.feed_density, 0.1)):  # (a row being dragged reports nothing until it is let go: the dish's value would pull the handle back)
 		feed_row.set_value_silently(dish.feed_density)
-	if not bloom_row.is_dragging() and not is_equal_approx(bloom_row.value, snappedf(dish.bloom_density, DishView.BLOOM_DENSITY_STEP)):
+	if not bloom_row.is_dragging() and not is_equal_approx(bloom_row.value, snappedf(dish.bloom_density, Dish.BLOOM_DENSITY_STEP)):
 		bloom_row.set_value_silently(dish.bloom_density)
 
 
@@ -1540,7 +1551,7 @@ func _start_tutorial() -> void:
 	steps.append(_tour("welcome"))
 	if not free_mode:
 		steps.append(_tour("goal", func() -> Rect2: return goal_card.get_global_rect()))
-	steps.append(_tour("dish", func() -> Rect2: return dish.get_global_transform_with_canvas() * Rect2(-dish.radius, -dish.radius, 2.0 * dish.radius, 2.0 * dish.radius)))
+	steps.append(_tour("dish", func() -> Rect2: return view.get_global_transform_with_canvas() * Rect2(-dish.radius, -dish.radius, 2.0 * dish.radius, 2.0 * dish.radius)))
 	steps.append(_tour("readout", func() -> Rect2: return vitals.get_global_rect().grow(8.0)))
 	steps.append(_tour("rates", func() -> Rect2: return _in_tray(inspector.dish_card), Callable(), Callable(), "tutorial.rates_locked"))
 	steps.append(_tour("graph", func() -> Rect2: return _in_tray(graph_section), Callable(), _show_section.bind(graph_section)))
@@ -1551,10 +1562,10 @@ func _start_tutorial() -> void:
 	if dish_strip.visible:  # (the tabs are there only while several dishes run)
 		steps.append(_tour("dishes", func() -> Rect2: return dish_strip.get_global_rect().grow(4.0)))
 	steps.append(_tour("layers", func() -> Rect2: return layers_panel.get_global_rect().grow(4.0)))
-	steps.append(_tour("pick_bup", _tutorial_bup_rect, func() -> bool: return dish.selected.bup >= 0, _tutorial_show_bup))
+	steps.append(_tour("pick_bup", _tutorial_bup_rect, func() -> bool: return view.selected.bup >= 0, _tutorial_show_bup))
 	steps.append(_tour("info", func() -> Rect2: return _in_tray(inspector.info_panel)))
 	steps.append(_tour("genome", func() -> Rect2: return _in_tray(inspector.info_genome)))
-	steps.append(_tour("watch", func() -> Rect2: return _in_tray(inspector.watch_button), func() -> bool: return dish.is_watched(dish.selected.bup)))
+	steps.append(_tour("watch", func() -> Rect2: return _in_tray(inspector.watch_button), func() -> bool: return dish.is_watched(view.selected.bup)))
 	steps.append(_tour("watched", func() -> Rect2: return _in_tray(watch_section)))
 	steps.append(_tour("lineage_open", func() -> Rect2: return _in_tray(inspector.lineage_button), lineage.is_open, _tutorial_close_lineage))
 	steps.append(_tour("lineage", func() -> Rect2: return inspector.lineage_panel.get_global_rect(), func() -> bool: return not lineage.is_open(), _tutorial_open_lineage))
@@ -1577,17 +1588,17 @@ func _tutorial_show_bup() -> void:
 	var ids := dish.bup_ids()
 	if ids.is_empty():
 		return
-	_tutorial_bup = dish.selected.bup if dish.has_bup(dish.selected.bup) else ids[0]  # (coming back to the step keeps the bup already chosen)
-	dish.pointed_bup = _tutorial_bup  # (asked after, so the world says where it is)
-	stage_input.look_at_world(dish.bup_world_pos(_tutorial_bup), TUTORIAL_ZOOM)
-	_tutorial_look_pending = not dish.bup_place_known(_tutorial_bup)
+	_tutorial_bup = view.selected.bup if dish.has_bup(view.selected.bup) else ids[0]  # (coming back to the step keeps the bup already chosen)
+	view.pointed_bup = _tutorial_bup  # (asked after, so the world says where it is)
+	stage_input.look_at_world(view.bup_world_pos(_tutorial_bup), TUTORIAL_ZOOM)
+	_tutorial_look_pending = not view.bup_place_known(_tutorial_bup)
 
 
 ## The tour's bup's place once the world has answered where it is: the camera goes there (it went to the dish's middle meanwhile).
 func _tutorial_look() -> void:
-	if _tutorial_look_pending and dish.bup_place_known(_tutorial_bup):
+	if _tutorial_look_pending and view.bup_place_known(_tutorial_bup):
 		_tutorial_look_pending = false
-		stage_input.look_at_world(dish.bup_world_pos(_tutorial_bup), TUTORIAL_ZOOM)
+		stage_input.look_at_world(view.bup_world_pos(_tutorial_bup), TUTORIAL_ZOOM)
 
 
 ## The lineage step comes with the lineage open, and the step that asks for it with it shut, whichever way they are reached.
@@ -1602,9 +1613,9 @@ func _tutorial_close_lineage() -> void:
 
 
 func _tutorial_bup_rect() -> Rect2:
-	if not dish.has_bup(_tutorial_bup) or not dish.bup_place_known(_tutorial_bup):
+	if not dish.has_bup(_tutorial_bup) or not view.bup_place_known(_tutorial_bup):
 		return Rect2()
-	var at := get_viewport().get_canvas_transform() * dish.bup_world_pos(_tutorial_bup)
+	var at := get_viewport().get_canvas_transform() * view.bup_world_pos(_tutorial_bup)
 	return Rect2(at - Vector2.ONE * TUTORIAL_BUP_PIXELS, Vector2.ONE * 2.0 * TUTORIAL_BUP_PIXELS)
 
 
@@ -1617,7 +1628,7 @@ func _on_tutorial_closed(_completed: bool) -> void:
 				dish.unwatch_bup(id)
 		_tutorial_bup = -1
 		_tutorial_look_pending = false
-		dish.pointed_bup = -1
+		view.pointed_bup = -1
 		_clear_selection()
 		stage_input.fit_camera()
 	holds.release(&"tour")
@@ -1625,9 +1636,9 @@ func _on_tutorial_closed(_completed: bool) -> void:
 
 ## A narrow window gives the side column less width; the graph, in the column, is as tall as the window allows.
 func _adapt_layout() -> void:
-	var view := get_viewport_rect().size
-	side.custom_minimum_size.x = clampf(view.x * 0.34, 316.0, 336.0 * UserSettings.text_factor())  # (its cards need more room as the text grows)
-	graph.custom_minimum_size.y = clampf(view.y * 0.22, 170.0, 260.0)  # (it grows with the window: it is one of the things worth reading)
+	var window := get_viewport_rect().size
+	side.custom_minimum_size.x = clampf(window.x * 0.34, 316.0, 336.0 * UserSettings.text_factor())  # (its cards need more room as the text grows)
+	graph.custom_minimum_size.y = clampf(window.y * 0.22, 170.0, 260.0)  # (it grows with the window: it is one of the things worth reading)
 	_fit_top_bar()  # (a narrow top bar keeps its room for the vitals and the playback)
 
 

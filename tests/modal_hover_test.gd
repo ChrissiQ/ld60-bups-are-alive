@@ -23,23 +23,23 @@ func _initialize() -> void:
 	start.feed_density = 0.0
 	var m: Node = TestUtil.game_screen(self, start)
 	await _frames()
-	var at: Vector2 = m.dish.global_position
+	var at: Vector2 = m.view.global_position
 	var id: int = fake.add_bups(m.dish.handle, [Vector2.ZERO], -1)[0]
 	await _frames()
 	# (A headless window has its pointer at the corner: the camera is put so that the corner is the middle of the dish.)
 	m.camera.position = at + m.get_viewport_rect().size * 0.5 / m.camera.zoom.x
 	await _frames()
-	TestUtil.check(m.dish.contains(m.get_global_mouse_position()), "the pointer is over the dish")
+	TestUtil.check(m.view.contains(m.get_global_mouse_position()), "the pointer is over the dish")
 	var input: StageInput = m.stage_input
 	input.update_pointer()
-	TestUtil.check(_looking(m.dish), "with no modal the pointer on the dish hovers it")
+	TestUtil.check(_looking(m.view), "with no modal the pointer on the dish hovers it")
 
 	# A dialog.
 	m.old_dish_dialog.popup_centered()
 	await _frames()
 	TestUtil.check(root.get_node("DialogStyle").is_open(), "the open dialog is known to DialogStyle")
 	input.update_pointer()
-	TestUtil.check(not _looking(m.dish), "an open dialog clears the hover")
+	TestUtil.check(not _looking(m.view), "an open dialog clears the hover")
 	var sent: int = fake.calls.size()
 	for i in 3:
 		input.update_pointer()
@@ -48,20 +48,20 @@ func _initialize() -> void:
 	for c in fake.calls.slice(sent):
 		if c is SimCommand.Ask and not (c.questions as DishQuestions).tracked.is_empty():
 			asked = true
-	TestUtil.check(not asked and not _looking(m.dish), "...and the dish asks about nothing under it")
+	TestUtil.check(not asked and not _looking(m.view), "...and the dish asks about nothing under it")
 	m.old_dish_dialog.hide()
 	await _frames()
 	TestUtil.check(not root.get_node("DialogStyle").is_open(), "a closed dialog is not open")
 	input.update_pointer()
-	TestUtil.check(_looking(m.dish), "...and the pointer hovers again once it is closed")
+	TestUtil.check(_looking(m.view), "...and the pointer hovers again once it is closed")
 
 	# The pause menu.
 	m.pause_menu.visible = true
 	input.update_pointer()
-	TestUtil.check(not _looking(m.dish), "the pause menu clears the hover")
+	TestUtil.check(not _looking(m.view), "the pause menu clears the hover")
 	m.pause_menu.visible = false
 	input.update_pointer()
-	TestUtil.check(_looking(m.dish), "...and the pointer hovers again once it is closed")
+	TestUtil.check(_looking(m.view), "...and the pointer hovers again once it is closed")
 	TestUtil.check(id >= 0, "(the bup exists)")
 	m.queue_free()
 	await process_frame

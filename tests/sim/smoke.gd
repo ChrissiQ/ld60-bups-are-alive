@@ -23,15 +23,16 @@ func _run() -> void:
 		TestUtil.finish(self, "OK smoke")
 		return
 	var seed_value := int(OS.get_environment("SMOKE_SEED")) if OS.get_environment("SMOKE_SEED") != "" else 1
-	var dish := await g.strike(null, seed_value)
-	g.look_at(dish, 0.05)
+	var view := await g.strike(null, seed_value)
+	var dish := view.dish
+	g.look_at(view, 0.05)
 	var tracker := GoalTracker.new()
 	tracker.goal_completed.connect(func(goal: Goal) -> void:
 		print("COMPLETE '%s' at %s pop=%d sense=%.0f" % [goal.title, SimClock.format(dish.time), dish.population(), dish.population_stats()["sense"]])
 		if tracker.index >= 1:
-			dish.game_settings.upkeep_factor = DishView.GOAL_UPKEEP_FACTOR  # (as _on_goal_completed does: experiment 2 and after cost more to stay alive)
+			dish.game_settings.upkeep_factor = Dish.GOAL_UPKEEP_FACTOR  # (as _on_goal_completed does: experiment 2 and after cost more to stay alive)
 			dish.send_settings()
-			dish.bloom_density = DishView.SUGGESTED_BLOOM_DENSITY)  # (the bloom the goal's text suggests; the plankton tools unlock with experiment 2)
+			dish.bloom_density = Dish.SUGGESTED_BLOOM_DENSITY)  # (the bloom the goal's text suggests; the plankton tools unlock with experiment 2)
 	var started := Time.get_ticks_msec()
 	var last := dish.time
 	while dish.time < MAX_DAYS * DAY:

@@ -70,8 +70,8 @@ func _title(out: String) -> void:
 	var t0 := Time.get_ticks_msec()
 	while Time.get_ticks_msec() - t0 < 3000:
 		await process_frame
-	var d: DishView = menu.dish
-	print("PACK title backdrop: %d bups in the snapshot after %d ms, still picture %s" % [d.population(), Time.get_ticks_msec() - t0, str(menu._still != null and menu._still.visible)])
+	var d: DishView = menu.view
+	print("PACK title backdrop: %d bups in the snapshot after %d ms, still picture %s" % [d.dish.population(), Time.get_ticks_msec() - t0, str(menu._still != null and menu._still.visible)])
 	await _shot(out, "title")
 	await _leave(menu)
 
@@ -97,14 +97,14 @@ func _free_setup(out: String) -> void:
 	var setup: Node = load(Scenes.FREE_SETUP).instantiate()
 	root.add_child(setup)
 	await _frames(240)
-	var d: DishView = setup.dish
-	var expected := int(round(d.bloom_per_day() * Plankton.MEAN_LIFE / 86400.0))
+	var d: DishView = setup.view
+	var expected := int(round(d.dish.bloom_per_day() * Plankton.MEAN_LIFE / 86400.0))
 	# The plankton go in after a pause in real time (FreeSetup.PLANKTON_SETTLE_SECONDS) and show from a later snapshot: a window that is
 	# not held to the display's rate runs many frames in that time, so wait for them by the clock, not by frames.
 	var waited := Time.get_ticks_msec()
-	while d.plankton.size() < expected and Time.get_ticks_msec() - waited < PLANKTON_WAIT_MSEC:
+	while d.dish.plankton.size() < expected and Time.get_ticks_msec() - waited < PLANKTON_WAIT_MSEC:
 		await process_frame
-	print("PACK free setup preview: %d plankton in the snapshot, steady state asked for %d (derived: bloom_per_day * mean life / 86400), %d bups" % [d.plankton.size(), expected, d.population()])
+	print("PACK free setup preview: %d plankton in the snapshot, steady state asked for %d (derived: bloom_per_day * mean life / 86400), %d bups" % [d.dish.plankton.size(), expected, d.dish.population()])
 	await _shot(out, "free_setup")
 	await _leave(setup)
 
@@ -127,12 +127,12 @@ func _game_views(out: String) -> void:
 	m.sim_speed = 100.0
 	var placed := 0
 	for a in 6:
-		var at: Vector2 = m.dish.global_position + Vector2.from_angle(a * TAU / 6.0 + 0.3) * 330.0
+		var at: Vector2 = m.view.global_position + Vector2.from_angle(a * TAU / 6.0 + 0.3) * 330.0
 		if m.dish.place_source(at, 2.0 + a):
 			placed += 1
-	m.dish.show_layer(DishView.Layer.SOURCES, true)
+	m.view.show_layer(DishView.Layer.SOURCES, true)
 	await _frames(600)
-	print("PACK sources: %d placed, %d in the snapshot, layer shown %s, %d bups, %d plankton" % [placed, m.dish.sources.size(), str(m.dish.layer_shown(DishView.Layer.SOURCES)), m.dish.population(), m.dish.plankton.size()])
+	print("PACK sources: %d placed, %d in the snapshot, layer shown %s, %d bups, %d plankton" % [placed, m.dish.sources.size(), str(m.view.layer_shown(DishView.Layer.SOURCES)), m.dish.population(), m.dish.plankton.size()])
 	await _shot(out, "sources")
 	var src: NutrientSource = m.dish.sources[0] if not m.dish.sources.is_empty() else null
 	if src != null:
@@ -141,9 +141,9 @@ func _game_views(out: String) -> void:
 	await _frames(30)
 	var ids: PackedInt64Array = m.dish.bup_ids()
 	if not ids.is_empty():
-		m.dish.selected.bup = ids[0]  # (the dish asks after the picked bup's place, so the view knows where it is)
+		m.view.selected.bup = ids[0]  # (the dish asks after the picked bup's place, so the view knows where it is)
 		await _frames(60)
-		var at: Vector2 = m.dish.bup_world_pos(ids[0])
+		var at: Vector2 = m.view.bup_world_pos(ids[0])
 		print("PACK close zoom on bup %d at %s, zoom %.0f, %d bups" % [ids[0], str(at), StageInput.ZOOM_MAX, ids.size()])
 		await _shot(out, "bups_close", func() -> void: m.stage_input.look_at_world(at, StageInput.ZOOM_MAX))
 	await _leave(m)
@@ -187,9 +187,9 @@ func _busy(out: String, count: int, frozen: int) -> void:
 	m.toolbar.select_tool(Toolbar.Tool.PIPETTE)
 	m.set_main_dish(m.dishes[m.dishes.size() / 2])
 	m.set_main_dish(m.dishes[0])
-	m.dish.selected.bup = ids[0] if not ids.is_empty() else -1
+	m.view.selected.bup = ids[0] if not ids.is_empty() else -1
 	await _frames(180)
-	print("PACK busy: picked bup %d, achieved x%.0f" % [m.dish.selected.bup, m.achieved_speed])
+	print("PACK busy: picked bup %d, achieved x%.0f" % [m.view.selected.bup, m.achieved_speed])
 	for pct: int in SCALES:
 		UserSettings.native_override = 1.0
 		UserSettings.ui_scale = pct / 100.0
@@ -227,7 +227,7 @@ func _fix_views(out: String) -> void:
 		m.dish.watch_bup(ids[i])
 	m.toolbar.select_tool(Toolbar.Tool.PIPETTE)
 	m.graph_section.open = true
-	m.dish.selected.bup = ids[0] if not ids.is_empty() else -1
+	m.view.selected.bup = ids[0] if not ids.is_empty() else -1
 	print("PACK fix: bup id %d, name '%s'" % [ids[0], m.dish.bup_name(ids[0])])
 	await _frames(120)
 	await _shot(out, "fix_game")

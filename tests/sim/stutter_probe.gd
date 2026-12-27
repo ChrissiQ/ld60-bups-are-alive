@@ -5,7 +5,7 @@ extends SceneTree
 ## drawn simulated time, as slide_test's M), the speed reached, and the simulation's iterations (their time, the time in submits and the
 ## longest single submit, `submit_ms_most`; the three longest iterations' timing in full), and the main thread's process step (the time from `process_frame` to the end of the last
 ## node's `_process`) with how many late frames had a long one, and how long a look-up in the family tree takes on the main thread
-## (`DishView.has_record`, as the info panel and the hover card make every frame for the bup selected or under the pointer). `still=1` keeps the share at 1 (no drawing between pictures), `paused=1`
+## (`Dish.has_record`, as the info panel and the hover card make every frame for the bup selected or under the pointer). `still=1` keeps the share at 1 (no drawing between pictures), `paused=1`
 ## pauses the game for the window (the screen alone), `speed=` asks another speed, each a diagnosis; `played=1`, `grow=1`, `full=1`,
 ## `pip=1` (with `circle=`, `counts=`, `growmax=`), `hoverpause=1`, `bloom=` and `dump=` set up the scene as the variables at the top of
 ## `_run` say. Run windowed, e.g.:
@@ -120,11 +120,11 @@ func _run() -> void:
 	m.toolbar.set_paused(false)
 	m._set_paused(false)
 	m.sim_speed = 10000.0
-	var main_dish: DishView = m.dish
+	var main_dish: Dish = m.dish
 	if not grow:
 		_fill(main_dish, m, bups)
 	for k in (0 if pip else dishes - 1):
-		var d: DishView = m.add_dish(start)
+		var d: Dish = m.add_dish(start)
 		for i in 3600:
 			if d != null and d.handle >= 0:
 				break
@@ -135,8 +135,8 @@ func _run() -> void:
 	if played:
 		m.timing_overlay.visible = true
 		for layer: int in [DishView.Layer.MEDIUM, DishView.Layer.SOURCES, DishView.Layer.PLANKTON, DishView.Layer.STEERING, DishView.Layer.HUSKS]:
-			for d: DishView in m.dishes:
-				d.show_layer(layer, false)
+			for d: Dish in m.dishes:
+				m.view_of(d).show_layer(layer, false)
 		m.graph_section.open = true
 		m.inspector.dish_card.open = true
 		m.dish_details.open = false
@@ -157,7 +157,7 @@ func _run() -> void:
 			m.sim_speed = 10000.0
 	m.sim_speed = asked
 	if still:
-		main_dish.drawing.share_override = 1.0
+		m.view_of(main_dish).drawing.share_override = 1.0
 	if hold:
 		m._set_paused(true)
 		for i in 60:
@@ -191,7 +191,7 @@ func _run() -> void:
 
 
 ## Measures `seconds` of frames (printed with `tag`); the marks and the end stamp are set up before.
-func _measure(m: Node, w: WorldClient, main_dish: DishView, seconds: float, tag: String, dump: String, bups: int, still: bool) -> void:
+func _measure(m: Node, w: WorldClient, main_dish: Dish, seconds: float, tag: String, dump: String, bups: int, still: bool) -> void:
 	var vp := root.get_viewport_rid()
 	var segs: Array = []
 	RenderingServer.viewport_set_measure_render_time(vp, true)
@@ -199,7 +199,7 @@ func _measure(m: Node, w: WorldClient, main_dish: DishView, seconds: float, tag:
 	var gpus: Array = []  ## the root viewport's measured GPU render time each frame (ms)
 	var cpus: Array = []  ## its measured CPU render time
 	print("STUTTER window %s screen %s refresh %.1f Hz vsync %d driver %s" % [str(root.get_window().size), str(DisplayServer.screen_get_size(root.get_window().current_screen)), DisplayServer.screen_get_refresh_rate(root.get_window().current_screen), DisplayServer.window_get_vsync_mode(), RenderingServer.get_current_rendering_driver_name()])
-	var looks: Array = []  ## ms a family-tree look-up (DishView.has_record of a living bup) took each frame
+	var looks: Array = []  ## ms a family-tree look-up (Dish.has_record of a living bup) took each frame
 	var ids_now := main_dish.bup_ids()
 	var look_id: int = ids_now[ids_now.size() / 2] if not ids_now.is_empty() else -1
 	var display_ms: float = w.display_ms
@@ -234,9 +234,9 @@ func _measure(m: Node, w: WorldClient, main_dish: DishView, seconds: float, tag:
 			main_dish.has_record(look_id)
 			looks.append((Time.get_ticks_usec() - tl) / 1000.0)
 		var pl: WorldClient.Playout = w._playout
-		var v := main_dish.drawing.view
+		var v: ViewRenderer = m.view_of(main_dish).drawing.view
 		if v != null and pl.before >= 0.0:
-			var share := main_dish.drawing.share()
+			var share: float = m.view_of(main_dish).drawing.share()
 			var drawn: float = pl.before + share * (v.payload().sim_time - pl.before)
 			if last_drawn >= 0.0:
 				var step := drawn - last_drawn
@@ -262,7 +262,7 @@ func _measure(m: Node, w: WorldClient, main_dish: DishView, seconds: float, tag:
 	ss.sort()
 	var median: float = ss[ss.size() / 2] if not ss.is_empty() else 0.0
 	var jumps := speeds.filter(func(s: float) -> bool: return s > 3.0 * median).size() if median > 0.0 else 0
-	print("STUTTER %s dishes=%d bups=%d still=%s display %.2f ms: %d frames, late %d (%.3f), p50 %.2f p95 %.2f p99 %.2f worst %.2f ms; stalls %d, jumps %d; speed x%.0f; pops %s" % [tag, m.dishes.size(), bups, still, display_ms, frames.size(), late, float(late) / maxf(frames.size(), 1), _q(sorted, 0.5), _q(sorted, 0.95), _q(sorted, 0.99), sorted[-1] if not sorted.is_empty() else 0.0, stalls, jumps, reached, str(m.dishes.map(func(d: DishView) -> int: return d.population()))])
+	print("STUTTER %s dishes=%d bups=%d still=%s display %.2f ms: %d frames, late %d (%.3f), p50 %.2f p95 %.2f p99 %.2f worst %.2f ms; stalls %d, jumps %d; speed x%.0f; pops %s" % [tag, m.dishes.size(), bups, still, display_ms, frames.size(), late, float(late) / maxf(frames.size(), 1), _q(sorted, 0.5), _q(sorted, 0.95), _q(sorted, 0.99), sorted[-1] if not sorted.is_empty() else 0.0, stalls, jumps, reached, str(m.dishes.map(func(d: Dish) -> int: return d.population()))])
 	var a := iters.duplicate()
 	a.sort()
 	var b := sync.duplicate()
@@ -289,7 +289,7 @@ func _measure(m: Node, w: WorldClient, main_dish: DishView, seconds: float, tag:
 		late_col.sort()
 		print("STUTTER process part %-38s p50 %.2f p95 %.2f p99 %.2f ms; in late frames p50 %.2f max %.2f ms" % [names[j], _q(col, 0.5), _q(col, 0.95), _q(col, 0.99), _q(late_col, 0.5), late_col[-1] if not late_col.is_empty() else 0.0])
 	looks.sort()
-	print("STUTTER family-tree look-up on the main thread (DishView.has_record) p50 %.3f p95 %.3f p99 %.3f max %.3f ms over %d frames" % [_q(looks, 0.5), _q(looks, 0.95), _q(looks, 0.99), looks[-1] if not looks.is_empty() else 0.0, looks.size()])
+	print("STUTTER family-tree look-up on the main thread (Dish.has_record) p50 %.3f p95 %.3f p99 %.3f max %.3f ms over %d frames" % [_q(looks, 0.5), _q(looks, 0.95), _q(looks, 0.99), looks[-1] if not looks.is_empty() else 0.0, looks.size()])
 	var late_proc := 0
 	var late_all := 0
 	var proc_sorted := procs.duplicate()
@@ -319,16 +319,16 @@ func _measure(m: Node, w: WorldClient, main_dish: DishView, seconds: float, tag:
 	for col: Array in [rest, rest_late, gpus, gpu_late, cpus]:
 		col.sort()
 	print("STUTTER outside the process step p50 %.2f p95 %.2f p99 %.2f ms, in late frames p50 %.2f max %.2f ms; viewport GPU p50 %.2f p95 %.2f p99 %.2f max %.2f ms, in late frames p50 %.2f; viewport CPU p50 %.2f p95 %.2f ms" % [_q(rest, 0.5), _q(rest, 0.95), _q(rest, 0.99), _q(rest_late, 0.5), rest_late[-1] if not rest_late.is_empty() else 0.0, _q(gpus, 0.5), _q(gpus, 0.95), _q(gpus, 0.99), gpus[-1] if not gpus.is_empty() else 0.0, _q(gpu_late, 0.5), _q(cpus, 0.5), _q(cpus, 0.95)])
-	print("STUTTER plankton in each dish %s" % str(m.dishes.map(func(d: DishView) -> int: return d.plankton.size())))
+	print("STUTTER plankton in each dish %s" % str(m.dishes.map(func(d: Dish) -> int: return d.plankton.size())))
 	var tm := w.latest().timing
-	print("STUTTER pool in use %s; dish husks %s; step_cost_ms %.1f" % [str(tm.pool_in_use), str(m.dishes.map(func(d: DishView) -> int: return d.husk_count())), tm.step_cost_ms])
+	print("STUTTER pool in use %s; dish husks %s; step_cost_ms %.1f" % [str(tm.pool_in_use), str(m.dishes.map(func(d: Dish) -> int: return d.husk_count())), tm.step_cost_ms])
 	print("STUTTER main thread process time p50 %.2f p95 %.2f p99 %.2f max %.2f ms; late frames whose process time (that frame's or the next's) passed a display frame: %d of %d" % [_q(proc_sorted, 0.5), _q(proc_sorted, 0.95), _q(proc_sorted, 0.99), proc_sorted[-1] if not proc_sorted.is_empty() else 0.0, late_proc, late_all])
 
 
 
 ## The played way: the first dish grows to its limit, then each further dish is a pipette's circle from it (kept), grown to its limit in turn; the
 ## frames are measured at each dish count in `counts`, and the card's usage and the pool are printed at each.
-func _pipette_run(m: Node, w: WorldClient, first: DishView, seconds: float, dump: String, bups: int, still: bool, circle: float, counts: Array, growmax: float, until := 0) -> void:
+func _pipette_run(m: Node, w: WorldClient, first: Dish, seconds: float, dump: String, bups: int, still: bool, circle: float, counts: Array, growmax: float, until := 0) -> void:
 	var count_max: int = until if until > 0 else counts.max()
 	await _grow(m, first, growmax)
 	for count in range(2, count_max + 1):
@@ -348,7 +348,7 @@ func _pipette_run(m: Node, w: WorldClient, first: DishView, seconds: float, dump
 		if m.dishes.size() == before:
 			print("STUTTER pipette made no dish at count %d" % count)
 			return
-		var made: DishView = m.dishes[-1]
+		var made: Dish = m.dishes[-1]
 		print("STUTTER count %d: pipette moved into dish %d; it starts with %d bups" % [count, made.number, made.population()])
 		await _grow(m, made, growmax)
 		m.set_main_dish(first)
@@ -367,7 +367,7 @@ func _pipette_run(m: Node, w: WorldClient, first: DishView, seconds: float, dump
 ## pipetted into a new one and kept (the game stays paused as the pipette's question left it), then the game runs on and is paused by the
 ## pause control. Each prints the frames, the snapshots the simulation made per second and the passes its thread timed.
 func _pause_scenarios(m: Node, w: WorldClient, seconds: float, dump: String, bups: int, circle: float) -> void:
-	var source: DishView = m.dishes[-1]
+	var source: Dish = m.dishes[-1]
 	m.set_main_dish(source)
 	m.sim_speed = 10000.0
 	if m.paused:
@@ -389,7 +389,7 @@ func _pause_scenarios(m: Node, w: WorldClient, seconds: float, dump: String, bup
 		await process_frame
 	if m._old_dish != null:
 		m._answer_old_dish("keep")
-	print("STUTTER pipette into dish %d kept: dishes %d, paused %s, holds still the world %s, menu %s, pops %s" % [m.dishes[-1].number, m.dishes.size(), m.paused, m.holds.stills_world(), m.menu_open, str(m.dishes.map(func(d: DishView) -> int: return d.population()))])
+	print("STUTTER pipette into dish %d kept: dishes %d, paused %s, holds still the world %s, menu %s, pops %s" % [m.dishes[-1].number, m.dishes.size(), m.paused, m.holds.stills_world(), m.menu_open, str(m.dishes.map(func(d: Dish) -> int: return d.population()))])
 	await _phase(m, w, seconds, dump, bups, "pipette")
 	m.toolbar.set_paused(false)
 	m._set_paused(false)
@@ -444,7 +444,7 @@ func _walk_pointer() -> void:
 
 
 ## Waits until the dish holds its limit (or `limit` seconds have gone), keeping the game running at the asked speed.
-func _grow(m: Node, d: DishView, limit: float) -> void:
+func _grow(m: Node, d: Dish, limit: float) -> void:
 	var t0 := Time.get_ticks_msec()
 	while Time.get_ticks_msec() - t0 < limit * 1000.0:
 		await process_frame
@@ -468,10 +468,10 @@ static func _q(sorted: Array, q: float) -> float:
 
 
 ## A dish put in the world again as perf_gates_test.filled_spec (`n` bups at once), as interface_gate does for gate A, with bloom 1.
-func _fill(d: DishView, m: Node, n: int) -> void:
+func _fill(d: Dish, m: Node, n: int) -> void:
 	var spec: DishSpec = _perf.filled_spec(n, _perf.DISH_90MM, d.number)
 	spec.bloom_density = _bloom
-	d._leave_world()
+	m.view_of(d)._leave_world()
 	d.radius = spec.radius
 	d.game_settings.nutrient_resolution = spec.nutrient_resolution
 	d.game_settings.upkeep_factor = spec.upkeep_factor

@@ -32,10 +32,10 @@ func _exit_tree() -> void:
 
 
 ## Lights the buttons to match what the dish shows (without reporting it back).
-func sync_from(dish: DishView) -> void:
+func sync_from(view: DishView) -> void:
 	for layer: DishView.Layer in _buttons:
-		_buttons[layer].set_pressed_no_signal(dish.layer_shown(layer))
-	husks_button.visible = dish.has_husks()  # (a dish without husks has nothing for the layer to show)
+		_buttons[layer].set_pressed_no_signal(view.layer_shown(layer))
+	husks_button.visible = view.dish.has_husks()  # (a dish without husks has nothing for the layer to show)
 
 
 func _setup(button: Button, layer: DishView.Layer, key_name: String) -> void:

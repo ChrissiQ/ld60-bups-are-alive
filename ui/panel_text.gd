@@ -28,7 +28,7 @@ static func source(d: Dictionary) -> String:
 	return Strings.t("panel.source", [
 		d["emitted"], offset.x, offset.y, d["distance"], concentration(d["concentration"]),
 		away(nearest),
-		DishView.SOURCE_NEARBY, d["nearby"],
+		Dish.SOURCE_NEARBY, d["nearby"],
 	])
 
 

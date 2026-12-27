@@ -50,7 +50,7 @@ static func use_fake_world(tree: SceneTree) -> FakeWorld:
 static func small_start() -> StartConditions:
 	var start := StartConditions.new()
 	start.radius = 300.0
-	start.bup_limit = DishView.cap_for(300.0)
+	start.bup_limit = Dish.cap_for(300.0)
 	start.stationary_phase = false  # (the tests that use this dish pin the model's other rules, among them that a bup with no energy dies at once)
 	return start
 
@@ -86,8 +86,8 @@ static func dish_from(tree: SceneTree, start: StartConditions, seed_value := -1)
 	var d := DishView.new()
 	tree.root.add_child(d)
 	if seed_value >= 0:
-		d.set_seed(seed_value)
-	d.strike(start)
+		d.dish.set_seed(seed_value)
+	d.dish.strike(start)
 	return d
 
 
@@ -98,7 +98,7 @@ static func units(dish: DishView) -> float:
 
 ## The nutrient in a dish as a density, in units per mm² (what the player chooses), from the total in the field.
 static func density(dish: DishView) -> float:
-	return units(dish) / (PI * pow(dish.radius / StartConditions.UM_PER_MM, 2))
+	return units(dish) / (PI * pow(dish.dish.radius / StartConditions.UM_PER_MM, 2))
 
 
 ## A save of one running dish and nothing else, as `SaveGame.make` makes it: what a test or a tool writes when it needs a save file.

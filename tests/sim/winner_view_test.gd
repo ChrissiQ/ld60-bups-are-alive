@@ -32,7 +32,7 @@ func _initialize() -> void:
 
 func _pump(d: DishView, frames: int) -> void:
 	for i in frames:
-		d.world.set_time(1.0, true, 1.0 / 60.0)
+		d.dish.world.set_time(1.0, true, 1.0 / 60.0)
 		await process_frame
 
 
@@ -73,13 +73,13 @@ func _run() -> void:
 		quit(1)
 		return
 	camera.make_current()
-	d.strike(start)
+	d.dish.strike(start)
 	var t0 := Time.get_ticks_msec()
 	while Time.get_ticks_msec() - t0 < 5000 and (d.drawing.view == null or not d.drawing.density_sprite.visible):
 		await _pump(d, 1)
 	await _pump(d, 30)
 	var v: ViewRenderer = d.drawing.view
-	var n := d.population()
+	var n := d.dish.population()
 	var size := v.density_size() if v != null else Vector2i.ZERO
 	TestUtil.show(v != null and v.density_ready() and d.drawing.density_sprite.visible and n == BUPS and size.y >= 300 and root.size == WINDOW and int(v._large.get("count", -1)) == 0, "W density ready %s, sprite shown %s, %d bups, picture %s (want a height of at least the dish's 300 texels) in a %s window, capsule-path bups %s (want 0)" % [v != null and v.density_ready(), d.drawing.density_sprite.visible, n, size, root.size, v._large.get("count", "none") if v != null else "-"])
 	if v == null or not v.density_ready():

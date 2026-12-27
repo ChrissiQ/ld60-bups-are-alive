@@ -3,13 +3,13 @@ extends SceneTree
 ## The SETTINGS table names each dish setting once. Every key is a StartConditions var of its kind (a switch where both ranges
 ## are null, a number where a range says so), every game and dish setting is a DishSpec var of the same kind and a key of its
 ## to_dict, and every entry point brings an out-of-range value back to the table's range:
-## from_dict to the chosen range, the DishView's setters, the codec (a dish's keys) and the save's settings part (the game's keys) and
+## from_dict to the chosen range, the Dish's setters, the codec (a dish's keys) and the save's settings part (the game's keys) and
 ## DishSpec.take_live (what a running dish takes through set_params) to the run range — the codec refusing a radius, and the
 ## settings reader a resolution, outside it rather than clamping (the saved grid is built for the size it holds). take_live copies
-## the live keys and no other field. Each dish setting is a property of `DishView` and no game setting is (the game's are held once, on
+## the live keys and no other field. Each dish setting is a property of `Dish` and no game setting is (the game's are held once, on
 ## `StartConditions`), and a saved dish spec holds the dish's keys and no game or start key. A row broken in the table fails a check here.
 
-## The table keys a DishView holds with a setter that clamps to the run range (the others change only when the dish is struck or loaded).
+## The table keys a Dish holds with a setter that clamps to the run range (the others change only when the dish is struck or loaded).
 const DISH_SET := ["bup_limit", "feed_density", "bloom_density"]
 
 
@@ -70,22 +70,21 @@ func _dish_keys_are_spec_vars() -> void:
 	TestUtil.check(broken.is_empty(), "every game and dish setting is a DishSpec var of its kind, in to_dict%s" % ("" if broken.is_empty() else " (%s)" % [broken]))
 
 
-## Each dish setting is a property of `DishView` of its own, and no game setting is: the game's are on the game (`DishView.game_settings`), where a
+## Each dish setting is a property of `Dish` of its own, and no game setting is: the game's are on the game (`Dish.game_settings`), where a
 ## dish cannot hold a second copy of one.
 func _dish_keys_are_dish_properties() -> void:
 	var held := {}
-	var d := DishView.new()
+	var d := Dish.new()
 	for property: Dictionary in d.get_property_list():
 		held[property["name"]] = true
-	d.free()
 	var broken: Array[String] = []
 	for key: String in StartConditions.SETTINGS:
 		var scope: String = StartConditions.SETTINGS[key]["scope"]
 		if scope == "dish" and not held.has(key):
-			broken.append("%s: a dish setting, and no DishView property" % key)
+			broken.append("%s: a dish setting, and no Dish property" % key)
 		if scope == "game" and held.has(key):
-			broken.append("%s: a game setting, and a DishView property" % key)
-	TestUtil.check(broken.is_empty(), "each dish setting is a DishView property and no game setting is%s" % ("" if broken.is_empty() else " (%s)" % [broken]))
+			broken.append("%s: a game setting, and a Dish property" % key)
+	TestUtil.check(broken.is_empty(), "each dish setting is a Dish property and no game setting is%s" % ("" if broken.is_empty() else " (%s)" % [broken]))
 
 
 ## What the codec writes of a spec holds the dish settings (and what is the codec's own) and no game or start setting, though the spec it is given
@@ -142,9 +141,9 @@ func _from_dict_to_chosen() -> void:
 	TestUtil.check(broken.is_empty(), "from_dict holds the chosen range%s" % ("" if broken.is_empty() else " (%s)" % [broken]))
 
 
-## A DishView's setter brings an out-of-range value back to the run range (the bare dish is not in the world, so nothing is sent).
+## A Dish's setter brings an out-of-range value back to the run range (the bare dish is not in the world, so nothing is sent).
 func _dish_setters_to_run() -> void:
-	var d := DishView.new()
+	var d := Dish.new()
 	var broken: Array[String] = []
 	for key: String in DISH_SET:
 		var range: Array = StartConditions.SETTINGS[key]["run"]
@@ -154,8 +153,7 @@ func _dish_setters_to_run() -> void:
 		d.set(key, range[0] - 1000)
 		if d.get(key) != range[0]:
 			broken.append("%s: below the range read %s" % [key, d.get(key)])
-	d.free()
-	TestUtil.check(broken.is_empty(), "the DishView's setters hold the run range%s" % ("" if broken.is_empty() else " (%s)" % [broken]))
+	TestUtil.check(broken.is_empty(), "the Dish's setters hold the run range%s" % ("" if broken.is_empty() else " (%s)" % [broken]))
 
 
 ## The codec holds the run range: a dish's keys through the spec it reads, a game's through the save's settings part. Each clamps what the

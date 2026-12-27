@@ -40,7 +40,7 @@ func _initialize() -> void:
 func _pump(d: DishView, frames: int, running := false) -> void:
 	for i in frames:
 		if running:
-			d.world.set_time(SPEED, false, 1.0 / 60.0)
+			d.dish.world.set_time(SPEED, false, 1.0 / 60.0)
 		await process_frame
 
 
@@ -192,11 +192,11 @@ func _run() -> void:
 	await process_frame
 	camera.make_current()
 	Engine.max_fps = 60  # (a 60 Hz display: see the header)
-	d.world.display_ms = 1000.0 / 60.0
-	d.strike(start)
+	d.dish.world.display_ms = 1000.0 / 60.0
+	d.dish.strike(start)
 	var t0 := Time.get_ticks_msec()
 	while Time.get_ticks_msec() - t0 < 5000 and d.drawing.view == null:
-		d.world.set_time(SPEED, true, 1.0 / 60.0)
+		d.dish.world.set_time(SPEED, true, 1.0 / 60.0)
 		await process_frame
 	var v: ViewRenderer = d.drawing.view
 	if v == null:
@@ -204,11 +204,11 @@ func _run() -> void:
 		TestUtil.finish(self, "OK between_pictures_test")
 		return
 	v.set_density(false)
-	var ids := d.bup_ids()
+	var ids := d.dish.bup_ids()
 	while Time.get_ticks_msec() - t0 < 10000 and ids.is_empty():
-		d.world.set_time(SPEED, true, 1.0 / 60.0)
+		d.dish.world.set_time(SPEED, true, 1.0 / 60.0)
 		await process_frame
-		ids = d.bup_ids()
+		ids = d.dish.bup_ids()
 	var chosen: int = ids[ids.size() / 2] if not ids.is_empty() else -1
 	d.selected.bup = chosen
 	var out: Array = []

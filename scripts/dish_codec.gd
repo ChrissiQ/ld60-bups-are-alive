@@ -183,7 +183,7 @@ static func _read_world(saved: Dictionary) -> Variant:
 		for key: String in PLANKTON_NUMBERS:
 			if not Validate.is_number(p.get(key)):
 				return null
-	if saved["sources"].size() > DishView.MAX_SOURCES:
+	if saved["sources"].size() > Dish.MAX_SOURCES:
 		return null
 	for id: Variant in saved["sources"]:
 		var s: Variant = saved["sources"][id]

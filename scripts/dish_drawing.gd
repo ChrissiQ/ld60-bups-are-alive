@@ -23,7 +23,8 @@ const ID_ASKS_OUT := 3  ## the questions about picked bups' ids `pick` keeps out
 const ASKED_KEPT := 16  ## the questions `pick` remembers of each kind, to know what an answer answers (an answer comes a few frames late)
 const MIN_INSTANCES := 1024  ## the fewest instances the bups' multimesh is made with
 
-var dish: DishView
+var dish_view: DishView  ## the node it draws for
+var dish: Dish  ## and the dish it shows
 var view: ViewRenderer = null  ## the main view's picture of this dish (made when the dish is first in the main view and the world publishes)
 var bups_mesh: MultiMeshInstance2D = null  ## the bups at or over their least footprint, drawn in one go
 var density_sprite: Sprite2D = null  ## the bups under it, as the view's density picture (one texel a screen pixel), under the capsules
@@ -48,8 +49,9 @@ var _plankton_key: Array = []  ## what `_plankton_mesh` was last built for: the 
 var _plankton_built := 0  ## when it was (msec)
 
 
-func _init(for_dish: DishView) -> void:
-	dish = for_dish
+func _init(for_view: DishView) -> void:
+	dish_view = for_view
+	dish = for_view.dish
 
 
 ## A layer was shown or hidden: the bups' and the husks' pictures follow it, and the rings and the dish are drawn again.
@@ -64,7 +66,7 @@ func layer_changed(layer: DishView.Layer, shown: bool) -> void:
 				view.forget_build()  # (what was not drawn while hidden is drawn afresh)
 		DishView.Layer.HUSKS:
 			husks_mesh.visible = shown
-	dish.queue_redraw()
+	dish_view.queue_redraw()
 	overlay.queue_redraw()
 
 
@@ -89,21 +91,21 @@ func build_children() -> void:
 	husks_mesh = MultiMeshInstance2D.new()  # (under the bups: one instance for every husk there is, drawn by the graphics card, so there is no limit on how many are shown)
 	husks_mesh.multimesh = husks
 	husks_mesh.self_modulate = DishView.HUSK_COLOR
-	husks_mesh.visible = dish.layer_shown(DishView.Layer.HUSKS) and dish.has_husks()
-	dish.add_child(husks_mesh)
+	husks_mesh.visible = dish_view.layer_shown(DishView.Layer.HUSKS) and dish.has_husks()
+	dish_view.add_child(husks_mesh)
 	density_sprite = Sprite2D.new()  # (under the capsules; its place and size follow the camera each frame, `draw_bups_view`)
 	density_sprite.centered = false
 	density_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	density_sprite.visible = false
-	dish.add_child(density_sprite)
+	dish_view.add_child(density_sprite)
 	bups_mesh = MultiMeshInstance2D.new()
 	bups_mesh.multimesh = multimesh
 	bups_mesh.material = material
-	bups_mesh.visible = dish.layer_shown(DishView.Layer.BUPS)
-	dish.add_child(bups_mesh)
+	bups_mesh.visible = dish_view.layer_shown(DishView.Layer.BUPS)
+	dish_view.add_child(bups_mesh)
 	overlay = DishOverlay.new()
-	overlay.dish = dish
-	dish.add_child(overlay)
+	overlay.dish_view = dish_view
+	dish_view.add_child(overlay)
 
 
 ## Gives back the view's buffers and imported textures (the dish is leaving the screen).
@@ -122,10 +124,10 @@ func release() -> void:
 ## Redraws the dish only when something it shows may have changed: the picture of the medium is published a few times a
 ## second, and the sources, the size and the zoom show at once. Most frames change none of these.
 func refresh() -> void:
-	var key := [Time.get_ticks_msec() / DishView.HAZE_REFRESH_MSEC, dish.sources.size(), dish.edit_count, dish.radius, dish.pixel(), dish.selected.bup, dish._layers_hidden.size()]
+	var key := [Time.get_ticks_msec() / DishView.HAZE_REFRESH_MSEC, dish.sources.size(), dish.edit_count, dish.radius, dish_view.pixel(), dish_view.selected.bup, dish_view._layers_hidden.size()]
 	if key != _draw_key:
 		_draw_key = key
-		dish.queue_redraw()
+		dish_view.queue_redraw()
 
 
 ## Once a frame (DishView._process): the dish in the main view tells the world what it shows, takes the publish to show, draws its bups and
@@ -157,7 +159,7 @@ func process() -> void:
 		view.offer("steer", field.steer_index, int(steer["generation"]), PackedInt64Array(steer["handles"]), Vector2i(int(steer["width"]), int(steer["height"])), field.steer_seq)
 		_offered_steer = field.steer_seq
 	if offered_before != [_offered_field, _offered_steer]:
-		dish.queue_redraw()  # (a new picture of the medium is drawn now, so its use is told and the set it replaced can go: a paused world publishes no more)
+		dish_view.queue_redraw()  # (a new picture of the medium is drawn now, so its use is told and the set it replaced can go: a paused world publishes no more)
 	draw_bups_view()
 	for b: Array in view.take_bound():
 		w.texture_bound(b[0], b[1], b[2], b[3])
@@ -184,25 +186,25 @@ func _take(w: WorldClient, handles: Dictionary) -> void:
 ## the steering map are wanted (the haze's layer, or the map's with a bup selected: hiding the medium to see the map is the point of it)
 ## and whether the husks are, the selected bup's speed and sense range (for the map) and the haze's and the map's look.
 func _send_view(w: WorldClient) -> void:
-	var camera := dish.get_global_transform_with_canvas().affine_inverse() * dish.get_viewport_rect()
+	var camera := dish_view.get_global_transform_with_canvas().affine_inverse() * dish_view.get_viewport_rect()
 	var steer := Vector2(20.0, 50.0)
-	var chosen := dish.bup_info(dish.selected.bup) if dish.selected.bup >= 0 else {}
+	var chosen := dish.bup_info(dish_view.selected.bup) if dish_view.selected.bup >= 0 else {}
 	if not chosen.is_empty():
 		steer = Vector2(chosen["speed"], chosen["sense_range"])
-	var field := dish.layer_shown(DishView.Layer.MEDIUM) or (dish.layer_shown(DishView.Layer.STEERING) and dish.selected.bup >= 0)
-	var husks := dish.layer_shown(DishView.Layer.HUSKS) and dish.has_husks()
-	var key := [dish.handle, camera, dish.pixel(), field, husks, steer, dish.want_thumbnails]
+	var field := dish_view.layer_shown(DishView.Layer.MEDIUM) or (dish_view.layer_shown(DishView.Layer.STEERING) and dish_view.selected.bup >= 0)
+	var husks := dish_view.layer_shown(DishView.Layer.HUSKS) and dish.has_husks()
+	var key := [dish.handle, camera, dish_view.pixel(), field, husks, steer, dish_view.want_thumbnails]
 	if key == _view_sent:
 		return
 	_view_sent = key
 	var v := ViewRequest.new()
 	v.camera = camera
-	v.pixel_um = dish.pixel()
+	v.pixel_um = dish_view.pixel()
 	v.fresh = _view_forgotten
 	_view_forgotten = false
 	v.want_field_view = field
 	v.want_husks = husks
-	v.want_thumbnails = dish.want_thumbnails
+	v.want_thumbnails = dish_view.want_thumbnails
 	v.steer = steer
 	v.haze = Vector3(Bup.DETECTION_FLOOR, 0.5 * 255.0 / sqrt(10.0 * Bup.HALF_SATURATION), 0.45 * 255.0)
 	v.steer_alpha = DishView.STEER_ALPHA
@@ -273,12 +275,12 @@ static func _with_handles(p: PayloadInfo, handles: Dictionary) -> PayloadInfo:
 ## DishView.HUSK_MIN_CAPACITY) and only the husks in the list are drawn; each is a quad of the husk's drawn size (the list's transforms have a
 ## unit basis, so a change of zoom needs no new list). Hidden with its layer, or in a dish that cannot have husks.
 func refresh_husks(husk_view: HuskView) -> void:
-	var shown := dish.layer_shown(DishView.Layer.HUSKS) and dish.has_husks()
+	var shown := dish_view.layer_shown(DishView.Layer.HUSKS) and dish.has_husks()
 	husks_mesh.visible = shown
 	if not shown:
 		return
 	var husks := husks_mesh.multimesh
-	var size := Vector2.ONE * dish.husk_draw_size()
+	var size := Vector2.ONE * dish_view.husk_draw_size()
 	if (husks.mesh as QuadMesh).size != size:
 		(husks.mesh as QuadMesh).size = size
 	if husk_view.dish != dish.handle or husk_view.version == _husk_version:
@@ -312,31 +314,31 @@ func draw_bups_view() -> void:
 	if multimesh.instance_count < count or multimesh.instance_count == 0:
 		multimesh.instance_count = maxi(count, mini(maxi(MIN_INSTANCES, nearest_po2(2 * count)), ceili(dish.bup_limit * 1.05)))  # (a new RD buffer: the view binds it afresh)
 	multimesh.custom_aabb = AABB(Vector3(-dish.radius, -dish.radius, -1.0), Vector3(2.0 * dish.radius, 2.0 * dish.radius, 2.0))  # (the renderer culls by these bounds: the whole dish)
-	view.follow([dish.selected.bup, dish.hovered.bup].filter(func(id: int) -> bool: return id >= 0))
+	view.follow([dish_view.selected.bup, dish_view.hovered.bup].filter(func(id: int) -> bool: return id >= 0))
 	if not bups_mesh.visible:
 		density_sprite.visible = false
 		return
-	var camera := dish.get_global_transform_with_canvas().affine_inverse() * dish.get_viewport_rect()
-	view.draw_frame(camera, dish.pixel(), multimesh.get_rid(), share())
+	var camera := dish_view.get_global_transform_with_canvas().affine_inverse() * dish_view.get_viewport_rect()
+	view.draw_frame(camera, dish_view.pixel(), multimesh.get_rid(), share())
 	var picture := view.density_texture() if view.density_ready() else null
 	density_sprite.visible = picture != null
 	if picture != null:
 		if density_sprite.texture != picture:
 			density_sprite.texture = picture
 		density_sprite.position = camera.position
-		density_sprite.scale = Vector2.ONE * dish.pixel()
+		density_sprite.scale = Vector2.ONE * dish_view.pixel()
 
 
-## Asks which bup is at `local` (dish-local µm) within `slack`, and how many lie within DishView.SOURCE_NEARBY of it (ViewRenderer.pick).
+## Asks which bup is at `local` (dish-local µm) within `slack`, and how many lie within Dish.SOURCE_NEARBY of it (ViewRenderer.pick).
 ## Returns the newest answer of the same kind (`hover` or a click's) when it answers a question asked here: its question (found by its
 ## number among the last ASKED_KEPT asked) was at the same slack and scale and at most DishView.HOVER_CLICK_PIXELS away. Its id, -1 for none,
 ## or UNKNOWN when no answer to such a question has come yet (an answer comes a few frames after its question).
 func pick(local: Vector2, slack: float, hover: bool) -> int:
 	if view == null:
 		return -1
-	var pixel := dish.pixel()
+	var pixel := dish_view.pixel()
 	var asked: Array = _asked[hover]
-	asked.append([view.pick(local, slack, pixel, hover, DishView.SOURCE_NEARBY), local, slack, pixel])
+	asked.append([view.pick(local, slack, pixel, hover, Dish.SOURCE_NEARBY), local, slack, pixel])
 	if asked.size() > ASKED_KEPT:
 		asked.pop_front()
 	var a: Dictionary = view.answer(hover)
@@ -375,7 +377,7 @@ func _with_id(a: Dictionary, hover: bool) -> Dictionary:
 	return _id_known[hover]
 
 
-## The nearest bup's distance from the last hover pick's point and how many lie within DishView.SOURCE_NEARBY of it ((-1, 0): none known).
+## The nearest bup's distance from the last hover pick's point and how many lie within Dish.SOURCE_NEARBY of it ((-1, 0): none known).
 func near_count() -> Vector2:
 	return view.near_count() if view != null else Vector2(-1.0, 0.0)
 
@@ -424,49 +426,49 @@ func view_ring(id: int) -> Variant:
 				break
 	if at == null:
 		return null
-	return Vector3(at.x, at.y, 0.5 * maxf(at.z, Bup.MIN_VISIBLE_LENGTH_PX * dish.pixel()))
+	return Vector3(at.x, at.y, 0.5 * maxf(at.z, Bup.MIN_VISIBLE_LENGTH_PX * dish_view.pixel()))
 
 
 ## The dish, drawn on its own canvas (DishView._draw): under the bups, which are a child node drawn on top of this; the rings and the
 ## lightning flash are on top of them (`draw_overlay`).
 func draw() -> void:
 	# Dish: dark agar, green-tinted glass rim.
-	dish.draw_colored_polygon(disc_outline(dish.radius), AGAR)  # (not draw_circle: it draws a big disc with few sides, and the flats show when the dish is bigger than the window)
+	dish_view.draw_colored_polygon(disc_outline(dish.radius), AGAR)  # (not draw_circle: it draws a big disc with few sides, and the flats show when the dish is bigger than the window)
 	# The rim follows the disc's own outline and is never thinner than a screen pixel: a thinner line shows only where it happens to
 	# cross the pixels' centres, which on a wide dish is one upright stretch of it at the left and right edges.
-	var px := dish.pixel()
-	dish.draw_arc(Vector2.ZERO, dish.radius, 0.0, TAU, DishView.DISC_SIDES + 1, RIM, maxf(3.0, px))
-	dish.draw_arc(Vector2.ZERO, dish.radius + maxf(6.0, 1.5 * px), 0.0, TAU, DishView.DISC_SIDES + 1, RIM_OUTER, maxf(2.0, px))
+	var px := dish_view.pixel()
+	dish_view.draw_arc(Vector2.ZERO, dish.radius, 0.0, TAU, DishView.DISC_SIDES + 1, RIM, maxf(3.0, px))
+	dish_view.draw_arc(Vector2.ZERO, dish.radius + maxf(6.0, 1.5 * px), 0.0, TAU, DishView.DISC_SIDES + 1, RIM_OUTER, maxf(2.0, px))
 
-	if dish.layer_shown(DishView.Layer.MEDIUM):
+	if dish_view.layer_shown(DishView.Layer.MEDIUM):
 		_draw_medium()
-	if dish.layer_shown(DishView.Layer.STEERING):
+	if dish_view.layer_shown(DishView.Layer.STEERING):
 		_draw_steering()
-	if dish.layer_shown(DishView.Layer.SOURCES):
+	if dish_view.layer_shown(DishView.Layer.SOURCES):
 		for source in dish.sources:
 			_draw_source(source)
-	if dish.layer_shown(DishView.Layer.PLANKTON):
+	if dish_view.layer_shown(DishView.Layer.PLANKTON):
 		_draw_all_plankton()
 
 
 ## A solid glowing dot with no outline, so it can't be mistaken for a selection ring.
 func _draw_source(source: NutrientSource) -> void:
-	var p := source.pos - dish.global_position
-	var r := dish.source_draw_radius()
-	dish.draw_circle(p, r * 2.0, Color(0.95, 0.8, 0.35, 0.18))
-	dish.draw_circle(p, r, Color(1.0, 0.85, 0.4, 1.0))
-	dish.draw_circle(p, r * 0.45, Color(1.0, 0.97, 0.8, 1.0))
+	var p := source.pos
+	var r := dish_view.source_draw_radius()
+	dish_view.draw_circle(p, r * 2.0, Color(0.95, 0.8, 0.35, 0.18))
+	dish_view.draw_circle(p, r, Color(1.0, 0.85, 0.4, 1.0))
+	dish_view.draw_circle(p, r * 0.45, Color(1.0, 0.97, 0.8, 1.0))
 
 
 ## The plankton: outlines when they are big enough to see, and only those on screen; otherwise dots, all in a single draw.
 func _draw_all_plankton() -> void:
-	var r := dish.plankton_draw_radius()
-	if r < DishView.PLANKTON_DETAIL_PIXELS * dish.pixel():
+	var r := dish_view.plankton_draw_radius()
+	if r < DishView.PLANKTON_DETAIL_PIXELS * dish_view.pixel():
 		_draw_plankton_pictures(r)
 		return
 	if dish.plankton.is_empty():
 		return
-	var seen := (dish.get_global_transform_with_canvas().affine_inverse() * dish.get_viewport_rect()).grow(r)
+	var seen := (dish_view.get_global_transform_with_canvas().affine_inverse() * dish_view.get_viewport_rect()).grow(r)
 	for cell in dish.plankton:
 		if seen.has_point(cell.pos):
 			_draw_plankton(cell)
@@ -503,9 +505,9 @@ func _draw_plankton_pictures(r: float) -> void:
 		_plankton_mesh.instance_count = plankton.size()
 		_plankton_mesh.buffer = buffer
 	elif key != _plankton_key:
-		dish.queue_redraw()  # (too soon to rebuild: look again next frame, so a paused dish does not keep a stale picture)
+		dish_view.queue_redraw()  # (too soon to rebuild: look again next frame, so a paused dish does not keep a stale picture)
 	if _plankton_mesh.instance_count > 0:
-		dish.draw_multimesh(_plankton_mesh, _plankton_picture)
+		dish_view.draw_multimesh(_plankton_mesh, _plankton_picture)
 
 
 ## One plankton as a small picture: the same faint fill, outline and spot as the outlines drawn when they are big, for a
@@ -545,12 +547,12 @@ static func _over(top: Color, below: Color) -> Color:
 
 ## An amorphous green outline: no two are quite alike, and it is faint inside, so the nutrient haze shows through.
 func _draw_plankton(cell: Plankton) -> void:
-	var r := dish.plankton_draw_radius()
-	dish.draw_set_transform(cell.pos, 0.0, Vector2(r, r))  # (the outline is kept for a radius of 1)
-	dish.draw_colored_polygon(cell.outline.slice(0, 16), Color(0.5, 0.9, 0.45, 0.1))  # (the last point repeats the first)
-	dish.draw_polyline(cell.outline, Color(0.55, 0.95, 0.5, 0.85), 1.5 * dish.pixel() / r)
-	dish.draw_circle(Vector2.from_angle(cell.shape) * 0.25, 0.18, Color(0.55, 0.95, 0.5, 0.55))
-	dish.draw_set_transform(Vector2.ZERO)
+	var r := dish_view.plankton_draw_radius()
+	dish_view.draw_set_transform(cell.pos, 0.0, Vector2(r, r))  # (the outline is kept for a radius of 1)
+	dish_view.draw_colored_polygon(cell.outline.slice(0, 16), Color(0.5, 0.9, 0.45, 0.1))  # (the last point repeats the first)
+	dish_view.draw_polyline(cell.outline, Color(0.55, 0.95, 0.5, 0.85), 1.5 * dish_view.pixel() / r)
+	dish_view.draw_circle(Vector2.from_angle(cell.shape) * 0.25, 0.18, Color(0.55, 0.95, 0.5, 0.55))
+	dish_view.draw_set_transform(Vector2.ZERO)
 
 
 ## The dissolved nutrient as a faint amber haze, so gradients (and the depleted zones around a growing colony) can be seen: the picture
@@ -558,29 +560,29 @@ func _draw_plankton(cell: Plankton) -> void:
 func _draw_medium() -> void:
 	var haze := view.texture("haze") if view != null else null
 	if haze != null:
-		dish.draw_texture_rect(haze, Rect2(-dish.radius, -dish.radius, 2.0 * dish.radius, 2.0 * dish.radius), false)
+		dish_view.draw_texture_rect(haze, Rect2(-dish.radius, -dish.radius, 2.0 * dish.radius, 2.0 * dish.radius), false)
 
 
 ## While a bup is selected, a cool tint over the places where it could steer: where the slope stands out from the
 ## noise in its own estimate of it (a keener or faster bup lights more of the dish; in a dilute medium nothing lights).
 func _draw_steering() -> void:
 	var steer := view.texture("steer") if view != null else null
-	if dish.selected.bup >= 0 and steer != null and ring_of(dish.selected.bup) != null:
-		dish.draw_texture_rect(steer, Rect2(-dish.radius, -dish.radius, 2.0 * dish.radius, 2.0 * dish.radius), false)
+	if dish_view.selected.bup >= 0 and steer != null and ring_of(dish_view.selected.bup) != null:
+		dish_view.draw_texture_rect(steer, Rect2(-dish.radius, -dish.radius, 2.0 * dish.radius, 2.0 * dish.radius), false)
 
 
-## The rings on a selected and a hovered source or plankton (`offset` takes a thing's `pos` to the dish's own coordinates).
-func _draw_pick_rings(canvas: CanvasItem, selected: Variant, hovered: Variant, offset: Vector2, radius: float) -> void:
+## The rings on a selected and a hovered source or plankton.
+func _draw_pick_rings(canvas: CanvasItem, selected: Variant, hovered: Variant, radius: float) -> void:
 	if selected != null:
-		draw_ring(canvas, selected.pos - offset, radius, Color(1, 0.75, 0.3, 0.95))
+		draw_ring(canvas, selected.pos, radius, Color(1, 0.75, 0.3, 0.95))
 	if hovered != null and hovered != selected:
-		draw_ring(canvas, hovered.pos - offset, radius, Color(1, 1, 1, 0.9))
+		draw_ring(canvas, hovered.pos, radius, Color(1, 1, 1, 0.9))
 
 
 ## A thin ring marking a bup or source: GUI, so the same size and line at every zoom (see
 ## DishView.ring_radius_pixels for the one case where it grows).
 func draw_ring(canvas: CanvasItem, center: Vector2, object_radius: float, color: Color) -> void:
-	var px := dish.pixel()
+	var px := dish_view.pixel()
 	canvas.draw_arc(center, DishView.ring_radius_pixels(object_radius / px) * px, 0.0, TAU, 64, color, px, true)
 
 
@@ -613,7 +615,7 @@ func _draw_steering_arc(canvas: CanvasItem, id: int, at: Vector3) -> void:
 	var steering := dish.bup_steering(id)
 	if steering.z < DishView.ARC_SHOWN_ABOVE:
 		return
-	var px := dish.pixel()
+	var px := dish_view.pixel()
 	var span := maxf(2.0 * (1.0 - steering.z) * TAU, DishView.MIN_STEER_ARC)
 	var heading := Vector2(steering.x, steering.y).angle()
 	canvas.draw_arc(Vector2(at.x, at.y), DishView.ring_radius_pixels(at.z / px) * px, heading - span / 2.0, heading + span / 2.0, 24, Color(1, 0.95, 0.7, 1.0), 3.0 * px, true)
@@ -623,23 +625,23 @@ func _draw_steering_arc(canvas: CanvasItem, id: int, at: Vector3) -> void:
 ## placement preview, the flash. Rings are GUI, not part of the dish: the same size and a thin
 ## line at any zoom.
 func draw_overlay(canvas: CanvasItem) -> void:
-	var px := dish.pixel()
-	_draw_bup_rings(canvas, dish.selected.bup, dish.hovered.bup)
-	_draw_pick_rings(canvas, dish.selected.source, dish.hovered.source, dish.global_position, dish.source_draw_radius())
-	_draw_pick_rings(canvas, dish.selected.plankton, dish.hovered.plankton, Vector2.ZERO, dish.plankton_draw_radius())
-	if dish.selected.husk != DishView.NO_HUSK:
-		draw_ring(canvas, dish.selected.husk, dish.husk_draw_size(), Color(1, 0.75, 0.3, 0.95))
-	if dish.hovered.husk != DishView.NO_HUSK and dish.hovered.husk != dish.selected.husk:
-		draw_ring(canvas, dish.hovered.husk, dish.husk_draw_size(), Color(1, 1, 1, 0.9))
-	if dish.place_preview_radius >= 0.0:
-		var brush := Color(1, 0.3, 0.25, 0.9) if dish.place_preview_kind == DishView.Preview.ERASE else Color(1, 0.9, 0.5, 0.8)
-		var at := dish.place_preview_pos - dish.global_position
-		if dish.place_preview_kind == DishView.Preview.MARKER:
-			draw_ring(canvas, at, dish.place_preview_radius, brush)
+	var px := dish_view.pixel()
+	_draw_bup_rings(canvas, dish_view.selected.bup, dish_view.hovered.bup)
+	_draw_pick_rings(canvas, dish_view.selected.source, dish_view.hovered.source, dish_view.source_draw_radius())
+	_draw_pick_rings(canvas, dish_view.selected.plankton, dish_view.hovered.plankton, dish_view.plankton_draw_radius())
+	if dish_view.selected.husk != DishPick.NO_HUSK:
+		draw_ring(canvas, dish_view.selected.husk, dish_view.husk_draw_size(), Color(1, 0.75, 0.3, 0.95))
+	if dish_view.hovered.husk != DishPick.NO_HUSK and dish_view.hovered.husk != dish_view.selected.husk:
+		draw_ring(canvas, dish_view.hovered.husk, dish_view.husk_draw_size(), Color(1, 1, 1, 0.9))
+	if dish_view.place_preview_radius >= 0.0:
+		var brush := Color(1, 0.3, 0.25, 0.9) if dish_view.place_preview_kind == DishView.Preview.ERASE else Color(1, 0.9, 0.5, 0.8)
+		var at := dish_view.place_preview_pos
+		if dish_view.place_preview_kind == DishView.Preview.MARKER:
+			draw_ring(canvas, at, dish_view.place_preview_radius, brush)
 		else:
-			canvas.draw_arc(at, maxf(dish.place_preview_radius, 3.0 * px), 0.0, TAU, 32, brush, px)
-	if dish.flash > 0.0:
-		canvas.draw_colored_polygon(disc_outline(dish.radius), Color(0.85, 0.95, 1.0, dish.flash))
+			canvas.draw_arc(at, maxf(dish_view.place_preview_radius, 3.0 * px), 0.0, TAU, 32, brush, px)
+	if dish_view.flash > 0.0:
+		canvas.draw_colored_polygon(disc_outline(dish.radius), Color(0.85, 0.95, 1.0, dish_view.flash))
 
 
 ## The selection's ring (with its steering arc) and the hover's ring, where the picture has the bups.
@@ -647,7 +649,7 @@ func _draw_bup_rings(canvas: CanvasItem, selected_id: int, hovered_id: int) -> v
 	var at: Variant = ring_of(selected_id)
 	if at != null:
 		draw_ring(canvas, Vector2(at.x, at.y), at.z, Color(1, 0.75, 0.3, 0.95))
-		if dish.layer_shown(DishView.Layer.STEERING):
+		if dish_view.layer_shown(DishView.Layer.STEERING):
 			_draw_steering_arc(canvas, selected_id, at)
 	at = ring_of(hovered_id) if hovered_id != selected_id else null
 	if at != null:

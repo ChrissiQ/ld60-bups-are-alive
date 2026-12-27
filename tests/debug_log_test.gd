@@ -30,7 +30,7 @@ func _initialize() -> void:
 	root.add_child(m)
 	for i in 3:
 		await process_frame
-	var dish: DishView = m.dish
+	var dish: Dish = m.dish
 	canned.serve_dish(dish.number, 3)
 	for i in 3:
 		await process_frame
@@ -39,11 +39,11 @@ func _initialize() -> void:
 	TestUtil.check(str(ProjectSettings.get_setting("autoload/DebugHotkey")) == "*res://ui/debug_hotkey.tscn", "DebugHotkey is registered as an autoload")
 
 	# What it holds.
-	dish.selected.bup = dish.bup_ids()[0]
+	m.view_of(dish).selected.bup = dish.bup_ids()[0]
 	for i in 3:
 		await process_frame  # (the world answers about a picked bup a frame later)
-	var medium: Dictionary = await DebugLog.read_medium(dish, self)
-	var data: Variant = JSON.parse_string(DebugLog.report(dish, m, m.debug_state(), 0, medium))
+	var medium: Dictionary = await DebugLog.read_medium(m.view, self)
+	var data: Variant = JSON.parse_string(DebugLog.report(m.view, m, m.debug_state(), 0, medium))
 	TestUtil.check(data is Dictionary, "the report is readable text")
 	if data is Dictionary:
 		for key in ["written", "godot", "dish", "nutrient", "selected", "constants", "screen"]:
@@ -53,10 +53,10 @@ func _initialize() -> void:
 		var be: Dictionary = data["backend"]
 		TestUtil.check(data.get("display") is Dictionary and (data["display"] as Dictionary).has("assumed_frame_ms") and float(data["display"]["assumed_frame_ms"]) > 0.0 and data["display"].has("refresh_hz_now"), "the log says the display's frame the game assumed, and the refresh rate the screen reports now")
 		UserSettings.smoothing = false
-		var smoothing_off: Variant = JSON.parse_string(DebugLog.report(dish, m, m.debug_state(), 0, medium))
+		var smoothing_off: Variant = JSON.parse_string(DebugLog.report(m.view, m, m.debug_state(), 0, medium))
 		TestUtil.check((smoothing_off as Dictionary)["display"].get("smoothing") == false, "with smoothing Off the log's display says so")
 		UserSettings.smoothing = true
-		var smoothing_on: Variant = JSON.parse_string(DebugLog.report(dish, m, m.debug_state(), 0, medium))
+		var smoothing_on: Variant = JSON.parse_string(DebugLog.report(m.view, m, m.debug_state(), 0, medium))
 		TestUtil.check((smoothing_on as Dictionary)["display"].get("smoothing") == true, "...and with it On")
 		for key in ["k", "step_s", "iteration_world_s", "duty", "T_ITER_ms", "step_ms_ema", "sync_ms", "publish_ms"]:
 			TestUtil.check(be["governor"].has(key) and (be["governor"][key] is float or be["governor"][key] is int), "the governor has the number %s" % key)
@@ -74,8 +74,8 @@ func _initialize() -> void:
 		for fraction: float in DebugLog.RIM_FRACTIONS:
 			each_distance = each_distance and is_equal_approx(float(profile.get("%.3f" % fraction, -1.0)), fraction * dish.radius)
 		TestUtil.check(each_distance, "it has the nutrient by distance from the centre, each distance read where it is (the canned world answers a point's distance) (%s)" % str(profile))
-		TestUtil.check(is_equal_approx(float(data["selected"]["bup"]["nutrient_here"]), (dish.bup_info(dish.selected.bup)["pos"] as Vector2).length()), "...and the selected bup's nutrient is read where it is")
-		TestUtil.check(JSON.parse_string(DebugLog.report(dish, m, {}))["nutrient"]["by_distance_from_centre"] == "not read", "a log written without the reading says the nutrient was not read")
+		TestUtil.check(is_equal_approx(float(data["selected"]["bup"]["nutrient_here"]), (dish.bup_info(m.view_of(dish).selected.bup)["pos"] as Vector2).length()), "...and the selected bup's nutrient is read where it is")
+		TestUtil.check(JSON.parse_string(DebugLog.report(m.view, m, {}))["nutrient"]["by_distance_from_centre"] == "not read", "a log written without the reading says the nutrient was not read")
 		var rf: Dictionary = data.get("recent_frames", {})
 		TestUtil.check(int(rf.get("frames", 0)) > 3 and float(rf.get("late_limit_ms", 0.0)) > 0.0 and rf.has("late_share") and rf.has("late_with_long_process_share"), "the log has the recent frames: a count, the late limit and shares (%s)" % str(rf.get("frames")))
 		for key in ["frame_ms", "process_ms", "poll_ms", "main_own_ms", "main_children_ms", "family_tree_lookup_ms"]:
@@ -109,13 +109,13 @@ func _initialize() -> void:
 	canned.need_fraction = PoolLimits.WARN_FRACTION + 0.02
 	for i in 4:
 		await process_frame
-	var warned: Dictionary = JSON.parse_string(DebugLog.report(dish, m, m.debug_state()))["backend"]["memory"]
+	var warned: Dictionary = JSON.parse_string(DebugLog.report(m.view, m, m.debug_state()))["backend"]["memory"]
 	TestUtil.check(warned["warning"] == PoolLimits.WARN_NEAR and absf(float(warned["need_fraction"]) - 0.92) < 0.001 and absf(float(warned["fraction"]) - 0.99) < 0.001 and int(warned["next_growth_bytes"]) == 123, "at the need's threshold the log says near, with the need, the held share and the next growth")
 	TestUtil.check(m.banner.text == Strings.t("banner.memory_near"), "...and the banner says graphics memory is nearly full")
 	canned.refusing_iteration = "no room"
 	for i in 4:
 		await process_frame
-	var stalled: Dictionary = JSON.parse_string(DebugLog.report(dish, m, m.debug_state()))["backend"]["memory"]
+	var stalled: Dictionary = JSON.parse_string(DebugLog.report(m.view, m, m.debug_state()))["backend"]["memory"]
 	TestUtil.check(stalled["warning"] == PoolLimits.WARN_STALLED and m.banner.text == Strings.t("banner.memory_stalled") and Strings.t("banner.memory_stalled") != Strings.t("banner.memory_budget"), "refused iterations: the log says stalled and the banner has its own words, not the action's")
 	canned.refusing_iteration = ""
 	canned.need_fraction = PoolLimits.WARN_FRACTION - 0.01  # (the pool still holds 0.99: no warning)
@@ -124,7 +124,7 @@ func _initialize() -> void:
 	for i in 4:
 		await process_frame
 	TestUtil.check(m.banner.text == "", "below the threshold the warning goes")
-	var as_text := DebugLog.report(dish, m, {})
+	var as_text := DebugLog.report(m.view, m, {})
 	TestUtil.check(not as_text.contains(OS.get_environment("USER")) or OS.get_environment("USER").length() < 3, "it does not hold the user name")
 
 	# F12 reaches the screen through the tour and writes a log and says so afterwards.

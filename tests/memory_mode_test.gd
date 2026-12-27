@@ -64,8 +64,7 @@ func _limits_in_ranges() -> void:
 	var start := StartConditions.new()
 	start.bup_limit = 1500000
 	start.nutrient_resolution = 400
-	var d := DishView.new()
-	root.add_child(d)
+	var d := Dish.new()
 	var clamped := MemoryMode.within_limits(start)
 	TestUtil.check(clamped != start and clamped.nutrient_resolution == 200 and start.nutrient_resolution == 400, "a game's settings are held to the grid limit once, in a copy: the chosen start is not changed")
 	d.strike(start)
@@ -77,7 +76,7 @@ func _limits_in_ranges() -> void:
 	TestUtil.check(d.bup_limit == 800000, "a dish over the most cannot be raised")
 	d.change_limit(300000)
 	TestUtil.check(d.bup_limit == 300000, "and can be lowered")
-	d.queue_free()
+	d.leave_world()
 	var goal := StartConditions.new()
 	TestUtil.check(goal.bup_limit <= 500000 and goal.nutrient_resolution <= 200, "goal mode's defaults are inside every limit")
 

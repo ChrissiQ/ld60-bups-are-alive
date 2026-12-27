@@ -17,16 +17,16 @@ extends SceneTree
 
 const THEME := "res://scenes/menu_theme.tres"
 const SCENE_DIRS := ["res://scenes", "res://ui"]
-const SCRIPT_DIRS := ["res://scripts", "res://scripts/model", "res://ui"]
+const SCRIPT_DIRS := ["res://scripts", "res://scripts/game", "res://scripts/model", "res://ui"]
 const SETTING_ROW := "res://ui/setting_row.tscn"
 ## Widgets that stand in for SettingRow, and the few places allowed to use them.
 const BANNED_WIDGETS := ["HSlider", "VSlider", "SpinBox", "HScrollBar", "VScrollBar"]
 const WIDGET_ALLOWED := ["res://ui/setting_row.tscn", "res://scenes/main.tscn:NutrientCount", "res://scenes/main.tscn:SourceRate", "res://scenes/main.tscn:BrushSize", "res://scenes/main.tscn:PipetteRadius", "res://scenes/main.tscn:TimerHours"]  ## (the tool tray's number boxes)
 ## World rendering (the dish, bups, nutrient) is art, not UI chrome, so it keeps its own colours.
-const COLOR_ALLOWED := ["res://scripts/dish_view.gd", "res://scripts/dish_drawing.gd", "res://scripts/model/genome.gd"]  ## (the bups' own colours are world data too)
+const COLOR_ALLOWED := ["res://scripts/dish_view.gd", "res://scripts/game/dish.gd", "res://scripts/dish_drawing.gd", "res://scripts/model/genome.gd"]  ## (the bups' own colours are world data too)
 ## A bup's name has exactly one source (see BupNames): panels must not build one themselves.
-const NAME_FILES := ["res://scripts/model/bup_names.gd", "res://scripts/model/start_conditions.gd", "res://scripts/dish_view.gd"]  ## the only scripts that may touch how a bup is named
-const NAME_INTERNALS := ["\\btitle_for\\(", "\\bdefault_name\\(", "BupNames\\.clean\\("]  ## (regular expressions: DishView's own bup_default_name( is fine)
+const NAME_FILES := ["res://scripts/model/bup_names.gd", "res://scripts/model/start_conditions.gd", "res://scripts/game/dish.gd"]  ## the only scripts that may touch how a bup is named
+const NAME_INTERNALS := ["\\btitle_for\\(", "\\bdefault_name\\(", "BupNames\\.clean\\("]  ## (regular expressions: Dish's own bup_default_name( is fine)
 const SCENE_PATHS_FILE := "res://scripts/scenes.gd"  ## the only script that may spell out a screen's path
 
 func fail(where: String, line: int, what: String, fix: String) -> void:
@@ -144,7 +144,7 @@ func _init() -> void:
 			if path not in NAME_FILES:
 				for internal in NAME_INTERNALS:
 					if RegEx.create_from_string(internal).search(code) != null:
-						fail(path, i + 1, "builds a bup's name itself ('%s')" % code.strip_edges(), "use DishView.bup_name(id), or put a BupNameRow (ui/bup_name_row.tscn) in the panel and call show_bup()")
+						fail(path, i + 1, "builds a bup's name itself ('%s')" % code.strip_edges(), "use Dish.bup_name(id), or put a BupNameRow (ui/bup_name_row.tscn) in the panel and call show_bup()")
 			if path not in COLOR_ALLOWED:
 				if color_rx.search(code) != null:
 					fail(path, i + 1, "hard-coded colour in '%s'" % code.strip_edges(), "add a colour to the theme (a theme type for custom drawing) and read it with get_theme_color()")

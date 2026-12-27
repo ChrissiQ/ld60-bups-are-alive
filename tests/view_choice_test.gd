@@ -26,9 +26,9 @@ func _run() -> void:
 	var m: Node = TestUtil.game_screen(self, chosen)
 	await process_frame
 	m.toolbar.set_paused(false)
-	var first: DishView = m.dish
-	var second: DishView = m.add_dish(chosen)
-	var third: DishView = m.add_dish(chosen)
+	var first: Dish = m.dish
+	var second: Dish = m.add_dish(chosen)
+	var third: Dish = m.add_dish(chosen)
 	for i in 3:
 		await process_frame
 
@@ -48,28 +48,28 @@ func _run() -> void:
 	TestUtil.check(m.dish == second, "an unfrozen dish showing up leaves the view on the dish chosen meanwhile")
 
 	# A pipette whose answer comes after the player chose another dish.
-	var home: DishView = m.dish
-	var other: DishView = third
+	var home: Dish = m.dish
+	var other: Dish = third
 	var at: Array = []
 	for i in 6:
 		at.append(Vector2(i * 4.0, 0.0))
 	fake.add_bups(home.handle, at)
 	await process_frame
-	m.pipette(home.global_position + Vector2(8.0, 0.0), 30.0)
+	m.pipette(Vector2(8.0, 0.0), 30.0)
 	m.set_main_dish(other)
 	var count: int = m.dishes.size()
 	for i in 8:
 		await process_frame
 	TestUtil.check(m.dishes.size() == count + 1 and m._old_dish == home, "the pipette made its dish and asks about the old one")
 	TestUtil.check(m.dish == other, "the pipette's answer leaves the view on the dish chosen while it was awaited")
-	var made: DishView = m.dishes.back()
-	TestUtil.check(made.is_parked() and not made.visible, "...and the new dish waits parked")
+	var made: Dish = m.dishes.back()
+	TestUtil.check(made.is_parked() and not m.view_of(made).visible, "...and the new dish waits parked")
 	m._answer_old_dish("keep")
 	# The same pipette with the player still on the dish it was made in: the view follows the bups.
 	m.set_main_dish(home)
 	fake.add_bups(home.handle, at)
 	await process_frame
-	m.pipette(home.global_position + Vector2(8.0, 0.0), 30.0)
+	m.pipette(Vector2(8.0, 0.0), 30.0)
 	for i in 8:
 		await process_frame
 	TestUtil.check(m.dish == m.dishes.back() and m.dish != home, "a pipette answered while the player is still on its dish brings the new dish into view")
@@ -77,7 +77,8 @@ func _run() -> void:
 
 	# A dish out of view that dies out.
 	m.set_main_dish(home)
-	var dying: DishView = m.dishes.filter(func(d: DishView) -> bool: return d != home)[0]
+	var dying: Dish = m.dishes.filter(func(d: Dish) -> bool: return d != home)[0]
+	var its_view: DishView = m.view_of(dying)
 	fake.kill(dying.handle)
 	for i in 8:
 		await process_frame
@@ -86,7 +87,7 @@ func _run() -> void:
 	m.toolbar.set_paused(false)
 	for i in 4:
 		await process_frame
-	TestUtil.check(not is_instance_valid(dying) and m.dish == home, "resuming deletes it and the view goes back to the dish the player chose")
+	TestUtil.check(not m.dishes.has(dying) and not is_instance_valid(its_view) and m.dish == home, "resuming deletes it and the view goes back to the dish the player chose")
 
 	# The dish in view dying out is the one shown, and its neighbour comes into view when play resumes.
 	var before: int = m.dishes.size()

@@ -79,8 +79,8 @@ func _run() -> void:
 			m.toolbar.set_paused(false)
 			m._set_paused(false)
 			m.sim_speed = 10000.0
-	var d: DishView = m.dish
-	var v: ViewRenderer = d.drawing.view
+	var d: Dish = m.dish
+	var v: ViewRenderer = m.view.drawing.view
 	if v == null:
 		TestUtil.show(false, "the dish's view was made")
 		TestUtil.finish(self, "OK slide_test")
@@ -89,24 +89,24 @@ func _run() -> void:
 	var skipped_at: int = WorldClient.shared().picture_rate().get("skipped", 0)
 	var pl0: Variant = WorldClient.shared().get("_playout")
 	var snaps_at: int = pl0.snaps if pl0 != null else 0
-	var mo := await _frames(d, func() -> int: return 0)
+	var mo := await _frames(m.view, func() -> int: return 0)
 	var skipped: int = int(WorldClient.shared().picture_rate().get("skipped", 0)) - skipped_at
 	var snaps: int = (pl0.snaps - snaps_at) if pl0 != null else 0
 	var motion: Dictionary = mo[3]
 	TestUtil.show(motion["stalls"] <= FRAMES * 3 / 100 and motion["jumps"] == 0 and snaps == 0, "M zoomed out: %d stalled frames of %d (share held at 1: %d), %d jumps (speed over 3 x the median %.2f; the fastest %.2f), %d snaps, %d pictures skipped; lag %.0f ms, %.2f pictures on average; %d new pictures" % [motion["stalls"], FRAMES, motion["at_one"], motion["jumps"], motion["median"], motion["largest"], snaps, skipped, motion["lag_ms"], motion["lag_pictures"], mo[2]])
-	var z := await _frames(d, func() -> int: return _density_hash(v))
+	var z := await _frames(m.view, func() -> int: return _density_hash(v))
 	TestUtil.show(z[0] > 0 and z[1] == z[0], "Z zoomed out: %d pairs of frames between pictures (of %d frames), the density picture changed in %d; %d new pictures" % [z[0], FRAMES, z[1], z[2]])
 	var zoom: Vector2 = m.camera.zoom
 	var at: Vector2 = m.camera.position
 	m.camera.zoom = Vector2.ONE
-	m.camera.position = d.global_position
+	m.camera.position = m.view.global_position
 	for i in 30:
 		await process_frame
-	var c := await _frames(d, func() -> int: return _instances_hash(d))
+	var c := await _frames(m.view, func() -> int: return _instances_hash(m.view))
 	TestUtil.show(c[0] > 0 and c[1] == c[0], "C zoomed in: %d pairs of frames between pictures (of %d frames), the instances changed in %d (%d drawn); %d new pictures" % [c[0], FRAMES, c[1], int(v._visible.get("count", -1)), c[2]])
 	m.camera.zoom = zoom
 	m.camera.position = at
-	var s := await _shares(d)
+	var s := await _shares(m.view)
 	if s.size() == 3:
 		TestUtil.show(absf(s[0] - s[1]) <= 0.02 and s[0] > 0.5, "S over %d bups in two pictures shown one after the other: place before apart from the place %.4f, really moved %.4f" % [s[2], s[0], s[1]])
 	elif s.size() == 1:
@@ -258,10 +258,10 @@ func _read(v: ViewRenderer) -> Dictionary:
 
 ## The screen's dish put in the world again as perf_gates_test.filled_spec (`n` bups at once), as interface_gate does for gate A, with
 ## the dish's bloom.
-func _fill(d: DishView, m: Node, n: int) -> void:
+func _fill(d: Dish, m: Node, n: int) -> void:
 	var spec: DishSpec = _perf.filled_spec(n, _perf.DISH_90MM, d.number)
 	spec.bloom_density = 1.0
-	d._leave_world()
+	m.view._leave_world()
 	d.radius = spec.radius
 	d.game_settings.nutrient_resolution = spec.nutrient_resolution
 	d.game_settings.upkeep_factor = spec.upkeep_factor

@@ -13,7 +13,7 @@ extends SceneTree
 ##    fixture's steer_<id>: alpha within STEER_ALPHA_TOLERANCE, RGB equal where alpha > 0. The fixture's maps were made with a different motion
 ##    table from the one the game ships, and the chance of steering (the alpha) is read from the table, so the alpha differs by the two
 ##    tables' difference (14 at most, measured).
-## S  The 40 fixture bups of queries_info.txt, each selected in turn: DishView.bup_steering (the tracked answer's way and chance) within 1e-5
+## S  The 40 fixture bups of queries_info.txt, each selected in turn: Dish.bup_steering (the tracked answer's way and chance) within 1e-5
 ##    of the fixture's bup_steering in each of x, y and the chance.
 ## Paused, each answer is waited for with ParityGame.answer_now (a steering answer, until it has come).
 
@@ -90,11 +90,11 @@ func _haze() -> void:
 func _steer_maps() -> void:
 	dish.show_layer(DishView.Layer.MEDIUM, false)
 	for id: int in [4, 10001, 20000]:
-		dish.selected.bup = ParityGame.pooled_id(dish.number, id)
+		dish.selected.bup = ParityGame.pooled_id(dish.dish.number, id)
 		await g.answer_now()
 		await g.answer_now()  # (the first brings the bup's record; the map for its speed and sense range is published after the view that asks it)
 		await _newest_field()
-		var info := dish.bup_info(dish.selected.bup)
+		var info := dish.dish.bup_info(dish.selected.bup)
 		print("     bup %d: speed %s, sense range %s (the map's)" % [id, info.get("speed"), info.get("sense_range")])
 		_compare("M the steering map of bup %d against the fixture's" % id, _picture("steer"), ParityGame.gz("steer_%d.bin.gz" % id), STEER_ALPHA_TOLERANCE)
 	dish.show_layer(DishView.Layer.MEDIUM, true)
@@ -115,15 +115,15 @@ func _steering() -> void:
 		if id < 0 or not s.begins_with("steering Vector3("):
 			continue
 		var want: Vector3 = str_to_var(s.get_slice(" radius2", 0).trim_prefix("steering "))
-		var pooled := ParityGame.pooled_id(dish.number, id)
+		var pooled := ParityGame.pooled_id(dish.dish.number, id)
 		dish.selected.bup = pooled
 		await g.answer_now()
 		for wait in ANSWER_FRAMES_MOST:  # (this checks the value; how soon an answer comes is parity_pick_latency_test's)
-			if dish._state != null and dish._state.steer.has(pooled):
+			if dish.dish._state != null and dish.dish._state.steer.has(pooled):
 				break
 			await g.frame()
-		var got := dish.bup_steering(pooled)
-		var tracked := dish._state != null and dish._state.steer.has(pooled)
+		var got := dish.dish.bup_steering(pooled)
+		var tracked := dish.dish._state != null and dish.dish._state.steer.has(pooled)
 		var off := maxf(absf(got.x - want.x), maxf(absf(got.y - want.y), absf(got.z - want.z)))
 		worst = maxf(worst, off)
 		bups += 1

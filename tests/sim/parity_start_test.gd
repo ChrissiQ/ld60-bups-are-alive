@@ -1,6 +1,6 @@
 extends SceneTree
 ## The starting nutrient, the feed and the grid's detail on the real pool:
-## dishes struck as the game strikes them (DishView.strike from StartConditions) or added bare (no bups), at ParityGame.PLACE, read back from
+## dishes struck as the game strikes them (Dish.strike from StartConditions) or added bare (no bups), at ParityGame.PLACE, read back from
 ## the pool (SimCore.gather). Windowed only.
 ##
 ## Expected values [derived unless marked]:

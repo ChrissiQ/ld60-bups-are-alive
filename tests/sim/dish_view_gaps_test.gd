@@ -32,7 +32,7 @@ func _run() -> void:
 	root.add_child(camera)
 	await process_frame
 	camera.make_current()
-	d.strike(start)
+	d.dish.strike(start)
 	var rows := PackedFloat64Array()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 77
@@ -41,14 +41,14 @@ func _run() -> void:
 		var p := Vector2.from_angle(rng.randf() * TAU) * 2500.0 * sqrt(rng.randf())
 		rows.append_array(PackedFloat64Array([1.0, p.x, p.y, 50.0]))
 		places.append(p)
-	var made := d.world.inspect(func(core: SimCore, map: Dictionary) -> int:
+	var made := d.dish.world.inspect(func(core: SimCore, map: Dictionary) -> int:
 		var plan := IterationPlan.new()
-		plan.events = {map[d.handle]: {"discs": PackedFloat64Array(), "husks": rows, "puffs": PackedFloat64Array(), "deposits": PackedFloat64Array()}}
+		plan.events = {map[d.dish.handle]: {"discs": PackedFloat64Array(), "husks": rows, "puffs": PackedFloat64Array(), "deposits": PackedFloat64Array()}}
 		core.run(1, 20.0, plan)
-		return core.husk_view(map[d.handle]).size() / 8)
+		return core.husk_view(map[d.dish.handle]).size() / 8)
 	var t0 := Time.get_ticks_msec()
 	while Time.get_ticks_msec() - t0 < 3000 and (d.drawing.husks_drawn() < 300 or d.drawing.view == null):
-		d.world.set_time(1.0, true, 1.0 / 60.0)
+		d.dish.world.set_time(1.0, true, 1.0 / 60.0)
 		await process_frame
 	var mm := d.drawing.husks_mesh.multimesh
 	var at_places := 0
@@ -66,24 +66,24 @@ func _run() -> void:
 	t0 = Time.get_ticks_msec()
 	var steer: Texture2DRD = null
 	while Time.get_ticks_msec() - t0 < 3000 and (steer == null or not steer.texture_rd_rid.is_valid()):
-		d.world.set_time(1.0, true, 1.0 / 60.0)
+		d.dish.world.set_time(1.0, true, 1.0 / 60.0)
 		await process_frame
 		steer = d.drawing.view.texture("steer") if d.drawing.view != null else null
 	TestUtil.show(steer != null and steer.texture_rd_rid.is_valid(), "V with the medium hidden and a bup selected, the steering map's texture is there to draw (%s)" % [steer.texture_rd_rid if steer != null else "none"])
 	var husk: Vector2 = places[5]
 	t0 = Time.get_ticks_msec()
-	while Time.get_ticks_msec() - t0 < 3000 and d.hovered.husk == DishView.NO_HUSK:
+	while Time.get_ticks_msec() - t0 < 3000 and d.hovered.husk == DishPick.NO_HUSK:
 		d.hover_at(d.global_position + husk)
-		d.world.set_time(1.0, true, 1.0 / 60.0)
+		d.dish.world.set_time(1.0, true, 1.0 / 60.0)
 		await process_frame
-	var details := d.husk_details(d.hovered.husk) if d.hovered.husk != DishView.NO_HUSK else {}
+	var details := d.husk_details(d.hovered.husk) if d.hovered.husk != DishPick.NO_HUSK else {}
 	TestUtil.show(d.hovered.husk.distance_to(husk) < 0.01 and absf(float(details.get("units", -1.0)) - 50.0 / 16.0) < 1e-4, "P the pointer over a husk finds it, holding %s units (want 3.125)" % [details.get("units", "none")])
 	var many := PackedFloat32Array()
 	many.resize(200000 * 8)
 	var spent: Array = []
 	for k in 5:
 		var list := HuskView.new()
-		list.dish = d.handle
+		list.dish = d.dish.handle
 		list.version = 1000000 + k
 		list.transforms = many
 		var t1 := Time.get_ticks_usec()

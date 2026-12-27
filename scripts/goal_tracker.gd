@@ -20,18 +20,18 @@ func _init() -> void:
 		Strings.t("goals.living_title"),
 		Strings.t("goals.living_text", [POP_TARGET]),
 		0.0,
-		func(d: DishView) -> float: return minf(d.population() / float(POP_TARGET), 1.0),
-		func(d: DishView) -> String: return Strings.t("goals.living_status", [UiText.thousands(d.population()), UiText.thousands(POP_TARGET)]),
+		func(d: Dish) -> float: return minf(d.population() / float(POP_TARGET), 1.0),
+		func(d: Dish) -> String: return Strings.t("goals.living_status", [UiText.thousands(d.population()), UiText.thousands(POP_TARGET)]),
 	))
 	goals.append(Goal.new(
 		Strings.t("goals.keen_title"),
-		Strings.t("goals.keen_text", [SENSE_FRACTION * 100, SENSE_TARGET, SimClock.format(SENSE_HOLD), DishView.SUGGESTED_BLOOM_DENSITY]),
+		Strings.t("goals.keen_text", [SENSE_FRACTION * 100, SENSE_TARGET, SimClock.format(SENSE_HOLD), Dish.SUGGESTED_BLOOM_DENSITY]),
 		SENSE_HOLD,
-		func(d: DishView) -> float:
+		func(d: Dish) -> float:
 			if d.population() < SENSE_MIN_POP:
 				return 0.0
 			return minf(d.fraction_with_gene_at_least("sense", SENSE_TARGET) / SENSE_FRACTION, 1.0),
-		func(d: DishView) -> String:
+		func(d: Dish) -> String:
 			return Strings.t("goals.keen_status", [d.fraction_with_gene_at_least("sense", SENSE_TARGET) * 100.0, SENSE_FRACTION * 100, SENSE_MIN_POP]),
 	))
 
@@ -54,7 +54,7 @@ func tools_unlocked() -> bool:
 ## asked again when an experiment is completed and for a game that begins with the experiments done; the screen sends it to the running dishes.
 func apply_costs(game: StartConditions) -> void:
 	if index >= 1:
-		game.upkeep_factor = DishView.GOAL_UPKEEP_FACTOR
+		game.upkeep_factor = Dish.GOAL_UPKEEP_FACTOR
 
 
 func current() -> Goal:
@@ -65,7 +65,7 @@ func all_done() -> bool:
 	return index >= goals.size()
 
 
-func update(dish: DishView, delta: float) -> void:
+func update(dish: Dish, delta: float) -> void:
 	var goal := current()
 	if goal == null or dish.population() == 0:
 		return

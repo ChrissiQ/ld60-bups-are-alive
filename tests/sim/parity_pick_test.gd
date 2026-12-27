@@ -63,7 +63,7 @@ func _ask(local: Vector2, slack: float, pixel: float, near := 0.0) -> Dictionary
 	await g.wait_until(func() -> bool: return int(view.answer(false).get("seq", -1)) == seq, 30)
 	var a := view.answer(false)
 	if int(a.get("id", -1)) == ViewRenderer.UNRESOLVED:  # (handed over as bytes, with no ids: the simulation gives the picked bup's)
-		var reply := dish.world.ids_at(int(a["pub"]), PackedInt32Array([int(a["index"])]))
+		var reply := dish.dish.world.ids_at(int(a["pub"]), PackedInt32Array([int(a["index"])]))
 		await g.wait_until(func() -> bool: return reply.is_done(), 120)
 		var ids: Variant = reply.value()
 		a = a.duplicate()
@@ -119,7 +119,7 @@ func _fixture_picks(records: PackedByteArray) -> void:
 			var p: Vector2 = str_to_var(m.get_string(2))
 			var slack := float(m.get_string(3))
 			var pixel := float(m.get_string(4))
-			var want := ParityGame.pooled_id(dish.number, int(m.get_string(5)))
+			var want := ParityGame.pooled_id(dish.dish.number, int(m.get_string(5)))
 			var a := await _ask(p, slack, pixel)
 			var got := int(a.get("id", -2))
 			if got == want:
@@ -213,12 +213,12 @@ func _select_tool(records: PackedByteArray) -> void:
 	TestUtil.show(dish.selected.bup == id, "S a click there selects it (%d)" % dish.selected.bup)
 	var info_at := -1
 	for k in 120:
-		if not dish.bup_info(id).is_empty() and not dish.lineage_info(id).is_empty():
+		if not dish.dish.bup_info(id).is_empty() and not dish.dish.lineage_info(id).is_empty():
 			info_at = k
 			break
 		await g.frame()
-	var info := dish.bup_info(id)
-	var family := dish.lineage_info(id)
+	var info := dish.dish.bup_info(id)
+	var family := dish.dish.lineage_info(id)
 	TestUtil.show(info_at >= 0 and info_at <= 30 and is_equal_approx(float(info.get("mass", -1.0)), f[i * GpuLayout.RECORD_WORDS + GpuLayout.R_MASS]) and bool(family.get("alive", false)), "S its info (mass %s) and family record (alive %s) come at frame %d (paused; questions are answered about every 0.1 s)" % [info.get("mass"), family.get("alive"), info_at])
 	var bare := Vector2.ZERO
 	var rng := RandomNumberGenerator.new()
@@ -244,11 +244,11 @@ func _select_tool(records: PackedByteArray) -> void:
 	TestUtil.show(dish.hovered.bup < 0 and outlined_at <= 2, "S the pointer moved onto bare medium at %s: the old outline goes within 3 frames (last outlined at frame %d), then nothing (%d)" % [bare, outlined_at, dish.hovered.bup])
 	dish.select_at(ParityGame.PLACE + bare, slack)
 	TestUtil.show(dish.selected.bup == -1, "S a click on bare medium selects nothing (%d; the last click elsewhere found %d)" % [dish.selected.bup, stale])
-	if dish.bup_info(id).is_empty():
+	if dish.dish.bup_info(id).is_empty():
 		dish.selected.bup = id
 		var running_at := -1
 		for k in 60:
-			if not dish.bup_info(id).is_empty():
+			if not dish.dish.bup_info(id).is_empty():
 				running_at = k
 				break
 			await g.frame(1.0, false)

@@ -138,7 +138,7 @@ func _run() -> void:
 		small.tutorial = false
 		small.spread_founders()
 		while m.dishes.size() < count:
-			var d: DishView = m.add_dish(small)
+			var d: Dish = m.add_dish(small)
 			if d == null:
 				break
 			for i in 3600:
@@ -174,7 +174,7 @@ func _run() -> void:
 		var now := Time.get_ticks_usec()
 		frames.append((now - last) / 1000.0)
 		last = now
-		if m.dish.hovered.bup >= 0:
+		if m.view.hovered.bup >= 0:
 			hover_frames += 1
 		if gate_e:
 			var timing := WorldClient.shared().latest().timing
@@ -227,11 +227,11 @@ func _run() -> void:
 	TestUtil.finish(self, "OK interface_gate (%d dishes: p95 %.2f ms, mean %.2f ms, worst %.2f ms, x%.0f reached)" % [m.dishes.size(), p95, mean, worst, reached])
 
 
-## Gate E's, A's and B's dish: a dish put in the world again as perf_gates_test.filled_spec (`n` bups at once) the way DishView.strike
+## Gate E's, A's and B's dish: a dish put in the world again as perf_gates_test.filled_spec (`n` bups at once) the way Dish.strike
 ## puts one there, but with the founders' records of the spec (StartConditions.bups stops at 250).
-func _fill(d: DishView, m: Node, n: int, radius: float) -> void:
+func _fill(d: Dish, m: Node, n: int, radius: float) -> void:
 	var spec: DishSpec = _perf.filled_spec(n, radius, d.number)
-	d._leave_world()
+	m.view_of(d)._leave_world()
 	d.radius = spec.radius
 	d.game_settings.nutrient_resolution = spec.nutrient_resolution
 	d.game_settings.upkeep_factor = spec.upkeep_factor

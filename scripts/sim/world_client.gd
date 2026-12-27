@@ -208,7 +208,7 @@ func resize(dish: int, radius: float, resolution := -1) -> SimReply:
 	return _send(SimCommand.Resize.new(dish, radius, resolution), true)
 
 
-## Changes a running dish's settings from its next step: `spec` holds them (a DishSpec without founders or world, as `DishView.settings_spec`
+## Changes a running dish's settings from its next step: `spec` holds them (a DishSpec without founders or world, as `Dish.settings_spec`
 ## builds it), and the simulation takes the live ones (DishSpec.take_live). What is sent is a copy.
 func set_params(dish: int, spec: DishSpec) -> void:
 	_send(SimCommand.SetParams.new(dish, spec.copy()))

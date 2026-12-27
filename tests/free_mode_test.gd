@@ -13,7 +13,7 @@ func _make_dish() -> DishView:
 	var d := DishView.new()
 	root.add_child(d)
 	d.position = Vector2(500, 400)
-	d.set_seed(5)
+	d.dish.set_seed(5)
 	return d
 
 
@@ -60,49 +60,49 @@ func _initialize() -> void:
 	fake = TestUtil.use_fake_world(self)
 	# --- Defaults must equal goal mode's start (a dish struck with null).
 	var d := _make_dish()
-	d.strike()
+	d.dish.strike()
 	await _settle()
 	var spec := _spec()
-	TestUtil.check(d.population() == 4 and spec.founders.size() == 4 * GpuLayout.RECORD_BYTES, "default bups = 4, got %d" % d.population())
+	TestUtil.check(d.dish.population() == 4 and spec.founders.size() == 4 * GpuLayout.RECORD_BYTES, "default bups = 4, got %d" % d.dish.population())
 	TestUtil.check(is_equal_approx(spec.nutrient_density, 32.0), "default starting nutrient = 32 units/mm² (about 10,000 units in the 10 mm dish), got %.2f" % spec.nutrient_density)
-	TestUtil.check(d.radius == 45000.0 and d.bup_limit == 100000 and spec.radius == 45000.0 and spec.bup_limit == 100000, "the default dish is 45 mm in radius with room for 100,000 bups, got %.0f and %d" % [d.radius, d.bup_limit])
+	TestUtil.check(d.dish.radius == 45000.0 and d.dish.bup_limit == 100000 and spec.radius == 45000.0 and spec.bup_limit == 100000, "the default dish is 45 mm in radius with room for 100,000 bups, got %.0f and %d" % [d.dish.radius, d.dish.bup_limit])
 
 	# --- Counts and clamping (what the dish asks the world to start with).
 	var s := TestUtil.small_start()
 	s.bups = 120
 	s.nutrient_density = 150
-	d.strike(s)
+	d.dish.strike(s)
 	await _settle()
-	TestUtil.check(d.population() == 120 and is_equal_approx(_spec().nutrient_density, 150.0), "120 bups with 150 units/mm² of starting nutrient, got %d and %.1f" % [d.population(), _spec().nutrient_density])
+	TestUtil.check(d.dish.population() == 120 and is_equal_approx(_spec().nutrient_density, 150.0), "120 bups with 150 units/mm² of starting nutrient, got %d and %.1f" % [d.dish.population(), _spec().nutrient_density])
 	s.bups = 9999
 	s.nutrient_density = 9999999  # (more than the most the game allows)
-	d.strike(s)
+	d.dish.strike(s)
 	TestUtil.check(_spec().founders.size() == StartConditions.MAX_SQUARES * GpuLayout.RECORD_BYTES, "bups clamped to the dish's limit")
 	TestUtil.check(is_equal_approx(_spec().nutrient_density, StartConditions.MAX_NUTRIENT_DENSITY), "starting nutrient clamped to its maximum")
 	s.nutrient_density = 0
-	d.strike(s)
+	d.dish.strike(s)
 	TestUtil.check(_spec().nutrient_density == 0.0, "0 starting nutrient means a bare dish")
 
 	# --- Nutrient rate is part of the start conditions.
 	var r := StartConditions.new()
 	r.feed_density = 17.0
-	d.strike(r)
-	TestUtil.check(d.feed_density == 17.0 and _spec().feed_density == 17.0, "start rate applied, got %.1f" % d.feed_density)
+	d.dish.strike(r)
+	TestUtil.check(d.dish.feed_density == 17.0 and _spec().feed_density == 17.0, "start rate applied, got %.1f" % d.dish.feed_density)
 	r.feed_density = 999.0
-	d.strike(r)
-	TestUtil.check(d.feed_density == StartConditions.MAX_FEED_DENSITY, "rate clamped to max")
-	d.strike(TestUtil.small_start())
-	TestUtil.check(d.feed_density == 0.0, "no feed by default, got %.1f" % d.feed_density)
+	d.dish.strike(r)
+	TestUtil.check(d.dish.feed_density == StartConditions.MAX_FEED_DENSITY, "rate clamped to max")
+	d.dish.strike(TestUtil.small_start())
+	TestUtil.check(d.dish.feed_density == 0.0, "no feed by default, got %.1f" % d.dish.feed_density)
 	var patch_start := StartConditions.new()
 	patch_start.radius = 4000.0
 	patch_start.nutrient_density = 100.0
 	var patchy := _make_dish()
-	patchy.set_seed(8)
-	patchy.strike(patch_start)
+	patchy.dish.set_seed(8)
+	patchy.dish.strike(patch_start)
 	var other_seed := _make_dish()
-	other_seed.set_seed(9)
-	other_seed.strike(patch_start)
-	TestUtil.check(patchy.patch_seed != other_seed.patch_seed and _spec().patch_seed == other_seed.patch_seed, "a landscape depends on the seed: another seed, other patches")
+	other_seed.dish.set_seed(9)
+	other_seed.dish.strike(patch_start)
+	TestUtil.check(patchy.dish.patch_seed != other_seed.dish.patch_seed and _spec().patch_seed == other_seed.dish.patch_seed, "a landscape depends on the seed: another seed, other patches")
 	patchy.free()
 	other_seed.free()
 
@@ -111,57 +111,57 @@ func _initialize() -> void:
 	small.radius = 150.0
 	small.bups = 100
 	small.nutrient_density = 100
-	d.strike(small)
+	d.dish.strike(small)
 	await _settle()
-	TestUtil.check(d.radius == 150.0 and _spec().radius == 150.0, "dish radius 150, got %.0f" % d.radius)
+	TestUtil.check(d.dish.radius == 150.0 and _spec().radius == 150.0, "dish radius 150, got %.0f" % d.dish.radius)
 	var small_xs := _founder_words(_spec(), GpuLayout.R_X)
 	var small_ys := _founder_words(_spec(), GpuLayout.R_Y)
-	var inside_small := d.population() == 100 and small_xs.size() == 100
+	var inside_small := d.dish.population() == 100 and small_xs.size() == 100
 	for i in small_xs.size():
-		inside_small = inside_small and Vector2(small_xs[i], small_ys[i]).length() <= d.radius
+		inside_small = inside_small and Vector2(small_xs[i], small_ys[i]).length() <= d.dish.radius
 	TestUtil.check(inside_small, "everything starts inside a small dish")
 	small.radius = 5.0
-	d.strike(small)
-	TestUtil.check(d.radius == StartConditions.MIN_SIM_RADIUS, "radius clamped to the smallest the simulation runs")
+	d.dish.strike(small)
+	TestUtil.check(d.dish.radius == StartConditions.MIN_SIM_RADIUS, "radius clamped to the smallest the simulation runs")
 	small.radius = 999999.0
-	d.strike(small)
-	TestUtil.check(d.radius == StartConditions.MAX_DISH_RADIUS, "radius clamped to max")
+	d.dish.strike(small)
+	TestUtil.check(d.dish.radius == StartConditions.MAX_DISH_RADIUS, "radius clamped to max")
 	small.radius = 3000.0
 	small.bups = 200
-	d.strike(small)
+	d.dish.strike(small)
 	var xs := _founder_words(_spec(), GpuLayout.R_X)
 	var ys := _founder_words(_spec(), GpuLayout.R_Y)
 	var within := xs.size() == 200
 	for i in xs.size():
-		within = within and Vector2(xs[i], ys[i]).length() <= d.radius
+		within = within and Vector2(xs[i], ys[i]).length() <= d.dish.radius
 	TestUtil.check(within, "200 bups start inside the dish")
 
 	# --- Dropping nutrient: a dose into the medium (the drop is asked of the world, as an edit).
-	d.strike(TestUtil.small_start())
-	var click := d.global_position + Vector2(40, -25)
+	d.dish.strike(TestUtil.small_start())
+	var click := Vector2(40, -25)
 	var before := _edits(WorldEdit.Kind.DROP).size()
-	TestUtil.check(d.drop_nutrients(click, 1) and d.drop_nutrients(click, 30), "a drop inside the dish is accepted")
+	TestUtil.check(d.dish.drop_nutrients(click, 1) and d.dish.drop_nutrients(click, 30), "a drop inside the dish is accepted")
 	var drops := _edits(WorldEdit.Kind.DROP)
-	TestUtil.check(drops.size() == before + 2 and is_equal_approx(drops[-2].amount, 1.0 * Medium.NUTRIENT_ENERGY) and is_equal_approx(drops[-1].amount, 30.0 * Medium.NUTRIENT_ENERGY) and drops[-1].position.is_equal_approx(click - d.global_position), "one unit and a dose of 30 are asked of the world at the place clicked")
-	TestUtil.check(DishView.scatter_radius(1) == 0.0, "no spread for one")
-	TestUtil.check(DishView.scatter_radius(10) < DishView.scatter_radius(40), "a bigger dose spreads wider")
-	TestUtil.check(not d.drop_nutrients(d.global_position + Vector2(d.radius + 50.0, 0.0), 5) and _edits(WorldEdit.Kind.DROP).size() == before + 2, "a drop outside the dish asks for nothing")
-	TestUtil.check(d.nutrients_placed == 31, "the counter adds what was dropped, got %d" % d.nutrients_placed)
-	d.strike(TestUtil.small_start())
-	TestUtil.check(d.nutrients_placed == 0, "a new dish resets the counter")
+	TestUtil.check(drops.size() == before + 2 and is_equal_approx(drops[-2].amount, 1.0 * Medium.NUTRIENT_ENERGY) and is_equal_approx(drops[-1].amount, 30.0 * Medium.NUTRIENT_ENERGY) and drops[-1].position.is_equal_approx(click), "one unit and a dose of 30 are asked of the world at the place clicked")
+	TestUtil.check(Dish.scatter_radius(1) == 0.0, "no spread for one")
+	TestUtil.check(Dish.scatter_radius(10) < Dish.scatter_radius(40), "a bigger dose spreads wider")
+	TestUtil.check(not d.dish.drop_nutrients(Vector2(d.dish.radius + 50.0, 0.0), 5) and _edits(WorldEdit.Kind.DROP).size() == before + 2, "a drop outside the dish asks for nothing")
+	TestUtil.check(d.dish.nutrients_placed == 31, "the counter adds what was dropped, got %d" % d.dish.nutrients_placed)
+	d.dish.strike(TestUtil.small_start())
+	TestUtil.check(d.dish.nutrients_placed == 0, "a new dish resets the counter")
 
 	# --- The crowd limit grows with the radius; the nutrient detail and the medium go to the world with the dish.
-	TestUtil.check(DishView.cap_for(150.0) == StartConditions.MAX_SQUARES and DishView.cap_for(300.0) == StartConditions.MAX_SQUARES and DishView.cap_for(1200.0) == 1200 and DishView.cap_for(6000.0) == 6000, "the crowd limit grows with the radius")
+	TestUtil.check(Dish.cap_for(150.0) == StartConditions.MAX_SQUARES and Dish.cap_for(300.0) == StartConditions.MAX_SQUARES and Dish.cap_for(1200.0) == 1200 and Dish.cap_for(6000.0) == 6000, "the crowd limit grows with the radius")
 	var fine_start := StartConditions.new()
 	fine_start.nutrient_resolution = 200
-	d.strike(fine_start)
-	TestUtil.check(StartConditions.new().nutrient_resolution == 100 and d.game_settings.nutrient_resolution == 200 and _spec().nutrient_resolution == 200, "the nutrient detail sets the grid squares across a dish's grid (%d)" % d.game_settings.nutrient_resolution)
-	d.resize_to(d.radius * 0.5)
-	TestUtil.check(d.game_settings.nutrient_resolution == 200, "a resized dish keeps its nutrient detail")
+	d.dish.strike(fine_start)
+	TestUtil.check(StartConditions.new().nutrient_resolution == 100 and d.dish.game_settings.nutrient_resolution == 200 and _spec().nutrient_resolution == 200, "the nutrient detail sets the grid squares across a dish's grid (%d)" % d.dish.game_settings.nutrient_resolution)
+	d.dish.resize_to(d.dish.radius * 0.5)
+	TestUtil.check(d.dish.game_settings.nutrient_resolution == 200, "a resized dish keeps its nutrient detail")
 	var thin_start := StartConditions.new()
 	thin_start.medium_thickness = 4.0
-	d.strike(thin_start)
-	TestUtil.check(is_equal_approx(d.game_settings.medium_thickness, 4.0) and is_equal_approx(_spec().medium_thickness, 4.0), "the medium thickness is part of what the world is asked to start with")
+	d.dish.strike(thin_start)
+	TestUtil.check(is_equal_approx(d.dish.game_settings.medium_thickness, 4.0) and is_equal_approx(_spec().medium_thickness, 4.0), "the medium thickness is part of what the world is asked to start with")
 	TestUtil.check(StartConditions.from_dict({"medium_thickness": 0.0}).medium_thickness == StartConditions.MIN_MEDIUM_THICKNESS and StartConditions.from_dict({"medium_thickness": 1000.0}).medium_thickness == StartConditions.MAX_MEDIUM_THICKNESS, "the medium thickness is clamped when loaded")
 	TestUtil.check(StartConditions.from_dict({"nutrient_resolution": 9999}).nutrient_resolution == StartConditions.MAX_NUTRIENT_RESOLUTION and StartConditions.from_dict({"nutrient_resolution": 10}).nutrient_resolution == StartConditions.MIN_NUTRIENT_RESOLUTION, "the nutrient detail is clamped when loaded")
 
@@ -170,10 +170,10 @@ func _initialize() -> void:
 	number_start.bups = 5
 	var numbered := _make_dish()
 	var floor_id: int = fake._next_id
-	numbered.strike(number_start)
+	numbered.dish.strike(number_start)
 	await _settle()
 	var founders := PackedInt64Array()
-	for id in numbered.bup_ids():
+	for id in numbered.dish.bup_ids():
 		if id >= floor_id:
 			founders.append(id)
 	var in_order := founders.size() == 5
@@ -181,33 +181,33 @@ func _initialize() -> void:
 		in_order = in_order and founders[i] == founders[0] + i
 	TestUtil.check(in_order, "the founders are numbered one after another in the world's ids")
 	var first: int = founders[0]
-	numbered.rename_bup(first, "  Finnigan\n ")
-	TestUtil.check(numbered.bup_name(first) == "Finnigan" and numbered.bup_default_name(first).ends_with("#" + UiText.group(str(first))) and numbered.bup_custom_name(first) == "Finnigan", "a bup can be given a name, tidied up")
-	numbered.rename_bup(first, "x".repeat(100))
-	TestUtil.check(numbered.bup_name(first).length() == BupNames.MAX_LENGTH, "names are kept to a sensible length")
-	numbered.rename_bup(first, "Finnigan")
-	numbered.rename_bup(9999, "Nobody")
+	numbered.dish.rename_bup(first, "  Finnigan\n ")
+	TestUtil.check(numbered.dish.bup_name(first) == "Finnigan" and numbered.dish.bup_default_name(first).ends_with("#" + UiText.group(str(first))) and numbered.dish.bup_custom_name(first) == "Finnigan", "a bup can be given a name, tidied up")
+	numbered.dish.rename_bup(first, "x".repeat(100))
+	TestUtil.check(numbered.dish.bup_name(first).length() == BupNames.MAX_LENGTH, "names are kept to a sensible length")
+	numbered.dish.rename_bup(first, "Finnigan")
+	numbered.dish.rename_bup(9999, "Nobody")
 	await _settle()
-	TestUtil.check(numbered.bup_custom_name(first) == "Finnigan", "the name lasts")
-	fake.kill_ids(numbered.handle, PackedInt64Array([first]))
+	TestUtil.check(numbered.dish.bup_custom_name(first) == "Finnigan", "the name lasts")
+	fake.kill_ids(numbered.dish.handle, PackedInt64Array([first]))
 	await _settle()
-	TestUtil.check(not numbered.has_bup(first) and numbered.population() == 4, "a bup killed in the world is gone from the dish")
-	numbered.strike(number_start)
+	TestUtil.check(not numbered.dish.has_bup(first) and numbered.dish.population() == 4, "a bup killed in the world is gone from the dish")
+	numbered.dish.strike(number_start)
 	await _settle()
-	TestUtil.check(numbered.bup_ids().has(founders[-1] + 1) and numbered.bup_name(founders[-1] + 1).ends_with("#" + UiText.group(str(founders[-1] + 1))), "starting the dish over takes new ids: the world never reuses one")
+	TestUtil.check(numbered.dish.bup_ids().has(founders[-1] + 1) and numbered.dish.bup_name(founders[-1] + 1).ends_with("#" + UiText.group(str(founders[-1] + 1))), "starting the dish over takes new ids: the world never reuses one")
 
 	# --- The watch list: a watched bup is kept, until taken off.
 	var watching := _make_dish()
-	watching.strike(number_start)
+	watching.dish.strike(number_start)
 	await _settle()
-	var watched_id: int = watching.bup_ids()[0]
-	TestUtil.check(watching.watch_bup(watched_id) and not watching.watch_bup(watched_id) and watching.is_watched(watched_id) and watching.watched == [watched_id], "a bup goes on the watch list once")
-	TestUtil.check(not watching.watch_bup(123456), "a bup with no record can't be watched")
-	watching.unwatch_bup(watched_id)
-	TestUtil.check(watching.watched.is_empty(), "taken off the list, it is no longer watched")
-	watching.watch_bup(watched_id)
-	watching.strike(TestUtil.small_start())
-	TestUtil.check(watching.watched.is_empty(), "a new dish starts with nothing watched")
+	var watched_id: int = watching.dish.bup_ids()[0]
+	TestUtil.check(watching.dish.watch_bup(watched_id) and not watching.dish.watch_bup(watched_id) and watching.dish.is_watched(watched_id) and watching.dish.watched == [watched_id], "a bup goes on the watch list once")
+	TestUtil.check(not watching.dish.watch_bup(123456), "a bup with no record can't be watched")
+	watching.dish.unwatch_bup(watched_id)
+	TestUtil.check(watching.dish.watched.is_empty(), "taken off the list, it is no longer watched")
+	watching.dish.watch_bup(watched_id)
+	watching.dish.strike(TestUtil.small_start())
+	TestUtil.check(watching.dish.watched.is_empty(), "a new dish starts with nothing watched")
 	watching.free()
 	numbered.free()
 
@@ -226,10 +226,10 @@ func _initialize() -> void:
 	var founded_start := TestUtil.small_start()
 	founded_start.bups = 3
 	founded_start.founders = [{"name": "Finnigan", "color": "#ff0000"}, {}]
-	founded.strike(founded_start)
+	founded.dish.strike(founded_start)
 	await _settle()
-	var ids3 := founded.bup_ids().slice(-3)  # (this dish's founders: the world's newest ids, in their order; the dishes made before it share its number here)
-	TestUtil.check(founded.bup_name(ids3[0]) == "Finnigan" and founded.bup_name(ids3[1]).contains("#") and founded.bup_name(ids3[2]).contains("#"), "a founder given a name has it; the others keep their numbers (%s, %s)" % [founded.bup_name(ids3[0]), founded.bup_name(ids3[1])])
+	var ids3 := founded.dish.bup_ids().slice(-3)  # (this dish's founders: the world's newest ids, in their order; the dishes made before it share its number here)
+	TestUtil.check(founded.dish.bup_name(ids3[0]) == "Finnigan" and founded.dish.bup_name(ids3[1]).contains("#") and founded.dish.bup_name(ids3[2]).contains("#"), "a founder given a name has it; the others keep their numbers (%s, %s)" % [founded.dish.bup_name(ids3[0]), founded.dish.bup_name(ids3[1])])
 	var red := Genome.color_from_hex("#ff0000")
 	var hues3 := _founder_words(_spec(), GpuLayout.R_HUE)
 	var sats3 := _founder_words(_spec(), GpuLayout.R_SAT)
@@ -362,10 +362,10 @@ func _initialize() -> void:
 
 	# --- Goal mode's dish starts with founders in evenly spaced colours; free mode stays green unless the player says otherwise.
 	var goal_dish := _make_dish()
-	goal_dish.strike()
+	goal_dish.dish.strike()
 	var goal_hues := _founder_words(_spec(), GpuLayout.R_HUE)
 	TestUtil.check(goal_hues.size() == 4 and _evenly_spaced(goal_hues), "the goal game's four founders start in evenly spaced colours (%s)" % [goal_hues])
-	goal_dish.strike(TestUtil.small_start())
+	goal_dish.dish.strike(TestUtil.small_start())
 	var free_hues := _founder_words(_spec(), GpuLayout.R_HUE)
 	free_hues.sort()
 	TestUtil.check(free_hues.size() == 4 and absf(free_hues[1] - free_hues[0]) > 0.2, "...and so do a free-mode dish's, from the defaults (%s)" % [free_hues])
@@ -373,52 +373,52 @@ func _initialize() -> void:
 
 	# --- A dish can be enlarged with everything in it, but never shrunk below the smallest; a smaller one is asked of the world, which cuts it.
 	var growing := _make_dish()
-	growing.strike(TestUtil.small_start())
+	growing.dish.strike(TestUtil.small_start())
 	await _settle()
 	var resizes_before := fake.calls_of(SimCommand.Resize).size()
-	growing.resize_to(1500.0)
+	growing.dish.resize_to(1500.0)
 	var resizes := fake.calls_of(SimCommand.Resize)
-	TestUtil.check(growing.radius == 1500.0 and resizes.size() == resizes_before + 1 and is_equal_approx(resizes[-1].radius, 1500.0), "resize_to asks the world for the new size and the dish follows")
-	growing.resize_to(999999.0)
-	TestUtil.check(growing.radius == StartConditions.MAX_DISH_RADIUS, "...and never outgrows the largest")
-	growing.resize_to(10.0)
-	TestUtil.check(growing.radius == StartConditions.MIN_DISH_RADIUS, "...and never goes below the smallest dish")
-	growing.feed_density = 8.0
-	growing.bloom_density = 0.25
+	TestUtil.check(growing.dish.radius == 1500.0 and resizes.size() == resizes_before + 1 and is_equal_approx(resizes[-1].radius, 1500.0), "resize_to asks the world for the new size and the dish follows")
+	growing.dish.resize_to(999999.0)
+	TestUtil.check(growing.dish.radius == StartConditions.MAX_DISH_RADIUS, "...and never outgrows the largest")
+	growing.dish.resize_to(10.0)
+	TestUtil.check(growing.dish.radius == StartConditions.MIN_DISH_RADIUS, "...and never goes below the smallest dish")
+	growing.dish.feed_density = 8.0
+	growing.dish.bloom_density = 0.25
 	var sent: DishSpec = fake.calls_of(SimCommand.SetParams)[-1].spec
-	var held: DishSpec = fake._dishes[growing.handle]["spec"]
-	TestUtil.check(sent.feed_density == 8.0 and sent.bloom_density == 0.25 and sent.bup_limit == growing.bup_limit and sent.upkeep_factor == growing.game_settings.upkeep_factor and sent.founders.is_empty() and sent.world.is_empty(), "a setting's change sends the dish's settings as a spec, with no founders and no world")
-	TestUtil.check(held.feed_density == 8.0 and is_equal_approx(held.bloom_density, 0.25) and is_equal_approx(fake.world_of(growing.handle).bloom_density, 0.25), "...and the world takes the live ones, the bloom into the dish's world too")
-	var asked := growing.settings_spec()
-	TestUtil.check(asked.upkeep_factor == growing.game_settings.upkeep_factor and asked.medium_thickness == growing.game_settings.medium_thickness and asked.nutrient_resolution == growing.game_settings.nutrient_resolution and asked.death_husks == growing.game_settings.death_husks and asked.radius == growing.radius, "the spec a dish sends holds the game's values for the game's keys and the dish's own for the others")
-	growing.game_settings.medium_thickness = 3.0
-	TestUtil.check(growing.settings_spec().medium_thickness == 3.0, "...and follows the game when it changes")
-	growing.game_settings.medium_thickness = asked.medium_thickness
+	var held: DishSpec = fake._dishes[growing.dish.handle]["spec"]
+	TestUtil.check(sent.feed_density == 8.0 and sent.bloom_density == 0.25 and sent.bup_limit == growing.dish.bup_limit and sent.upkeep_factor == growing.dish.game_settings.upkeep_factor and sent.founders.is_empty() and sent.world.is_empty(), "a setting's change sends the dish's settings as a spec, with no founders and no world")
+	TestUtil.check(held.feed_density == 8.0 and is_equal_approx(held.bloom_density, 0.25) and is_equal_approx(fake.world_of(growing.dish.handle).bloom_density, 0.25), "...and the world takes the live ones, the bloom into the dish's world too")
+	var asked := growing.dish.settings_spec()
+	TestUtil.check(asked.upkeep_factor == growing.dish.game_settings.upkeep_factor and asked.medium_thickness == growing.dish.game_settings.medium_thickness and asked.nutrient_resolution == growing.dish.game_settings.nutrient_resolution and asked.death_husks == growing.dish.game_settings.death_husks and asked.radius == growing.dish.radius, "the spec a dish sends holds the game's values for the game's keys and the dish's own for the others")
+	growing.dish.game_settings.medium_thickness = 3.0
+	TestUtil.check(growing.dish.settings_spec().medium_thickness == 3.0, "...and follows the game when it changes")
+	growing.dish.game_settings.medium_thickness = asked.medium_thickness
 	var sends := fake.calls_of(SimCommand.SetParams).size()
-	growing.game_settings.death_husks = not growing.game_settings.death_husks
-	growing.game_settings.plankton_husks = not growing.game_settings.plankton_husks
-	growing.game_settings.stationary_phase = not growing.game_settings.stationary_phase
-	TestUtil.check(fake.calls_of(SimCommand.SetParams).size() == sends and held.death_husks != growing.game_settings.death_husks, "...but the three switches are never sent to a running dish")
-	growing.game_settings.death_husks = not growing.game_settings.death_husks
-	growing.game_settings.plankton_husks = not growing.game_settings.plankton_husks
-	growing.game_settings.stationary_phase = not growing.game_settings.stationary_phase
-	growing.resize_to(1500.0)
-	TestUtil.check(is_equal_approx(growing.feed_density, 8.0) and is_equal_approx(growing.bloom_density, 0.25) and is_equal_approx(growing.bloom_per_day(), 0.25 * PI * 1.5 * 1.5), "the feed and the bloom are densities, so they stay as they were, and the bloom's plankton a day follow the area (%.3f a day)" % growing.bloom_per_day())
-	growing.resize_to(3000.0)
-	TestUtil.check(is_equal_approx(growing.bloom_per_day(), 0.25 * PI * 9.0), "growing again gives the bloom more plankton a day with the area")
+	growing.dish.game_settings.death_husks = not growing.dish.game_settings.death_husks
+	growing.dish.game_settings.plankton_husks = not growing.dish.game_settings.plankton_husks
+	growing.dish.game_settings.stationary_phase = not growing.dish.game_settings.stationary_phase
+	TestUtil.check(fake.calls_of(SimCommand.SetParams).size() == sends and held.death_husks != growing.dish.game_settings.death_husks, "...but the three switches are never sent to a running dish")
+	growing.dish.game_settings.death_husks = not growing.dish.game_settings.death_husks
+	growing.dish.game_settings.plankton_husks = not growing.dish.game_settings.plankton_husks
+	growing.dish.game_settings.stationary_phase = not growing.dish.game_settings.stationary_phase
+	growing.dish.resize_to(1500.0)
+	TestUtil.check(is_equal_approx(growing.dish.feed_density, 8.0) and is_equal_approx(growing.dish.bloom_density, 0.25) and is_equal_approx(growing.dish.bloom_per_day(), 0.25 * PI * 1.5 * 1.5), "the feed and the bloom are densities, so they stay as they were, and the bloom's plankton a day follow the area (%.3f a day)" % growing.dish.bloom_per_day())
+	growing.dish.resize_to(3000.0)
+	TestUtil.check(is_equal_approx(growing.dish.bloom_per_day(), 0.25 * PI * 9.0), "growing again gives the bloom more plankton a day with the area")
 	await _settle()
 	fake.refuse_next(SimCommand.Resize)
-	growing.resize_to(4000.0)
-	var asked_size := growing.radius
+	growing.dish.resize_to(4000.0)
+	var asked_size := growing.dish.radius
 	await _settle()
-	TestUtil.check(asked_size == 4000.0 and growing.radius == 3000.0, "a resize the world refuses (the memory budget) puts the dish back to the size it has there (%s, asked %s)" % [growing.radius, asked_size])
+	TestUtil.check(asked_size == 4000.0 and growing.dish.radius == 3000.0, "a resize the world refuses (the memory budget) puts the dish back to the size it has there (%s, asked %s)" % [growing.dish.radius, asked_size])
 	fake.refuse_next(SimCommand.Resize)
-	growing.resize_to(3500.0)
-	growing.resize_to(2500.0)
+	growing.dish.resize_to(3500.0)
+	growing.dish.resize_to(2500.0)
 	await _settle()
-	TestUtil.check(growing.radius == 2500.0, "...and of two resizes in a row, the first refused, the dish is the second's size (%s)" % growing.radius)
-	growing.change_limit(1)
-	TestUtil.check(growing.bup_limit == growing.population(), "the bup limit can't be set below the bups there are (%d)" % growing.bup_limit)
+	TestUtil.check(growing.dish.radius == 2500.0, "...and of two resizes in a row, the first refused, the dish is the second's size (%s)" % growing.dish.radius)
+	growing.dish.change_limit(1)
+	TestUtil.check(growing.dish.bup_limit == growing.dish.population(), "the bup limit can't be set below the bups there are (%d)" % growing.dish.bup_limit)
 	growing.free()
 
 	# --- The bup limit is a start condition: chosen, enforced, and clamped when loaded.
@@ -426,73 +426,73 @@ func _initialize() -> void:
 	var limit_start := TestUtil.small_start()
 	limit_start.bup_limit = 50
 	limit_start.bups = 200
-	limited.strike(limit_start)
+	limited.dish.strike(limit_start)
 	await _settle()
-	TestUtil.check(limited.bup_limit == 50 and limited.population() == 50 and _spec().bup_limit == 50, "the bup limit caps the starting crowd (%d)" % limited.population())
+	TestUtil.check(limited.dish.bup_limit == 50 and limited.dish.population() == 50 and _spec().bup_limit == 50, "the bup limit caps the starting crowd (%d)" % limited.dish.population())
 	TestUtil.check(StartConditions.from_dict({"bup_limit": 99999999}).bup_limit == StartConditions.MAX_BUP_LIMIT and StartConditions.from_dict({"bup_limit": 1}).bup_limit == StartConditions.MIN_BUP_LIMIT, "a saved limit is clamped to the slider's range")
 	TestUtil.check(StartConditions.MAX_DISH_RADIUS == 240000.0 and StartConditions.MAX_BUP_LIMIT == 2000000, "free mode offers dishes up to 240000 µm and limits up to 2,000,000")
 	limited.free()
 
 	# --- Nothing can be put where it would vanish: a spot the grid can't hold is refused as a source, a plankton and a dose.
-	d.strike(TestUtil.small_start())
+	d.dish.strike(TestUtil.small_start())
 	var refused := 0
 	var accepted := 0
 	for angle in range(0, 360, 3):
 		for margin in [0.0, 1.0, 3.0, 6.0, 9.0, 12.0]:
-			var at: Vector2 = d.global_position + Vector2.from_angle(deg_to_rad(float(angle))) * (d.radius - margin)
-			if d.can_place_at(at):
+			var at: Vector2 = Vector2.from_angle(deg_to_rad(float(angle))) * (d.dish.radius - margin)
+			if d.dish.can_place_at(at):
 				accepted += 1
 			else:
 				refused += 1
-				TestUtil.check(not d.place_source(at, 5.0) and not d.drop_nutrients(at, 3) and not d.place_plankton(at), "a spot that can't hold nutrient accepts neither a source, a plankton nor a dose (%d deg, %.0f from the rim)" % [angle, margin])
+				TestUtil.check(not d.dish.place_source(at, 5.0) and not d.dish.drop_nutrients(at, 3) and not d.dish.place_plankton(at), "a spot that can't hold nutrient accepts neither a source, a plankton nor a dose (%d deg, %.0f from the rim)" % [angle, margin])
 	TestUtil.check(accepted > 0 and refused > 0, "some rim spots are accepted and some refused (%d, %d)" % [accepted, refused])
-	TestUtil.check(d.place_source(d.global_position, 5.0), "a spot that can take nutrient accepts a source")
+	TestUtil.check(d.dish.place_source(Vector2.ZERO, 5.0), "a spot that can take nutrient accepts a source")
 
 	# --- The eraser asks the world to take nutrient out of a patch.
-	d.strike(TestUtil.small_start())
-	var patch := d.global_position + Vector2(-80, 40)
+	d.dish.strike(TestUtil.small_start())
+	var patch := Vector2(-80, 40)
 	var erases_before := _edits(WorldEdit.Kind.ERASE).size()
-	d.erase_nutrient(patch, 40.0)
+	d.dish.erase_nutrient(patch, 40.0)
 	var erases := _edits(WorldEdit.Kind.ERASE)
-	TestUtil.check(erases.size() == erases_before + 1 and erases[-1].position.is_equal_approx(patch - d.global_position) and is_equal_approx(erases[-1].radius, 40.0), "the eraser asks the world to erase a brush of its size where it was put")
+	TestUtil.check(erases.size() == erases_before + 1 and erases[-1].position.is_equal_approx(patch) and is_equal_approx(erases[-1].radius, 40.0), "the eraser asks the world to erase a brush of its size where it was put")
 
 	# --- Plankton: placed by hand, as many as the dish holds; a bloom is a density, clamped.
 	var bloom := _make_dish()
-	bloom.strike(TestUtil.small_start())
+	bloom.dish.strike(TestUtil.small_start())
 	await _settle()
-	var bloom_spot := bloom.global_position + Vector2(40, 30)
-	TestUtil.check(bloom.plankton.is_empty() and bloom.bloom_density == 0.0, "a new dish has no plankton in the water and no bloom")
-	TestUtil.check(bloom.place_plankton(bloom_spot) and not bloom.place_plankton(bloom.global_position + Vector2(bloom.radius + 10.0, 0)), "a plankton can be placed, but not outside the dish")
+	var bloom_spot := Vector2(40, 30)
+	TestUtil.check(bloom.dish.plankton.is_empty() and bloom.dish.bloom_density == 0.0, "a new dish has no plankton in the water and no bloom")
+	TestUtil.check(bloom.dish.place_plankton(bloom_spot) and not bloom.dish.place_plankton(Vector2(bloom.dish.radius + 10.0, 0)), "a plankton can be placed, but not outside the dish")
 	await _settle()
-	TestUtil.check(bloom.plankton.size() == 1, "the plankton comes back in the world's copy of the dish (%d)" % bloom.plankton.size())
+	TestUtil.check(bloom.dish.plankton.size() == 1, "the plankton comes back in the world's copy of the dish (%d)" % bloom.dish.plankton.size())
 	for i in 29:
-		bloom.place_plankton(bloom_spot)
+		bloom.dish.place_plankton(bloom_spot)
 	await _settle()
-	TestUtil.check(bloom.plankton.size() == 30, "there is no limit on how many the player places but the dish's (%d)" % bloom.plankton.size())
-	bloom.bloom_density = 1000.0
-	TestUtil.check(bloom.bloom_density == StartConditions.MAX_BLOOM_DENSITY, "the bloom density cannot be set above the most the game allows")
+	TestUtil.check(bloom.dish.plankton.size() == 30, "there is no limit on how many the player places but the dish's (%d)" % bloom.dish.plankton.size())
+	bloom.dish.bloom_density = 1000.0
+	TestUtil.check(bloom.dish.bloom_density == StartConditions.MAX_BLOOM_DENSITY, "the bloom density cannot be set above the most the game allows")
 	TestUtil.check(StartConditions.from_dict({"bloom_density": 9999}).bloom_density == StartConditions.MAX_BLOOM_DENSITY and StartConditions.new().bloom_density == 0.0, "the bloom density is a start condition: none by default, clamped when loaded")
 	bloom.free()
 
 	# --- Selecting and inspecting: sources are picked.
-	d.strike(TestUtil.small_start())
+	d.dish.strike(TestUtil.small_start())
 	await _settle()
 	var spot := d.global_position + Vector2(60, -30)
-	d.place_source(spot, 2.0)
+	d.dish.place_source(d.to_dish(spot), 2.0)
 	await _settle()
-	TestUtil.check(d.sources.size() == 1 and d.source_at(spot) == d.sources[0], "source_at finds the source under a point")
+	TestUtil.check(d.dish.sources.size() == 1 and d.source_at(spot) == d.dish.sources[0], "source_at finds the source under a point")
 	TestUtil.check(d.source_at(spot + Vector2(DishView.SOURCE_PICK_RADIUS + 2.0, 0.0)) == null, "just outside the pick radius finds none")
-	TestUtil.check(d.source_at(spot + Vector2(DishView.SOURCE_PICK_RADIUS + 2.0, 0.0), 4.0) == d.sources[0], "slack widens a source's target")
+	TestUtil.check(d.source_at(spot + Vector2(DishView.SOURCE_PICK_RADIUS + 2.0, 0.0), 4.0) == d.dish.sources[0], "slack widens a source's target")
 	d.select_at(spot)
-	TestUtil.check(d.selected.source == d.sources[0] and d.selected.bup == -1, "select_at selects the source")
+	TestUtil.check(d.selected.source == d.dish.sources[0] and d.selected.bup == -1, "select_at selects the source")
 	d.select_at(d.global_position + Vector2(-200, 200))
 	TestUtil.check(d.selected.source == null and d.selected.bup == -1, "selecting empty space lets go of the selection")
 	d.hover_at(spot)
-	TestUtil.check(d.hovered.source == d.sources[0] and d.hovered.bup == -1, "hover_at highlights a source")
+	TestUtil.check(d.hovered.source == d.dish.sources[0] and d.hovered.bup == -1, "hover_at highlights a source")
 	d.clear_hover()
 	TestUtil.check(d.hovered.source == null and d.hovered.bup == -1, "clear_hover clears both kinds")
 	d.select_at(spot)
-	d.strike(TestUtil.small_start())
+	d.dish.strike(TestUtil.small_start())
 	TestUtil.check(d.selected.source == null and d.selected.bup == -1, "a new dish clears any selection")
 
 	# --- History graph axes.
@@ -534,9 +534,9 @@ func _initialize() -> void:
 	TestUtil.check(HistoryGraph.tick_text(0.4, 2.0) == "0.4" and HistoryGraph.tick_text(10.0, 120.0) == "10" and HistoryGraph.tick_text(150.0, 150.0) == "150", "trait ticks use sensible decimals")
 	var graph := HistoryGraph.new()
 	graph.size = Vector2(424, 174)
-	graph.dish = d
+	graph.dish = d.dish
 	root.add_child(graph)
-	d.strike(TestUtil.small_start())
+	d.dish.strike(TestUtil.small_start())
 	await _settle()
 	for trait_i in HistoryGraph.TRAITS.size():
 		graph.trait_index = trait_i
@@ -547,16 +547,16 @@ func _initialize() -> void:
 	# --- extinct fires once, when the dish dies; and again only after a new dish dies.
 	var extinct_count := [0]
 	var wipe := _make_dish()
-	wipe.extinct.connect(func() -> void: extinct_count[0] += 1)
-	wipe.strike(TestUtil.small_start())
+	wipe.dish.extinct.connect(func(_d: Dish) -> void: extinct_count[0] += 1)
+	wipe.dish.strike(TestUtil.small_start())
 	await _settle()
-	fake.kill_ids(wipe.handle, fake.ids_in(wipe.handle))
+	fake.kill_ids(wipe.dish.handle, fake.ids_in(wipe.dish.handle))
 	await _settle()
 	await _settle()
 	TestUtil.check(extinct_count[0] == 1, "extinct is signalled once, not on every frame (%d)" % extinct_count[0])
-	wipe.strike(TestUtil.small_start())
+	wipe.dish.strike(TestUtil.small_start())
 	await _settle()
-	fake.kill_ids(wipe.handle, fake.ids_in(wipe.handle))
+	fake.kill_ids(wipe.dish.handle, fake.ids_in(wipe.dish.handle))
 	await _settle()
 	TestUtil.check(extinct_count[0] == 2, "a new dish that dies signals again (%d)" % extinct_count[0])
 	wipe.free()
@@ -794,7 +794,7 @@ func _setting_tests() -> void:
 	for key: String in StartConditions.SETTINGS:
 		if StartConditions.SETTINGS[key]["scope"] == "start":
 			continue  # (read when the dish is struck: the nutrient and the founders, checked below; tutorial is not the dish's)
-		var held: Variant = goal_dish.game_settings.get(key) if StartConditions.SETTINGS[key]["scope"] == "game" else goal_dish.get(key)
+		var held: Variant = goal_dish.dish.game_settings.get(key) if StartConditions.SETTINGS[key]["scope"] == "game" else goal_dish.dish.get(key)
 		var want: Variant = fresh.get(key)
 		var same: bool = (held == want) if (held is bool or held is int) else is_equal_approx(float(held), float(want))
 		if not same:

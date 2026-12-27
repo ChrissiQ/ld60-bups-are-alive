@@ -10,7 +10,7 @@ extends RefCounted
 
 const FLAG_NAMES := ["stationary_phase", "death_husks", "plankton_husks", "key", "conjugation", "acetate"]
 const RESOLUTIONS := [100, 200, 400]
-const FOUNDER_ENERGY := DishView.FOUNDER_ENERGY  ## a founder's reserve: the game's
+const FOUNDER_ENERGY := Dish.FOUNDER_ENERGY  ## a founder's reserve: the game's
 const KEY_LEVEL_2_REACH := 2 << 8  ## the acetate key in the reach word (bits 8-9)
 
 var label := ""

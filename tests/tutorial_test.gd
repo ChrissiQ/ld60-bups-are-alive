@@ -66,14 +66,14 @@ func _initialize() -> void:
 			if tour.index > 0 and "bup" in key and "Click" in key:
 				TestUtil.check(m.camera.zoom.x > was_zoom.x, "the step that asks for a click on a bup has the camera close to it (%s, was %s, step %d)" % [m.camera.zoom, was_zoom, tour.index])
 				var fake := WorldClient.shared().backend as FakeWorld
-				var bup_at: Vector2 = m.dish.global_position + fake.place_of(m.dish.handle, m._tutorial_bup)
+				var bup_at: Vector2 = m.view.global_position + fake.place_of(m.dish.handle, m._tutorial_bup)
 				for i in 10:
 					if m.camera.position.distance_to(bup_at) < 0.5:
 						break
 					await process_frame
 				var asked: Array = fake.calls_of(SimCommand.Ask)[-1].questions.tracked
-				TestUtil.check(asked.has(m._tutorial_bup) and m.camera.position.distance_to(bup_at) < 0.5 and m.dish.selected.bup < 0, "the bup it asks for is asked after (not selected), and the camera goes to where the world says it is (%s, the bup at %s)" % [m.camera.position, bup_at])
-				m.dish.selected.bup = m._tutorial_bup  # (a pointer pick needs the picture the GPU draws: a headless run has none)
+				TestUtil.check(asked.has(m._tutorial_bup) and m.camera.position.distance_to(bup_at) < 0.5 and m.view.selected.bup < 0, "the bup it asks for is asked after (not selected), and the camera goes to where the world says it is (%s, the bup at %s)" % [m.camera.position, bup_at])
+				m.view.selected.bup = m._tutorial_bup  # (a pointer pick needs the picture the GPU draws: a headless run has none)
 			elif "eye" in key:
 				m.inspector.toggle_watch()
 			elif "family tree" in key:
@@ -93,7 +93,7 @@ func _initialize() -> void:
 		seen_steps += 1
 	TestUtil.check(not tour.active and not tour.visible, "the tour ends after the last step")
 	TestUtil.check(seen_steps == 18, "a free-mode tutorial has 18 steps (%d)" % seen_steps)
-	TestUtil.check(m.paused and m.dish.selected.bup < 0 and not m.dish.is_watched(m._tutorial_bup) and m.camera.zoom.is_equal_approx(was_zoom) and m.camera.position.distance_to(was_position) < 4.0, "afterwards it is paused as before, with nothing selected or watched and the camera where it was (%s %s, was %s %s)" % [m.camera.zoom, m.camera.position, was_zoom, was_position])
+	TestUtil.check(m.paused and m.view.selected.bup < 0 and not m.dish.is_watched(m._tutorial_bup) and m.camera.zoom.is_equal_approx(was_zoom) and m.camera.position.distance_to(was_position) < 4.0, "afterwards it is paused as before, with nothing selected or watched and the camera where it was (%s %s, was %s %s)" % [m.camera.zoom, m.camera.position, was_zoom, was_position])
 	await process_frame
 	await process_frame
 	TestUtil.check(m.dish.watched.is_empty() and m.lineage.is_empty() and m.watch_list.empty_note.visible and not m.inspector.info_panel.visible, "and the panels the tour opened are shut again")
@@ -125,7 +125,7 @@ func _initialize() -> void:
 	full.meta_pressed = OS.get_name() == "macOS"
 	full.pressed = true
 	TestUtil.check(nt.lets_through(full) and not nt.lets_through(tool_key), "the full screen key passes through the tour to its own handler, a tool key does not")
-	n.dish.selected.bup = n._tutorial_bup
+	n.view.selected.bup = n._tutorial_bup
 	await process_frame
 	await process_frame
 	TestUtil.check(nt.index == 11, "making the click goes straight on")
@@ -145,7 +145,7 @@ func _initialize() -> void:
 	nt.back_button.pressed.emit()
 	await process_frame
 	TestUtil.check(nt.index == 10 and not nt.next_button.disabled, "and the click step too, with Next open because the bup is still selected (it does not go on again by itself)")
-	n.dish.clear_selection()
+	n.view.clear_selection()
 	await process_frame
 	TestUtil.check(nt.index == 10 and nt.next_button.disabled, "if the bup is let go, Next is shut again")
 	nt.skip()
@@ -171,7 +171,7 @@ func _initialize() -> void:
 	TestUtil.check(t.camera.zoom.x > was_zoom.x, "on the step that asks for a click the camera is close")
 	t.tutorial._input(TestUtil.key_event(KEY_ESCAPE))
 	await process_frame
-	TestUtil.check(not t.tutorial.active and t.camera.zoom.is_equal_approx(was_zoom) and t.dish.selected.bup < 0, "Escape skips it from there, and the camera goes back")
+	TestUtil.check(not t.tutorial.active and t.camera.zoom.is_equal_approx(was_zoom) and t.view.selected.bup < 0, "Escape skips it from there, and the camera goes back")
 	TestUtil.check(not t.menu_open, "and does not also open the menu")
 	t.queue_free()
 

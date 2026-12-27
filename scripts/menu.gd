@@ -1,7 +1,7 @@
 extends Control
 ## Title screen. A live dish of bups multiplies quietly behind the buttons.
 
-@onready var dish: DishView = $Dish
+@onready var view: DishView = $Dish  ## the dish behind the title
 var _still: StillBups  ## the founders as a still picture, when the world has no device
 @onready var title: Label = $Center/Column/Title
 @onready var button_scroll: ScrollContainer = $Center/Column/Scroll  ## the buttons scroll when they are taller than what is left under the title and the tagline
@@ -32,9 +32,9 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_fit_buttons)
 	buttons.minimum_size_changed.connect(_fit_buttons)  # (a new interface size changes the buttons' height with no window resize, even while a panel hides them)
 	_fit_buttons()
-	dish.position = _dish_center()
+	view.position = _dish_center()
 	_strike_backdrop()
-	dish.extinct.connect(_strike_backdrop, CONNECT_DEFERRED)  # (each time in new colours)
+	view.dish.extinct.connect(_strike_backdrop.unbind(1), CONNECT_DEFERRED)  # (each time in new colours)
 
 	load_button.visible = SaveGame.has_save()  # (Continue is the first thing offered when there is something to continue)
 	new_button.theme_type_variation = &"" if load_button.visible else &"PrimaryButton"
@@ -62,11 +62,11 @@ func _ready() -> void:
 ## The dish behind the title runs in the world; with no device to run it the title shows its founders as a still picture.
 func _strike_backdrop() -> void:
 	var start := _ambient_start()
-	dish.strike(start)
+	view.dish.strike(start)
 	if _still == null:
 		_still = StillBups.new()
-		dish.add_child(_still)
-	_still.show_start(start if not WorldClient.shared().can_simulate() else null, dish.radius)
+		view.add_child(_still)
+	_still.show_start(start if not WorldClient.shared().can_simulate() else null, view.dish.radius)
 
 
 ## The dish behind the title: a fed colony of founders in evenly spaced colours.
@@ -83,10 +83,10 @@ func _dish_center() -> Vector2:
 
 func _process(delta: float) -> void:
 	# Follow the window if it is resized (or stretched by the editor's game view).
-	if not dish.position.is_equal_approx(_dish_center()):
-		dish.recenter(_dish_center())
+	if not view.position.is_equal_approx(_dish_center()):
+		view.position = _dish_center()
 	WorldClient.shared().set_time(1.0, false, delta)  # (the backdrop is a dish of the world, run at x1 while the title shows)
-	dish.queue_redraw()
+	view.queue_redraw()
 	# Neon-sign flicker on the title.
 	_flicker_left = maxf(0.0, _flicker_left - delta)
 	if _flicker_left == 0.0 and randf() < 0.4 * delta:

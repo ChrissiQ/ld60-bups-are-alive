@@ -35,9 +35,10 @@ func _run() -> void:
 		TestUtil.finish(self, "OK parity_follow_test")
 		return
 	await g.wait_until(func() -> bool: return main.dish != null)
-	var dish: DishView = main.dish
-	await g.wait_shown(dish)
-	await g.wait_picture(dish)
+	var dish: Dish = main.dish
+	var view: DishView = main.view
+	await g.wait_shown(view)
+	await g.wait_picture(view)
 	await g.settle()
 	var ids := dish.bup_ids()
 	var id: int = ids[ids.size() / 2] if not ids.is_empty() else -1
@@ -45,7 +46,7 @@ func _run() -> void:
 		TestUtil.show(false, "F a bup to follow (the dish has none in the family tree)")
 		TestUtil.finish(self, "OK parity_follow_test")
 		return
-	dish.selected.bup = id
+	view.selected.bup = id
 	main.camera.zoom = Vector2.ONE * 2.0
 	main.stage_input.toggle_follow()
 	main.toolbar.set_paused(false)  # (presses the last play speed's button, x1: the speed is set after it)
@@ -58,16 +59,16 @@ func _run() -> void:
 	var between := 0
 	for f in 100:
 		await process_frame
-		var t := dish.drawing.share()
+		var t := view.drawing.share()
 		between += 1 if t > 0.0 and t < 1.0 else 0
-		var at: Variant = _drawn_at(dish, id)
+		var at: Variant = _drawn_at(view, id)
 		if at == null:
 			missing += 1
 			continue
 		var zoom: float = main.camera.zoom.x
 		var shift: Vector2 = main.stage_input._centre_shift(main.stage.get_global_rect(), main.get_viewport_rect().size)
 		var centre: Vector2 = main.camera.position + shift / zoom
-		errors.append(((dish.global_position + (at as Vector2)) - centre).length() * zoom)
+		errors.append(((view.global_position + (at as Vector2)) - centre).length() * zoom)
 	errors.sort()
 	var worst: float = errors[-1] if not errors.is_empty() else INF
 	print("     x10,000 (achieved x%.0f): following %d, the drawn bup off the stage's middle by median %.1f px, p95 %.1f px, worst %.1f px; %d frames it was not in the picture; %d frames drawn between pictures" % [g.world.latest().achieved_speed, id, errors[errors.size() / 2] if not errors.is_empty() else -1.0, errors[int(errors.size() * 0.95)] if not errors.is_empty() else -1.0, worst, missing, between])
@@ -79,11 +80,11 @@ func _run() -> void:
 ## Where bup `id` is drawn this frame (dish-local): the share of the way the frame draws at (DishDrawing.share) from its place before to its
 ## place in the payload the dish's view drew, both read from what the view holds (the shared textures, or the bytes handed over); null when
 ## it is not there.
-func _drawn_at(dish: DishView, id: int) -> Variant:
-	var view := dish.drawing.view
+func _drawn_at(shown: DishView, id: int) -> Variant:
+	var view := shown.drawing.view
 	if view == null:
 		return null
-	var t := dish.drawing.share()
+	var t := shown.drawing.share()
 	var p := view.payload()
 	if p != null and not p.bytes.is_empty():  # (handed over as bytes, with no ids: the place the payload gives the bup, if a texel of what was handed holds it)
 		var at: Variant = p.places.get(id)

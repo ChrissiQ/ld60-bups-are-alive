@@ -20,7 +20,7 @@ extends SceneTree
 ## - consistent (after each change, paused and settled): the pool's live ids of the dish are unique and equal the family tree's living
 ##   bups whose home is the dish.
 ## - resize to 8 mm: every bup inside 8 mm; back to 10 mm: consistent.
-## - limit below the population: the limit becomes the population (DishView.change_limit), and 60 frames at x10,000 later the population is
+## - limit below the population: the limit becomes the population (Dish.change_limit), and 60 frames at x10,000 later the population is
 ##   at most 1% (+10) above it.
 ## - pipette (radius 3 mm at the middle, once the dish has 2,000 bups) as Main does it: source + receiver = the count before; every moved bup alive, its home the
 ##   receiver's number, its family chain unchanged; the receiver's DS_MOVED_IN and the source's DS_MOVED_OUT equal the bups moved; the
@@ -35,7 +35,7 @@ extends SceneTree
 ## - A second pipette (from the receiver) answered "Trash": the old dish leaves for good; the new receiver's chains and its watched bups'
 ##   pins unchanged.
 ## - save: the main dish gathered by the world (save_all), written by DishCodec and SaveGame to a scratch file and read back: records,
-##   grid, clouds, husks and DSTATE equal the blob's; loaded as a dish of the world again (DishView.load_blob), the pool holds those records
+##   grid, clouds, husks and DSTATE equal the blob's; loaded as a dish of the world again (Dish.load_blob), the pool holds those records
 ##   and that grid word for word (the run carried on bit for bit after a load is continuation_test and codec_continuation_test).
 
 const MAX_FRAMES := 20000
@@ -192,17 +192,17 @@ func settle() -> void:
 	await frames(4)
 
 
-func gather(d: DishView) -> DishBlob:
+func gather(d: Dish) -> DishBlob:
 	var handle := d.handle
 	return await inspect(func(core: SimCore, rows: Dictionary) -> DishBlob: return core.gather(rows[handle]) if rows.has(handle) else null)
 
 
-func dstate(d: DishView) -> PackedByteArray:
+func dstate(d: Dish) -> PackedByteArray:
 	var handle := d.handle
 	return await inspect(func(core: SimCore, rows: Dictionary) -> PackedByteArray: return core.dstate_row(rows[handle]) if rows.has(handle) else PackedByteArray())
 
 
-func live_ids(d: DishView) -> Array:
+func live_ids(d: Dish) -> Array:
 	var handle := d.handle
 	var ids: PackedInt64Array = await inspect(func(core: SimCore, rows: Dictionary) -> PackedInt64Array: return core.live_ids(rows[handle]) if rows.has(handle) else PackedInt64Array())
 	var out := Array(ids)
@@ -224,7 +224,7 @@ static func _unique(sorted_ids: Array) -> bool:
 
 
 ## Paused and settled: the pool's live ids of the dish, unique, are the family tree's living bups whose home is the dish.
-func consistent(label: String, d: DishView) -> void:
+func consistent(label: String, d: Dish) -> void:
 	await settle()
 	var pool := await live_ids(d)
 	var tree := _sorted(d.bup_ids())
@@ -256,7 +256,7 @@ func report_frames(label: String) -> void:
 
 func _smoke() -> void:
 	await frames(5)
-	var d: DishView = main.dish
+	var d: Dish = main.dish
 	play(10000.0)
 	var jumps := 0
 	var last_pop := -1
@@ -270,10 +270,10 @@ func _smoke() -> void:
 		last_pop = pop
 		if i % 100 == 50:
 			var ids := d.bup_ids()
-			d.selected.bup = ids[ids.size() / 2] if not ids.is_empty() else -1
-		elif d.selected.bup >= 0 and d.has_bup(d.selected.bup):
+			main.view_of(d).selected.bup = ids[ids.size() / 2] if not ids.is_empty() else -1
+		elif main.view_of(d).selected.bup >= 0 and d.has_bup(main.view_of(d).selected.bup):
 			watched += 1
-			no_info += 1 if d.bup_info(d.selected.bup).is_empty() else 0
+			no_info += 1 if d.bup_info(main.view_of(d).selected.bup).is_empty() else 0
 	print("     smoke: %d bups at %.2f sim-h; the selected bup alive in %d frames, without its info in %d of them" % [d.population(), d.time / 3600.0, watched, no_info])
 	TestUtil.show(d.population() > 250 and jumps == 0, "smoke: x10,000 runs (%d bups), the population never jumps by a fifth in a frame (%d)" % [d.population(), jumps])
 	TestUtil.show(watched > 100 and no_info <= 0.1 * watched, "smoke: a selected bup's panel has its info in nearly every frame (missing in %d of %d: the answers come about every 0.1 s)" % [no_info, watched])
@@ -286,7 +286,7 @@ func _edits() -> void:
 	await frames(5)
 	await until_population(2000, 10000.0)
 	pause()
-	var d: DishView = main.dish
+	var d: Dish = main.dish
 	await consistent("start (%.2f sim-h)" % (d.time / 3600.0), d)
 
 	main._resize_dish(d, 8000.0)
@@ -313,7 +313,7 @@ func _edits() -> void:
 	await consistent("after the limit", d)
 	await _pipettes(d)
 	await _save(main.dish)
-	var text := DebugLog.report(main.dish, main, {"sim_speed": 1.0, "achieved_speed": 1.0})
+	var text := DebugLog.report(main.view, main, {"sim_speed": 1.0, "achieved_speed": 1.0})
 	var data: Variant = JSON.parse_string(text)
 	TestUtil.show(data is Dictionary and data.has("selected"), "the debug log of the game screen is JSON with its sections (%d keys)" % (data.size() if data is Dictionary else -1))
 	report_frames("edits")
@@ -336,7 +336,7 @@ static func _same_chains(store: Object, before: Dictionary) -> int:
 
 
 ## The ids of the dish's bups within `r` of its middle (the pool's records).
-func _within(d: DishView, r: float) -> Array:
+func _within(d: Dish, r: float) -> Array:
 	var blob: DishBlob = await gather(d)
 	var f := blob.records.to_float32_array()
 	var out: Array = []
@@ -347,8 +347,8 @@ func _within(d: DishView, r: float) -> Array:
 
 
 ## Main's pipette from `source` (its middle, radius r): waits for its answer and the question about the old dish. Returns the receiver.
-func _pipette(source: DishView, r: float) -> DishView:
-	main.pipette(source.global_position, r)
+func _pipette(source: Dish, r: float) -> Dish:
+	main.pipette(Vector2.ZERO, r)
 	for i in 3000:
 		if main._pipette_pending.is_empty() and main._old_dish != null:
 			break
@@ -357,7 +357,7 @@ func _pipette(source: DishView, r: float) -> DishView:
 	return main.dish if main.dish != source else null
 
 
-func _pipettes(source: DishView) -> void:
+func _pipettes(source: Dish) -> void:
 	var store: Object = WorldClient.shared().lineage()
 	var ids_before := _sorted(source.bup_ids())
 	var chains := _chains(store, ids_before)
@@ -374,7 +374,7 @@ func _pipettes(source: DishView) -> void:
 	var watched_ids: Array = (await _within(source, 2500.0)).slice(0, 3) + ids_before.slice(0, 1)
 	for id: int in watched_ids:
 		source.watch_bup(id)
-	var source_number := source.number  # (a frozen dish's node is freed)
+	var source_number := source.number  # (a frozen dish is out of the world)
 	var receiver := await _pipette(source, 3000.0)
 	TestUtil.show(receiver != null and main._old_dish == source and main.old_dish_dialog.visible, "the pipette made dish %s and asks about the old dish" % (receiver.number if receiver != null else -1))
 	if receiver == null:
@@ -427,7 +427,7 @@ func _pipettes(source: DishView) -> void:
 		await frame()
 	pause()
 	await settle()
-	TestUtil.show(main.dishes.all(func(dd: DishView) -> bool: return dd.number != source_number) and main.freezer_shelf.entries.size() == 1 and _same_chains(store, receiver_chains) == 0, "frozen, the source left the running dishes; the receiver's chains unchanged")
+	TestUtil.show(main.dishes.all(func(dd: Dish) -> bool: return dd.number != source_number) and main.freezer_shelf.entries.size() == 1 and _same_chains(store, receiver_chains) == 0, "frozen, the source left the running dishes; the receiver's chains unchanged")
 	var pool_rows: Array = await inspect(func(core: SimCore, rows: Dictionary) -> Array: return [rows.has(source_handle), core.running_rows().size()])
 	TestUtil.show(not pool_rows[0] and pool_rows[1] == main.dishes.size(), "the frozen dish's row left the pool (still mapped %s; %d dishes run in the pool, %d on the screen)" % [pool_rows[0], pool_rows[1], main.dishes.size()])
 	var entry: Dictionary = main.freezer_shelf.entries[0]
@@ -437,8 +437,8 @@ func _pipettes(source: DishView) -> void:
 			break
 		await frame()
 	await settle()
-	var thawed: DishView = null
-	for dd: DishView in main.dishes:
+	var thawed: Dish = null
+	for dd: Dish in main.dishes:
 		if dd.number == source_number:
 			thawed = dd
 	var holds_ok := true
@@ -470,12 +470,12 @@ func _pipettes(source: DishView) -> void:
 	var pins_ok := true
 	for id: int in pins:  # (holds counts the record's children too, which births and deaths change: a pin keeps it at 1 or more)
 		pins_ok = pins_ok and store.has_record(id) and store.holds(id) >= 1 and second.is_watched(id)
-	TestUtil.show(main.dishes.all(func(dd: DishView) -> bool: return dd.number != receiver_number) and _same_chains(store, second_chains) == 0 and pins_ok and pins.size() >= 3, "the old dish trashed; the new receiver's %d chains unchanged, its %d watched bups' pins intact" % [second_ids.size(), pins.size()])
+	TestUtil.show(main.dishes.all(func(dd: Dish) -> bool: return dd.number != receiver_number) and _same_chains(store, second_chains) == 0 and pins_ok and pins.size() >= 3, "the old dish trashed; the new receiver's %d chains unchanged, its %d watched bups' pins intact" % [second_ids.size(), pins.size()])
 	await consistent("after the trash", second)
 
 
 ## A save through the game's codec and a load: what the world gathers comes back word for word.
-func _save(d: DishView) -> void:
+func _save(d: Dish) -> void:
 	pause()
 	await settle()
 	var blobs: Variant = await value_of(WorldClient.shared().save_all())
@@ -497,14 +497,14 @@ func _save(d: DishView) -> void:
 		return
 	var loaded := DishView.new()
 	main.add_child(loaded)
-	loaded.game_settings = main.game_settings
-	loaded.load_blob(back)
+	loaded.dish.game_settings = main.game_settings
+	loaded.dish.load_blob(back)
 	for i in 600:
-		if loaded._state != null:
+		if loaded.dish._state != null:
 			break
 		await frame()
 	await settle()
-	var got: DishBlob = await gather(loaded)
+	var got: DishBlob = await gather(loaded.dish)
 	TestUtil.show(got != null and got.records == back.records and got.conc == back.conc and got.clouds == back.clouds, "loaded again, the pool holds its records, grid and clouds word for word")
 	loaded.queue_free()
 	await frames(3)
@@ -513,14 +513,14 @@ func _save(d: DishView) -> void:
 # ---- long, perf -------------------------------------------------------------------------------------------------------------------
 
 func _mem_line(label: String, window: PackedFloat64Array) -> void:
-	var d: DishView = main.dish
+	var d: Dish = main.dish
 	var rd := RenderingServer.get_rendering_device()
 	print("MEM %s: %.1f sim-h, bups %d, clouds %d, husks %d, plankton %d: frame ms p50 %.2f p95 %.2f p99 %.2f max %.2f, achieved x%.0f, main buffers %.1f MB, video %.1f MB, static %.1f MB, history %d/%d, records %d" % [label, d.time / 3600.0, d.population(), d._state.cloud_count if d._state != null else 0, d.husk_count(), d.plankton.size(), _pct(window, 0.5), _pct(window, 0.95), _pct(window, 0.99), _pct(window, 1.0), WorldClient.shared().latest().achieved_speed, rd.get_memory_usage(RenderingDevice.MEMORY_BUFFERS) / 1048576.0, Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0, OS.get_static_memory_usage() / 1048576.0, d.history.fine["pop"].size(), d.history.whole["pop"].size(), WorldClient.shared().lineage().record_count()])
 
 
 func _long(hours: float) -> void:
 	await frames(5)
-	var d: DishView = main.dish
+	var d: Dish = main.dish
 	play(10000.0)
 	var window := PackedFloat64Array()
 	var started := Time.get_ticks_msec()
@@ -570,7 +570,7 @@ func _perf(bups: int, radius: float, speed: float, seconds: float, played := fal
 	ViewRenderer.handover_calls = 0
 	ViewRenderer.handover_bytes = 0
 	var t0 := Time.get_ticks_msec()
-	var w0 := d.time
+	var w0 := d.dish.time
 	while Time.get_ticks_msec() - t0 < seconds * 1000.0:
 		d.hover_at(d.global_position, StageInput.PICK_SLACK_PIXELS * d.pixel())
 		await g.frame(speed, false)
@@ -581,5 +581,5 @@ func _perf(bups: int, radius: float, speed: float, seconds: float, played := fal
 	var real := (Time.get_ticks_msec() - t0) / 1000.0
 	var handed: Array = await g.inspect(func(core: SimCore, _rows: Dictionary) -> Array: return [core.handed_usec, core.handed_calls, core.handed_bytes])
 	print("HANDOVER cpu=%s sim thread: %.2f ms a read over %d reads (%.2f MB a read); main thread: %.2f ms a handover over %d handovers (%.2f MB a handover)" % [ViewRenderer.cpu_handover(), handed[0] / 1000.0 / maxi(1, handed[1]), handed[1], handed[2] / 1.0e6 / maxi(1, handed[1]), ViewRenderer.handover_usec / 1000.0 / maxi(1, ViewRenderer.handover_calls), ViewRenderer.handover_calls, ViewRenderer.handover_bytes / 1.0e6 / maxi(1, ViewRenderer.handover_calls)])
-	TestUtil.show(frame_ms.size() > 0 and d.time > w0, "perf: the dish ran and was drawn (%d frames)" % frame_ms.size())
-	print("PERF bups=%d (%d at the end) radius=%.0f speed=x%.0f: frame ms p50 %.2f p95 %.2f p99 %.2f max %.2f, achieved x%.0f over %.0f s, timing %s" % [bups, d.population(), radius, speed, _pct(frame_ms, 0.5), _pct(frame_ms, 0.95), _pct(frame_ms, 0.99), _pct(frame_ms, 1.0), (d.time - w0) / real, real, g.world.latest().timing.to_dict()])
+	TestUtil.show(frame_ms.size() > 0 and d.dish.time > w0, "perf: the dish ran and was drawn (%d frames)" % frame_ms.size())
+	print("PERF bups=%d (%d at the end) radius=%.0f speed=x%.0f: frame ms p50 %.2f p95 %.2f p99 %.2f max %.2f, achieved x%.0f over %.0f s, timing %s" % [bups, d.dish.population(), radius, speed, _pct(frame_ms, 0.5), _pct(frame_ms, 0.95), _pct(frame_ms, 0.99), _pct(frame_ms, 1.0), (d.dish.time - w0) / real, real, g.world.latest().timing.to_dict()])

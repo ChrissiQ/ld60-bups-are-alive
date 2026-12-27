@@ -60,7 +60,7 @@ func _run() -> void:
 	made.erase(-1000000)
 	taken.erase(0)
 	await g.settle()
-	var rows := [full.handle, bare.handle]
+	var rows := [full.dish.handle, bare.dish.handle]
 	var tiles: Array = await g.inspect(func(core: SimCore, map: Dictionary) -> Array:
 		var size := GpuKernelsDraw.THUMB_ATLAS
 		var tiles_n := GpuLayout.D_MAX * GpuKernelsDraw.THUMB_TILE * GpuKernelsDraw.THUMB_TILE
@@ -84,7 +84,7 @@ func _run() -> void:
 					full_alpha += 1 if a == 255 else 0
 			out.append([cr, lit, full_alpha])
 		return out)
-	TestUtil.show(tiles[0][1] > 0 and tiles[0][2] >= 1 and tiles[1][1] == 0, "A the tile of the dish with %d bups (row %d) has %d texels lit, %d at full alpha; the bare dish's (row %d) %d lit" % [full.population(), tiles[0][0], tiles[0][1], tiles[0][2], tiles[1][0], tiles[1][1]])
+	TestUtil.show(tiles[0][1] > 0 and tiles[0][2] >= 1 and tiles[1][1] == 0, "A the tile of the dish with %d bups (row %d) has %d texels lit, %d at full alpha; the bare dish's (row %d) %d lit" % [full.dish.population(), tiles[0][0], tiles[0][1], tiles[0][2], tiles[1][0], tiles[1][1]])
 	TestUtil.show(made.size() >= 5 and made.size() <= 6 and taken.size() >= 5 and taken.size() <= 6, "C %d atlases in 5.5 s of real time at x1,000 (at most one a second), %d taken by the strip's ThumbAtlas" % [made.size(), taken.size()])
 	strip.release()
 	TestUtil.finish(self, "OK parity_thumbs_test")

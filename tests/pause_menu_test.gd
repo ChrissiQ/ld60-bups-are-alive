@@ -7,8 +7,7 @@ extends SceneTree
 
 func _initialize() -> void:
 	TestUtil.use_fake_world(self)
-	var dish := DishView.new()
-	root.add_child(dish)
+	var dish := Dish.new()
 	dish.set_seed(5)
 	dish.strike(TestUtil.small_start())
 	for i in 3:
@@ -58,5 +57,5 @@ func _initialize() -> void:
 	TestUtil.check(menu.settings.visible and menu.initial_panel.visible, "free mode shows the settings and the record")
 
 	menu.free()
-	dish.free()
+	dish.leave_world()
 	TestUtil.finish(self, "PAUSE MENU TESTS OK")

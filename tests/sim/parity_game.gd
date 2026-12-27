@@ -6,8 +6,8 @@ extends RefCounted
 ## textures, a camera, and the frames the game's Main would give them. A test drives a DishView as the screen does (strike, edits, picks) and
 ## reads the pool behind it through `inspect` (a call on the sim thread between iterations).
 ##
-## - A dish sits at `place`: PLACE by default, away from the world's origin (as Main's second slot), so every world-to-dish conversion is
-##   exercised. A test comparing reads with a fixture to 1e-4 puts it at the origin (Main's first slot): a world coordinate is a float32,
+## - A dish sits at `place`: PLACE by default, away from the world's origin, where the game's screen has every dish: a conversion between the
+##   screen's world and the dish that is left out or made twice shows only there. A test comparing reads with a fixture to 1e-4 puts it at the origin: a world coordinate is a float32,
 ##   whose step at 4e5 µm is 0.03 µm, which moves a read on a cloud's flank by up to 0.2% (measured: point (1524, 247) of the fixture).
 ## - `frame` tells the world the speed and pause each frame with the frame's real length (Main._advance_world's call).
 ## - `settle` waits until the sim thread has drained what was sent and the workers have done what that queued (the LineageStore lags
@@ -22,7 +22,7 @@ const FIXTURE_RADIUS := 3000.0
 const FIXTURE_SEED := 5
 const FIXTURE_BUPS := 20000
 const FIXTURE_RECORD_BYTES := 112  ## a record as the fixture's file holds it: the format it was recorded in, which the file keeps (fixture_records)
-const PLACE := Vector2(4.0e5, 0.0)  ## the dish's centre in the world (Main.DISH_SPACING along: its second slot)
+const PLACE := Vector2(4.0e5, 0.0)  ## the dish's centre in the world, far enough from the origin that a missed conversion cannot pass
 const FRAME := 1.0 / 60.0
 const WAIT_FRAMES := 3600
 
@@ -83,9 +83,9 @@ func run_frames(n: int, speed := 1.0, paused := true) -> void:
 ## Frames at `speed` until the dish's clock (its newest snapshot's: what the screen has seen) passes `seconds` more, then paused and settled.
 ## The world runs no faster than its iterations allow, whatever the frames claim, so a test waits for the world's time, not for frames.
 func run_for(d: DishView, seconds: float, speed: float) -> void:
-	var until := d.time + seconds
+	var until := d.dish.time + seconds
 	for i in WAIT_FRAMES * 4:
-		if d.time >= until:
+		if d.dish.time >= until:
 			break
 		await frame(speed, false)
 	await settle()
@@ -148,11 +148,11 @@ func answer_now() -> void:
 ## A DishView node at PLACE, in the tree, struck from `start` with `seed_value` (paused), once a snapshot shows it.
 func strike(start: StartConditions, seed_value := 1, number := 1) -> DishView:
 	var d := DishView.new()
-	d.number = number
+	d.dish.number = number
 	holder.add_child(d)
 	d.global_position = place
-	d.set_seed(seed_value)
-	d.strike(start)
+	d.dish.set_seed(seed_value)
+	d.dish.strike(start)
 	await wait_shown(d)
 	return d
 
@@ -160,25 +160,25 @@ func strike(start: StartConditions, seed_value := 1, number := 1) -> DishView:
 ## A DishView node at PLACE for a dish this test adds to the world itself (`spec`: founders, grid, settings), as `strike` makes one.
 func add(spec: DishSpec) -> DishView:
 	var d := DishView.new()
-	d.number = spec.number
+	d.dish.number = spec.number
 	holder.add_child(d)
 	d.global_position = place
-	d.radius = spec.radius
-	d.game_settings = StartConditions.new()
-	d.game_settings.take_game_from(spec.to_dict())
-	d.bup_limit = spec.bup_limit
-	d.feed_density = spec.feed_density
-	d.bloom_density = spec.bloom_density
-	d.patch_seed = spec.patch_seed
-	d.handle = world.add_dish(spec)
-	d.begin_at(world.latest().sim_time)
+	d.dish.radius = spec.radius
+	d.dish.game_settings = StartConditions.new()
+	d.dish.game_settings.take_game_from(spec.to_dict())
+	d.dish.bup_limit = spec.bup_limit
+	d.dish.feed_density = spec.feed_density
+	d.dish.bloom_density = spec.bloom_density
+	d.dish.patch_seed = spec.patch_seed
+	d.dish.handle = world.add_dish(spec)
+	d.dish.begin_at(world.latest().sim_time)
 	await wait_shown(d)
 	return d
 
 
 ## Frames until a snapshot shows the dish (its state).
 func wait_shown(d: DishView) -> bool:
-	return await wait_until(func() -> bool: return d._state != null and d.handle >= 0)
+	return await wait_until(func() -> bool: return d.dish._state != null and d.dish.handle >= 0)
 
 
 ## Frames until the dish's picture is drawn from a publish of the world at its present time (the view made, the shown payload the
@@ -186,7 +186,7 @@ func wait_shown(d: DishView) -> bool:
 func wait_picture(d: DishView) -> bool:
 	return await wait_until(func() -> bool:
 		var p := world.shown_payload()
-		return d.drawing.view != null and p != null and p.dish == d.handle and p.sim_time >= world.latest().sim_time and d.drawing.view.payload().seq == p.seq)
+		return d.drawing.view != null and p != null and p.dish == d.dish.handle and p.sim_time >= world.latest().sim_time and d.drawing.view.payload().seq == p.seq)
 
 
 ## The camera on the dish: centred, `zoom` screen pixels to the µm.
@@ -197,13 +197,13 @@ func look_at(d: DishView, zoom: float) -> void:
 
 ## The dish as the pool holds it now (SimCore.gather: a blocking read on the sim thread).
 func gather(d: DishView) -> DishBlob:
-	var handle := d.handle
+	var handle := d.dish.handle
 	return await inspect(func(core: SimCore, rows: Dictionary) -> DishBlob: return core.gather(rows[handle]) if rows.has(handle) else null)
 
 
 ## The core's row of a dish (-1 when the world does not run it).
 func core_row(d: DishView) -> int:
-	var handle := d.handle
+	var handle := d.dish.handle
 	return await inspect(func(_core: SimCore, rows: Dictionary) -> int: return rows.get(handle, -1))
 
 
@@ -308,7 +308,7 @@ func fixture_dish(number := 1) -> Array:
 	var d: DishView = await add(spec)
 	var conc := gz("state_field_conc.bin.gz").to_float32_array()
 	var clouds := fixture_clouds()
-	var handle := d.handle
+	var handle := d.dish.handle
 	await inspect(func(core: SimCore, rows: Dictionary) -> int:
 		var cr: int = rows[handle]
 		core.set_field(cr, conc)

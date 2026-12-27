@@ -9,7 +9,7 @@ extends PanelContainer
 ## they are reused for other dishes as the strip scrolls, and a spacer at each end stands for the tabs that are not made, so a thousand
 ## dishes cost what a screenful does. Every tab is as wide as a three-digit number needs, so where a tab lies is arithmetic.
 
-signal dish_chosen(dish: DishView)
+signal dish_chosen(dish: Dish)
 
 const REFRESH_SECONDS := 1.0  ## how often the tabs' tips (their bups) are written again
 const THUMB := 44  ## pixels across a picture (shown smaller, so it stays sharp on a dense display)
@@ -43,11 +43,11 @@ var tab_height := 0.0:  ## how tall every tab is (the top bar gives it the heigh
 @onready var count_label: Label = $Bar/Count  ## how many dishes run
 
 var _entries: Array[Dictionary] = []  ## {dish, number} in the order of the tabs
-var _index := {}  ## DishView -> its place in _entries
+var _index := {}  ## Dish -> its place in _entries
 var _top := 0  ## the biggest number a tab has had (a number of more than MIN_DIGITS would widen every tab)
 var _tabs: Array[Button] = []  ## the tabs made, in order: tab k shows entry _first + k
 var _first := 0
-var _lit: DishView = null  ## the dish in the main view
+var _lit: Dish = null  ## the dish in the main view
 var _atlas := ThumbAtlas.new()
 var _atlas_version := -1
 var _tab_width := 0.0  ## every tab's width
@@ -127,7 +127,7 @@ func _step(tabs: int) -> void:
 	scroll.scroll_horizontal = int(clampf(at * pitch, 0.0, _content_width() - scroll.size.x))
 
 
-func add(dish: DishView, number: int) -> void:
+func add(dish: Dish, number: int) -> void:
 	_index[dish] = _entries.size()
 	_entries.append({"dish": dish, "number": number})
 	_top = maxi(_top, number)
@@ -135,7 +135,7 @@ func add(dish: DishView, number: int) -> void:
 	_changed()
 
 
-func remove(dish: DishView) -> void:
+func remove(dish: Dish) -> void:
 	if not _index.has(dish):
 		return
 	_entries.remove_at(_index[dish])
@@ -165,7 +165,7 @@ func tabs_made() -> int:
 
 
 ## Lights the tab of the dish in the main view, and scrolls it into view.
-func light(main_dish: DishView) -> void:
+func light(main_dish: Dish) -> void:
 	_lit = main_dish
 	_lay_out()
 	_scroll_to_lit.call_deferred()  # (once the row has its new width: a tab just added is past the old end)
@@ -212,7 +212,7 @@ func refresh(delta: float) -> void:
 
 
 ## The picture of a dish as the atlas last had it (an image of its tile), or null when there is none (a headless run draws nothing).
-func picture_of(dish: DishView) -> Image:
+func picture_of(dish: Dish) -> Image:
 	return _atlas.picture(dish.handle) if dish != null else null
 
 
@@ -273,7 +273,7 @@ func _new_tab() -> Button:
 ## Shows entry `i` in `tab`: its number, its tip, its picture and whether it is the one in view.
 func _bind(tab: Button, i: int) -> void:
 	var entry := _entries[i]
-	var dish: DishView = entry["dish"]
+	var dish: Dish = entry["dish"]
 	tab.set_meta(&"entry", i)
 	tab.text = Strings.t("dishes.caption", [entry["number"]])
 	tab.tooltip_text = Strings.t("dishes.tip", [entry["number"], UiText.thousands(dish.population())])
