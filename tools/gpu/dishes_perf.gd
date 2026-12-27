@@ -3,6 +3,9 @@ extends SceneTree
 ## On macOS:
 ## godot --path . --rendering-driver metal --position 6000,6000 -s tools/gpu/dishes_perf.gd -- [dishes] [seconds]
 
+const PIPETTE_WAIT := 120  ## real seconds the pipette's answer is waited for
+
+
 func _initialize() -> void:
 	_run()
 
@@ -34,22 +37,14 @@ func _run() -> void:
 	for i in count - 1:
 		m.game.add_dish(start)
 	var t0 := Time.get_ticks_msec()
-	var piped := OS.get_environment("PIPETTE") == "1"  # (PIPETTE=1: at 25 s the pipette takes the bups within 30 mm of the middle into a new dish)
+	var piped := OS.get_environment("PIPETTE") == "1"  # (PIPETTE=1: at 25 s the pipette takes the bups within 30 mm of the middle into a new dish, and the time to its answer is printed)
 	var next := 10.0
 	while (Time.get_ticks_msec() - t0) / 1000.0 < seconds:
 		await process_frame
 		var elapsed := (Time.get_ticks_msec() - t0) / 1000.0
 		if piped and elapsed >= 25.0:
 			piped = false
-			var before: int = m.dish.population()
-			var started := Time.get_ticks_msec()
-			var made: Dish = m.game.pipette(m.dish, Vector2.ZERO, 30000.0)
-			var took := Time.get_ticks_msec() - started
-			var chain := 0
-			if made != null:
-				var some: int = made.bup_ids()[0]
-				chain = made.lineage_chain(some).size()
-			print("PIPETTE: %d bups before, %d moved, new dish %s, took %d ms, a moved bup has a family line of %d" % [before, made.population() if made != null else -1, str(made != null), took, chain])
+			await _pipette(m)
 		if elapsed >= next:
 			next += 10.0
 			var line := "t=%.0fs achieved x%.0f fps %.0f" % [elapsed, m.game.achieved_speed, Engine.get_frames_per_second()]
@@ -62,3 +57,25 @@ func _run() -> void:
 				hi = maxf(hi, d.time)
 			print(line + " | clock spread %.0f s" % (hi - lo))
 	quit(0)
+
+
+## The pipette of the dish in view, its middle and radius 30 mm: waits for the simulation's answer (at most PIPETTE_WAIT real seconds) and prints how long it took from the ask until
+## the new dish was in the game and in view. The game holds until the old dish is answered, so it is kept, and the dishes go on.
+func _pipette(m: Node) -> void:
+	var before: int = m.dish.population()
+	var answers := []
+	m.game.pipette_answered.connect(func(_source: Dish, receiver: Dish, moved: int) -> void: answers.append([receiver, moved, Time.get_ticks_msec()]))
+	var started := Time.get_ticks_msec()
+	var frames := 0
+	m.game.pipette(m.dish, Vector2.ZERO, 30000.0)
+	while answers.is_empty() and not m.game.pipetting.is_empty() and Time.get_ticks_msec() - started < PIPETTE_WAIT * 1000.0:
+		await process_frame
+		frames += 1
+	if answers.is_empty():
+		var why := "refused, or no bups in the circle" if m.game.pipetting.is_empty() else "no answer in %d s" % PIPETTE_WAIT
+		print("PIPETTE: %d bups before, new dish false (%s, %d ms, %d frames)" % [before, why, Time.get_ticks_msec() - started, frames])
+		return
+	var made: Dish = answers[0][0]
+	var some := made.bup_ids()
+	print("PIPETTE: %d bups before, %d moved, new dish %s, answered %d ms (%d frames) after the ask, a moved bup has a family line of %d" % [before, answers[0][1], str(m.game.dishes.has(made) and m.dish == made), answers[0][2] - started, frames, made.lineage_chain(some[0]).size() if not some.is_empty() else 0])
+	m._answer_old_dish("keep")

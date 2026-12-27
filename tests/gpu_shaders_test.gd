@@ -10,6 +10,7 @@ const REGENERATE := "stale: run  godot --headless --path . -s tools/gen_gpu_shad
 
 const Generator := preload("res://tools/gen_gpu_shaders.gd")
 const KernelSources := preload("res://tools/kernel_sources.gd")
+const METAL_BUFFER_SLOTS := 31  ## the buffers one kernel can bind on Metal, its push constants one of them (docs/simulation.md, "The kernels")
 
 
 func _init() -> void:
@@ -24,7 +25,18 @@ func _init() -> void:
 		if f.get_extension() == "glsl" and read["errors"].is_empty():  # (a source with an error is not among the kernels)
 			TestUtil.check(all.has(f.get_basename()), "gpu/shaders/%s has no source in gpu/src/ (delete it and its .import)" % f)
 	_check_table()
+	_check_buffer_slots(GpuKernelTable.KERNELS, METAL_BUFFER_SLOTS)
 	TestUtil.finish(self, "GPU SHADERS TEST OK")
+
+
+## No kernel of `kernels` (the table's form) binds more storage buffers than `slots` allow, with one slot for its push constants when its
+## file has them: a kernel over the limit fails only on Metal. Images are textures there and take no slot.
+func _check_buffer_slots(kernels: Dictionary, slots: int) -> void:
+	for kernel_name: String in kernels:
+		var used: int = kernels[kernel_name]["buffers"].size()
+		if ShaderSet.text(kernel_name).contains("layout(push_constant)"):
+			used += 1
+		TestUtil.check(used <= slots, "%s: binds %d buffers with its push constants, more than the %d slots a Metal kernel has (split the kernel or merge buffers)" % [kernel_name, used, slots])
 
 
 func _check_table() -> void:

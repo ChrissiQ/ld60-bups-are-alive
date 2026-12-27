@@ -91,16 +91,6 @@ static func dish_from(tree: SceneTree, start: StartConditions, seed_value := -1)
 	return d
 
 
-## Units of nutrient dissolved in the dish.
-static func units(dish: DishView) -> float:
-	return dish.field.total() / Medium.NUTRIENT_ENERGY
-
-
-## The nutrient in a dish as a density, in units per mm² (what the player chooses), from the total in the field.
-static func density(dish: DishView) -> float:
-	return units(dish) / (PI * pow(dish.dish.radius / StartConditions.UM_PER_MM, 2))
-
-
 ## A save of one running dish and nothing else, as `SaveGame.make` makes it: what a test or a tool writes when it needs a save file.
 static func single(blob: DishBlob, goals: Dictionary, game := StartConditions.new()) -> Dictionary:
 	return SaveGame.make([SaveGame.dish_entry(1, blob)], 0, [], 0.0, blob.number() + 1, 1, {blob.number(): 1}, goals, game)

@@ -675,7 +675,7 @@ func _through_thread() -> void:
 	TestUtil.show(is_equal_approx(float(held[2]), 1.5), "S set_params' bloom reaches the dish's world (%s)" % [held[2]])
 	var iterations_before := thread.worker.latest().timing.iterations
 	var pip := SimReply.new()
-	thread.submit(SimCommand.Pipette.new(1, Vector2.ZERO, 700.0, 2, pip))
+	thread.submit(SimCommand.Pipette.new(1, Vector2.ZERO, 300.0, 2, pip))  # (about half of the bups: the resize below needs some past 400 um)
 	_run_for(thread, 30, pip)
 	var value: PipetteResult = pip.value() if pip.value() is PipetteResult else PipetteResult.new()
 	var iterations_after := thread.worker.latest().timing.iterations
