@@ -35,8 +35,8 @@ func _run() -> void:
 
 
 ## The source's [emitted units, energy its emitter keeps] from its DishWorld on the sim thread.
-func _count(d: Dish) -> Array:
-	var handle := d.handle
+func _count(d: DishView) -> Array:
+	var handle := d.dish.handle
 	var thread: Variant = g.world.backend.get("thread")
 	return await g.inspect(func(_core: SimCore, _rows: Dictionary) -> Array:
 		var dish: Variant = thread._dishes.get(handle)
@@ -54,8 +54,8 @@ func _source(label: String, radius: float, number: int) -> void:
 	spec.bup_limit = 1000
 	spec.seed = number
 	spec.nutrient_density = 0.0
-	var d: Dish = await g.add(spec)
-	TestUtil.show(d.place_source(d.global_position + Vector2(500.0, 300.0), 6.0), "%s the source is placed" % label)
+	var d: DishView = await g.add(spec)
+	TestUtil.show(d.dish.place_source(Vector2(500.0, 300.0), 6.0), "%s the source is placed" % label)
 	await g.settle()
 	var t0 := g.world.latest().sim_time
 	var c0: Array = await _count(d)

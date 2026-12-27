@@ -15,9 +15,8 @@ const WATCH_ICON := preload("res://icons/watch.svg")
 const UNWATCH_ICON := preload("res://icons/unwatch.svg")
 const FLASH_MSEC := 1500  ## how long the divisions number stays in the flash colour after the bup divides
 
-var dish: Dish  ## the dish in the main view
-var number_of: Callable  ## the number a dish is shown by (Callable: Dish -> int)
-var label_of := func(world_number: int) -> int: return world_number  ## the number shown for a world number (Dish.number, as the family records keep it)
+var view: DishView  ## the dish in the main view
+var game: Game  ## says the number a dish is shown by
 var lineage: LineageView
 var readout: Readout
 
@@ -98,15 +97,15 @@ func bind(root: Node, lineage_view: LineageView, readouts: Readout) -> void:
 ## Brings the panels up to date (every frame). `following`: the camera is keeping the selected bup in the middle of the
 ## view. `hover_point`: the spot of the medium the select tool is over, or null when it is over none.
 func update(following: bool, hover_point: Variant) -> void:
-	if dish.selected.bup >= 0 and not dish.has_record(dish.selected.bup):
-		if _unknown.size() != 3 or _unknown[0] != dish.get_instance_id() or _unknown[1] != dish.selected.bup:
-			_unknown = [dish.get_instance_id(), dish.selected.bup, dish.lineage_ticket()]
-		if dish.lineage_has(_unknown[2]):
-			dish.selected.bup = -1  # its record is gone (before the family tree has caught up with what was shown, it is only not known yet: it stays selected, and nothing is shown of it)
+	if view.selected.bup >= 0 and not view.dish.has_record(view.selected.bup):
+		if _unknown.size() != 3 or _unknown[0] != view.get_instance_id() or _unknown[1] != view.selected.bup:
+			_unknown = [view.get_instance_id(), view.selected.bup, view.dish.lineage_ticket()]
+		if view.dish.lineage_has(_unknown[2]):
+			view.selected.bup = -1  # its record is gone (before the family tree has caught up with what was shown, it is only not known yet: it stays selected, and nothing is shown of it)
 	else:
 		_unknown = []
-	if dish.hovered.bup >= 0 and not dish.has_record(dish.hovered.bup):
-		dish.hovered.bup = -1  # (a hover left over in a dish that has come into view: it has no record of that bup, and `PanelText.deceased` needs one)
+	if view.hovered.bup >= 0 and not view.dish.has_record(view.hovered.bup):
+		view.hovered.bup = -1  # (a hover left over in a dish that has come into view: it has no record of that bup, and `PanelText.deceased` needs one)
 	# A clicked bup, source, plankton or husk is pinned to the info panel in the side column and stays there. What the
 	# select tool's pointer rests on (or else the nutrient at that spot) shows on a small card beside the pointer, which
 	# never moves the column, whether or not something is pinned.
@@ -116,23 +115,23 @@ func update(following: bool, hover_point: Variant) -> void:
 
 ## The info panel: what is selected.
 func _show_info(following: bool) -> void:
-	var picked := dish.selected
+	var picked := view.selected
 	var bup_id := picked.bup
 	var source := picked.source
 	var floating := picked.plankton
 	var husk_place := picked.husk
-	var husk := dish.husk_details(husk_place) if husk_place != Dish.NO_HUSK else {}
-	if husk_place != Dish.NO_HUSK and husk.is_empty():  # (it has leaked away)
-		picked.husk = Dish.NO_HUSK
-		husk_place = Dish.NO_HUSK
-	var pinned := dish.has_selection()
+	var husk := view.husk_details(husk_place) if husk_place != DishPick.NO_HUSK else {}
+	if husk_place != DishPick.NO_HUSK and husk.is_empty():  # (it has leaked away)
+		picked.husk = DishPick.NO_HUSK
+		husk_place = DishPick.NO_HUSK
+	var pinned := view.has_selection()
 	var editing := source != null and bup_id < 0
-	var alive_info: Dictionary = dish.bup_info(bup_id) if bup_id >= 0 and dish.has_record(bup_id) else {}  # (fetched once: the panels below are built from it; a bup with no family record yet shows nothing, as its birth is not known)
+	var alive_info: Dictionary = view.dish.bup_info(bup_id) if bup_id >= 0 and view.dish.has_record(bup_id) else {}  # (fetched once: the panels below are built from it; a bup with no family record yet shows nothing, as its birth is not known)
 	var waiting := false  # (alive, but its record has not been answered yet: its family record stands in, rather than showing it as deceased, and that has no mass or reserve of a living bup)
-	if bup_id >= 0 and alive_info.is_empty() and dish.has_bup(bup_id):
-		alive_info = dish.lineage_info(bup_id)
+	if bup_id >= 0 and alive_info.is_empty() and view.dish.has_bup(bup_id):
+		alive_info = view.dish.lineage_info(bup_id)
 		waiting = true
-	if bup_id >= 0 and alive_info.is_empty() and dish.lineage_info(bup_id).is_empty():
+	if bup_id >= 0 and alive_info.is_empty() and view.dish.lineage_info(bup_id).is_empty():
 		bup_id = -1  # (nothing is known of it yet: neither its record nor its place in the family tree has come back)
 	var dead := bup_id >= 0 and alive_info.is_empty()  # a selected bup that has died stays up, as a record
 	var lineage_open := lineage.is_open_on(bup_id)
@@ -145,7 +144,7 @@ func _show_info(following: bool) -> void:
 	source_rate_row.visible = editing
 	delete_source_button.visible = editing
 	follow_button.visible = bup_id >= 0 and not dead  # a bup can be followed once it is selected
-	var watched_now := dish.is_watched(bup_id)
+	var watched_now := view.dish.is_watched(bup_id)
 	watch_button.icon = UNWATCH_ICON if watched_now else WATCH_ICON  # (an eye; crossed out while the bup is on the list, as that is what pressing it does)
 	watch_button.tooltip_text = Strings.t("hud.unwatch") if watched_now else Strings.t("hud.watch")
 	follow_button.text = Strings.t("hud.stop_following") if following else Strings.t("hud.follow")
@@ -164,25 +163,25 @@ func _show_info(following: bool) -> void:
 	if lineage_open:
 		lineage.show(bup_id)
 	if bup_id >= 0:
-		var record := dish.lineage_info(bup_id) if dead else alive_info
-		var body := _deceased_text(record) if dead else PanelText.bup(alive_info, number_of.call(dish))
+		var record := view.dish.lineage_info(bup_id) if dead else alive_info
+		var body := _deceased_text(record) if dead else PanelText.bup(alive_info, game.label(view.dish))
 		info_genome.show_bup(record, true)
 		readout.set_text(info_tail, PanelText.tail(record), "tail %d" % bup_id)
 		var divided := note_divisions(bup_id, record) and not dead
 		if waiting:
 			info_gauges.show_waiting()
 		else:
-			info_gauges.show_bup(record, dish.game_settings.stationary_phase, not dead)
-		name_row.show_bup(dish, bup_id, true)  # a bup can be renamed once it is clicked, not just hovered
+			info_gauges.show_bup(record, view.dish.game_settings.stationary_phase, not dead)
+		name_row.show_bup(view.dish, bup_id, true)  # a bup can be renamed once it is clicked, not just hovered
 		readout.set_text(info_text, body, "bup %d" % bup_id, divided)
 	elif source != null:
 		if editing:
 			_show_source_rate(source)
 		info_title.text = Strings.t("panel.source_title")
-		readout.set_text_when_due(info_text, "source %d" % source.get_instance_id(), func() -> String: return PanelText.source(dish.source_details(source)))
+		readout.set_text_when_due(info_text, "source %d" % source.get_instance_id(), func() -> String: return PanelText.source(view.source_details(source)))
 	elif floating != null:
 		info_title.text = Strings.t("panel.plankton_title")
-		readout.set_text_when_due(info_text, "plankton %d" % floating.get_instance_id(), func() -> String: return PanelText.plankton(dish.plankton_details(floating)))
+		readout.set_text_when_due(info_text, "plankton %d" % floating.get_instance_id(), func() -> String: return PanelText.plankton(view.plankton_details(floating)))
 	elif not husk.is_empty():
 		info_title.text = Strings.t("panel.husk_title")
 		readout.set_text_when_due(info_text, "husk %s" % husk_place, func() -> String: return PanelText.husk(husk))
@@ -191,25 +190,25 @@ func _show_info(following: bool) -> void:
 ## The card beside the pointer: what the select tool's pointer rests on, or else the nutrient at that spot. Not the
 ## thing the info panel already shows.
 func _show_hover(hover_point: Variant) -> void:
-	var picked := dish.hovered
+	var picked := view.hovered
 	var bup_id := picked.bup
 	var source := picked.source
 	var floating := picked.plankton
 	var husk_place := picked.husk
-	var husk := dish.husk_details(husk_place) if husk_place != Dish.NO_HUSK else {}
-	if husk_place != Dish.NO_HUSK and husk.is_empty():  # (it has leaked away)
-		picked.husk = Dish.NO_HUSK
-		husk_place = Dish.NO_HUSK
-	var chosen := dish.selected
-	if (bup_id >= 0 and bup_id == chosen.bup) or (source != null and source == chosen.source) or (floating != null and floating == chosen.plankton) or (husk_place != Dish.NO_HUSK and husk_place == chosen.husk):
+	var husk := view.husk_details(husk_place) if husk_place != DishPick.NO_HUSK else {}
+	if husk_place != DishPick.NO_HUSK and husk.is_empty():  # (it has leaked away)
+		picked.husk = DishPick.NO_HUSK
+		husk_place = DishPick.NO_HUSK
+	var chosen := view.selected
+	if (bup_id >= 0 and bup_id == chosen.bup) or (source != null and source == chosen.source) or (floating != null and floating == chosen.plankton) or (husk_place != DishPick.NO_HUSK and husk_place == chosen.husk):
 		hover_card.visible = false  # (the pointer is over what the info panel shows)
 		return
-	var alive_info: Dictionary = dish.bup_info(bup_id) if bup_id >= 0 else {}
+	var alive_info: Dictionary = view.dish.bup_info(bup_id) if bup_id >= 0 else {}
 	var waiting := false  # (as in `update`)
-	if bup_id >= 0 and alive_info.is_empty() and dish.has_bup(bup_id):
-		alive_info = dish.lineage_info(bup_id)
+	if bup_id >= 0 and alive_info.is_empty() and view.dish.has_bup(bup_id):
+		alive_info = view.dish.lineage_info(bup_id)
 		waiting = true
-	if bup_id >= 0 and alive_info.is_empty() and dish.lineage_info(bup_id).is_empty():
+	if bup_id >= 0 and alive_info.is_empty() and view.dish.lineage_info(bup_id).is_empty():
 		bup_id = -1  # (nothing is known of it yet, as in `update`)
 	var dead := bup_id >= 0 and alive_info.is_empty()
 	var something := bup_id >= 0 or source != null or floating != null or not husk.is_empty()
@@ -221,38 +220,38 @@ func _show_hover(hover_point: Variant) -> void:
 	hover_tail.visible = shows_bup
 	if bup_id >= 0:
 		_point_stamp = []
-		var record := dish.lineage_info(bup_id) if dead else alive_info
-		var body := _deceased_text(record) if dead else PanelText.bup(alive_info, number_of.call(dish))
+		var record := view.dish.lineage_info(bup_id) if dead else alive_info
+		var body := _deceased_text(record) if dead else PanelText.bup(alive_info, game.label(view.dish))
 		hover_genome.show_bup(record, false)
 		readout.set_text(hover_tail, PanelText.tail(record), "tail %d" % bup_id)
 		if waiting:
 			hover_gauges.show_waiting()
 		else:
-			hover_gauges.show_bup(record, dish.game_settings.stationary_phase, not dead)
-		body = "%s\n%s" % [dish.bup_display(bup_id).get("name", ""), body]  # (the hover card has no name row)
+			hover_gauges.show_bup(record, view.dish.game_settings.stationary_phase, not dead)
+		body = "%s\n%s" % [view.dish.bup_display(bup_id).get("name", ""), body]  # (the hover card has no name row)
 		readout.set_text(hover_text, body, "bup %d" % bup_id)
 	elif source != null:
 		_point_stamp = []
-		readout.set_text_when_due(hover_text, "source %d" % source.get_instance_id(), func() -> String: return _titled("panel.source_title", PanelText.source(dish.source_details(source))))
+		readout.set_text_when_due(hover_text, "source %d" % source.get_instance_id(), func() -> String: return _titled("panel.source_title", PanelText.source(view.source_details(source))))
 	elif floating != null:
 		_point_stamp = []
-		readout.set_text_when_due(hover_text, "plankton %d" % floating.get_instance_id(), func() -> String: return _titled("panel.plankton_title", PanelText.plankton(dish.plankton_details(floating))))
+		readout.set_text_when_due(hover_text, "plankton %d" % floating.get_instance_id(), func() -> String: return _titled("panel.plankton_title", PanelText.plankton(view.plankton_details(floating))))
 	elif not husk.is_empty():
 		_point_stamp = []
 		readout.set_text_when_due(hover_text, "husk %s" % husk_place, func() -> String: return _titled("panel.husk_title", PanelText.husk(husk)))
 	elif hover_point != null:
-		var point_stamp := [hover_point, dish.time, dish.edit_count]
+		var point_stamp := [hover_point, view.dish.time, view.dish.edit_count]
 		if point_stamp != _point_stamp:  # (the readout is worked out again only when the spot or the dish has changed)
 			_point_stamp = point_stamp
-			readout.set_text(hover_text, PanelText.point(dish.nutrient_at(hover_point)), "point")
+			readout.set_text(hover_text, PanelText.point(view.nutrient_at(hover_point)), "point")
 
 
 ## A dead bup's lines, with the dish a pipette moved it to named by the number that dish is shown by.
 func _deceased_text(record: Dictionary) -> String:
 	if record.has("moved_to"):
 		record = record.duplicate()
-		record["moved_to"] = label_of.call(int(record["moved_to"]))
-	return PanelText.deceased(record, number_of.call(dish))
+		record["moved_to"] = game.label_for(int(record["moved_to"]))
+	return PanelText.deceased(record, game.label(view.dish))
 
 
 ## A card's words under their title (the info panel has the title beside its close button instead).
@@ -266,15 +265,15 @@ func place_hover_card() -> void:
 		return
 	hover_card.size = Vector2.ZERO  # (a card does not shrink by itself when its words get fewer: the bup's is taller than the nutrient's)
 	var viewport := hover_card.get_viewport()
-	var view := viewport.get_visible_rect().size
+	var window := viewport.get_visible_rect().size
 	var mouse := viewport.get_mouse_position()
 	var at := mouse + Vector2(20.0, 20.0)
-	if at.x + hover_card.size.x > view.x - 8.0:
+	if at.x + hover_card.size.x > window.x - 8.0:
 		at.x = mouse.x - 20.0 - hover_card.size.x
-	if at.y + hover_card.size.y > view.y - 8.0:
+	if at.y + hover_card.size.y > window.y - 8.0:
 		at.y = mouse.y - 20.0 - hover_card.size.y
 	var top := 8.0 if top_bar == null else maxf(8.0, top_bar.get_global_rect().end.y + 8.0)  # (below the top bar: a tall card at a big text size would cover it)
-	hover_card.position = at.clamp(Vector2(8.0, top), (view - hover_card.size - Vector2(8.0, 8.0)).max(Vector2(8.0, top)))
+	hover_card.position = at.clamp(Vector2(8.0, top), (window - hover_card.size - Vector2(8.0, 8.0)).max(Vector2(8.0, top)))
 
 
 ## Whether the bup's divisions count went up just now: the number after "divisions" in the panel then shows in the flash colour for FLASH_MSEC, so that the drop in its mass and reserve
@@ -298,19 +297,20 @@ func _show_source_rate(source: NutrientSource) -> void:
 
 
 func _on_source_rate_changed(rate: float) -> void:
-	if dish.selected.source != null:
-		dish.set_source_rate(dish.selected.source, rate)
+	if view.selected.source != null:
+		view.dish.set_source_rate(view.selected.source, rate)
 
 
 func delete_selected_source() -> void:
-	if dish.selected.source != null:
-		dish.remove_source(dish.selected.source)
+	if view.selected.source != null:
+		view.dish.remove_source(view.selected.source)
+		view.refresh_picks()
 
 
 ## The Watch button: the selected bup goes on the watch list, or comes off it.
 func toggle_watch() -> void:
-	var id := dish.selected.bup
-	if dish.is_watched(id):
-		dish.unwatch_bup(id)
+	var id := view.selected.bup
+	if view.dish.is_watched(id):
+		view.dish.unwatch_bup(id)
 	else:
-		dish.watch_bup(id)
+		view.dish.watch_bup(id)

@@ -27,7 +27,7 @@ var camera: Camera2D
 var stage: Control
 var tool_options: ToolOptions
 var banner: Label  ## the stage's banner, which sits at the top of the stage over the dish's frame
-var dish: Dish  ## the dish in the main view
+var dish_view: DishView  ## the dish in the main view
 var tool := Toolbar.Tool.SELECT  ## the selected tool (the screen sets it)
 var blocked := Callable()  ## () -> bool, the screen's: something modal is up (a dialog, the menu, a hold that takes the screen's input), so nothing under it is hovered or previewed
 var following_id := -1  ## the bup the camera is keeping in the middle of the view, or -1
@@ -59,8 +59,8 @@ func fit_camera() -> void:
 		area = Rect2(area.position + Vector2(0.0, reserve), area.size - Vector2(0.0, reserve))
 	var room := minf((area.size.x - 2.0 * FIT_MARGIN) * 0.5, (area.size.y - 2.0 * FIT_MARGIN) * 0.5)
 	room = maxf(room, 40.0)
-	camera.zoom = Vector2.ONE * clampf(room / dish.radius, ZOOM_MIN, 1.0)
-	camera.position = dish.global_position - _centre_shift(area, view) / camera.zoom.x
+	camera.zoom = Vector2.ONE * clampf(room / dish_view.dish.radius, ZOOM_MIN, 1.0)
+	camera.position = dish_view.global_position - _centre_shift(area, view) / camera.zoom.x
 
 
 ## The room the banner takes at the top of the stage: where it starts and BANNER_LINES of its usual (largest) type, so a banner never covers the dish.
@@ -95,28 +95,28 @@ func on_stage_resized() -> void:
 ## Notes where the dish is being looked at (and stops following), for when its view comes back: called as another dish comes into view.
 func remember_view() -> void:
 	following_id = -1
-	dish.view_zoom = camera.zoom.x
-	dish.view_position = camera.position
+	dish_view.view_zoom = camera.zoom.x
+	dish_view.view_position = camera.position
 
 
 ## Puts the camera where the dish was last looked at, or frames it if it has not been looked at yet.
 func restore_view() -> void:
-	if dish.view_zoom > 0.0:
-		camera.zoom = Vector2.ONE * dish.view_zoom
-		camera.position = dish.view_position
+	if dish_view.view_zoom > 0.0:
+		camera.zoom = Vector2.ONE * dish_view.view_zoom
+		camera.position = dish_view.view_position
 	else:
 		fit_camera()
 
 
 ## Keeps the camera over the dish after it has been made smaller.
 func keep_on_dish() -> void:
-	camera.position = dish.global_position + (camera.position - dish.global_position).limit_length(dish.radius)
+	camera.position = dish_view.global_position + (camera.position - dish_view.global_position).limit_length(dish_view.dish.radius)
 
 
 ## Brings the camera close over a world position (inside the dish).
 func look_at_world(world: Vector2, zoom: float) -> void:
 	camera.zoom = Vector2.ONE * zoom
-	camera.position = dish.global_position + (world - dish.global_position).limit_length(dish.radius)
+	camera.position = dish_view.global_position + (world - dish_view.global_position).limit_length(dish_view.dish.radius)
 
 
 func stop_following() -> void:
@@ -126,19 +126,19 @@ func stop_following() -> void:
 ## Follow: the camera keeps the selected bup in the middle of the view until the player stops it, pans, selects something else or
 ## lets go of the selection (Escape, a click on nothing), changes dish, or the bup dies. Changing the select tool's mode keeps it.
 func toggle_follow() -> void:
-	following_id = -1 if following_id >= 0 else dish.selected.bup
+	following_id = -1 if following_id >= 0 else dish_view.selected.bup
 	follow_selected()
 
 
 func follow_selected() -> void:
-	if following_id >= 0 and (following_id != dish.selected.bup or not dish.has_bup(following_id)):
+	if following_id >= 0 and (following_id != dish_view.selected.bup or not dish_view.dish.has_bup(following_id)):
 		following_id = -1
 	if following_id >= 0:
 		var view := host.get_viewport_rect().size
 		var shift := Vector2.ZERO  # (the bup is kept in the middle of what the tray leaves clear, not of the window)
 		if host.is_node_ready() and stage.size.x > 0.0:
 			shift = _centre_shift(stage.get_global_rect(), view)
-		camera.position = dish.bup_world_pos(following_id) - shift / camera.zoom.x
+		camera.position = dish_view.bup_world_pos(following_id) - shift / camera.zoom.x
 
 
 func pick_slack() -> float:
@@ -245,7 +245,7 @@ func _paint_to(world: Vector2) -> void:
 func _pan_camera(world_delta: Vector2) -> void:
 	view_moved = true
 	following_id = -1
-	camera.position = dish.global_position + (camera.position + world_delta - dish.global_position).limit_length(dish.radius)
+	camera.position = dish_view.global_position + (camera.position + world_delta - dish_view.global_position).limit_length(dish_view.dish.radius)
 
 
 ## W, A, S and D move the view while held. The keys are taken by their place on the keyboard, so they are the same four
@@ -280,14 +280,14 @@ func _on_screen(world_pos: Vector2, zoom: float) -> bool:
 
 ## Where the selected bup or source is in the world, or null when nothing is selected.
 func _selected_world_pos() -> Variant:
-	if dish.has_bup(dish.selected.bup):
-		return dish.bup_world_pos(dish.selected.bup)
-	if dish.selected.source != null:
-		return dish.selected.source.pos
-	if dish.selected.plankton != null:
-		return dish.global_position + dish.selected.plankton.pos
-	if dish.selected.husk != Dish.NO_HUSK:
-		return dish.global_position + dish.selected.husk
+	if dish_view.dish.has_bup(dish_view.selected.bup):
+		return dish_view.bup_world_pos(dish_view.selected.bup)
+	if dish_view.selected.source != null:
+		return dish_view.to_world(dish_view.selected.source.pos)
+	if dish_view.selected.plankton != null:
+		return dish_view.to_world(dish_view.selected.plankton.pos)
+	if dish_view.selected.husk != DishPick.NO_HUSK:
+		return dish_view.to_world(dish_view.selected.husk)
 	return null
 
 
@@ -296,41 +296,41 @@ func update_pointer() -> void:
 	# Nothing to look at again when neither the pointer, the view, the dish nor the tool has changed.
 	var viewport := host.get_viewport()
 	var modal := blocked.is_valid() and bool(blocked.call())
-	var stamp := [modal, viewport.get_mouse_position(), camera.position, camera.zoom, dish.get_instance_id(), dish.time, dish.edit_count, dish.radius, tool, _dragging, viewport.gui_get_hovered_control() != null, tool_options.nutrient_count(), tool_options.brush_radius(), dish.pick_mode]
+	var stamp := [modal, viewport.get_mouse_position(), camera.position, camera.zoom, dish_view.get_instance_id(), dish_view.dish.time, dish_view.dish.edit_count, dish_view.dish.radius, tool, _dragging, viewport.gui_get_hovered_control() != null, tool_options.nutrient_count(), tool_options.brush_radius(), dish_view.pick_mode]
 	if stamp == _pointer_stamp:
 		return
-	if dish.click_pending():  # (a moving view, as when following, would otherwise move the hover off the click's point every frame and lose the click)
+	if dish_view.click_pending():  # (a moving view, as when following, would otherwise move the hover off the click's point every frame and lose the click)
 		return
 	_pointer_stamp = stamp
-	dish.clear_hover()
-	dish.clear_place_preview()
+	dish_view.clear_hover()
+	dish_view.clear_place_preview()
 	hovering_point = false
 	# Skip while a modal is up, the mouse is over the toolbar/panels, or mid-drag.
 	if modal or _dragging or viewport.gui_get_hovered_control() != null:
 		return
 	var world := host.get_global_mouse_position()
-	if not dish.contains(world):
+	if not dish_view.contains(world):
 		return
 	match tool:
 		Toolbar.Tool.SELECT:
 			hover_at(world)
 		Toolbar.Tool.NUTRIENT:
-			if dish.can_place_at(world):  # no ring where a click would do nothing
-				dish.set_place_preview(world, Dish.scatter_radius(tool_options.nutrient_count()))
+			if dish_view.dish.can_place_at(dish_view.to_dish(world)):  # no ring where a click would do nothing
+				dish_view.set_place_preview(world, Dish.scatter_radius(tool_options.nutrient_count()))
 		Toolbar.Tool.SOURCE:
-			if dish.can_place_at(world):
-				dish.set_place_preview(world, dish.source_draw_radius(), Dish.Preview.MARKER)  # a ring like a selection's: same size at any zoom
+			if dish_view.dish.can_place_at(dish_view.to_dish(world)):
+				dish_view.set_place_preview(world, dish_view.source_draw_radius(), DishView.Preview.MARKER)  # a ring like a selection's: same size at any zoom
 		Toolbar.Tool.PLANKTON:
-			if dish.can_place_at(world):
-				dish.set_place_preview(world, dish.plankton_draw_radius(), Dish.Preview.MARKER)
+			if dish_view.dish.can_place_at(dish_view.to_dish(world)):
+				dish_view.set_place_preview(world, dish_view.plankton_draw_radius(), DishView.Preview.MARKER)
 		Toolbar.Tool.ERASE:
-			dish.set_place_preview(world, tool_options.brush_radius(), Dish.Preview.ERASE)
+			dish_view.set_place_preview(world, tool_options.brush_radius(), DishView.Preview.ERASE)
 		Toolbar.Tool.PIPETTE:
-			dish.set_place_preview(world, tool_options.pipette_radius())
+			dish_view.set_place_preview(world, tool_options.pipette_radius())
 
 
 ## What the select tool is over at a world point, under the pick mode: a bup, a source, or else the medium itself.
 func hover_at(world: Vector2) -> void:
-	dish.hover_at(world, pick_slack())
+	dish_view.hover_at(world, pick_slack())
 	hover_point = world
-	hovering_point = dish.looks_at_medium()
+	hovering_point = dish_view.looks_at_medium()

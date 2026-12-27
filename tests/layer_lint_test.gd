@@ -5,13 +5,17 @@ extends SceneTree
 ## their folders are in AGENTS.md, "Conventions the tests enforce"). For each script of a lower layer it fails on an identifier, outside
 ## comments and string literals, that names a class (or an autoload) of a higher layer, and on a path to a higher layer's file inside a
 ## string. What to do instead: move the class to the layer that needs it, or hand the value in from above (a parameter, a callback).
+##
+## The screen layer's `scripts/game/` holds the game being played, which runs with no screen: each script there extends RefCounted and names no
+## node class (one whose bases end at an engine Node, or an engine Node itself) and no autoload. What a node must do, it does on the game's signal.
 
 ## The layers, lowest first: name -> the folders whose scripts belong to it (each folder on its own, subfolders not included).
 const LAYERS := [
 	["model", ["res://scripts/model"]],
 	["sim", ["res://scripts/sim", "res://gpu"]],
-	["screen", ["res://scripts", "res://ui"]],
+	["screen", ["res://scripts", "res://scripts/game", "res://ui"]],
 ]
+const GAME_FOLDER := "res://scripts/game"  ## the scripts that name no node
 const SCREEN_FOLDERS := ["res://scenes"]  ## scenes are screen too (a path to one is a path to the screen)
 ## A violation that cannot be removed yet: script -> {class: why}. A line here that no longer matches anything fails too.
 const ALLOWED := {
@@ -22,6 +26,8 @@ const ALLOWED := {
 }
 
 var _class_layer := {}  ## class_name or autoload name -> layer index
+var _class_path := {}  ## class_name -> its script
+var _autoloads := {}  ## autoload name -> true
 var _used_allowed := {}  ## "script|class" -> true for each allow-list entry that matched
 
 
@@ -33,6 +39,7 @@ func _init() -> void:
 			var name := _class_name_of(path)
 			if name != "":
 				_class_layer[name] = layer
+				_class_path[name] = path
 	_add_autoloads(scripts)
 
 	var checked := 0
@@ -60,6 +67,11 @@ func _init() -> void:
 		if layer == 0 and not FileAccess.get_file_as_string(path).contains("\nextends RefCounted"):
 			TestUtil.failures.append("%s: a model script extends RefCounted (no node, no resource, no device)" % path)
 
+	var game_scripts := TestUtil.files([GAME_FOLDER], ["gd"])
+	for path: String in game_scripts:
+		_check_names_no_node(path)
+	TestUtil.check(not game_scripts.is_empty(), "the scan found the scripts of %s" % GAME_FOLDER)
+
 	for path: String in ALLOWED:
 		for name: String in ALLOWED[path]:
 			TestUtil.check(_used_allowed.has("%s|%s" % [path, name]), "the allow-list entry %s -> %s is still needed" % [path, name])
@@ -72,6 +84,36 @@ func _report(path: String, line: int, what: String, text: String) -> void:
 		_used_allowed["%s|%s" % [path, what]] = true
 		return
 	TestUtil.failures.append("%s:%d: %s" % [path, line, text])
+
+
+## A script of the game's folder extends RefCounted and names no node class and no autoload.
+func _check_names_no_node(path: String) -> void:
+	var text := FileAccess.get_file_as_string(path)
+	if not text.contains("\nextends RefCounted"):
+		TestUtil.failures.append("%s: a script of the game being played extends RefCounted" % path)
+	var in_block := false
+	var lines := text.split("\n")
+	for i in lines.size():
+		var shown := _code_only(lines[i], in_block)
+		in_block = shown[1]
+		for word: String in _identifiers(shown[0]):
+			if _autoloads.has(word):
+				TestUtil.failures.append("%s:%d: names %s, an autoload" % [path, i + 1, word])
+			elif _is_node_class(word):
+				TestUtil.failures.append("%s:%d: names %s, a node class" % [path, i + 1, word])
+
+
+## Whether a class is a node: its bases, followed through the project's classes and paths, end at an engine class that is a Node.
+func _is_node_class(name: String) -> bool:
+	var rx := RegEx.create_from_string("(?m)^(?:class_name\\s+\\w+\\s+)?extends\\s+(?:\"([^\"]+)\"|(\\w+))")
+	var path: String = _class_path.get(name, "")
+	while path != "":
+		var m := rx.search(FileAccess.get_file_as_string(path))
+		if m == null:
+			return false  # (no `extends`: a RefCounted)
+		name = m.get_string(2)
+		path = m.get_string(1) if m.get_string(1) != "" else _class_path.get(name, "")
+	return ClassDB.class_exists(name) and (name == "Node" or ClassDB.is_parent_class(name, "Node"))
 
 
 ## The class_name a script declares ("" for none).
@@ -89,6 +131,7 @@ func _add_autoloads(scripts: Dictionary) -> void:
 	for prop in ProjectSettings.get_property_list():
 		var key: String = prop["name"]
 		if key.begins_with("autoload/"):
+			_autoloads[key.trim_prefix("autoload/")] = true
 			var path := str(ProjectSettings.get_setting(key)).trim_prefix("*")
 			if path.ends_with(".gd") and scripts.has(path):
 				_class_layer[key.trim_prefix("autoload/")] = scripts[path]

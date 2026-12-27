@@ -1,0 +1,375 @@
+extends SceneTree
+## Run: godot --headless --path . -s tests/game_test.gd
+## The Game's rules with no screen, on a FakeWorld: a Game is made, called as a screen would call it, and its signals and state are read.
+
+const SCRATCH := "user://game_test_save.json"
+
+var fake: FakeWorld
+var added: Array[Dish] = []
+var notices: Array = []  ## [text, kind] of each notice
+
+
+func _initialize() -> void:
+	_run()
+
+
+func _run() -> void:
+	SimConstants.apply()
+	_registry()
+	_limits()
+	_freezer()
+	_pipette()
+	_extinction()
+	_extinction_beside_others()
+	_goals_and_save()
+	TestUtil.finish(self, "OK game_test")
+
+
+## A new game on a fresh FakeWorld, its first snapshot taken: in free mode, or in goal mode when `goals`, saved at SCRATCH.
+func _game(goals := false) -> Game:
+	fake = TestUtil.use_fake_world(self)
+	added.clear()
+	notices.clear()
+	var g := Game.new(not goals, TestUtil.small_start(), SCRATCH)
+	_listen(g)
+	g.begin()
+	_frames(g)
+	return g
+
+
+func _listen(g: Game) -> void:
+	g.dish_added.connect(func(d: Dish, _struck: bool) -> void: added.append(d))
+	g.notice.connect(func(text: String, kind: Game.Notice) -> void: notices.append([text, kind]))
+
+
+## Frames of the game, as a screen gives them.
+func _frames(_g: Game, count := 4) -> void:
+	for i in count:
+		WorldClient.shared().poll()
+		WorldClient.shared().set_time(1.0, true, 1.0 / 60.0)
+
+
+func _said(text: String) -> bool:
+	return not notices.is_empty() and notices[-1][0] == text
+
+
+## The dishes and the numbers they are known by.
+func _registry() -> void:
+	var g := _game()
+	var first := g.dishes[0]
+	TestUtil.check(added == [first] and g.in_view == first and g.label(first) == 1 and first.number == 1 and first.population() > 0, "a new game says its first dish was added: it is number 1, runs, and is the one in view")
+	var second := g.add_dish(TestUtil.small_start())
+	TestUtil.check(added == [first, second] and g.label(second) == 2 and g.dishes == [first, second] and second.handle >= 0, "another dish is added, said once, in the world, under the next number")
+	_frames(g)
+
+	# A dish the simulation refuses.
+	fake.refuse_next(SimCommand.AddDish)
+	var refused := g.add_dish(TestUtil.small_start())
+	var refused_number := refused.number
+	TestUtil.check(g.label(refused) == 3, "a dish has its number until the simulation refuses it")
+	_frames(g)
+	TestUtil.check(g.dishes == [first, second] and refused.handle < 0 and _said(Strings.t("banner.memory_budget")) and notices[-1][1] == Game.Notice.ADVICE, "a refused dish goes, and a notice says why")
+	TestUtil.check(fake.calls_of(SimCommand.RemoveDish).is_empty(), "...with nothing taken out of the world, which never had it")
+	var third := g.add_dish(TestUtil.small_start())
+	TestUtil.check(g.label(third) == 3 and third.number > refused_number, "its shown number is handed out again, its world number is not (%d, then %d)" % [refused_number, third.number])
+	_frames(g)
+
+	# A dish that goes.
+	var handle := second.handle
+	g.in_view = second
+	g.trash(second)
+	_frames(g)
+	TestUtil.check(g.dishes == [first, third] and second.handle < 0 and not fake.handles().has(handle) and g.in_view == first, "a trashed dish leaves the game and the world, and the one before it is in view")
+	TestUtil.check(g.label(second) == 0 and g.label_for(second.number) == 0 and g.label_for(third.number) == 3, "a dish that is gone has the number 0, one that runs its own")
+	var fourth := g.add_dish(TestUtil.small_start())
+	TestUtil.check(g.label(fourth) == 4 and fourth.number > third.number, "a new dish takes neither number of one that is gone")
+	g.trash(third)
+	g.trash(fourth)
+	g.trash(first)
+	TestUtil.check(g.dishes == [first], "the last running dish cannot be trashed")
+	g.leave()
+	_frames(g)
+	TestUtil.check(fake.handles().is_empty(), "leaving takes every dish out of the world")
+
+
+## The numbers 1 to MAX_DISHES, then the lowest free one; and nothing is added when they are all held.
+func _limits() -> void:
+	var g := _game()
+	while g.dishes.size() < Game.MAX_DISHES:
+		g.add_dish(TestUtil.small_start())
+	TestUtil.check(g.dishes.map(func(d: Dish) -> int: return g.label(d)) == range(1, Game.MAX_DISHES + 1), "dishes are numbered 1 to %d in turn" % Game.MAX_DISHES)
+	var known := added.size()
+	var next := g.next_number
+	TestUtil.check(g.add_dish(TestUtil.small_start()) == null and added.size() == known and g.next_number == next and g.dishes.size() == Game.MAX_DISHES, "with every number held nothing is added")
+	TestUtil.check(_said(Strings.t("banner.dish_limit")), "...and a notice says why")
+	g.trash(g.dishes[499])
+	g.trash(g.dishes[6])
+	var lowest := g.add_dish(TestUtil.small_start())
+	TestUtil.check(g.label(lowest) == 7 and lowest.number == next, "once they have all been handed out the lowest free number is taken (%d), under a new world number" % g.label(lowest))
+	g.leave()
+
+
+## The freezer.
+func _freezer() -> void:
+	var g := _game()
+	var first := g.dishes[0]
+	g.freeze(first)
+	TestUtil.check(g.dishes == [first] and g.frozen.is_empty(), "the last running dish cannot be frozen")
+	var second := g.add_dish(TestUtil.small_start())
+	_frames(g)
+	var bups := second.population()
+	var number := second.number
+	g.in_view = second
+	fake.hold_worker = true
+	g.freeze(second)
+	var entry := g.frozen[0]
+	_frames(g)
+	g.take_answers()
+	TestUtil.check(g.dishes == [first] and g.in_view == first and second.handle < 0 and entry.is_freezing() and entry.label == 2 and entry.number == number and entry.bups == bups, "a frozen dish leaves the running ones at once, and is freezing while the simulation has not answered")
+	g.thaw(entry)
+	TestUtil.check(g.dishes == [first] and g.thawing.is_empty(), "...and cannot be unfrozen yet")
+	fake.release_worker()
+	_frames(g)
+	g.take_answers()
+	TestUtil.check(not entry.is_freezing() and entry.blob() != null and g.frozen == [entry], "it is frozen once the answer has come")
+	TestUtil.check(g.label_for(number) == 2, "a frozen dish keeps its number")
+
+	# A thaw the simulation refuses leaves it as it was.
+	fake.refuse_next(SimCommand.Thaw)
+	g.thaw(entry)
+	TestUtil.check(g.dishes.size() == 2 and entry.thawing and g.frozen == [entry], "an unfrozen dish runs, and stays in the freezer until a snapshot shows it")
+	_frames(g)
+	TestUtil.check(g.dishes == [first] and g.frozen == [entry] and not entry.thawing and g.thawing.is_empty() and _said(Strings.t("banner.memory_budget")), "a refused one is in the freezer as it was, and a notice says why")
+	g.thaw(entry)
+	var back := g.dishes[1]
+	_frames(g)
+	TestUtil.check(g.frozen.is_empty() and g.thawing.is_empty() and g.label(back) == 2 and back.number == number and back.population() == bups, "a snapshot that shows it takes it out of the freezer, under the number it had")
+
+	# A trashed one is let go of by the family tree.
+	g.freeze(back)
+	_frames(g)
+	g.take_answers()
+	g.trash_frozen(g.frozen[0])
+	TestUtil.check(g.frozen.is_empty() and fake.calls_of(SimCommand.DiscardFrozen).size() == 1 and g.label_for(number) == 0, "a trashed frozen dish is discarded")
+
+	# Frozen dishes hold their numbers.
+	while g.dishes.size() < Game.MAX_DISHES:
+		var made := g.add_dish(TestUtil.small_start())
+		if made == null:
+			break
+	_frames(g)
+	var kept := g.label(g.dishes[4])
+	g.freeze(g.dishes[4])
+	_frames(g)
+	g.take_answers()
+	TestUtil.check(g.labels_full() and g.add_dish(TestUtil.small_start()) == null, "a frozen dish holds its number: nothing can be added")
+	g.trash(g.dishes[8])
+	var after := g.add_dish(TestUtil.small_start())
+	TestUtil.check(after != null and g.label(after) != kept, "...and a new dish takes another (%d, not %d)" % [g.label(after), kept])
+	g.leave()
+	TestUtil.check(fake.calls_of(SimCommand.DiscardFrozen).size() == 2, "leaving discards what is frozen")
+
+
+## The pipette and its timer. A game frame is a snapshot taken and `Game.frame`.
+func _pipette() -> void:
+	var g := _game()
+	var first := g.dishes[0]
+	var waits: Array[bool] = []
+	var answers: Array = []
+	g.pipette_wait.connect(func(on: bool) -> void: waits.append(on))
+	g.pipette_answered.connect(func(source: Dish, receiver: Dish, moved: int) -> void: answers.append([source, receiver, moved]))
+	TestUtil.check(g.paused, "free mode begins paused")
+
+	# The timer: an hour of the simulation's clock.
+	g.set_pipette_timer(1.0)
+	g.play_at(10000.0)
+	fake.speed = 1.0
+	_play(g, 3)
+	TestUtil.check(not g.paused and waits.is_empty(), "the timer lets the game play until its hours are up")
+	fake.jump_clock(3600.0)
+	_play(g, 2)
+	TestUtil.check(g.paused and g.resume_locked and g.holds.has(&"pipette") and waits == [true], "then the game is held for the pipette")
+	g.set_paused(false)
+	TestUtil.check(g.paused, "...and nothing else resumes it")
+
+	# A circle with nothing in it.
+	var known := added.size()
+	g.pipette(first, Vector2(250.0, 0.0), 0.5)
+	TestUtil.check(g.holds.stills_world(), "the world stands still while a pipette's answer is awaited")
+	_play(g, 4)
+	TestUtil.check(added.size() == known and g.pipetting.is_empty() and _said(Strings.t("hud.banner_pipette_empty")) and g.holds.has(&"pipette") and not g.holds.stills_world(), "a circle with no bups makes no dish, and the game still waits for the pipette")
+
+	# Bups moved.
+	var ids := fake.add_bups(first.handle, [Vector2(100.0, 0.0), Vector2(101.0, 0.0)])
+	_play(g, 2)
+	var before := first.population()
+	first.watch_bup(ids[0])
+	g.pipette(first, Vector2(100.0, 0.0), 5.0)
+	_play(g, 4)
+	var receiver: Dish = g.dishes[-1]
+	var moved: int = answers[0][2] if answers.size() == 1 else 0
+	TestUtil.check(answers.size() == 1 and answers[0][0] == first and answers[0][1] == receiver and receiver != first and moved >= 2 and receiver.population() == moved and first.population() == before - moved, "an answered pipette adds the dish its bups moved to (%d moved)" % moved)
+	TestUtil.check(receiver.is_watched(ids[0]) and not first.is_watched(ids[0]), "...and a watched bup stays watched there")
+	TestUtil.check(g.old_dish == first and g.holds.has(&"old_dish") and g.paused, "the game holds until the player says what becomes of the old dish")
+	g.answer_old_dish(Game.OldDish.FREEZE)
+	TestUtil.check(g.old_dish == null and g.dishes == [receiver] and g.frozen.size() == 1 and not g.paused and not g.resume_locked and waits == [true, false], "the answer freezes it, and the pipette having been used the game plays on")
+
+	# At the limit of dishes nothing is pipetted.
+	while not g.labels_full():
+		g.add_dish(TestUtil.small_start())
+	_play(g, 1)
+	var asked := fake.calls_of(SimCommand.Pipette).size()
+	g.pipette(receiver, Vector2(100.0, 0.0), 5.0)
+	TestUtil.check(fake.calls_of(SimCommand.Pipette).size() == asked and g.pipetting.is_empty() and _said(Strings.t("banner.dish_limit")), "with every number held nothing is pipetted, and a notice says why")
+	g.leave()
+
+
+func _play(g: Game, frames: int) -> void:
+	for i in frames:
+		WorldClient.shared().poll()
+		g.frame(1.0 / 60.0)
+
+
+## Dishes that die out, the end of the game and the one after it. Resuming deletes a dead dish at the end of the frame, which the test does itself.
+func _extinction() -> void:
+	var g := _game()
+	var first := g.dishes[0]
+	var second := g.add_dish(TestUtil.small_start())
+	var third := g.add_dish(TestUtil.small_start())
+	var died: Array[Dish] = []
+	var retired: Array[Dish] = []
+	var lasted: Array[float] = []
+	var again := [0]
+	g.died_out.connect(func(d: Dish) -> void: died.append(d))
+	g.retiring.connect(func(d: Dish) -> void: retired.append(d))
+	g.ended.connect(func(survived: float) -> void: lasted.append(survived))
+	g.begun_again.connect(func() -> void: again[0] += 1)
+	_play(g, 2)
+	g.play_at(100.0)
+	fake.kill(second.handle)
+	fake.kill(third.handle)
+	_play(g, 2)
+	TestUtil.check(g.paused and not g.resume_locked and died.size() == 1 and g.extinct.size() == 2 and g.dishes.size() == 3, "of two dishes that died out one is announced, the other waits its turn, and the game is paused")
+	TestUtil.check(_said(Strings.t("hud.banner_dish_extinct", [g.label(died[0])])) and notices[-1][1] == Game.Notice.HELD, "...with a notice that stays")
+	var one := died[0]
+	g.set_paused(false)
+	g._retire_extinct()  # (what resuming asks for, done here at once)
+	TestUtil.check(retired == [one] and one.handle < 0 and not g.dishes.has(one) and died.size() == 2 and died[1] != one and g.paused, "resuming deletes it, and pauses on the next")
+	g.set_paused(false)
+	g._retire_extinct()
+	_play(g, 1)
+	TestUtil.check(g.dishes == [first] and g.extinct.is_empty() and not g.paused and notices[-1][1] == Game.Notice.CLEARED, "with both gone the game plays on and the notice is cleared")
+
+	# The last running dish dies out with a dish frozen.
+	var kept := g.add_dish(TestUtil.small_start())
+	_play(g, 2)
+	var kept_label := g.label(kept)
+	g.freeze(kept)
+	_play(g, 3)
+	fake.kill(first.handle)
+	_play(g, 2)
+	TestUtil.check(g.left_empty == first and g.dishes == [first] and g.holds.has(&"empty") and g.resume_locked and lasted.is_empty(), "the last running dish is left empty while one is frozen, and the game cannot be played")
+	var places: Array[Dish] = []
+	g.place_taken.connect(func(d: Dish) -> void: places.append(d))
+	g.thaw(g.frozen[0])
+	var back := g.dishes[-1]
+	_play(g, 3)
+	TestUtil.check(places == [back] and g.dishes == [back] and first.handle < 0 and g.left_empty == null and g.label(back) == kept_label, "an unfrozen dish takes its place, and the empty one goes")
+	TestUtil.check(g.paused and not g.resume_locked, "...and the game can be played, and is paused until it is")
+
+	# The last dish dies out with nothing frozen.
+	g.in_view = back
+	g.play_at(100.0)
+	fake.jump_clock(500.0)
+	fake.kill(back.handle)
+	_play(g, 3)
+	TestUtil.check(lasted.size() == 1 and is_equal_approx(lasted[0], back.time - g.began) and lasted[0] >= 500.0, "the last dish's end is the game's, and says how long it lasted")
+	g.set_paused(false)
+	TestUtil.check(g.holds.has(&"end") and g.paused and g.resume_locked, "...and holds it")
+
+	# Beginning again.
+	g.start_again()
+	TestUtil.check(again[0] == 1 and g.dishes == [back] and back.number == 1 and g.label(back) == 1 and g.next_number == 2 and g.labels_given == 1 and g.label_of == {1: 1}, "starting again is a new game: its dish is number 1")
+	TestUtil.check(is_equal_approx(g.began, g.world_time()) and back.handle >= 0 and not g.holds.has(&"end") and g.paused, "...its clock begins now, and free mode begins paused")
+	_play(g, 3)
+	TestUtil.check(back.population() > 0 and lasted.size() == 1, "...with bups in it")
+	g.leave()
+
+
+## A dish that is empty or dead while something else is under way.
+func _extinction_beside_others() -> void:
+	# A pipette that takes every bup of the only dish.
+	var g := _game()
+	var only := g.dishes[0]
+	fake.reply_frames = 4
+	g.play_at(100.0)
+	g.pipette(only, Vector2.ZERO, only.radius * 2.0)
+	var empty_seen := false
+	for i in 12:
+		_play(g, 1)
+		empty_seen = empty_seen or (not g.pipetting.is_empty() and only.is_empty())
+		if g.holds.has(&"end"):
+			break
+	TestUtil.check(empty_seen, "a pipette can leave the only dish empty before its answer comes")
+	TestUtil.check(not g.holds.has(&"end") and g.dishes.size() == 2 and g.old_dish == only and g.dishes[1].population() > 0, "...and the game goes on: the bups are in the new dish")
+	g.leave()
+
+	# A dead dish trashed, not resumed from.
+	g = _game()
+	var kept := g.dishes[0]
+	var dead := g.add_dish(TestUtil.small_start())
+	var retired: Array[Dish] = []
+	g.retiring.connect(func(d: Dish) -> void: retired.append(d))
+	_play(g, 2)
+	g.play_at(100.0)
+	fake.kill(dead.handle)
+	_play(g, 2)
+	TestUtil.check(g.extinct == [dead] and g.paused, "a dish that died out waits to be deleted")
+	g.trash(dead)
+	TestUtil.check(g.extinct.is_empty() and g.dishes == [kept], "...and waits no more once it is trashed")
+	g.set_paused(false)
+	g._retire_extinct()
+	TestUtil.check(retired.is_empty() and g.dishes == [kept] and not g.paused, "resuming then deletes nothing")
+	g.leave()
+
+
+## A goal completed, and the save it asks for, read back by another game.
+func _goals_and_save() -> void:
+	SaveGame.delete(SCRATCH)
+	var g := _game(true)
+	var d := g.dishes[0]
+	var completed: Array[Goal] = []
+	g.goal_completed.connect(func(goal: Goal) -> void: completed.append(goal))
+	TestUtil.check(not g.paused and not g.tools_unlocked() and is_equal_approx(g.settings.upkeep_factor, 1.0), "goal mode begins playing, with the tools locked")
+	var goal := g.tracker.current()
+	var at: Array = []
+	for i in GoalTracker.POP_TARGET:
+		at.append(Vector2(float(i % 40), float(i / 40)))
+	fake.add_bups(d.handle, at)
+	fake.hold_worker = true
+	_play(g, 2)
+	TestUtil.check(completed == [goal] and g.paused and g.tools_unlocked() and _said(Strings.t("hud.banner_complete", [goal.title])), "a goal completed pauses the game, says so and unlocks the tools")
+	TestUtil.check(is_equal_approx(g.settings.upkeep_factor, Dish.GOAL_UPKEEP_FACTOR), "...and staying alive costs more")
+	TestUtil.check(g.saving != null and g.holds.stills_world() and not SaveGame.has_save(SCRATCH), "its save waits for the simulation")
+	fake.release_worker()
+	_play(g, 3)
+	TestUtil.check(g.saving == null and not g.holds.stills_world() and SaveGame.has_save(SCRATCH), "...and is written when the answer has come")
+	var bups := d.population()
+	var played := g.time()
+	g.leave()
+
+	fake = TestUtil.use_fake_world(self)
+	var loaded := Game.new(false, TestUtil.small_start(), SCRATCH)
+	loaded.begin(true)
+	_play(loaded, 2)
+	TestUtil.check(loaded.dishes.size() == 1 and loaded.in_view == loaded.dishes[0] and loaded.in_view.population() == bups and loaded.tracker.index == 1 and absf(loaded.time() - played) < 1.0, "a game begun from the save has its dish, goals and clock (%s, was %s)" % [loaded.time(), played])
+	loaded.leave()
+	var file := FileAccess.open(SCRATCH, FileAccess.WRITE)
+	file.store_string("not a save")
+	file.close()
+	fake = TestUtil.use_fake_world(self)
+	var fresh := Game.new(false, TestUtil.small_start(), SCRATCH)
+	fresh.begin(true)
+	TestUtil.check(fresh.dishes.size() == 1 and fresh.tracker.index == 0, "one that cannot be read begins a new game")
+	fresh.leave()
+	SaveGame.delete(SCRATCH)

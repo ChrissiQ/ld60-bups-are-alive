@@ -1,11 +1,11 @@
 extends SceneTree
 ## The medium's readout under the pointer on the real pool: the fixture state (tools/gpu/golden/parity) as a dish of the game's world
-## (ParityGame.fixture_dish), paused; the readout read as the select tool's Background mode reads it (Dish.nutrient_at, whose point the dish
+## (ParityGame.fixture_dish), paused; the readout read as the select tool's Background mode reads it (DishView.nutrient_at, whose point the dish
 ## asks the world after). Windowed only.
 ##
 ## Expected values [derived unless marked]:
 ## L  The pool holds the fixture word for word.
-## Q  At the fixture's 50 medium points (medium_points.txt): Dish.nutrient_at's concentration is the fixture's within 1e-4 relative (the
+## Q  At the fixture's 50 medium points (medium_points.txt): DishView.nutrient_at's concentration is the fixture's within 1e-4 relative (the
 ##    bound; the probe sums the grid's bilinear read and the clouds in float32 where the fixture was computed in doubles: the difference
 ##    measured 1e-5). The gradient comes from the fixture's recorded slopes no longer (they are the stepped reader's, which the pool
 ##    replaced): this test mirrors the read at the point in doubles — the grid's part by the reader's rule (a central difference at each of
@@ -33,7 +33,7 @@ func _run() -> void:
 		return
 	g.place = Vector2.ZERO
 	var made: Array = await g.fixture_dish(1)
-	var dish: Dish = made[0]
+	var dish: DishView = made[0]
 	TestUtil.show(made[1] == "", "L the pool holds the fixture word for word%s" % ("" if made[1] == "" else ": " + made[1]))
 	g.look_at(dish, 0.25)
 	var conc: PackedFloat32Array = ParityGame.gz("state_field_conc.bin.gz").to_float32_array()

@@ -26,24 +26,24 @@ func _run() -> void:
 			break
 		await process_frame
 	m.toolbar.set_paused(false)
-	m._set_paused(false)
-	m.sim_speed = 3000.0
-	var second: Dish = m.add_dish(start)
+	m.game.set_paused(false)
+	m.game.speed = 3000.0
+	var second: Dish = m.game.add_dish(start)
 	var third_start := StartConditions.new()
 	third_start.bups = 100
 	third_start.radius = 3000.0
 	third_start.nutrient_density = 8.0
 	third_start.spread_founders()
-	var third: Dish = m.add_dish(third_start)
+	var third: Dish = m.game.add_dish(third_start)
 	for i in 240:
 		await process_frame
-	TestUtil.show(m.dishes.size() == 3 and m.dish_strip.visible, "three dishes, the strip shows")
+	TestUtil.show(m.game.dishes.size() == 3 and m.dish_strip.visible, "three dishes, the strip shows")
 	TestUtil.show(second.population() > 0 and third.population() > 0, "the others have bups (%d, %d)" % [second.population(), third.population()])
 	var image := m.get_viewport().get_texture().get_image()
 	var path := OS.get_cmdline_user_args()[0] if OS.get_cmdline_user_args().size() > 0 else "dishes.png"
 	image.save_png(path)
-	for k in m.dishes.size():
-		var tile: Image = m.dish_strip.picture_of(m.dishes[k])
+	for k in m.game.dishes.size():
+		var tile: Image = m.dish_strip.picture_of(m.game.dishes[k])
 		if tile != null:
 			tile.save_png(path.replace(".png", "_thumb%d.png" % k))
 	m.set_main_dish(third)

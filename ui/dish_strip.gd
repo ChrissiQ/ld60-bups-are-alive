@@ -17,7 +17,7 @@ const OVERSCAN := 4  ## tabs made past each end of what is in view
 const REPEAT_DELAY := 0.4  ## seconds an arrow is held before it goes on by itself
 const REPEAT_EVERY := 0.12  ## and then one tab every so many seconds
 const PAGE_AFTER := 1.5  ## seconds an arrow is held after which it moves a whole view at a time (a thousand tabs are crossed in seconds)
-const MIN_DIGITS := 3  ## every tab has room for a number this long (dishes are shown by 1 to 999: Main.MAX_DISHES), so the tabs keep one width
+const MIN_DIGITS := 3  ## every tab has room for a number this long (dishes are shown by 1 to 999: Game.MAX_DISHES), so the tabs keep one width
 
 var max_width := 240.0:  ## the most width the strip takes (its tabs, arrows and count); with more tabs than fit, they scroll
 	set(value):

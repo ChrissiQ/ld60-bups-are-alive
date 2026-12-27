@@ -1,7 +1,7 @@
 class_name StillBups
 extends Node2D
 ## The still picture a dish stands in for when the world has no device to run it: the founders of a start as dots in their own
-## colours, scattered over the dish. A child of the `Dish` it stands in for (it takes the dish's place and scale), drawn above it.
+## colours, scattered over the dish. A child of the `DishView` it stands in for (it takes the dish's place and scale), drawn above it.
 
 const DOT_PIXELS := 3.0  ## the dots' radius on screen
 const SCATTER_SEED := 7  ## the same scatter for the same start

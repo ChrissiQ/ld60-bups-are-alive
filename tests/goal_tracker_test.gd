@@ -1,7 +1,7 @@
 extends SceneTree
 ## Run: godot --headless --path . -s tests/goal_tracker_test.gd
 ## GoalTracker's ladder on a stub dish (population and the sense fraction are set by hand). Expected values are derived from
-## scripts/goal_tracker.gd: experiment 1 at 1,000 bups, experiment 2 at half the bups with sense >= 70
+## scripts/game/goal_tracker.gd: experiment 1 at 1,000 bups, experiment 2 at half the bups with sense >= 70
 ## held 1,800 s with at least 15 bups, upkeep x3 from experiment 2, nutrient tools unlocked from experiment 2.
 
 
@@ -93,5 +93,4 @@ func _run() -> void:
 	TestUtil.check(t3.index == 2 and t3.held == 12.5, "from_dict clamps the index to the ladder's length")
 	TestUtil.check(t3.to_dict() == {"index": 2, "held": 12.5}, "to_dict is index and held")
 
-	d.free()
 	TestUtil.finish(self, "goal_tracker_test OK (%d checks)" % TestUtil.checks)

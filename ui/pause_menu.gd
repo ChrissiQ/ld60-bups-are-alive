@@ -1,7 +1,7 @@
 class_name PauseMenu
 extends Control
 ## The menu Escape opens over a running game, dressed like the title screen. It asks whether to
-## carry on or quit. Once every mechanic is open (`Main._all_unlocked`) it also lets the player enlarge
+## carry on or quit. Once every mechanic is open (`Game.all_unlocked`) it also lets the player enlarge
 ## the dish and change the bup limit, the two starting conditions that still mean something once a dish is running
 ## (the feed has its own keys, and bups are meant to evolve rather than be placed). It only reports what was chosen:
 ## the game screen applies it. Escape closes it again; main.gd handles the key.
@@ -149,7 +149,7 @@ func _on_dish_row_changed(v: float) -> void:
 	var change := _dish_change
 	var target := _dish
 	await get_tree().create_timer(DISH_SETTLE_SECONDS).timeout
-	if change == _dish_change and is_instance_valid(target):
+	if change == _dish_change:
 		dish_radius_chosen.emit(target, snappedf(v * StartConditions.UM_PER_MM, 1.0))
 
 

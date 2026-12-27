@@ -3,7 +3,6 @@
 [ext_resource type="Script" uid="uid://bwiph5otaglgj" path="res://scripts/main.gd" id="1"]
 [ext_resource type="PackedScene" path="res://ui/genome_ribbon.tscn" id="genome_ribbon"]
 [ext_resource type="Script" path="res://ui/bup_gauges.gd" id="bup_gauges"]
-[ext_resource type="Script" uid="uid://fg5kxl7qvimr" path="res://scripts/dish.gd" id="2"]
 [ext_resource type="Script" uid="uid://cuvljn38b57td" path="res://ui/graph.gd" id="3"]
 [ext_resource type="Script" path="res://ui/toolbar.gd" id="4"]
 [ext_resource type="Texture2D" path="res://icons/menu.svg" id="menu_icon"]
@@ -55,8 +54,6 @@ script = ExtResource("1")
 
 [node name="Camera" type="Camera2D" parent="."]
 
-[node name="Dish" type="Node2D" parent="." unique_id=269330485]
-script = ExtResource("2")
 
 [node name="HUD" type="CanvasLayer" parent="." unique_id=1360554861]
 

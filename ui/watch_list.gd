@@ -17,8 +17,7 @@ const SCROLL_MAX_HEIGHT := 150.0  ## the most the list takes before it scrolls
 @onready var entries: VBoxContainer = $Scroll/Entries
 @onready var empty_note: Label = $Empty  ## what it says while nothing is watched
 
-var numbers := {}  ## Dish -> its number (the screen's own record, shared)
-var dishes: Array[Dish] = []  ## every dish: the list is one for all of them (a bup the pipette moved is followed to its new dish)
+var game: Game  ## its dishes: the list is one for all of them (a bup the pipette moved is followed to its new dish)
 var _version := -1  ## what this was built from: the dishes and each one's watch_version (as a number)
 var _entries_list: Array = []  ## [dish, id] for each entry, youngest first
 var _looked_msec := 0
@@ -30,13 +29,13 @@ var _waiting := false  ## a watched bup was left out for want of its family reco
 
 ## Called every frame by the screen that shows the list.
 func refresh() -> void:
-	var stamp := [dishes.size(), Dish.watch_epoch]  # (any dish's list changing bumps the epoch, so the dishes are looked at only then)
+	var stamp := [game.dishes.size(), Dish.watch_epoch]  # (any dish's list changing bumps the epoch, so the dishes are looked at only then)
 	var version := _version
 	if stamp != _stamp:
 		_stamp = stamp
 		_count = 0
-		version = dishes.size()
-		for d in dishes:
+		version = game.dishes.size()
+		for d in game.dishes:
 			_count += d.watched.size()
 			version = version * 1000003 + d.get_instance_id() + d.watch_version * 7919  # (wraps: only a change of it matters)
 	var count := _count
@@ -64,10 +63,10 @@ func _rebuild() -> void:
 	_buttons.clear()
 	_entries_list = []
 	_waiting = false
-	for d in dishes:
+	for d in game.dishes:
 		for id in d.watched:
 			_entries_list.append([d, id])
-	_entries_list.sort_custom(func(a: Array, b: Array) -> bool: return a[1] > b[1] if a[0] == b[0] else dishes.find(a[0]) < dishes.find(b[0]))  # (a dish's bups youngest first: the biggest number is the youngest)
+	_entries_list.sort_custom(func(a: Array, b: Array) -> bool: return a[1] > b[1] if a[0] == b[0] else game.dishes.find(a[0]) < game.dishes.find(b[0]))  # (a dish's bups youngest first: the biggest number is the youngest)
 	for pair: Array in _entries_list:
 		var d: Dish = pair[0]
 		var id: int = pair[1]
@@ -94,6 +93,6 @@ func _rebuild() -> void:
 
 ## A bup that has died keeps its place on the list, with its name in grey. With several dishes each entry says which dish its bup is in.
 func _style_entry(entry: Button, d: Dish, id: int) -> void:
-	var where := Strings.t("watch.in_dish", [numbers.get(d, 0)]) if dishes.size() > 1 else ""
+	var where := Strings.t("watch.in_dish", [game.label(d)]) if game.dishes.size() > 1 else ""
 	entry.text = d.bup_name(id) + where
 	entry.theme_type_variation = &"CompactListButton" if d.has_bup(id) else &"DeceasedListButton"

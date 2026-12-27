@@ -3,7 +3,7 @@ extends PanelContainer
 ## What the dish shows, a row of small toggles in the top left corner above the readout, buttons like the toolbar's: the nutrient haze, the sources, the plankton, the
 ## husks, the bups, and the steering map and arc. Lit means shown. It only reports a choice (`layer_toggled`); the screen applies it to the dish.
 
-signal layer_toggled(layer: Dish.Layer, shown: bool)
+signal layer_toggled(layer: DishView.Layer, shown: bool)
 
 @onready var row: HBoxContainer = $Row
 @onready var medium_button: Button = $Row/MediumButton
@@ -13,16 +13,16 @@ signal layer_toggled(layer: Dish.Layer, shown: bool)
 @onready var bups_button: Button = $Row/BupsButton
 @onready var steering_button: Button = $Row/SteeringButton
 
-var _buttons := {}  ## Dish.Layer -> its button
+var _buttons := {}  ## DishView.Layer -> its button
 
 
 func _ready() -> void:
-	_setup(medium_button, Dish.Layer.MEDIUM, "medium")
-	_setup(sources_button, Dish.Layer.SOURCES, "sources")
-	_setup(plankton_button, Dish.Layer.PLANKTON, "plankton")
-	_setup(husks_button, Dish.Layer.HUSKS, "husks")
-	_setup(bups_button, Dish.Layer.BUPS, "bups")
-	_setup(steering_button, Dish.Layer.STEERING, "steering")
+	_setup(medium_button, DishView.Layer.MEDIUM, "medium")
+	_setup(sources_button, DishView.Layer.SOURCES, "sources")
+	_setup(plankton_button, DishView.Layer.PLANKTON, "plankton")
+	_setup(husks_button, DishView.Layer.HUSKS, "husks")
+	_setup(bups_button, DishView.Layer.BUPS, "bups")
+	_setup(steering_button, DishView.Layer.STEERING, "steering")
 	_apply_keys()
 	KeyBindings.listen(_apply_keys)
 
@@ -32,13 +32,13 @@ func _exit_tree() -> void:
 
 
 ## Lights the buttons to match what the dish shows (without reporting it back).
-func sync_from(dish: Dish) -> void:
-	for layer: Dish.Layer in _buttons:
-		_buttons[layer].set_pressed_no_signal(dish.layer_shown(layer))
-	husks_button.visible = dish.has_husks()  # (a dish without husks has nothing for the layer to show)
+func sync_from(view: DishView) -> void:
+	for layer: DishView.Layer in _buttons:
+		_buttons[layer].set_pressed_no_signal(view.layer_shown(layer))
+	husks_button.visible = view.dish.has_husks()  # (a dish without husks has nothing for the layer to show)
 
 
-func _setup(button: Button, layer: Dish.Layer, key_name: String) -> void:
+func _setup(button: Button, layer: DishView.Layer, key_name: String) -> void:
 	button.toggle_mode = true
 	button.button_pressed = true
 	button.focus_mode = Control.FOCUS_NONE

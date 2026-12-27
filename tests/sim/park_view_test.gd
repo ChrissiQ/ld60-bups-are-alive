@@ -1,5 +1,5 @@
 extends SceneTree
-## A dish's picture after it was out of the main view (Dish.park, unpark), on the real pool: while it was away the world published the
+## A dish's picture after it was out of the main view (DishView.park, unpark), on the real pool: while it was away the world published the
 ## other dish into the shared textures its view last drew from, so until the world publishes it again its view must draw nothing and
 ## answer no pick, never a pick on the other dish's bups. Windowed only.
 ##
@@ -37,9 +37,9 @@ func _run() -> void:
 		TestUtil.finish(self, "OK park_view_test")
 		return
 	world_thread_limits(g).payload_rows = 1  # (the payload's room starts at one row, so dish 2's two rows make it grow, as a bigger dish would with the usual floor)
-	var a: Dish = await g.add(_spec(1, 40, 11))
+	var a: DishView = await g.add(_spec(1, 40, 11))
 	g.place = ParityGame.PLACE + Vector2(4.0e5, 0.0)  # (well apart from dish 1)
-	var b: Dish = await g.add(_spec(2, 3000, 12, 200))
+	var b: DishView = await g.add(_spec(2, 3000, 12, 200))
 	b.park()
 	g.look_at(a, 0.5)
 	TestUtil.show(await g.wait_picture(a), "U dish 1's picture is drawn")
@@ -79,7 +79,7 @@ func _run() -> void:
 			if theirs_ids.has(id):
 				foreign.append(id)
 		var p := view.payload()
-		if p.count > 0 and p.dish != a.handle:
+		if p.count > 0 and p.dish != a.dish.handle:
 			drew_stale += 1
 	TestUtil.show(foreign.is_empty(), "U no answer names dish 2's bups after dish 1 comes back (%d did: %s)" % [foreign.size(), foreign.slice(0, 5)])
 	TestUtil.show(any_bup == 0, "U no answer names a bup where dish 1 has none (%d did)" % any_bup)

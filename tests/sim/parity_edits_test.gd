@@ -1,6 +1,6 @@
 extends SceneTree
 ## A dose of nutrient, the eraser, edits as the world's events and a resize (the field and the bups through a smaller dish and
-## back) on the real pool: a Dish node at ParityGame.PLACE (away from the origin) edited as the screen
+## back) on the real pool: a DishView node at ParityGame.PLACE (away from the origin) edited as the screen
 ## edits it, paused, the pool read before and after each edit (SimCore.gather). Needs a GPU (windowed).
 ##
 ## Expected values [derived unless marked]:
@@ -45,11 +45,11 @@ func _run() -> void:
 	start.nutrient_density = 32.0
 	start.feed_density = 0.0
 	start.bloom_density = 0.0
-	var dish: Dish = await g.strike(start, 3)
+	var dish: DishView = await g.strike(start, 3)
 	g.look_at(dish, 0.2)
 	var before: DishBlob = await g.gather(dish)
 	var spot := Vector2(310.0, -220.0)
-	TestUtil.show(dish.drop_nutrients(dish.global_position + spot, 9), "D1 the dose is taken")
+	TestUtil.show(dish.dish.drop_nutrients(spot, 9), "D1 the dose is taken")
 	await g.settle()
 	var after: DishBlob = await g.gather(dish)
 	var found := false
@@ -60,7 +60,7 @@ func _run() -> void:
 	TestUtil.show(found and after.clouds.size() == before.clouds.size() + 8 and absf(rise - 144.0) <= 1e-4 * 144.0 and after.records == before.records, "D1 a dose of 9 is one more cloud at %s (found %s; clouds %d -> %d), the total rises by %.6f (want 144), the bups unchanged %s" % [spot, found, before.clouds.size() / 8, after.clouds.size() / 8, rise, after.records == before.records])
 	before = after
 	var big := Vector2(-900.0, 400.0)
-	dish.drop_nutrients(dish.global_position + big, 400)
+	dish.dish.drop_nutrients(big, 400)
 	await g.settle()
 	after = await g.gather(dish)
 	rise = ParityGame.total(after) - ParityGame.total(before)
@@ -82,14 +82,14 @@ func _run() -> void:
 	TestUtil.finish(self, "OK parity_edits_test")
 
 
-func _erase(dish: Dish, before: DishBlob) -> void:
+func _erase(dish: DishView, before: DishBlob) -> void:
 	var gs := ParityGame.grid_of(before)
 	var n := int(gs.x)
 	var sp := gs.y
 	var r := float(before.spec["radius"])
 	var at := Vector2(330.0, -210.0)
 	var brush := 300.0
-	var got := dish.erase_nutrient(dish.global_position + at, brush)
+	var got := dish.dish.erase_nutrient(at, brush)
 	await g.settle()
 	var after: DishBlob = await g.gather(dish)
 	var grid := DishGrid.make(r, int(before.spec["nutrient_resolution"]), float(before.spec["patchiness"]), int(before.spec["patch_seed"]))
@@ -130,10 +130,10 @@ func _resize() -> void:
 	spec.seed = 21
 	spec.nutrient_density = 32.0
 	spec.founders = Scenario.small(300, 1250.0).seed(21).founder_records(2)
-	var dish: Dish = await g.add(spec)
+	var dish: DishView = await g.add(spec)
 	await g.settle()
 	var big: DishBlob = await g.gather(dish)
-	dish.resize_to(1000.0)
+	dish.dish.resize_to(1000.0)
 	await g.settle()
 	var small: DishBlob = await g.gather(dish)
 	var gb := ParityGame.grid_of(big)
@@ -178,14 +178,14 @@ func _resize() -> void:
 				moved += 1
 			else:
 				wrong += 1
-	var store := dish.lineage_store()
+	var store := dish.dish.lineage_store()
 	var dead := 0
 	for id: int in gone:
 		var info: Dictionary = store.info(id) if store != null else {}
 		dead += 1 if info.is_empty() or not info["alive"] else 0  # (a founder with no living descendant is pruned with its death)
 	TestUtil.show(squares_ok, "R shrunk to 1000 µm: every cell inside the new rim holds the old cell's value there exactly (%d squares of %.0f µm)" % [int(gs.x), gs.y])
 	TestUtil.show(wrong == 0 and small.count() == big.count() - past and dead == past, "R %d bups past 1000 µm went and died in the family tree (%d dead); %d kept word for word, %d moved in to the rim, %d wrong" % [past, dead, same, moved, wrong])
-	dish.resize_to(1250.0)
+	dish.dish.resize_to(1250.0)
 	await g.settle()
 	var again: DishBlob = await g.gather(dish)
 	var ga := ParityGame.grid_of(again)

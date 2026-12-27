@@ -46,7 +46,7 @@ func _init() -> void:
 
 	# 2. Nothing defines or overrides a font anywhere else.
 	var scanned := 0
-	for dir in ["res://scenes", "res://scripts", "res://scripts/model", "res://ui"]:
+	for dir in ["res://scenes", "res://scripts", "res://scripts/game", "res://scripts/model", "res://ui"]:
 		for path in TestUtil.files([dir], ["tscn", "tres", "gd"]):
 			var text := FileAccess.get_file_as_string(path)
 			scanned += 1

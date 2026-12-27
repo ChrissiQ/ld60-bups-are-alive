@@ -41,12 +41,12 @@ func _drag(m: Node, from: Vector2, delta: Vector2, button: MouseButton = MOUSE_B
 
 ## Puts the pointer over a point of the dish, as far as the select tool's readout is concerned.
 func _hover_over(m: Node, world: Vector2) -> void:
-	m.dish.clear_hover()
+	m.view.clear_hover()
 	m.stage_input.hover_at(world)
 	var id := _bup_at(m, world)
-	if id >= 0 and m.dish.hovered.source == null:
-		m.dish.hovered.bup = id
-		m.dish.hovered.plankton = null  # (no frame passes before the panel is looked at: the next one's pointer pass would let the hover go again)
+	if id >= 0 and m.view.hovered.source == null:
+		m.view.hovered.bup = id
+		m.view.hovered.plankton = null  # (no frame passes before the panel is looked at: the next one's pointer pass would let the hover go again)
 	m._update_info_panel()
 
 
@@ -77,7 +77,7 @@ func _settle() -> void:
 
 ## A bup the fake world serves at a world position of the dish the screen shows (a child of `parent`, or a founder); its id.
 func _put(m: Node, world: Vector2, parent := -1) -> int:
-	return fake.add_bups(m.dish.handle, [world - m.dish.global_position], parent)[0]
+	return fake.add_bups(m.dish.handle, [world - m.view.global_position], parent)[0]
 
 
 func _kill(m: Node, id: int) -> void:
@@ -87,21 +87,21 @@ func _kill(m: Node, id: int) -> void:
 ## Every bup dies but one far from the middle (a dish with no bup while the game runs is over: it would end the game).
 func _clear(m: Node) -> void:
 	fake.kill_ids(m.dish.handle, fake.ids_in(m.dish.handle))
-	_put(m, m.dish.global_position + Vector2(0.0, KEEPER_Y))
+	_put(m, m.view.global_position + Vector2(0.0, KEEPER_Y))
 
 
 ## A click of the source tool at a world point. Main._click selects `dish.sources[-1]` the moment the place is asked, before the world's copy of
 ## the dish has the source, so a stand-in is there for that line to find; after the copy arrives the source is selected by its place, as the
 ## click means to.
 func _place_source_click(m: Node, world: Vector2) -> void:
-	m.dish.sources.append(NutrientSource.new(world - m.dish.global_position, 0.0))
+	m.dish.sources.append(NutrientSource.new(world - m.view.global_position, 0.0))
 	_click(m, _screen(m, world))
 	await _settle()
 	var best: NutrientSource = null
 	for source in m.dish.sources:
-		if best == null or source.pos.distance_to(world - m.dish.global_position) < best.pos.distance_to(world - m.dish.global_position):
+		if best == null or source.pos.distance_to(world - m.view.global_position) < best.pos.distance_to(world - m.view.global_position):
 			best = source
-	m.dish.selected.source = best
+	m.view.selected.source = best
 
 
 func _clear_sources(m: Node) -> void:
@@ -137,12 +137,12 @@ func _units_dropped() -> float:
 ## The bup the picture's pick would find at a world point (a headless run has no picture, so the dish's pick finds none): the nearest the
 ## fake serves within a few µm, where no source is picked first and the pick mode looks at bups. -1 for none.
 func _bup_at(m: Node, world: Vector2) -> int:
-	if not m.dish.looks_at_bups() or (m.dish.looks_at_sources() and m.dish.source_at(world) != null):
+	if not m.view.looks_at_bups() or (m.view.looks_at_sources() and m.view.source_at(world) != null):
 		return -1
 	var best := -1
 	var best_d := 6.0
 	for id in fake.ids_in(m.dish.handle):
-		var d: float = (fake.place_of(m.dish.handle, id) + m.dish.global_position).distance_to(world)
+		var d: float = (fake.place_of(m.dish.handle, id) + m.view.global_position).distance_to(world)
 		if d < best_d:
 			best = id
 			best_d = d
@@ -151,12 +151,12 @@ func _bup_at(m: Node, world: Vector2) -> int:
 
 ## Select tool's click at a world point, with the picture's pick stood in for.
 func _select_at(m: Node, world: Vector2) -> void:
-	m.dish.select_at(world)
-	if m.dish.selected.source == null and m.dish.selected.bup < 0:
+	m.view.select_at(world)
+	if m.view.selected.source == null and m.view.selected.bup < 0:
 		var id := _bup_at(m, world)
 		if id >= 0:
-			m.dish.selected.bup = id
-			m.dish.selected.plankton = null
+			m.view.selected.bup = id
+			m.view.selected.plankton = null
 	await _settle()
 
 
@@ -172,7 +172,7 @@ func _initialize() -> void:
 	var view: Vector2 = m.get_viewport_rect().size
 	var centre := view * 0.5
 
-	var dish_at: Vector2 = m.get_viewport().get_canvas_transform() * m.dish.global_position
+	var dish_at: Vector2 = m.get_viewport().get_canvas_transform() * m.view.global_position
 	var dish_reach: float = m.dish.radius * m.camera.zoom.x
 	var dish_rect := Rect2(dish_at - Vector2.ONE * dish_reach, Vector2.ONE * dish_reach * 2.0)
 	var stage_rect: Rect2 = m.stage.get_global_rect()
@@ -181,31 +181,31 @@ func _initialize() -> void:
 		TestUtil.check(not panel.get_global_rect().intersects(dish_rect.grow(-1.0)), "%s does not overlap the dish" % panel.name)
 	for panel: Control in [m.side, m.get_node("%Rail"), m.get_node("%TopBar")]:
 		TestUtil.check(Rect2(Vector2.ZERO, view).grow(1.0).encloses(panel.get_global_rect()), "%s is inside the window (%s)" % [panel.name, panel.get_global_rect()])
-	m.camera.position = m.dish.global_position  # (the checks below click at the window's centre, at 1:1)
+	m.camera.position = m.view.global_position  # (the checks below click at the window's centre, at 1:1)
 	m.camera.zoom = Vector2.ONE
 	TestUtil.check(m.tool == Toolbar.Tool.SELECT, "default tool is select")
 	TestUtil.check(m.tool == m.toolbar.current_tool(), "the screen's tool and the toolbar's selection agree from the start")
 	for t in Toolbar.Tool.values():
 		TestUtil.check(m.toolbar.button_for(t) != null, "the toolbar has a button for tool %d" % t)
 	TestUtil.check(m.tool_options.toolbar == m.toolbar, "the options tray is wired to its toolbar by export, not by a hard-coded path")
-	var husk_pick: Button = m.tool_options.pick_buttons[Dish.PickMode.HUSKS]
-	m.game_settings.death_husks = false
-	m.game_settings.plankton_husks = false
-	m.layers_panel.sync_from(m.dish)
+	var husk_pick: Button = m.tool_options.pick_buttons[DishView.PickMode.HUSKS]
+	m.game.settings.death_husks = false
+	m.game.settings.plankton_husks = false
+	m.layers_panel.sync_from(m.view)
 	m.tool_options.set_husks_available(m.dish.has_husks())
 	TestUtil.check(not m.dish.has_husks() and not husk_pick.visible and not m.layers_panel.husks_button.visible, "a dish without husks has no Husks layer button and no Husks mode")
-	m.game_settings.death_husks = true
-	m.layers_panel.sync_from(m.dish)
+	m.game.settings.death_husks = true
+	m.layers_panel.sync_from(m.view)
 	m.tool_options.set_husks_available(m.dish.has_husks())
 	husk_pick.button_pressed = true
-	TestUtil.check(husk_pick.visible and m.layers_panel.husks_button.visible and m.dish.pick_mode == Dish.PickMode.HUSKS, "with husks on both are there, and the mode can be picked")
-	m.game_settings.death_husks = false
+	TestUtil.check(husk_pick.visible and m.layers_panel.husks_button.visible and m.view.pick_mode == DishView.PickMode.HUSKS, "with husks on both are there, and the mode can be picked")
+	m.game.settings.death_husks = false
 	m.tool_options.set_husks_available(m.dish.has_husks())
-	TestUtil.check(not husk_pick.visible and m.tool_options.pick_mode() == Dish.PickMode.ALL and m.dish.pick_mode == Dish.PickMode.ALL, "when they go the mode falls back to All")
+	TestUtil.check(not husk_pick.visible and m.tool_options.pick_mode() == DishView.PickMode.ALL and m.view.pick_mode == DishView.PickMode.ALL, "when they go the mode falls back to All")
 	m.toolbar.select_tool(Toolbar.Tool.PAN)
 	TestUtil.check(m.toolbar.current_tool() == Toolbar.Tool.PAN and m.tool == Toolbar.Tool.PAN, "current_tool() follows the selection")
 	m.toolbar.select_tool(Toolbar.Tool.SELECT)
-	TestUtil.check(m.paused and m.pause_ring.visible and m.toolbar.pause_button.button_pressed, "free mode starts paused with the ring")
+	TestUtil.check(m.game.paused and m.pause_ring.visible and m.toolbar.pause_button.button_pressed, "free mode starts paused with the ring")
 	await process_frame
 	TestUtil.check(m.pause_ring.visible and m.pause_ring.mouse_filter == Control.MOUSE_FILTER_IGNORE, "a ring shows while paused and does not swallow clicks")
 	TestUtil.check(_top_text(m).contains("x1") and not _top_text(m).contains("paused"), "while paused the top bar keeps the speed and has no word for the pause ('%s')" % _top_text(m))
@@ -213,9 +213,9 @@ func _initialize() -> void:
 	var t0: float = m.dish.time
 	await create_timer(1.2).timeout
 	TestUtil.check(m.dish.time == t0, "paused: the sim doesn't advance")
-	TestUtil.check(m.dish.flash == 0.0, "paused: the opening lightning flash still fades (flash=%.2f)" % m.dish.flash)
+	TestUtil.check(m.view.flash == 0.0, "paused: the opening lightning flash still fades (flash=%.2f)" % m.view.flash)
 	m.toolbar.set_paused(false)
-	TestUtil.check(not m.paused and not m.pause_ring.visible, "resuming removes the ring")
+	TestUtil.check(not m.game.paused and not m.pause_ring.visible, "resuming removes the ring")
 	await create_timer(0.2).timeout
 	TestUtil.check(m.dish.time > t0, "resumed: the sim advances")
 	m.toolbar.set_paused(true)
@@ -247,7 +247,7 @@ func _initialize() -> void:
 	var p := centre + Vector2(50, 30)
 	_click(m, p)
 	TestUtil.check(absf(_units_dropped() - 1.0) < 0.01, "a click drops one unit of nutrient, got %.2f" % _units_dropped())
-	var dropped_at: Vector2 = _world(m, p) - m.dish.global_position
+	var dropped_at: Vector2 = _world(m, p) - m.view.global_position
 	var last_drop: WorldEdit = _edits(WorldEdit.Kind.DROP).back()
 	TestUtil.check(last_drop.position.distance_to(dropped_at) < 0.01, "...where it was clicked (%s asked, %s clicked)" % [last_drop.position, dropped_at])
 	_click(m, centre + Vector2(900, 0))
@@ -294,7 +294,7 @@ func _initialize() -> void:
 	TestUtil.check(is_equal_approx(m.camera.position.y, cam_before.y - 40.0 / m.camera.zoom.x), "pan tool drag pans")
 	_drag(m, centre, Vector2(5000, 5000))
 	TestUtil.check(m.camera.position.length() <= m.dish.radius + 0.01, "panning can't leave the dish behind (%.0f)" % m.camera.position.length())
-	m.camera.position = m.dish.global_position
+	m.camera.position = m.view.global_position
 
 	# --- A drag whose release the GUI ate (e.g. released over the toolbar) must not stick.
 	m.toolbar.select_tool(Toolbar.Tool.PAN)
@@ -307,7 +307,7 @@ func _initialize() -> void:
 	TestUtil.check(m.stage_input._press_button == MOUSE_BUTTON_NONE and not m.stage_input.is_dragging(), "motion with no button held cancels a stuck drag")
 	_motion(m, centre + Vector2(90, 0), Vector2(30, 0), 0)
 	TestUtil.check(m.camera.position.is_equal_approx(cam_dragged), "...and the camera stops following the cursor")
-	m.camera.position = m.dish.global_position
+	m.camera.position = m.view.global_position
 	m.toolbar.select_tool(Toolbar.Tool.SELECT)
 
 	# --- Select tool: click selects, empty click deselects, middle button pans.
@@ -319,7 +319,7 @@ func _initialize() -> void:
 	TestUtil.check(picks_ok, "the select tool has a tray of six icon buttons (no text) named on hover, with Inspect all chosen")
 	var bup: int = m.dish.bup_ids()[0]
 	fake.move_bup(m.dish.handle, bup, Vector2(20, 10))
-	m.dish.selected.bup = bup  # (a click on a bup needs the picture the GPU draws: a headless run has none, so the bup is selected by its id)
+	m.view.selected.bup = bup  # (a click on a bup needs the picture the GPU draws: a headless run has none, so the bup is selected by its id)
 	await _settle()
 	TestUtil.check(m.inspector.name_row.swatch.visible and m.inspector.name_row.swatch.color.is_equal_approx(Genome.color_of(m.dish.lineage_info(bup))), "a living bup has its picture, in its colour, by its name")
 	var flash_hex := UiText.flash_color().to_html(false)
@@ -334,31 +334,31 @@ func _initialize() -> void:
 	TestUtil.check(not m.inspector.note_divisions(bup + 1, {"divisions": 9}), "another bup shown does not flash")
 	TestUtil.check(m.inspector.info_panel.visible and m.inspector.name_row.visible and m.inspector.name_row.name_label.text.contains("bup #") and m.inspector.info_text.get_parsed_text().contains("divisions"), "info panel shows the selected bup, named with its number ('%s')" % m.inspector.name_row.name_label.text)
 	m.stage_input.toggle_follow()
-	var waiting_at: Vector2 = m.dish.global_position + Vector2(m.dish.radius * 1.5, 0.0)
-	m.dish.hover_at(waiting_at, 0.0)
-	m.dish._hover_waiting = true
-	m.dish._click_at = waiting_at
+	var waiting_at: Vector2 = m.view.global_position + Vector2(m.dish.radius * 1.5, 0.0)
+	m.view.hover_at(waiting_at, 0.0)
+	m.view._hover_waiting = true
+	m.view._click_at = waiting_at
 	m.camera.position += Vector2(5.0, 0.0)
 	m.stage_input.update_pointer()
-	TestUtil.check(m.dish.click_pending() and m.dish._hover_waiting and m.dish._hover_pos == waiting_at, "a click outside the dish waiting for its answer keeps the hover on its point while the view moves")
+	TestUtil.check(m.view.click_pending() and m.view._hover_waiting and m.view._hover_pos == waiting_at, "a click outside the dish waiting for its answer keeps the hover on its point while the view moves")
 	m.camera.position -= Vector2(5.0, 0.0)
-	m.dish._click_at = Vector2.INF
-	m.dish.clear_hover()
+	m.view._click_at = Vector2.INF
+	m.view.clear_hover()
 	_click(m, centre + Vector2(-250, -250))
 	await process_frame
-	TestUtil.check(m.dish.selected.bup == -1 and m.stage_input.following_id == -1, "clicking empty space deselects and ends the follow")
-	m.dish.selected.bup = bup
+	TestUtil.check(m.view.selected.bup == -1 and m.stage_input.following_id == -1, "clicking empty space deselects and ends the follow")
+	m.view.selected.bup = bup
 	cam_before = m.camera.position
 	_drag(m, centre, Vector2(30, 0), MOUSE_BUTTON_MIDDLE)
 	TestUtil.check(not m.camera.position.is_equal_approx(cam_before), "middle-button drag pans in any tool")
-	TestUtil.check(m.dish.selected.bup == bup, "...without changing the selection")
+	TestUtil.check(m.view.selected.bup == bup, "...without changing the selection")
 	_kill(m, bup)
 	await _settle()
-	TestUtil.check(m.dish.selected.bup == bup and m.inspector.info_panel.visible and m.inspector.info_panel.theme_type_variation == &"DeceasedPanel" and m.inspector.info_text.get_parsed_text().contains("DECEASED") and m.inspector.info_text.get_parsed_text().contains("died") and not m.inspector.follow_button.visible, "when the selected bup dies its panel stays, as a deceased one (grey, status, time of death)")
+	TestUtil.check(m.view.selected.bup == bup and m.inspector.info_panel.visible and m.inspector.info_panel.theme_type_variation == &"DeceasedPanel" and m.inspector.info_text.get_parsed_text().contains("DECEASED") and m.inspector.info_text.get_parsed_text().contains("died") and not m.inspector.follow_button.visible, "when the selected bup dies its panel stays, as a deceased one (grey, status, time of death)")
 	TestUtil.check(m.inspector.name_row.swatch.visible and m.inspector.name_row.swatch.color.is_equal_approx(Genome.color_of(m.dish.lineage_info(bup))) and is_equal_approx(m.inspector.name_row.swatch.length_um, BupPicture.body_length(m.dish.lineage_info(bup))), "a deceased bup keeps the picture it had in life, in its colour and its shape")
 	await _key(KEY_ESCAPE)
-	TestUtil.check(m.dish.selected.bup == -1 and not m.inspector.info_panel.visible and not m.dish.has_record(bup), "Escape closes it, and the dead bup's record is dropped with nothing left to need it")
-	m.camera.position = m.dish.global_position
+	TestUtil.check(m.view.selected.bup == -1 and not m.inspector.info_panel.visible and not m.dish.has_record(bup), "Escape closes it, and the dead bup's record is dropped with nothing left to need it")
+	m.camera.position = m.view.global_position
 
 	# --- A long frame can't snowball: the sim catches up on at most MAX_FRAME_SECONDS.
 	m.toolbar.speed_1000_button.button_pressed = true
@@ -392,7 +392,7 @@ func _initialize() -> void:
 	_clear(m)
 	await _clear_sources(m)
 	m.toolbar.set_paused(true)  # keep everything still so the readings are exact
-	var spot: Vector2 = m.dish.global_position + Vector2(-70, 40)
+	var spot: Vector2 = m.view.global_position + Vector2(-70, 40)
 	await _settle()
 	await _hover_over(m, spot)
 	var point_text: String = m.inspector.hover_text.get_parsed_text()
@@ -417,20 +417,20 @@ func _initialize() -> void:
 	TestUtil.check(m.inspector.info_panel.visible and not m.inspector.hover_card.visible, "...but not over the pinned bup itself")
 	await _hover_over(m, spot)
 	TestUtil.check(m.inspector.name_row.visible and m.inspector.info_text.get_parsed_text().contains("divisions") and not m.inspector.info_text.get_parsed_text().contains("NUTRIENT") and m.inspector.name_row.rename_button.visible, "a clicked bup stays on the panel while the pointer moves away, and can be renamed")
-	await _select_at(m, m.dish.global_position + Vector2(-200, -200))
+	await _select_at(m, m.view.global_position + Vector2(-200, -200))
 	await _hover_over(m, spot)
-	TestUtil.check(m.dish.selected.bup == -1 and m.inspector.hover_text.get_parsed_text().begins_with("NUTRIENT\nconcentration"), "clicking empty ground lets go, and the panel follows the pointer again")
+	TestUtil.check(m.view.selected.bup == -1 and m.inspector.hover_text.get_parsed_text().begins_with("NUTRIENT\nconcentration"), "clicking empty ground lets go, and the panel follows the pointer again")
 	_kill(m, near_bup)
-	await _select_at(m, m.dish.global_position + Vector2(-200, -200))
+	await _select_at(m, m.view.global_position + Vector2(-200, -200))
 	await _clear_sources(m)
 	m.toolbar.select_tool(Toolbar.Tool.NUTRIENT)
 	_click(m, _screen(m, spot))
-	TestUtil.check(m.dish.selected.bup == -1 and m.dish.selected.source == null, "the nutrient tool drops nutrient; it doesn't select")
+	TestUtil.check(m.view.selected.bup == -1 and m.view.selected.source == null, "the nutrient tool drops nutrient; it doesn't select")
 	m.toolbar.select_tool(Toolbar.Tool.SELECT)
 	m.toolbar.set_paused(false)
 	_clear(m)
 	for i in 4:
-		_put(m, m.dish.global_position + Vector2(100 + i * 10, 100))
+		_put(m, m.view.global_position + Vector2(100 + i * 10, 100))
 
 	# --- Zoom.
 	m.camera.zoom = Vector2.ONE
@@ -463,46 +463,46 @@ func _initialize() -> void:
 	TestUtil.check(is_equal_approx(m.camera.zoom.x, StageInput.ZOOM_MIN), "zoom clamps at min")
 	m.camera.zoom = Vector2.ONE
 	# Zooming keeps a selected bup or source where it is on the screen; with nothing selected it zooms about the middle.
-	m.dish.selected.bup = -1
-	m.dish.selected.source = null
-	m.camera.position = m.dish.global_position
+	m.view.selected.bup = -1
+	m.view.selected.source = null
+	m.camera.position = m.view.global_position
 	var cam_unselected: Vector2 = m.camera.position
 	m.toolbar.zoom_in_button.pressed.emit()
 	TestUtil.check(m.camera.position.is_equal_approx(cam_unselected), "with nothing selected, zooming leaves the camera on the middle")
 	m.camera.zoom = Vector2.ONE
-	var pinned_id: int = _put(m, m.dish.global_position + Vector2(60, -40))
-	m.dish.selected.bup = pinned_id
+	var pinned_id: int = _put(m, m.view.global_position + Vector2(60, -40))
+	m.view.selected.bup = pinned_id
 	await _settle()
-	var pinned_at: Vector2 = _screen(m, m.dish.bup_world_pos(pinned_id))
+	var pinned_at: Vector2 = _screen(m, m.view.bup_world_pos(pinned_id))
 	m.toolbar.zoom_in_button.pressed.emit()
-	TestUtil.check(_screen(m, m.dish.bup_world_pos(pinned_id)).is_equal_approx(pinned_at) and m.camera.zoom.x > 1.0, "zooming in keeps the selected bup at the same place on the screen")
+	TestUtil.check(_screen(m, m.view.bup_world_pos(pinned_id)).is_equal_approx(pinned_at) and m.camera.zoom.x > 1.0, "zooming in keeps the selected bup at the same place on the screen")
 	m.toolbar.zoom_out_button.pressed.emit()
-	TestUtil.check(_screen(m, m.dish.bup_world_pos(pinned_id)).is_equal_approx(pinned_at), "...and zooming out does too")
+	TestUtil.check(_screen(m, m.view.bup_world_pos(pinned_id)).is_equal_approx(pinned_at), "...and zooming out does too")
 	# A selection scrolled out of view anchors nothing: zooming goes back to being about the middle.
 	m.camera.zoom = Vector2.ONE
-	m.camera.position = m.dish.bup_world_pos(pinned_id) + Vector2(3000.0, 0.0)
+	m.camera.position = m.view.bup_world_pos(pinned_id) + Vector2(3000.0, 0.0)
 	var panned_away: Vector2 = m.camera.position
 	m.toolbar.zoom_in_button.pressed.emit()
 	TestUtil.check(m.camera.zoom.x > 1.0 and m.camera.position.is_equal_approx(panned_away), "with the selection off the screen, zooming stays about the middle of the view")
 	m.camera.zoom = Vector2.ONE
-	m.camera.position = m.dish.global_position
+	m.camera.position = m.view.global_position
 	_kill(m, pinned_id)
-	m.dish.selected.bup = -1
-	m.dish.place_source(m.dish.global_position + Vector2(-70, 30), 2.0)
+	m.view.selected.bup = -1
+	m.dish.place_source(Vector2(-70, 30), 2.0)
 	await _settle()
-	m.dish.selected.source = m.dish.sources[0]
-	pinned_at = _screen(m, m.dish.selected.source.pos)
+	m.view.selected.source = m.dish.sources[0]
+	pinned_at = _screen(m, m.view.selected.source.pos)
 	m.toolbar.zoom_in_button.pressed.emit()
-	TestUtil.check(_screen(m, m.dish.selected.source.pos).is_equal_approx(pinned_at), "a selected source stays put when zooming too")
+	TestUtil.check(_screen(m, m.view.selected.source.pos).is_equal_approx(pinned_at), "a selected source stays put when zooming too")
 	m.dish.remove_source(m.dish.sources[0])
 	await _settle()
 	m.camera.zoom = Vector2.ONE
-	m.camera.position = m.dish.global_position
+	m.camera.position = m.view.global_position
 
 	# --- Follow: the info panel's button keeps the selected bup in the middle of the view.
 	m.toolbar.set_paused(true)  # nothing moves unless the test moves it
-	var tracked: int = _put(m, m.dish.global_position + Vector2(90, 50))
-	m.dish.selected.bup = tracked
+	var tracked: int = _put(m, m.view.global_position + Vector2(90, 50))
+	m.view.selected.bup = tracked
 	await _settle()
 	TestUtil.check(m.inspector.follow_button.visible and m.inspector.follow_button.text == "Follow", "a selected bup offers a Follow button")
 	m.inspector.follow_button.pressed.emit()
@@ -515,36 +515,36 @@ func _initialize() -> void:
 	_drag(m, centre, Vector2(30, 0), MOUSE_BUTTON_MIDDLE)
 	fake.move_bup(m.dish.handle, tracked, Vector2(100, 100))
 	await _settle()
-	TestUtil.check(m.stage_input.following_id == -1 and not m.camera.position.is_equal_approx(m.dish.bup_world_pos(tracked)), "panning by hand stops following")
+	TestUtil.check(m.stage_input.following_id == -1 and not m.camera.position.is_equal_approx(m.view.bup_world_pos(tracked)), "panning by hand stops following")
 	m.inspector.follow_button.pressed.emit()
 	m.inspector.follow_button.pressed.emit()
 	TestUtil.check(m.stage_input.following_id == -1 and m.inspector.follow_button.text == "Follow", "the button toggles following off")
 	m.inspector.follow_button.pressed.emit()
-	var other: int = _put(m, m.dish.global_position + Vector2(-50, -50))
-	m.dish.selected.bup = other
+	var other: int = _put(m, m.view.global_position + Vector2(-50, -50))
+	m.view.selected.bup = other
 	await _settle()
 	TestUtil.check(m.stage_input.following_id == -1, "selecting another bup stops following the first")
-	m.dish.selected.bup = tracked
+	m.view.selected.bup = tracked
 	m.inspector.follow_button.pressed.emit()
 	_kill(m, tracked)
 	await _settle()
 	TestUtil.check(m.stage_input.following_id == -1 and not m.inspector.follow_button.visible, "following ends when the bup dies")
 	_kill(m, other)
-	m.dish.selected.bup = -1
+	m.view.selected.bup = -1
 	m.toolbar.set_paused(false)
 	m.camera.zoom = Vector2.ONE
-	m.camera.position = m.dish.global_position
+	m.camera.position = m.view.global_position
 
 	# --- Renaming: a pencil by the name; Enter keeps the new name, Escape cancels it (and only that).
-	var named_id: int = _put(m, m.dish.global_position + Vector2(-30, 50))
-	m.dish.selected.bup = named_id
+	var named_id: int = _put(m, m.view.global_position + Vector2(-30, 50))
+	m.view.selected.bup = named_id
 	await _settle()
 	var default_label: String = m.inspector.name_row.name_label.text
 	TestUtil.check(default_label == m.dish.bup_default_name(named_id) and default_label.contains("#"), "an unnamed bup shows its default name ('%s')" % default_label)
 	m.inspector.name_row.rename_button.pressed.emit()
 	TestUtil.check(m.inspector.name_row.editing and m.inspector.name_row.edit.visible and not m.inspector.name_row.name_label.visible and m.inspector.name_row.edit.placeholder_text == default_label, "the pencil opens a box to type a name, hinting the default")
 	await _key(KEY_ESCAPE)
-	TestUtil.check(not m.inspector.name_row.editing and m.dish.selected.bup == named_id and not m.menu_open, "Escape while typing cancels only the typing")
+	TestUtil.check(not m.inspector.name_row.editing and m.view.selected.bup == named_id and not m.menu_open, "Escape while typing cancels only the typing")
 	m.inspector.name_row.rename_button.pressed.emit()
 	m.inspector.name_row.edit.text = "Finnigan"
 	m.inspector.name_row.edit.text_submitted.emit("Finnigan")
@@ -579,15 +579,15 @@ func _initialize() -> void:
 	TestUtil.check(name_field.caret_column == 3, "the name keeps its caret while the panel refreshes it every frame")
 	name_field.release_focus()
 	_kill(m, named_id)
-	m.dish.selected.bup = -1
+	m.view.selected.bup = -1
 	await process_frame
 
 	# --- The select tool's modes: each looks only at what it is named for and ignores the rest.
 	_clear(m)
 	await _clear_sources(m)
 	m.camera.zoom = Vector2.ONE
-	m.camera.position = m.dish.global_position
-	var mode_spot: Vector2 = m.dish.global_position + Vector2(-70, 40)
+	m.camera.position = m.view.global_position
+	var mode_spot: Vector2 = m.view.global_position + Vector2(-70, 40)
 	var mode_bup: int = _put(m, mode_spot)
 	m.dish.place_source(mode_spot, 2.0)
 	await _settle()
@@ -596,30 +596,30 @@ func _initialize() -> void:
 	TestUtil.check(heading.call() == "NUTRIENT SOURCE", "Select all: a source over a bup shows the source ('%s')" % heading.call())
 	picks[3].button_pressed = true
 	await _hover_over(m, mode_spot)
-	TestUtil.check(m.dish.pick_mode == Dish.PickMode.SOURCES and heading.call() == "NUTRIENT SOURCE", "Nutrient sources: shows the source")
-	await _hover_over(m, m.dish.global_position + Vector2(120, -90))
+	TestUtil.check(m.view.pick_mode == DishView.PickMode.SOURCES and heading.call() == "NUTRIENT SOURCE", "Nutrient sources: shows the source")
+	await _hover_over(m, m.view.global_position + Vector2(120, -90))
 	TestUtil.check(not m.inspector.hover_card.visible, "...and nothing over empty ground or a bup")
 	picks[2].button_pressed = true
 	await _hover_over(m, mode_spot)
-	TestUtil.check(m.inspector.hover_card.visible and m.inspector.hover_text.get_parsed_text().contains("divisions") and m.dish.hovered.source == null, "Bups: shows the bup, not the source on top of it")
-	await _hover_over(m, m.dish.global_position + Vector2(120, -90))
+	TestUtil.check(m.inspector.hover_card.visible and m.inspector.hover_text.get_parsed_text().contains("divisions") and m.view.hovered.source == null, "Bups: shows the bup, not the source on top of it")
+	await _hover_over(m, m.view.global_position + Vector2(120, -90))
 	TestUtil.check(not m.inspector.hover_card.visible, "...and nothing over empty ground")
 	picks[1].button_pressed = true
 	await _hover_over(m, mode_spot)
-	TestUtil.check(heading.call() == "NUTRIENT" and m.dish.hovered.bup == -1 and m.dish.hovered.source == null, "Background: the medium's readout even over a bup and a source ('%s')" % heading.call())
+	TestUtil.check(heading.call() == "NUTRIENT" and m.view.hovered.bup == -1 and m.view.hovered.source == null, "Background: the medium's readout even over a bup and a source ('%s')" % heading.call())
 	await _select_at(m, mode_spot)
-	TestUtil.check(m.dish.selected.bup == -1 and m.dish.selected.source == null, "...and clicking picks nothing")
+	TestUtil.check(m.view.selected.bup == -1 and m.view.selected.source == null, "...and clicking picks nothing")
 	picks[2].button_pressed = true
 	await _select_at(m, mode_spot)
-	TestUtil.check(m.dish.selected.bup == mode_bup and m.dish.selected.source == null, "a click in Bups mode picks the bup")
+	TestUtil.check(m.view.selected.bup == mode_bup and m.view.selected.source == null, "a click in Bups mode picks the bup")
 	m.inspector.follow_button.pressed.emit()
 	picks[3].button_pressed = true
 	await process_frame
-	TestUtil.check(m.dish.selected.bup == mode_bup and m.stage_input.following_id == mode_bup, "changing to a mode that doesn't look at bups keeps the selected bup and the follow")
+	TestUtil.check(m.view.selected.bup == mode_bup and m.stage_input.following_id == mode_bup, "changing to a mode that doesn't look at bups keeps the selected bup and the follow")
 	await _select_at(m, mode_spot)
-	TestUtil.check(m.dish.selected.source != null and m.dish.selected.bup == -1 and m.stage_input.following_id == -1, "a click in Nutrient sources mode picks the source, which ends the follow")
+	TestUtil.check(m.view.selected.source != null and m.view.selected.bup == -1 and m.stage_input.following_id == -1, "a click in Nutrient sources mode picks the source, which ends the follow")
 	picks[1].button_pressed = true
-	TestUtil.check(m.dish.selected.source != null, "...and changing to Background keeps it")
+	TestUtil.check(m.view.selected.source != null, "...and changing to Background keeps it")
 	picks[0].button_pressed = true
 	await _clear_sources(m)
 	await process_frame
@@ -628,7 +628,7 @@ func _initialize() -> void:
 	_clear(m)
 	await _clear_sources(m)
 	await _clear_plankton(m)
-	var float_spot: Vector2 = m.dish.global_position + Vector2(60, -50)
+	var float_spot: Vector2 = m.view.global_position + Vector2(60, -50)
 	m.dish.place_plankton(float_spot)
 	await _settle()
 	var floater: Plankton = m.dish.plankton[0]
@@ -637,37 +637,37 @@ func _initialize() -> void:
 	TestUtil.check(not m.inspector.hover_text.get_parsed_text().contains("burst"), "...and doesn't give away when it will burst")
 	var over_floater: int = _put(m, float_spot)
 	await _hover_over(m, float_spot)
-	TestUtil.check(m.inspector.hover_text.get_parsed_text().contains("divisions") and m.dish.hovered.plankton == null, "a bup over a plankton is picked first")
+	TestUtil.check(m.inspector.hover_text.get_parsed_text().contains("divisions") and m.view.hovered.plankton == null, "a bup over a plankton is picked first")
 	_kill(m, over_floater)
-	picks[Dish.PickMode.PLANKTON].button_pressed = true
+	picks[DishView.PickMode.PLANKTON].button_pressed = true
 	await _hover_over(m, float_spot)
-	TestUtil.check(m.dish.pick_mode == Dish.PickMode.PLANKTON and heading.call() == "PLANKTON", "Plankton mode: shows the plankton")
-	await _hover_over(m, m.dish.global_position + Vector2(-150, 120))
+	TestUtil.check(m.view.pick_mode == DishView.PickMode.PLANKTON and heading.call() == "PLANKTON", "Plankton mode: shows the plankton")
+	await _hover_over(m, m.view.global_position + Vector2(-150, 120))
 	TestUtil.check(not m.inspector.hover_card.visible, "...and nothing over empty ground")
 	await _select_at(m, float_spot)
-	TestUtil.check(m.dish.selected.plankton == floater and m.dish.selected.bup == -1 and m.dish.selected.source == null, "a click in Plankton mode picks it")
-	picks[Dish.PickMode.BUPS].button_pressed = true
-	TestUtil.check(m.dish.selected.plankton == floater, "changing to a mode that doesn't look at plankton keeps it")
-	picks[Dish.PickMode.PLANKTON].button_pressed = true
+	TestUtil.check(m.view.selected.plankton == floater and m.view.selected.bup == -1 and m.view.selected.source == null, "a click in Plankton mode picks it")
+	picks[DishView.PickMode.BUPS].button_pressed = true
+	TestUtil.check(m.view.selected.plankton == floater, "changing to a mode that doesn't look at plankton keeps it")
+	picks[DishView.PickMode.PLANKTON].button_pressed = true
 	await _select_at(m, float_spot)
 	m.toolbar.select_tool(Toolbar.Tool.PAN)
-	TestUtil.check(m.dish.selected.plankton == floater, "using another tool keeps a selected plankton")
+	TestUtil.check(m.view.selected.plankton == floater, "using another tool keeps a selected plankton")
 	m._clear_selection()
 	m.toolbar.select_tool(Toolbar.Tool.SELECT)
 	await _select_at(m, float_spot)
 	await _clear_plankton(m)  # (it bursts: the world's copy of the dish has no plankton any more)
-	TestUtil.check(m.dish.selected.plankton == null and m.dish.plankton.is_empty(), "a selected plankton that bursts is let go")
-	picks[Dish.PickMode.ALL].button_pressed = true
+	TestUtil.check(m.view.selected.plankton == null and m.dish.plankton.is_empty(), "a selected plankton that bursts is let go")
+	picks[DishView.PickMode.ALL].button_pressed = true
 	await process_frame
 
 	# --- At high playback speed a readout's figures change at most a few times a second, but a new subject shows at once.
 	m.toolbar.set_paused(false)
 	m.toolbar.speed_1000_button.button_pressed = true
 	var live_bup: int = _put(m, mode_spot)
-	m.dish.place_source(m.dish.global_position + Vector2(80, 60), 2.0)
+	m.dish.place_source(Vector2(80, 60), 2.0)
 	await _settle()
 	var live_source: NutrientSource = m.dish.sources.back()
-	var bare: Vector2 = m.dish.global_position + Vector2(-120, 90)
+	var bare: Vector2 = m.view.global_position + Vector2(-120, 90)
 	await _hover_over(m, bare)
 	TestUtil.check(heading.call() == "NUTRIENT", "running at x1000, the medium's readout shows ('%s')" % heading.call())
 	await _hover_over(m, live_source.pos)
@@ -689,9 +689,9 @@ func _initialize() -> void:
 
 	# --- Lineage: a stack of views over the info. Escape goes back one step; anything else closes them all.
 	_clear(m)
-	var grandmother: int = _put(m, m.dish.global_position + Vector2(10, 10))
-	var mother: int = _put(m, m.dish.global_position + Vector2(12, 10), grandmother)  # (she divided: a mother)
-	m.dish.selected.bup = mother
+	var grandmother: int = _put(m, m.view.global_position + Vector2(10, 10))
+	var mother: int = _put(m, m.view.global_position + Vector2(12, 10), grandmother)  # (she divided: a mother)
+	m.view.selected.bup = mother
 	await _settle()
 	TestUtil.check(m.inspector.lineage_button.visible and m.inspector.lineage_button.tooltip_text == "Lineage (L)" and not m.inspector.lineage_panel.visible, "the info panel has a Lineage button; the lineage is not open yet")
 	m.inspector.lineage_button.pressed.emit()
@@ -731,7 +731,7 @@ func _initialize() -> void:
 	m.lineage.entries.get_child(0).get_child(1).pressed.emit()
 	await process_frame
 	await process_frame
-	TestUtil.check(m.dish.selected.bup == grandmother and m.inspector.info_panel.visible and not m.inspector.lineage_panel.visible and m.lineage.depth() == 3, "clicking an ancestor shows her info (and selects her), not her lineage")
+	TestUtil.check(m.view.selected.bup == grandmother and m.inspector.info_panel.visible and not m.inspector.lineage_panel.visible and m.lineage.depth() == 3, "clicking an ancestor shows her info (and selects her), not her lineage")
 	m.inspector.lineage_button.pressed.emit()
 	await process_frame
 	TestUtil.check(m.inspector.lineage_panel.visible and m.lineage.depth() == 4, "her lineage can be opened in turn: the views nest")
@@ -740,20 +740,20 @@ func _initialize() -> void:
 	TestUtil.check(m.dish.has_record(grandmother) and m.dish.has_record(mother), "the bups on the stack are kept when they die")
 	await _key(KEY_ESCAPE)
 	await process_frame
-	TestUtil.check(m.inspector.info_panel.visible and m.dish.selected.bup == grandmother and m.inspector.info_text.get_parsed_text().contains("DECEASED") and m.lineage.depth() == 3, "Escape goes back one step: to her info, now showing she has died")
+	TestUtil.check(m.inspector.info_panel.visible and m.view.selected.bup == grandmother and m.inspector.info_text.get_parsed_text().contains("DECEASED") and m.lineage.depth() == 3, "Escape goes back one step: to her info, now showing she has died")
 	await _key(KEY_ESCAPE)
 	await process_frame
-	TestUtil.check(m.inspector.lineage_panel.visible and m.dish.selected.bup == mother and m.lineage.depth() == 2, "...then to the first lineage")
+	TestUtil.check(m.inspector.lineage_panel.visible and m.view.selected.bup == mother and m.lineage.depth() == 2, "...then to the first lineage")
 	await _key(KEY_ESCAPE)
 	await process_frame
-	TestUtil.check(m.inspector.info_panel.visible and m.dish.selected.bup == mother and m.lineage.depth() == 1, "...then to the first info")
+	TestUtil.check(m.inspector.info_panel.visible and m.view.selected.bup == mother and m.lineage.depth() == 1, "...then to the first info")
 	await _key(KEY_ESCAPE)
 	await process_frame
-	TestUtil.check(m.dish.selected.bup == -1 and m.lineage.is_empty() and not m.inspector.info_panel.visible and not m.menu_open and not m.dish.has_record(grandmother) and not m.dish.has_record(mother), "the next Escape closes it all; nothing is kept now nothing needs it")
+	TestUtil.check(m.view.selected.bup == -1 and m.lineage.is_empty() and not m.inspector.info_panel.visible and not m.menu_open and not m.dish.has_record(grandmother) and not m.dish.has_record(mother), "the next Escape closes it all; nothing is kept now nothing needs it")
 	# Anything outside the stack closes the lot, however deep.
-	var kin_a: int = _put(m, m.dish.global_position + Vector2(10, 10))
-	var kin_b: int = _put(m, m.dish.global_position + Vector2(12, 10), kin_a)
-	m.dish.selected.bup = kin_b
+	var kin_a: int = _put(m, m.view.global_position + Vector2(10, 10))
+	var kin_b: int = _put(m, m.view.global_position + Vector2(12, 10), kin_a)
+	m.view.selected.bup = kin_b
 	await _settle()
 	m.inspector.lineage_button.pressed.emit()
 	await process_frame
@@ -764,29 +764,29 @@ func _initialize() -> void:
 	m.toolbar.select_tool(Toolbar.Tool.NUTRIENT)
 	await process_frame
 	await process_frame
-	TestUtil.check(m.lineage.depth() == 3 and m.dish.selected.bup != -1, "choosing another tool keeps every step and the info open")
+	TestUtil.check(m.lineage.depth() == 3 and m.view.selected.bup != -1, "choosing another tool keeps every step and the info open")
 	m.inspector.close_button.pressed.emit()
 	await process_frame
-	TestUtil.check(m.lineage.is_empty() and m.dish.selected.bup == -1 and not m.inspector.lineage_panel.visible and not m.inspector.info_panel.visible, "closing (as Escape does) lets go of every step and the info")
+	TestUtil.check(m.lineage.is_empty() and m.view.selected.bup == -1 and not m.inspector.lineage_panel.visible and not m.inspector.info_panel.visible, "closing (as Escape does) lets go of every step and the info")
 	m.toolbar.select_tool(Toolbar.Tool.SELECT)
-	m.dish.selected.bup = kin_b
+	m.view.selected.bup = kin_b
 	await process_frame
 	m.inspector.lineage_button.pressed.emit()
 	await process_frame
-	var stranger: int = _put(m, m.dish.global_position + Vector2(-90, 10))
-	m.dish.selected.bup = stranger  # a different bup selected from outside the stack
+	var stranger: int = _put(m, m.view.global_position + Vector2(-90, 10))
+	m.view.selected.bup = stranger  # a different bup selected from outside the stack
 	await process_frame
 	await process_frame
-	TestUtil.check(m.lineage.depth() == 1 and m.dish.selected.bup == stranger and not m.inspector.lineage_panel.visible, "selecting another bup starts afresh on that bup")
-	m.dish.selected.bup = -1
+	TestUtil.check(m.lineage.depth() == 1 and m.view.selected.bup == stranger and not m.inspector.lineage_panel.visible, "selecting another bup starts afresh on that bup")
+	m.view.selected.bup = -1
 	await process_frame
 	TestUtil.check(m.lineage.is_empty(), "no selection, no stack")
 	_clear(m)
 
 	# --- Watching: a Watch button in the inspect panel, a list above the graph, a click on an entry opens the bup.
-	var watched_one: int = _put(m, m.dish.global_position + Vector2(20, 20))
+	var watched_one: int = _put(m, m.view.global_position + Vector2(20, 20))
 	TestUtil.check(m.watch_section.visible and m.watch_list.empty_note.visible and m.watch_list.empty_note.text == "Nothing yet" and not m.watch_list.scroll.visible, "the watch list is always there, and says so while nothing is watched")
-	m.dish.selected.bup = watched_one
+	m.view.selected.bup = watched_one
 	await process_frame
 	await process_frame
 	TestUtil.check(m.inspector.watch_button.visible and m.inspector.watch_button.tooltip_text == "Watch (O)" and m.inspector.watch_button.icon == Inspector.WATCH_ICON, "a selected bup has a Watch icon, an eye")
@@ -795,9 +795,9 @@ func _initialize() -> void:
 	TestUtil.check(m.dish.is_watched(watched_one) and m.watch_list.scroll.visible and not m.watch_list.empty_note.visible and m.inspector.watch_button.tooltip_text == "Stop watching (O)" and m.watch_section.header.text == "Watching" and m.inspector.watch_button.icon == Inspector.UNWATCH_ICON, "pressing it puts the bup on the list, which appears, and the eye is crossed out to offer taking it off again")
 	TestUtil.check(m.inspector.close_button.visible and m.inspector.close_button.tooltip_text == "Close (Esc)", "the info panel of a selected bup has a close button")
 	m.inspector.close_button.pressed.emit()
-	TestUtil.check(not m.dish.has_selection(), "pressing it lets go of the selection, as Escape does")
-	m.dish.selected.bup = watched_one
-	m.dish.selected.bup = -1
+	TestUtil.check(not m.view.has_selection(), "pressing it lets go of the selection, as Escape does")
+	m.view.selected.bup = watched_one
+	m.view.selected.bup = -1
 	_kill(m, watched_one)
 	await process_frame
 	m._process(0.0)
@@ -807,12 +807,12 @@ func _initialize() -> void:
 	m.watch_list._buttons[[m.dish, watched_one]].pressed.emit()
 	await process_frame
 	await process_frame
-	TestUtil.check(m.dish.selected.bup == watched_one and m.inspector.info_panel.visible and m.inspector.info_panel.theme_type_variation == &"DeceasedPanel", "clicking its entry opens it in the inspect panel, as a deceased bup")
+	TestUtil.check(m.view.selected.bup == watched_one and m.inspector.info_panel.visible and m.inspector.info_panel.theme_type_variation == &"DeceasedPanel", "clicking its entry opens it in the inspect panel, as a deceased bup")
 	m.inspector.watch_button.pressed.emit()
 	m._process(0.0)
 	TestUtil.check(not m.dish.is_watched(watched_one) and m.watch_list.empty_note.visible, "pressing the button again takes it off the list, which goes away when empty")
-	var older: int = _put(m, m.dish.global_position + Vector2(30, 20))
-	var younger: int = _put(m, m.dish.global_position + Vector2(40, 20))
+	var older: int = _put(m, m.view.global_position + Vector2(30, 20))
+	var younger: int = _put(m, m.view.global_position + Vector2(40, 20))
 	m.dish.watch_bup(younger)
 	m.dish.watch_bup(older)  # (watched last, so the newest on the list, but the older bup)
 	m._process(0.0)
@@ -821,21 +821,21 @@ func _initialize() -> void:
 	m.dish.unwatch_bup(older)
 	m.dish.unwatch_bup(younger)
 	m._process(0.0)
-	m.dish.selected.bup = -1
+	m.view.selected.bup = -1
 	await process_frame
 	_clear(m)
 
 	# --- Escape: lets go of a selection first, then opens the menu, then closes it again.
-	var picked: int = _put(m, m.dish.global_position + Vector2(40, 40))
-	m.dish.selected.bup = picked
+	var picked: int = _put(m, m.view.global_position + Vector2(40, 40))
+	m.view.selected.bup = picked
 	m.stage_input.following_id = picked
 	await _key(KEY_ESCAPE)
-	TestUtil.check(m.dish.selected.bup == -1 and m.stage_input.following_id == -1 and not m.menu_open and not m.pause_menu.visible, "Escape with something selected lets go of it and does not open the menu")
-	m.dish.place_source(m.dish.global_position + Vector2(-60, 20), 2.0)
+	TestUtil.check(m.view.selected.bup == -1 and m.stage_input.following_id == -1 and not m.menu_open and not m.pause_menu.visible, "Escape with something selected lets go of it and does not open the menu")
+	m.dish.place_source(Vector2(-60, 20), 2.0)
 	await _settle()
-	m.dish.selected.source = m.dish.sources[0]
+	m.view.selected.source = m.dish.sources[0]
 	await _key(KEY_ESCAPE)
-	TestUtil.check(m.dish.selected.source == null and not m.menu_open, "...also for a selected source")
+	TestUtil.check(m.view.selected.source == null and not m.menu_open, "...also for a selected source")
 	await _key(KEY_ESCAPE)
 	TestUtil.check(m.menu_open and m.pause_menu.visible, "with nothing selected, Escape opens the menu")
 	var time_open: float = m.dish.time
@@ -871,7 +871,7 @@ func _initialize() -> void:
 	m.dish.resize_to(StartConditions.MIN_DISH_RADIUS)  # (the smallest a dish can be: 300 µm, the radius the tests use, is below the smallest size a menu or a resize gives)
 	await _settle()
 	m.camera.zoom = Vector2.ONE
-	m.camera.position = m.dish.global_position
+	m.camera.position = m.view.global_position
 
 	# --- Tooltips, shortcuts, focus.
 	var expected := {
@@ -906,35 +906,35 @@ func _initialize() -> void:
 	m.camera.position = pan_before
 	TestUtil.check(_exclusive(m.toolbar), "exactly one playback button is selected at the start")
 	await _key(KEY_SPACE)
-	TestUtil.check(m.paused and m.pause_ring.visible and _exclusive(m.toolbar) and m.toolbar.pause_button.button_pressed, "Space pauses, shows the ring, and only Pause is lit")
+	TestUtil.check(m.game.paused and m.pause_ring.visible and _exclusive(m.toolbar) and m.toolbar.pause_button.button_pressed, "Space pauses, shows the ring, and only Pause is lit")
 	await _key(KEY_SPACE)
-	TestUtil.check(not m.paused and not m.pause_ring.visible and _exclusive(m.toolbar) and not m.toolbar.pause_button.button_pressed, "Space resumes, hides the ring, and Pause is not lit")
+	TestUtil.check(not m.game.paused and not m.pause_ring.visible and _exclusive(m.toolbar) and not m.toolbar.pause_button.button_pressed, "Space resumes, hides the ring, and Pause is not lit")
 	m.toolbar.speed_100_button.button_pressed = true
-	TestUtil.check(m.sim_speed == 100.0 and not m.paused and _exclusive(m.toolbar), "x100 plays at 100x")
+	TestUtil.check(m.game.speed == 100.0 and not m.game.paused and _exclusive(m.toolbar), "x100 plays at 100x")
 	m.toolbar.pause_button.button_pressed = true
-	TestUtil.check(m.paused and not m.toolbar.speed_100_button.button_pressed and _exclusive(m.toolbar), "clicking Pause deselects the speed button")
+	TestUtil.check(m.game.paused and not m.toolbar.speed_100_button.button_pressed and _exclusive(m.toolbar), "clicking Pause deselects the speed button")
 	m.toolbar.speed_100_button.button_pressed = true
 	m.toolbar.pause_button.button_pressed = true
 	await _key(KEY_SPACE)
-	TestUtil.check(not m.paused and m.sim_speed == 100.0 and m.toolbar.speed_100_button.button_pressed and _exclusive(m.toolbar), "Space resumes at the last speed (x100)")
+	TestUtil.check(not m.game.paused and m.game.speed == 100.0 and m.toolbar.speed_100_button.button_pressed and _exclusive(m.toolbar), "Space resumes at the last speed (x100)")
 	m.toolbar.speed_1_button.button_pressed = true
-	TestUtil.check(m.sim_speed == 1.0 and not m.paused and _exclusive(m.toolbar), "back to normal speed")
+	TestUtil.check(m.game.speed == 1.0 and not m.game.paused and _exclusive(m.toolbar), "back to normal speed")
 	m.toolbar.pause_button.button_pressed = true
 	await _key(KEY_2)
-	TestUtil.check(not m.paused and m.sim_speed == 100.0 and not m.pause_ring.visible and _exclusive(m.toolbar), "a speed key while paused resumes")
+	TestUtil.check(not m.game.paused and m.game.speed == 100.0 and not m.pause_ring.visible and _exclusive(m.toolbar), "a speed key while paused resumes")
 	m.toolbar.speed_1_button.button_pressed = true
 	await _key(KEY_3)
-	TestUtil.check(m.sim_speed == 1000.0, "3 key sets x1000")
+	TestUtil.check(m.game.speed == 1000.0, "3 key sets x1000")
 	await _key(KEY_2)
-	TestUtil.check(m.sim_speed == 100.0, "2 key sets x100")
+	TestUtil.check(m.game.speed == 100.0, "2 key sets x100")
 	await _key(KEY_1)
-	TestUtil.check(m.sim_speed == 1.0, "1 key sets x1")
+	TestUtil.check(m.game.speed == 1.0, "1 key sets x1")
 	await _key(KEY_4)
-	TestUtil.check(m.sim_speed == 10000.0 and _exclusive(m.toolbar) and m.toolbar.speed_ultra_button.button_pressed, "4 key sets the ultra speed, x10000")
-	TestUtil.check(m.achieved_speed == 10000.0 and not m._playback_text().contains("running"), "a speed just chosen reads as itself, not as 'running slower'")
-	m.achieved_speed = 4000.0
+	TestUtil.check(m.game.speed == 10000.0 and _exclusive(m.toolbar) and m.toolbar.speed_ultra_button.button_pressed, "4 key sets the ultra speed, x10000")
+	TestUtil.check(m.game.achieved_speed == 10000.0 and not m._playback_text().contains("running"), "a speed just chosen reads as itself, not as 'running slower'")
+	m.game.achieved_speed = 4000.0
 	TestUtil.check(m._playback_text() == "x10000 (x4000)", "when the sim can't keep up the readout says what it achieves: '%s'" % m._playback_text())
-	m.achieved_speed = 10000.0
+	m.game.achieved_speed = 10000.0
 	await _key(KEY_1)
 	await _key(KEY_EQUAL)
 	TestUtil.check(m.camera.zoom.x > 1.0, "= key zooms in")
@@ -948,50 +948,50 @@ func _initialize() -> void:
 	await _clear_sources(m)
 	_clear(m)
 	m.camera.zoom = Vector2.ONE
-	m.camera.position = m.dish.global_position
+	m.camera.position = m.view.global_position
 	await _settle()
 	m.toolbar.select_tool(Toolbar.Tool.SOURCE)
 	TestUtil.check(m.tool == Toolbar.Tool.SOURCE and m.tool_options.visible and m.tool_options.source_rate_box.is_visible_in_tree(), "the source tool shows its rate box")
 	TestUtil.check(m.tool_options.source_rate_box.get_line_edit().get_tooltip(Vector2.ZERO) == "Nutrients per minute", "hovering the rate box says what it is")
 	m.tool_options.source_rate_box.value = 12.5
-	spot = m.dish.global_position + Vector2(80, 20)
+	spot = m.view.global_position + Vector2(80, 20)
 	await _place_source_click(m, spot)
 	TestUtil.check(m.dish.sources.size() == 1 and absf(m.dish.sources[0].rate - 12.5) < 0.01 and m.dish.sources[0].pos.distance_to(spot) < 0.5, "a click places a source with the chosen rate")
-	TestUtil.check(m.tool == Toolbar.Tool.SOURCE and m.dish.selected.source == m.dish.sources[0] and m.dish.selected.bup == -1, "placing a source selects it and keeps the source tool")
+	TestUtil.check(m.tool == Toolbar.Tool.SOURCE and m.view.selected.source == m.dish.sources[0] and m.view.selected.bup == -1, "placing a source selects it and keeps the source tool")
 	var placed_before := _edits(WorldEdit.Kind.PLACE_SOURCE).size()
-	_click(m, _screen(m, m.dish.global_position + Vector2(m.dish.radius + 100.0, 0)))
+	_click(m, _screen(m, m.view.global_position + Vector2(m.dish.radius + 100.0, 0)))
 	await _settle()
 	TestUtil.check(m.dish.sources.size() == 1 and _edits(WorldEdit.Kind.PLACE_SOURCE).size() == placed_before, "a click outside the dish places no source")
 	# A source placed while the select tool is set to look at bups only: the mode goes back to Select all so the new source is really selected.
-	m.tool_options.pick_buttons[Dish.PickMode.BUPS].button_pressed = true
+	m.tool_options.pick_buttons[DishView.PickMode.BUPS].button_pressed = true
 	m.toolbar.select_tool(Toolbar.Tool.SOURCE)
-	await _place_source_click(m, m.dish.global_position + Vector2(-80, -60))
-	TestUtil.check(m.dish.sources.size() == 2 and m.dish.pick_mode == Dish.PickMode.ALL and m.tool_options.pick_buttons[Dish.PickMode.ALL].button_pressed and m.dish.selected.source == m.dish.sources[1], "placing a source from Bups mode switches the mode back to Select all, with the source selected")
+	await _place_source_click(m, m.view.global_position + Vector2(-80, -60))
+	TestUtil.check(m.dish.sources.size() == 2 and m.view.pick_mode == DishView.PickMode.ALL and m.tool_options.pick_buttons[DishView.PickMode.ALL].button_pressed and m.view.selected.source == m.dish.sources[1], "placing a source from Bups mode switches the mode back to Select all, with the source selected")
 	m.toolbar.select_tool(Toolbar.Tool.PAN)
 	await process_frame
 	m._process(0.0)
-	TestUtil.check(m.dish.selected.source == m.dish.sources[1] and m.inspector.source_rate_row.is_visible_in_tree(), "using another tool keeps a selected source, as it does a bup")
+	TestUtil.check(m.view.selected.source == m.dish.sources[1] and m.inspector.source_rate_row.is_visible_in_tree(), "using another tool keeps a selected source, as it does a bup")
 	m._clear_selection()
 	m.dish.remove_source(m.dish.sources[1])
 	await _settle()
 	m.toolbar.select_tool(Toolbar.Tool.SELECT)
 	_click(m, _screen(m, spot + Vector2(3, 2)))
 	await _settle()
-	TestUtil.check(m.dish.selected.source == m.dish.sources[0] and m.inspector.info_panel.visible and m.inspector.info_title.visible and m.inspector.info_title.text == "NUTRIENT SOURCE" and not m.inspector.info_text.get_parsed_text().contains("NUTRIENT SOURCE"), "the select tool selects a source and shows its box, titled beside the close button")
+	TestUtil.check(m.view.selected.source == m.dish.sources[0] and m.inspector.info_panel.visible and m.inspector.info_title.visible and m.inspector.info_title.text == "NUTRIENT SOURCE" and not m.inspector.info_text.get_parsed_text().contains("NUTRIENT SOURCE"), "the select tool selects a source and shows its box, titled beside the close button")
 	TestUtil.check(m.inspector.source_rate_row.is_visible_in_tree() and m.inspector.delete_source_button.is_visible_in_tree(), "a selected source has a rate row and a delete button")
 	TestUtil.check(is_equal_approx(m.inspector.source_rate_row.value, 12.5), "the rate row shows the source's rate (%.1f)" % m.inspector.source_rate_row.value)
 	m.inspector.source_rate_row.value = 20
 	await _settle()
 	TestUtil.check(is_equal_approx(m.dish.sources[0].rate, 20.0), "changing the row changes the source's rate")
-	m.dish.place_source(m.dish.global_position + Vector2(-90, 0), 7.5)
+	m.dish.place_source(Vector2(-90, 0), 7.5)
 	await _settle()
-	_click(m, _screen(m, m.dish.global_position + Vector2(-90, 0)))
+	_click(m, _screen(m, m.view.global_position + Vector2(-90, 0)))
 	await _settle()
 	TestUtil.check(is_equal_approx(m.dish.sources[1].rate, 7.5) and is_equal_approx(m.dish.sources[0].rate, 20.0), "selecting another source shows its rate without changing either")
 	m.inspector.delete_source_button.pressed.emit()
 	await _settle()
-	TestUtil.check(m.dish.sources.size() == 1 and m.dish.sources[0].pos.distance_to(spot) < 0.5 and m.dish.selected.source == null and not m.inspector.source_rate_row.is_visible_in_tree(), "the delete button removes the selected source")
-	m.dish.selected.source = m.dish.sources[0]
+	TestUtil.check(m.dish.sources.size() == 1 and m.dish.sources[0].pos.distance_to(spot) < 0.5 and m.view.selected.source == null and not m.inspector.source_rate_row.is_visible_in_tree(), "the delete button removes the selected source")
+	m.view.selected.source = m.dish.sources[0]
 	await _key(KEY_DELETE)
 	await _settle()
 	TestUtil.check(m.dish.sources.is_empty(), "the Delete key removes the selected source")
@@ -1002,11 +1002,11 @@ func _initialize() -> void:
 	TestUtil.check(m.tool_options.brush_size_box.get_line_edit().get_tooltip(Vector2.ZERO) == "Brush radius (µm)", "hovering the brush size says what it is")
 	m.tool_options.brush_size_box.value = 100
 	TestUtil.check(m.tool_options.brush_radius() == 100.0, "the brush radius is the box's value")
-	var wiped: Vector2 = spot - m.dish.global_position
+	var wiped: Vector2 = spot - m.view.global_position
 	_click(m, _screen(m, spot))
 	var wipes := _edits(WorldEdit.Kind.ERASE)
 	TestUtil.check(wipes.size() == 1 and wipes[0].position.distance_to(wiped) < 0.01 and is_equal_approx(wipes[0].radius, 100.0) and is_equal_approx(wipes[0].amount, Dish.ERASE_STRENGTH), "a click asks the world to wipe most of the nutrient under the brush, where it was clicked, as wide as the brush")
-	_click(m, _screen(m, m.dish.global_position + Vector2(m.dish.radius + 100.0, 0)))
+	_click(m, _screen(m, m.view.global_position + Vector2(m.dish.radius + 100.0, 0)))
 	TestUtil.check(_edits(WorldEdit.Kind.ERASE).size() == 1, "erasing outside the dish asks for nothing")
 	m.tool_options.brush_size_box.value = 50
 	var cam_erase: Vector2 = m.camera.position
@@ -1021,7 +1021,7 @@ func _initialize() -> void:
 		fake.world_of(m.dish.handle).apply({"op": "add_source", "pos": Vector2(i % 50 * 2 - 50, i / 50 * 2 - 20), "rate": 5.0})  # (all within the small dish)
 	fake.touch_world(m.dish.handle)
 	await _settle()
-	TestUtil.check(m.dish.sources.size() == Dish.MAX_SOURCES and not m.dish.place_source(m.dish.global_position + Vector2(5, 5), 5.0), "the dish holds at most %d sources" % Dish.MAX_SOURCES)
+	TestUtil.check(m.dish.sources.size() == Dish.MAX_SOURCES and not m.dish.place_source(Vector2(5, 5), 5.0), "the dish holds at most %d sources" % Dish.MAX_SOURCES)
 	await _clear_sources(m)
 	m.toolbar.select_tool(Toolbar.Tool.SELECT)
 
@@ -1031,7 +1031,7 @@ func _initialize() -> void:
 	fake = TestUtil.use_fake_world(self)  # (a new game is a new world)
 	var g: Node = TestUtil.goal_game(self, SCRATCH)
 	await _settle()
-	TestUtil.check(not g.paused and not g.pause_ring.visible, "goal mode starts running, no ring")
+	TestUtil.check(not g.game.paused and not g.pause_ring.visible, "goal mode starts running, no ring")
 	TestUtil.check(_exclusive(g.toolbar) and g.toolbar.speed_1_button.button_pressed, "goal mode start: only Play is lit")
 	# Escape in goal mode: the menu has no dish settings, and quitting saves.
 	var quits := [0]
@@ -1045,22 +1045,22 @@ func _initialize() -> void:
 	await _key(KEY_ESCAPE)
 	TestUtil.check(not g.menu_open, "Escape closes it")
 	g.toolbar.set_paused(true)
-	TestUtil.check(g.paused and g.pause_ring.visible, "goal mode pause shows the ring too")
+	TestUtil.check(g.game.paused and g.pause_ring.visible, "goal mode pause shows the ring too")
 	for locked_tool in [Toolbar.Tool.NUTRIENT, Toolbar.Tool.SOURCE, Toolbar.Tool.ERASE, Toolbar.Tool.PLANKTON]:
 		TestUtil.check(g.toolbar.button_for(locked_tool).disabled, "goal 1 locks the nutrient tools")
 	TestUtil.check(not g.toolbar.button_for(Toolbar.Tool.SELECT).disabled and not g.toolbar.button_for(Toolbar.Tool.PAN).disabled, "...but not select or pan")
 	TestUtil.check(g.toolbar.source_button.tooltip_text.contains("unlocks with experiment 2"), "a locked tool says why")
-	g.tracker.index = 1
+	g.game.tracker.index = 1
 	g._sync_unlocks()
 	for locked_tool in [Toolbar.Tool.NUTRIENT, Toolbar.Tool.SOURCE, Toolbar.Tool.ERASE, Toolbar.Tool.PLANKTON]:
 		TestUtil.check(not g.toolbar.button_for(locked_tool).disabled, "experiment 2 unlocks the nutrient tools")
 	TestUtil.check(g.toolbar.button_for(Toolbar.Tool.PIPETTE).disabled and g.toolbar.pipette_button.tooltip_text.contains("unlocks when every experiment is complete") and not g.freezer_section.visible and not g.card_actions.visible, "...but not the pipette, the freezer or the card's freeze and trash")
 	TestUtil.check(g._dish_lines() == Strings.t("hud.readout_bups", [g.dish.population()]), "the top bar's bups carry no limit while a mechanic is locked")
-	g.tracker.index = g.tracker.goals.size()
+	g.game.tracker.index = g.game.tracker.goals.size()
 	g._sync_unlocks()
-	TestUtil.check(not g.toolbar.button_for(Toolbar.Tool.PIPETTE).disabled and g.freezer_section.visible and g.card_actions.visible and g._all_unlocked(), "completing every experiment opens the pipette, the freezer and the card's buttons")
+	TestUtil.check(not g.toolbar.button_for(Toolbar.Tool.PIPETTE).disabled and g.freezer_section.visible and g.card_actions.visible and g.game.all_unlocked(), "completing every experiment opens the pipette, the freezer and the card's buttons")
 	TestUtil.check(g._dish_lines() == Strings.t("hud.readout_bups_limit", [g.dish.population(), g.dish.bup_limit]), "...and the top bar's bups gain the dish's limit")
-	g.tracker.index = 0
+	g.game.tracker.index = 0
 	g._sync_unlocks()
 	# The rate box: the feed is always there; the bloom comes with plankton, at experiment 2, and starts at none.
 	await process_frame
@@ -1069,13 +1069,13 @@ func _initialize() -> void:
 	g.feed_row.slider.value = 4.0
 	TestUtil.check(is_equal_approx(g.dish.feed_density, 4.0), "the feed control sets the dish's feed")
 	g.dish.feed_density = 0.0
-	g.tracker.index = 1
+	g.game.tracker.index = 1
 	g.toolbar.set_paused(false)
-	g._on_goal_completed(g.tracker.goals[0])
+	g.game._on_goal_completed(g.game.tracker.goals[0])
 	await process_frame
-	TestUtil.check(g.paused and g.toolbar.pause_button.button_pressed, "reaching a goal pauses the game")
-	TestUtil.check(g.game_settings.upkeep_factor == Dish.GOAL_UPKEEP_FACTOR and g.dish.settings_spec().upkeep_factor == Dish.GOAL_UPKEEP_FACTOR, "experiment 2 makes staying alive cost more, in the game's settings and so in the dish's")
-	g.game_settings.upkeep_factor = 1.0
+	TestUtil.check(g.game.paused and g.toolbar.pause_button.button_pressed, "reaching a goal pauses the game")
+	TestUtil.check(g.game.settings.upkeep_factor == Dish.GOAL_UPKEEP_FACTOR and g.dish.settings_spec().upkeep_factor == Dish.GOAL_UPKEEP_FACTOR, "experiment 2 makes staying alive cost more, in the game's settings and so in the dish's")
+	g.game.settings.upkeep_factor = 1.0
 	g.dish.send_settings()
 	TestUtil.check(g.bloom_row.slider.editable and g.dish.bloom_density == 0.0, "experiment 2 unlocks the bloom control, at none until the player chooses")
 	TestUtil.check(g.bloom_row.global_position.y < g.feed_row.global_position.y, "the bloom control is above the feed control")
@@ -1088,18 +1088,18 @@ func _initialize() -> void:
 	TestUtil.check(is_equal_approx(g.bloom_row.value, 3.5) and is_equal_approx(g.feed_row.value, 6.0), "the controls follow the dish when it changes some other way")
 	g.dish.bloom_density = 0.0
 	g.dish.feed_density = 0.0
-	TestUtil.check(g.tracker.goals[1].text.contains("%.2f per mm² a day" % Dish.SUGGESTED_BLOOM_DENSITY), "the goal text suggests a bloom density")
+	TestUtil.check(g.game.tracker.goals[1].text.contains("%.2f per mm² a day" % Dish.SUGGESTED_BLOOM_DENSITY), "the goal text suggests a bloom density")
 	g.toolbar.set_paused(true)
 	g.toolbar.select_tool(Toolbar.Tool.PLANKTON)
 	TestUtil.check(g.tool == Toolbar.Tool.PLANKTON and g.toolbar.plankton_button.tooltip_text.begins_with("Place plankton"), "the plankton tool is selected from the toolbar")
-	var plankton_spot: Vector2 = g.dish.global_position + Vector2(300, 100)
+	var plankton_spot: Vector2 = g.view.global_position + Vector2(300, 100)
 	for k in 5:
 		_click(g, _screen(g, plankton_spot + Vector2(k * 30, 0)))
 	await _settle()
 	TestUtil.check(g.dish.plankton.size() == 5, "each click places a plankton, as many as the player likes (%d)" % g.dish.plankton.size())
 	await _clear_plankton(g)
 	g.toolbar.select_tool(Toolbar.Tool.SOURCE)
-	g.tracker.index = 0
+	g.game.tracker.index = 0
 	g._sync_unlocks()
 	TestUtil.check(g.tool == Toolbar.Tool.SELECT, "locking the selected tool falls back to select")
 	# The layers panel: six toggles, all lit at first; hiding a layer stops it being drawn and pointed at.
@@ -1107,24 +1107,24 @@ func _initialize() -> void:
 	TestUtil.check(layers.row.get_child_count() == 6 and layers.medium_button.button_pressed and layers.husks_button.button_pressed and layers.steering_button.button_pressed, "the layers panel has six toggles, all lit at first")
 	TestUtil.check(layers.bups_button.tooltip_text == "Bups (V)" and layers.medium_button.tooltip_text == "Nutrient haze (Z)" and layers.husks_button.tooltip_text == "Husks (M)", "each layer's tip names it and its key")
 	g.camera.zoom = Vector2.ONE  # (picking a plankton depends on how big it is on the screen)
-	g.dish.clear_selection()
-	g.dish.place_plankton(g.dish.global_position + Vector2(100, 100))
+	g.view.clear_selection()
+	g.dish.place_plankton(Vector2(100, 100))
 	await _settle()
-	g.dish.plankton_draw_radius()
-	await _select_at(g, g.dish.global_position + Vector2(100, 100))
-	TestUtil.check(g.dish.selected.plankton != null, "a plankton can be selected while its layer shows")
+	g.view.plankton_draw_radius()
+	await _select_at(g, g.view.global_position + Vector2(100, 100))
+	TestUtil.check(g.view.selected.plankton != null, "a plankton can be selected while its layer shows")
 	layers.plankton_button.button_pressed = false
-	TestUtil.check(not g.dish.layer_shown(Dish.Layer.PLANKTON) and g.dish.selected.plankton != null, "hiding the plankton layer keeps a selected plankton selected")
-	await _select_at(g, g.dish.global_position + Vector2(100, 100))
-	TestUtil.check(g.dish.selected.plankton == null, "but a hidden layer cannot be picked: a click where one is lets go of the selection")
+	TestUtil.check(not g.view.layer_shown(DishView.Layer.PLANKTON) and g.view.selected.plankton != null, "hiding the plankton layer keeps a selected plankton selected")
+	await _select_at(g, g.view.global_position + Vector2(100, 100))
+	TestUtil.check(g.view.selected.plankton == null, "but a hidden layer cannot be picked: a click where one is lets go of the selection")
 	var kept: int = g.dish.bup_ids()[0]
-	g.dish.selected.bup = kept
+	g.view.selected.bup = kept
 	layers.bups_button.button_pressed = false
-	TestUtil.check(not g.dish.drawing.bups_mesh.visible and not g.dish.looks_at_bups(), "hiding the bups hides their picture and they can no longer be pointed at")
-	TestUtil.check(g.dish.selected.bup == kept and g.dish.layer_shown(Dish.Layer.STEERING), "but the selected bup stays selected, so its steering map can still be looked at with them hidden")
+	TestUtil.check(not g.view.drawing.bups_mesh.visible and not g.view.looks_at_bups(), "hiding the bups hides their picture and they can no longer be pointed at")
+	TestUtil.check(g.view.selected.bup == kept and g.view.layer_shown(DishView.Layer.STEERING), "but the selected bup stays selected, so its steering map can still be looked at with them hidden")
 	layers.bups_button.button_pressed = true
 	layers.plankton_button.button_pressed = true
-	TestUtil.check(g.dish.drawing.bups_mesh.visible and g.dish.looks_at_plankton(), "showing them again restores both")
+	TestUtil.check(g.view.drawing.bups_mesh.visible and g.view.looks_at_plankton(), "showing them again restores both")
 	g.dish.plankton.clear()
 	g.queue_free()
 	Session.mode = Session.Mode.GOALS
@@ -1144,5 +1144,5 @@ func _exclusive(toolbar: Toolbar) -> bool:
 
 ## Whether a bup is in the middle of the stage (what the tray leaves clear), which is where Follow keeps it.
 func _in_stage_middle(m: Node, id: int) -> bool:
-	var on_screen: Vector2 = (m.dish.bup_world_pos(id) - m.camera.position) * m.camera.zoom.x + m.get_viewport().get_visible_rect().size * 0.5
+	var on_screen: Vector2 = (m.view.bup_world_pos(id) - m.camera.position) * m.camera.zoom.x + m.get_viewport().get_visible_rect().size * 0.5
 	return on_screen.distance_to(m.stage.get_global_rect().get_center()) < 1.0

@@ -29,10 +29,10 @@ func _run() -> void:
 			break
 		await process_frame
 	m.toolbar.set_paused(false)
-	m._set_paused(false)
-	m.sim_speed = float(OS.get_environment("SPEED")) if OS.get_environment("SPEED") != "" else 10000.0
+	m.game.set_paused(false)
+	m.game.speed = float(OS.get_environment("SPEED")) if OS.get_environment("SPEED") != "" else 10000.0
 	for i in count - 1:
-		m.add_dish(start)
+		m.game.add_dish(start)
 	var t0 := Time.get_ticks_msec()
 	var piped := OS.get_environment("PIPETTE") == "1"  # (PIPETTE=1: at 25 s the pipette takes the bups within 30 mm of the middle into a new dish)
 	var next := 10.0
@@ -43,7 +43,7 @@ func _run() -> void:
 			piped = false
 			var before: int = m.dish.population()
 			var started := Time.get_ticks_msec()
-			var made: Dish = m.pipette(m.dish.global_position, 30000.0)
+			var made: Dish = m.game.pipette(m.dish, Vector2.ZERO, 30000.0)
 			var took := Time.get_ticks_msec() - started
 			var chain := 0
 			if made != null:
@@ -52,12 +52,12 @@ func _run() -> void:
 			print("PIPETTE: %d bups before, %d moved, new dish %s, took %d ms, a moved bup has a family line of %d" % [before, made.population() if made != null else -1, str(made != null), took, chain])
 		if elapsed >= next:
 			next += 10.0
-			var line := "t=%.0fs achieved x%.0f fps %.0f" % [elapsed, m.achieved_speed, Engine.get_frames_per_second()]
-			for d: Dish in m.dishes:
+			var line := "t=%.0fs achieved x%.0f fps %.0f" % [elapsed, m.game.achieved_speed, Engine.get_frames_per_second()]
+			for d: Dish in m.game.dishes:
 				line += " | %d bups sim-h %.1f" % [d.population(), d.time / 3600.0]
 			var lo := 1e30
 			var hi := -1e30
-			for d: Dish in m.dishes:
+			for d: Dish in m.game.dishes:
 				lo = minf(lo, d.time)
 				hi = maxf(hi, d.time)
 			print(line + " | clock spread %.0f s" % (hi - lo))

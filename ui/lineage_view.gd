@@ -10,9 +10,8 @@ signal info_opened
 
 const ELSEWHERE_MSEC := 30000  ## how often the list looks again for a line's bups alive in other dishes
 
-var dish: Dish  ## the dish in the main view
-var dishes: Array[Dish] = []  ## every running dish (shared with the screen)
-var numbers := {}  ## Dish -> its number (shared with the screen)
+var view: DishView  ## the dish in the main view
+var game: Game  ## the game whose dishes a line's bups may be alive in
 var title: Label
 var entries: VBoxContainer  ## the rows of the list
 var stack: Array[Dictionary] = []
@@ -37,7 +36,7 @@ func is_open() -> bool:
 
 ## Whether the lineage of the selected bup `id` is the newest view.
 func is_open_on(id: int) -> bool:
-	return id >= 0 and id == dish.selected.bup and is_open()
+	return id >= 0 and id == view.selected.bup and is_open()
 
 
 ## Starts afresh with nothing pinned (the dish's simulation has been reset, so its pins are gone).
@@ -58,10 +57,10 @@ func forget_elsewhere() -> void:
 func set_stack(new_stack: Array) -> void:
 	var pinned: Array[bool] = []
 	for step in new_stack:
-		pinned.append(dish.pin_bup(step["id"]))
+		pinned.append(view.dish.pin_bup(step["id"]))
 	for k in stack.size():
 		if _pinned[k]:
-			dish.unpin_bup(stack[k]["id"])  # (that may drop its record, if nothing needs it now)
+			view.dish.unpin_bup(stack[k]["id"])  # (that may drop its record, if nothing needs it now)
 	stack.assign(new_stack)
 	_pinned = pinned
 
@@ -74,27 +73,27 @@ func clear() -> void:
 ## (A change the stack itself made leaves its top as the selection, so nothing happens.)
 func on_selection_changed() -> void:
 	var top_id: int = stack.back()["id"] if not stack.is_empty() else -1
-	if dish.selected.bup == top_id:
+	if view.selected.bup == top_id:
 		return
-	if dish.selected.bup >= 0:
-		set_stack([{"view": "info", "id": dish.selected.bup}])
+	if view.selected.bup >= 0:
+		set_stack([{"view": "info", "id": view.selected.bup}])
 	else:
 		set_stack([])
 
 
 ## The lineage icon: the family line of the bup on show, over its info (nothing when it is on show already).
 func open_lineage() -> void:
-	if stack.is_empty() or dish.selected.bup < 0 or stack.back()["view"] == "lineage":
+	if stack.is_empty() or view.selected.bup < 0 or stack.back()["view"] == "lineage":
 		return
-	set_stack(stack + [{"view": "lineage", "id": dish.selected.bup}])
+	set_stack(stack + [{"view": "lineage", "id": view.selected.bup}])
 
 
 ## A name in a lineage was clicked: that bup's info, a step further on (and the bup is selected, if it is alive).
 func open_info_of(id: int) -> void:
-	if not dish.has_record(id):
+	if not view.dish.has_record(id):
 		return
 	set_stack(stack + [{"view": "info", "id": id}])
-	dish.selected.bup = id
+	view.selected.bup = id
 	info_opened.emit()
 
 
@@ -102,16 +101,16 @@ func open_info_of(id: int) -> void:
 func step_back() -> void:
 	if stack.size() > 1:
 		set_stack(stack.slice(0, stack.size() - 1))
-		dish.selected.bup = stack.back()["id"]
+		view.selected.bup = stack.back()["id"]
 
 
 ## Who of a lineage is alive in the other dishes: ancestor id -> [[how many, the dish's number], ...]. Worked out when the lineage is first shown and then at most every
 ## ELSEWHERE_MSEC (a pass over the family tree for each other dish: its living bups whose home it is). Nothing while a pipette's bups still
 ## have their old dish as their home in the family tree (`Dish.homes_known`): the counts are not known yet.
 func alive_elsewhere(chain: PackedInt64Array) -> Dictionary:
-	if dishes.size() < 2 or chain.is_empty():
+	if game.dishes.size() < 2 or chain.is_empty():
 		return {}
-	if not dish.homes_known():
+	if not view.dish.homes_known():
 		_elsewhere_stamp = []
 		return {}
 	var stamp := [chain[-1], Time.get_ticks_msec() / ELSEWHERE_MSEC]
@@ -119,35 +118,35 @@ func alive_elsewhere(chain: PackedInt64Array) -> Dictionary:
 		return _elsewhere
 	_elsewhere_stamp = stamp
 	_elsewhere = {}
-	for other in dishes:
-		if other == dish or not other.has_record(chain[0]):
+	for other in game.dishes:
+		if other == view.dish or not other.has_record(chain[0]):
 			continue
 		var counts := other.living_descendants_of(chain)
 		for k in chain.size():
 			if counts[k] > 0:
 				if not _elsewhere.has(chain[k]):
 					_elsewhere[chain[k]] = []
-				_elsewhere[chain[k]].append([counts[k], numbers[other]])
+				_elsewhere[chain[k]].append([counts[k], game.label(other)])
 	return _elsewhere
 
 
 ## Lists the family line that led to a bup (oldest first). It is rebuilt only when the line, or who in it is
 ## still alive, changes.
 func show(id: int) -> void:
-	var chain := dish.lineage_chain(id)
+	var chain := view.dish.lineage_chain(id)
 	var elsewhere := alive_elsewhere(chain)
 	var key := [elsewhere]
 	for ancestor in chain:
-		key.append([ancestor, dish.has_bup(ancestor), dish.bup_custom_name(ancestor)])  # (a name changes only by being given or taken away: the default one comes from the record, which never changes)
+		key.append([ancestor, view.dish.has_bup(ancestor), view.dish.bup_custom_name(ancestor)])  # (a name changes only by being given or taken away: the default one comes from the record, which never changes)
 	if _shown.get("id") == id and _shown.get("key") == key:
 		return
 	_shown = {"id": id, "key": key}
-	title.text = Strings.t("panel.lineage_title", [dish.bup_name(id)])
+	title.text = Strings.t("panel.lineage_title", [view.dish.bup_name(id)])
 	Nodes.clear_children(entries)
 	for k in chain.size():
 		var ancestor: int = chain[k]
-		var info := dish.lineage_info(ancestor)
-		var line := Strings.t("panel.lineage_entry", [dish.bup_name(ancestor), SimClock.format_minutes(info["born"])])  # (the times on a second row, so nothing is cut off)
+		var info := view.dish.lineage_info(ancestor)
+		var line := Strings.t("panel.lineage_entry", [view.dish.bup_name(ancestor), SimClock.format_minutes(info["born"])])  # (the times on a second row, so nothing is cut off)
 		if not info["alive"]:
 			line += Strings.t("panel.lineage_died", [SimClock.format_minutes(info["died"])])
 		for place: Array in elsewhere.get(ancestor, []):

@@ -278,7 +278,7 @@ func save_all() -> SimReply:
 
 
 ## A new game begins (sent before its first dish is asked for): the dishes' numbers start again (`SimCore.begin_game`'s `first_number`), and the
-## family tree's times count from `game_began` (the world time the game began at: Main.game_began), so a bup's birth and death read on the game's
+## family tree's times count from `game_began` (the world time the game began at: Game.began), so a bup's birth and death read on the game's
 ## clock, and a loaded game's go on from the times its save kept.
 func begin_game(game_began: float, first_number := 1) -> void:
 	_send(SimCommand.BeginGame.new(game_began, first_number))

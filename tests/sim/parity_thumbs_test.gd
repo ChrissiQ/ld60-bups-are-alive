@@ -1,7 +1,7 @@
 extends SceneTree
 ## The windowed part of the thumbnails' atlas the world publishes for the dish strip, on the real pool: a dish of bups in the
-## main view and a bare dish parked (Dish.park, as Main parks every dish out of the view), the main view's dish asking for thumbnails as the
-## screen asks while the strip shows (Dish.want_thumbnails), and the atlas taken each frame as the strip takes it (a ThumbAtlas ticked, its
+## main view and a bare dish parked (DishView.park, as Main parks every dish out of the view), the main view's dish asking for thumbnails as the
+## screen asks while the strip shows (DishView.want_thumbnails), and the atlas taken each frame as the strip takes it (a ThumbAtlas ticked, its
 ## texture drawn from: it tells the world which atlas it used); the atlas read on the sim thread (SimCore's THUMBS, what its publish copies
 ## into the shared texture). Windowed only.
 ##
@@ -35,13 +35,13 @@ func _run() -> void:
 	spec.bup_limit = 20000
 	spec.seed = 4
 	spec.founders = Scenario.small(2000, 10000.0).seed(4).founder_records(1)
-	var full: Dish = await g.add(spec)
+	var full: DishView = await g.add(spec)
 	var bare_spec := DishSpec.new()
 	bare_spec.number = 2
 	bare_spec.radius = 10000.0
 	bare_spec.bup_limit = 1000
 	bare_spec.seed = 5
-	var bare: Dish = await g.add(bare_spec)
+	var bare: DishView = await g.add(bare_spec)
 	bare.park()
 	g.look_at(full, 0.03)
 	full.want_thumbnails = true
@@ -60,7 +60,7 @@ func _run() -> void:
 	made.erase(-1000000)
 	taken.erase(0)
 	await g.settle()
-	var rows := [full.handle, bare.handle]
+	var rows := [full.dish.handle, bare.dish.handle]
 	var tiles: Array = await g.inspect(func(core: SimCore, map: Dictionary) -> Array:
 		var size := GpuKernelsDraw.THUMB_ATLAS
 		var tiles_n := GpuLayout.D_MAX * GpuKernelsDraw.THUMB_TILE * GpuKernelsDraw.THUMB_TILE
@@ -84,7 +84,7 @@ func _run() -> void:
 					full_alpha += 1 if a == 255 else 0
 			out.append([cr, lit, full_alpha])
 		return out)
-	TestUtil.show(tiles[0][1] > 0 and tiles[0][2] >= 1 and tiles[1][1] == 0, "A the tile of the dish with %d bups (row %d) has %d texels lit, %d at full alpha; the bare dish's (row %d) %d lit" % [full.population(), tiles[0][0], tiles[0][1], tiles[0][2], tiles[1][0], tiles[1][1]])
+	TestUtil.show(tiles[0][1] > 0 and tiles[0][2] >= 1 and tiles[1][1] == 0, "A the tile of the dish with %d bups (row %d) has %d texels lit, %d at full alpha; the bare dish's (row %d) %d lit" % [full.dish.population(), tiles[0][0], tiles[0][1], tiles[0][2], tiles[1][0], tiles[1][1]])
 	TestUtil.show(made.size() >= 5 and made.size() <= 6 and taken.size() >= 5 and taken.size() <= 6, "C %d atlases in 5.5 s of real time at x1,000 (at most one a second), %d taken by the strip's ThumbAtlas" % [made.size(), taken.size()])
 	strip.release()
 	TestUtil.finish(self, "OK parity_thumbs_test")

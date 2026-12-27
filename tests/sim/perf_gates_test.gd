@@ -68,7 +68,7 @@ extends SceneTree
 ##   retarget is done at once, one pipette pass; the result worker answers after the iteration it holds, without waiting for the family
 ##   tree, and the main thread sees the reply at its next frame: <= the longest iteration seen + its rest + the pass + a display frame]. The
 ##   bound of T_ITER + sync is a placeholder (Governor.T_ITER_MS is a target for an iteration's steps, not a bound on one: a 1M
-##   step alone is longer) and is printed beside it. The screen's side of the reply (a Dish adopting the receiver, as Main._finish_pipette does, and drawing it: its MultiMesh made for
+##   step alone is longer) and is printed beside it. The screen's side of the reply (a DishView adopting the receiver, as the Game does, and drawing it: its MultiMesh made for
 ##   twice the payload's count, at most the limit's): adopt < one display frame and no frame of the 20 after it over 3 display frames
 ##   [derived: adopt only sets fields and sends commands; the drawing makes its instance buffer once, for the moved bups, and its view
 ##   (ViewRenderer) from kernel text the first view of the run took].
@@ -735,8 +735,8 @@ func _clear_holder() -> void:
 		await process_frame
 
 
-## The screen's side of a pipette's reply: Dish nodes for the source (out of the main view) and the receiver (adopted from the reply, in the
-## main view, as Main._finish_pipette makes it); [adopt's ms, the worst frame of the 20 after it in ms].
+## The screen's side of a pipette's reply: DishView nodes for the source (out of the main view) and the receiver (adopted from the reply, in the
+## main view, as the Game makes it); [adopt's ms, the worst frame of the 20 after it in ms].
 func _adopted(w: WorldClient, row: int, spec: DishSpec, got: Variant, tell: Callable) -> Array:
 	if not (got is PipetteResult):
 		return [INF, INF]
@@ -744,24 +744,24 @@ func _adopted(w: WorldClient, row: int, spec: DishSpec, got: Variant, tell: Call
 	_holder.add_child(camera)
 	camera.make_current()
 	camera.zoom = Vector2.ONE * (500.0 / spec.radius)
-	var source := Dish.new()
-	source.world = w
-	source.number = spec.number
-	source.radius = spec.radius
-	source.game_settings = StartConditions.new()
-	source.game_settings.nutrient_resolution = spec.nutrient_resolution
-	source.bup_limit = spec.bup_limit
+	var source := DishView.new()
+	source.dish.world = w
+	source.dish.number = spec.number
+	source.dish.radius = spec.radius
+	source.dish.game_settings = StartConditions.new()
+	source.dish.game_settings.nutrient_resolution = spec.nutrient_resolution
+	source.dish.bup_limit = spec.bup_limit
 	_holder.add_child(source)
-	source.handle = row
+	source.dish.handle = row
 	source.park()  # (as Main parks the dish the receiver takes the main view from)
 	ViewRenderer.new(PoolLimits.from_settings().frame_queue_size).release()  # (as in the game, where the source was drawn before: the first view takes the kernels' text, once a run)
 	await process_frame
 	tell.call()
-	var receiver := Dish.new()
-	receiver.world = w
+	var receiver := DishView.new()
+	receiver.dish.world = w
 	_holder.add_child(receiver)
 	var a0 := Time.get_ticks_usec()
-	receiver.adopt(got.dish, got.number, source)
+	receiver.dish.adopt(got.dish, got.number, source.dish)
 	var adopt_ms := (Time.get_ticks_usec() - a0) / 1000.0
 	var worst := 0.0
 	for i in 20:

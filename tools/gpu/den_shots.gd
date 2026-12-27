@@ -23,8 +23,8 @@ func _grab(m: Node, path: String) -> void:
 	await _frames(20)
 	var image := m.get_viewport().get_texture().get_image()
 	image.save_png(path)
-	var v: ViewRenderer = m.dish.drawing.view
-	print("DEN %s: density_ready %s, picture %s, sprite %s, bups %d" % [path.get_file(), v.density_ready() if v != null else "no view", str(v.density_size()) if v != null else "-", m.dish.drawing.density_sprite.visible if "density_sprite" in m.dish.drawing else "none", m.dish.population()])
+	var v: ViewRenderer = m.view.drawing.view
+	print("DEN %s: density_ready %s, picture %s, sprite %s, bups %d" % [path.get_file(), v.density_ready() if v != null else "no view", str(v.density_size()) if v != null else "-", m.view.drawing.density_sprite.visible if "density_sprite" in m.view.drawing else "none", m.dish.population()])
 
 
 func _run() -> void:
@@ -65,7 +65,7 @@ func _run() -> void:
 	m.toolbar.set_paused(true)
 	while Time.get_ticks_msec() - t0 < WAIT_MSEC:
 		await process_frame
-		var v: ViewRenderer = m.dish.drawing.view
+		var v: ViewRenderer = m.view.drawing.view
 		if v != null and (off_only or v.density_ready()) and v.payload().count >= count and m.dish.population() >= count:
 			break
 	print("DEN %d bups in the view after %d ms" % [count, Time.get_ticks_msec() - t0])
@@ -80,11 +80,11 @@ func _run() -> void:
 			views.append(["z" + str(z).replace(".", "p"), z])
 		for view_spec: Array in views:
 			if view_spec[1] != null:
-				m.stage_input.look_at_world(m.dish.global_position, view_spec[1])
+				m.stage_input.look_at_world(m.view.global_position, view_spec[1])
 			elif view_spec != views[0]:
 				m.stage_input.fit_camera()
 			for with_density in ([false] if off_only else [true, false]):
-				m.dish.drawing.view.set_density(with_density)
+				m.view.drawing.view.set_density(with_density)
 				var prefix := "den" if with_density else "cap"
 				await _grab(m, ProjectSettings.globalize_path(out.path_join("%s_%d_%d_%s.png" % [prefix, count, pct, view_spec[0]])))
 	quit(0)

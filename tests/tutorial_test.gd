@@ -2,7 +2,7 @@ extends SceneTree
 ## Run: godot --headless --path . -s tests/tutorial_test.gd
 ## The guided tour: it starts when asked, holds the game, lights something real at each step, waits for what it asks,
 ## can be skipped at any time, and leaves the screen as it found it. In a goal game the steps of the dish card, the tools and the side column say
-## when the pipette, the freezer and the card's buttons open (three steps, `Main._all_unlocked`).
+## when the pipette, the freezer and the card's buttons open (three steps, `Game.all_unlocked`).
 
 
 func _screen(mode: Session.Mode, wanted: bool) -> Node:
@@ -28,7 +28,7 @@ func _initialize() -> void:
 	var m: Node = await _screen(Session.Mode.FREE, true)
 	var tour: Tutorial = m.tutorial
 	TestUtil.check(tour.active and tour.visible and not Session.tutorial_wanted, "the tour starts when asked, and the request is used up")
-	TestUtil.check(m.paused and tour.blocking and tour.index == 0, "it holds the game and starts by being read")
+	TestUtil.check(m.game.paused and tour.blocking and tour.index == 0, "it holds the game and starts by being read")
 	TestUtil.check(tour.skip_button.visible and tour.next_button.visible and tour.next_button.text == "Next", "Skip and Next are there")
 	TestUtil.check(m.get_viewport().gui_get_focus_owner() == tour.next_button, "each step starts with the keyboard on Next")
 	tour._cycle_focus(false)
@@ -59,21 +59,21 @@ func _initialize() -> void:
 			TestUtil.check(not tour.blocking and tour.next_button.visible and tour.next_button.disabled and tour.waiting_label.visible and tour.waiting_label.text == "Try it", "step %d asks for something: Next is there but shut, and it says Try it" % (tour.index + 1))
 			TestUtil.check(tour.waiting_label.get_index() < tour.card.get_node("Box/Actions").get_index(), "step %d: Try it is on its own line above the buttons" % (tour.index + 1))
 			TestUtil.check(tour.mouse_filter == Control.MOUSE_FILTER_IGNORE and tour.scrims[0].mouse_filter == Control.MOUSE_FILTER_STOP and tour.scrims[3].mouse_filter == Control.MOUSE_FILTER_STOP, "step %d: the dimming takes every click but those on what is lit" % (tour.index + 1))
-			TestUtil.check(m.paused, "the game stays held on a step that asks for something")
+			TestUtil.check(m.game.paused, "the game stays held on a step that asks for something")
 			var before: int = tour.index
 			tour.next()
 			TestUtil.check(tour.index == before, "Next does nothing while step %d is not done" % (before + 1))
 			if tour.index > 0 and "bup" in key and "Click" in key:
 				TestUtil.check(m.camera.zoom.x > was_zoom.x, "the step that asks for a click on a bup has the camera close to it (%s, was %s, step %d)" % [m.camera.zoom, was_zoom, tour.index])
 				var fake := WorldClient.shared().backend as FakeWorld
-				var bup_at: Vector2 = m.dish.global_position + fake.place_of(m.dish.handle, m._tutorial_bup)
+				var bup_at: Vector2 = m.view.global_position + fake.place_of(m.dish.handle, m._tutorial_bup)
 				for i in 10:
 					if m.camera.position.distance_to(bup_at) < 0.5:
 						break
 					await process_frame
 				var asked: Array = fake.calls_of(SimCommand.Ask)[-1].questions.tracked
-				TestUtil.check(asked.has(m._tutorial_bup) and m.camera.position.distance_to(bup_at) < 0.5 and m.dish.selected.bup < 0, "the bup it asks for is asked after (not selected), and the camera goes to where the world says it is (%s, the bup at %s)" % [m.camera.position, bup_at])
-				m.dish.selected.bup = m._tutorial_bup  # (a pointer pick needs the picture the GPU draws: a headless run has none)
+				TestUtil.check(asked.has(m._tutorial_bup) and m.camera.position.distance_to(bup_at) < 0.5 and m.view.selected.bup < 0, "the bup it asks for is asked after (not selected), and the camera goes to where the world says it is (%s, the bup at %s)" % [m.camera.position, bup_at])
+				m.view.selected.bup = m._tutorial_bup  # (a pointer pick needs the picture the GPU draws: a headless run has none)
 			elif "eye" in key:
 				m.inspector.toggle_watch()
 			elif "family tree" in key:
@@ -93,7 +93,7 @@ func _initialize() -> void:
 		seen_steps += 1
 	TestUtil.check(not tour.active and not tour.visible, "the tour ends after the last step")
 	TestUtil.check(seen_steps == 18, "a free-mode tutorial has 18 steps (%d)" % seen_steps)
-	TestUtil.check(m.paused and m.dish.selected.bup < 0 and not m.dish.is_watched(m._tutorial_bup) and m.camera.zoom.is_equal_approx(was_zoom) and m.camera.position.distance_to(was_position) < 4.0, "afterwards it is paused as before, with nothing selected or watched and the camera where it was (%s %s, was %s %s)" % [m.camera.zoom, m.camera.position, was_zoom, was_position])
+	TestUtil.check(m.game.paused and m.view.selected.bup < 0 and not m.dish.is_watched(m._tutorial_bup) and m.camera.zoom.is_equal_approx(was_zoom) and m.camera.position.distance_to(was_position) < 4.0, "afterwards it is paused as before, with nothing selected or watched and the camera where it was (%s %s, was %s %s)" % [m.camera.zoom, m.camera.position, was_zoom, was_position])
 	await process_frame
 	await process_frame
 	TestUtil.check(m.dish.watched.is_empty() and m.lineage.is_empty() and m.watch_list.empty_note.visible and not m.inspector.info_panel.visible, "and the panels the tour opened are shut again")
@@ -125,7 +125,7 @@ func _initialize() -> void:
 	full.meta_pressed = OS.get_name() == "macOS"
 	full.pressed = true
 	TestUtil.check(nt.lets_through(full) and not nt.lets_through(tool_key), "the full screen key passes through the tour to its own handler, a tool key does not")
-	n.dish.selected.bup = n._tutorial_bup
+	n.view.selected.bup = n._tutorial_bup
 	await process_frame
 	await process_frame
 	TestUtil.check(nt.index == 11, "making the click goes straight on")
@@ -145,7 +145,7 @@ func _initialize() -> void:
 	nt.back_button.pressed.emit()
 	await process_frame
 	TestUtil.check(nt.index == 10 and not nt.next_button.disabled, "and the click step too, with Next open because the bup is still selected (it does not go on again by itself)")
-	n.dish.clear_selection()
+	n.view.clear_selection()
 	await process_frame
 	TestUtil.check(nt.index == 10 and nt.next_button.disabled, "if the bup is let go, Next is shut again")
 	nt.skip()
@@ -160,7 +160,7 @@ func _initialize() -> void:
 	TestUtil.check(s.tutorial.index == 2, "Next goes on one step")
 	s.tutorial.skip_button.pressed.emit()
 	await process_frame
-	TestUtil.check(not s.tutorial.active and not s.tutorial.visible and s.paused, "Skip ends the tour at once")
+	TestUtil.check(not s.tutorial.active and not s.tutorial.visible and s.game.paused, "Skip ends the tour at once")
 	s.queue_free()
 
 	# Skipped on a step that asked for something, after the view was changed for it.
@@ -171,7 +171,7 @@ func _initialize() -> void:
 	TestUtil.check(t.camera.zoom.x > was_zoom.x, "on the step that asks for a click the camera is close")
 	t.tutorial._input(TestUtil.key_event(KEY_ESCAPE))
 	await process_frame
-	TestUtil.check(not t.tutorial.active and t.camera.zoom.is_equal_approx(was_zoom) and t.dish.selected.bup < 0, "Escape skips it from there, and the camera goes back")
+	TestUtil.check(not t.tutorial.active and t.camera.zoom.is_equal_approx(was_zoom) and t.view.selected.bup < 0, "Escape skips it from there, and the camera goes back")
 	TestUtil.check(not t.menu_open, "and does not also open the menu")
 	t.queue_free()
 
@@ -181,13 +181,13 @@ func _initialize() -> void:
 	TestUtil.check(g.tutorial._steps[1]["text"].begins_with("Your experiment") and g.tutorial._steps[6]["text"].contains("experiment 2"), "it explains the goal and that the nutrient tools unlock later")
 	var locked_notes: Array = g.tutorial._steps.filter(func(st: Dictionary) -> bool: return st["text"].contains("every experiment is complete"))
 	TestUtil.check(locked_notes.size() == 3, "while mechanics are locked the dish card, tools and side column steps say when they open (%d steps)" % locked_notes.size())
-	TestUtil.check(g.paused, "goal mode is held for the tour")
+	TestUtil.check(g.game.paused, "goal mode is held for the tour")
 	g.tutorial.skip()
 	await process_frame
-	TestUtil.check(not g.paused, "a game that was running runs again when the tour ends")
+	TestUtil.check(not g.game.paused, "a game that was running runs again when the tour ends")
 	g.queue_free()
 	var done: Node = await _screen(Session.Mode.GOALS, false)
-	done.tracker.index = done.tracker.goals.size()
+	done.game.tracker.index = done.game.tracker.goals.size()
 	done._sync_unlocks()
 	done._start_tutorial()
 	var notes_left: Array = done.tutorial._steps.filter(func(st: Dictionary) -> bool: return st["text"].contains("every experiment is complete"))
@@ -197,7 +197,7 @@ func _initialize() -> void:
 
 	# With several dishes the tour shows the dish tabs (the step is not there with one dish: the tabs are hidden then).
 	var several: Node = await _screen(Session.Mode.FREE, false)
-	several.add_dish(TestUtil.small_start())
+	several.game.add_dish(TestUtil.small_start())
 	await process_frame
 	several._start_tutorial()
 	await process_frame

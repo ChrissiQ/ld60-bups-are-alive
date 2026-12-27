@@ -77,7 +77,6 @@ func _dish_keys_are_dish_properties() -> void:
 	var d := Dish.new()
 	for property: Dictionary in d.get_property_list():
 		held[property["name"]] = true
-	d.free()
 	var broken: Array[String] = []
 	for key: String in StartConditions.SETTINGS:
 		var scope: String = StartConditions.SETTINGS[key]["scope"]
@@ -154,7 +153,6 @@ func _dish_setters_to_run() -> void:
 		d.set(key, range[0] - 1000)
 		if d.get(key) != range[0]:
 			broken.append("%s: below the range read %s" % [key, d.get(key)])
-	d.free()
 	TestUtil.check(broken.is_empty(), "the Dish's setters hold the run range%s" % ("" if broken.is_empty() else " (%s)" % [broken]))
 
 

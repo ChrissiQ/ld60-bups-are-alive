@@ -14,7 +14,7 @@ extends SceneTree
 ##    With the Husks layer hidden nothing is looked for.
 ##  - Questions: one ask is sent for a change of them and none while they stay the same; what is sent is a copy, down to a probe's figures; two sets are the same only when
 ##    all five of their lists are. A dish struck again in the same node asks again, though its questions are the ones it had.
-##  - The husks' picture: a list of 3 transforms makes 3 instances drawn in a room of 1,024 (Dish.HUSK_MIN_CAPACITY) (the headless
+##  - The husks' picture: a list of 3 transforms makes 3 instances drawn in a room of 1,024 (DishView.HUSK_MIN_CAPACITY) (the headless
 ##    renderer keeps no transforms, so where they are is the windowed check's); a list of 2,000 makes a room of 2,048; the quad is the husk's drawn size (3 µm); the layer hidden, none is drawn; a list for
 ##    another dish is not taken, and neither is the list already drawn (a count of 7 set by hand stays).
 ##  - The probe: an answer of way (0.6, 0.8), chance 0.7, concentration 1e-3, gradient's size 1e-5 reads as (1e-3, 6e-6, 8e-6); the point's
@@ -58,23 +58,23 @@ func _initialize() -> void:
 	_run()
 
 
-func _serve(d: Dish, time: float, answers: Dictionary, worlds := {}) -> void:
+func _serve(d: DishView, time: float, answers: Dictionary, worlds := {}) -> void:
 	var s := Snapshot.new()
 	_seq += 1
 	s.seq = _seq
 	s.sim_time = time
 	var ds := DishState.new()
-	ds.number = d.number
+	ds.number = d.dish.number
 	ds.count = 10
 	ds.husk_count = 5
 	ds.tracked = answers.get("tracked", {})
 	ds.steer = answers.get("steer", {})
 	ds.probes = answers.get("probes", PackedFloat32Array())
 	ds.husks = answers.get("husks", [])
-	s.dishes[d.handle] = ds
+	s.dishes[d.dish.handle] = ds
 	s.worlds = worlds
 	_b.snap = s
-	d.world.poll()
+	d.dish.world.poll()
 
 
 func _run() -> void:
@@ -83,11 +83,11 @@ func _run() -> void:
 	var start := TestUtil.small_start()
 	start.death_husks = true
 	start.bups = 4
-	var d := Dish.new()
+	var d := DishView.new()
 	root.add_child(d)
-	d.strike(start)
+	d.dish.strike(start)
 	await process_frame
-	TestUtil.check(d.handle > 0 and d.has_husks(), "the dish is in the world, with husks on")
+	TestUtil.check(d.dish.handle > 0 and d.dish.has_husks(), "the dish is in the world, with husks on")
 	_serve(d, 1000.0, {})
 	_husks(d)
 	_asks(d)
@@ -96,10 +96,10 @@ func _run() -> void:
 	_sources(d)
 	_drop(d)
 	_struck_again(d, start)
-	d.world.begin_game(123.0)
+	d.dish.world.begin_game(123.0)
 	var began: SimCommand.BeginGame = _b.last(SimCommand.BeginGame)
 	TestUtil.check(began.game_began == 123.0 and began.first_number == 1, "begin_game tells the world when the game began, and that its dishes are numbered from 1 (%s, %d)" % [began.game_began, began.first_number])
-	d.world.begin_game(124.0, 9)
+	d.dish.world.begin_game(124.0, 9)
 	began = _b.last(SimCommand.BeginGame)
 	TestUtil.check(began.game_began == 124.0 and began.first_number == 9, "...or from the number a loaded game goes on at (%s, %d)" % [began.game_began, began.first_number])
 	d.queue_free()
@@ -118,29 +118,29 @@ func _game_starts() -> void:
 	var begin := kinds.find("BeginGame")
 	var first_add := kinds.find("AddDish")
 	var began: float = (fake.calls[begin] as SimCommand.BeginGame).game_began if begin >= 0 else -1.0
-	TestUtil.check(begin >= 0 and begin < first_add and is_equal_approx(began, m.game_began), "the game screen tells the world when the game began (%s) before it asks for its dish (begin %d, add %d)" % [began, begin, first_add])
+	TestUtil.check(begin >= 0 and begin < first_add and is_equal_approx(began, m.game.began), "the game screen tells the world when the game began (%s) before it asks for its dish (begin %d, add %d)" % [began, begin, first_add])
 	var old_handle: int = m.dish.handle
-	m._dish_numbers[m.dish] = 3  # (as though dishes 2 and 3 had come and gone, and dish 3 was the last)
+	m.game.labels[m.dish] = 3  # (as though dishes 2 and 3 had come and gone, and dish 3 was the last)
 	m.dish.number = 3
-	m._next_dish_number = 4
-	m._labels_given = 3
+	m.game.next_number = 4
+	m.game.labels_given = 3
 	var mark := fake.calls.size()
-	m._start_again()
+	m.game.start_again()
 	kinds = fake.calls.slice(mark).map(SimCommand.name_of)
 	var removed := kinds.find("RemoveDish")
 	begin = kinds.find("BeginGame")
 	var added := kinds.find("AddDish")
 	var spec: DishSpec = (fake.calls[mark + added] as SimCommand.AddDish).spec if added >= 0 else null
 	TestUtil.check(removed >= 0 and (fake.calls[mark + removed] as SimCommand.RemoveDish).dish == old_handle and removed < begin and begin < added, "starting again: the old dish leaves the world, then the game begins, then the new dish is asked for (%s)" % [kinds])
-	TestUtil.check(spec != null and spec.number == 1 and m._dish_numbers[m.dish] == 1 and m._next_dish_number == 2 and m._labels_given == 1, "starting again numbers the dish 1 (in the world and on screen) and the next 2 (%s, %d)" % [spec.number if spec != null else -1, m._next_dish_number])
+	TestUtil.check(spec != null and spec.number == 1 and m.game.labels[m.dish] == 1 and m.game.next_number == 2 and m.game.labels_given == 1, "starting again numbers the dish 1 (in the world and on screen) and the next 2 (%s, %d)" % [spec.number if spec != null else -1, m.game.next_number])
 	m.queue_free()
 	await process_frame
 
 
-func _husks(d: Dish) -> void:
+func _husks(d: DishView) -> void:
 	var at := d.global_position + Vector2(100.0, 50.0)
 	d.hover_at(at)
-	TestUtil.check(d.hovered.husk == Dish.NO_HUSK, "no husk is found before an answer")
+	TestUtil.check(d.hovered.husk == DishPick.NO_HUSK, "no husk is found before an answer")
 	d._process(0.0)
 	var asked: Array = (_b.last(SimCommand.Ask) as SimCommand.Ask).questions.husks
 	TestUtil.check(asked.size() == 1 and is_equal_approx(asked[0][0], 100.0) and is_equal_approx(asked[0][1], 50.0) and is_equal_approx(asked[0][2], 1.5), "the hover asks for the husks within half a husk's size of it (%s)" % [asked])
@@ -154,7 +154,7 @@ func _husks(d: Dish) -> void:
 	var text := PanelText.husk(details)
 	TestUtil.check(text.contains("leaked so far  39%"), "the panel says how much has leaked, not what is left (%s)" % text.replace("\n", " | "))
 	d.hover_at(d.global_position + Vector2(200.0, 50.0))
-	TestUtil.check(d.hovered.husk == Dish.NO_HUSK, "a husk out of reach of the pointer is not found")
+	TestUtil.check(d.hovered.husk == DishPick.NO_HUSK, "a husk out of reach of the pointer is not found")
 	d.hover_at(at)
 	d.select_at(at)
 	TestUtil.check(d.selected.husk == Vector2(100.5, 50.0), "a click where the hover rests picks the husk")
@@ -168,16 +168,16 @@ func _husks(d: Dish) -> void:
 	TestUtil.check(is_equal_approx(d.husk_details(d.selected.husk).get("age", -1.0), 45.0), "an answer about its place brings its details up to date")
 	_serve(d, 1030.0, {"husks": [{"at": Vector2(100.5, 50.0), "reach": Dish.HUSK_HERE, "found": PackedFloat32Array()}]})
 	TestUtil.check(d.husk_details(d.selected.husk).is_empty(), "an answer that finds nothing there means it has leaked away")
-	d.show_layer(Dish.Layer.HUSKS, false)
+	d.show_layer(DishView.Layer.HUSKS, false)
 	_serve(d, 1030.0, {"husks": [{"at": Vector2(100.0, 50.0), "reach": 1.5, "found": husk}]})
 	d.hover_at(at)
-	TestUtil.check(d.hovered.husk == Dish.NO_HUSK, "with the layer hidden no husk is looked for")
-	d.show_layer(Dish.Layer.HUSKS, true)
+	TestUtil.check(d.hovered.husk == DishPick.NO_HUSK, "with the layer hidden no husk is looked for")
+	d.show_layer(DishView.Layer.HUSKS, true)
 	d.clear_selection()
 	d.clear_hover()
 
 
-func _asks(d: Dish) -> void:
+func _asks(d: DishView) -> void:
 	d.hover_at(d.global_position + Vector2(-40.0, 20.0))
 	d._process(0.0)
 	var asks := func() -> int: return _b.sent.filter(func(c: SimCommand) -> bool: return c is SimCommand.Ask).size()
@@ -192,8 +192,8 @@ func _asks(d: Dish) -> void:
 	full.probes[0][0] = 9.0
 	TestUtil.check(copied.probes[0][0] == 0.0, "a copy shares no probe with the questions it was made of (%s)" % [copied.probes])
 	var was := sent.copy()
-	d._asked.tracked.append(99)
-	d._asked.husks[0][0] = 7.0
+	d.dish._asked.tracked.append(99)
+	d.dish._asked.husks[0][0] = 7.0
 	TestUtil.check(sent.same_as(was) and sent.tracked.is_empty() and is_equal_approx(sent.husks[0][0], -40.0), "what was sent is a copy: the dish's own questions change without it (%s, %s)" % [sent.tracked, sent.husks])
 	d.clear_hover()
 	d._process(0.0)
@@ -206,17 +206,17 @@ func _asks(d: Dish) -> void:
 		TestUtil.check(same and not a.same_as(b) and not b.same_as(a) and b.same_as(b.copy()), "questions that differ in %s are not the same" % field)
 
 
-func _struck_again(d: Dish, start: StartConditions) -> void:
+func _struck_again(d: DishView, start: StartConditions) -> void:
 	d.clear_hover()
-	d.fraction_with_gene_at_least("speed", 30.0)
+	d.dish.fraction_with_gene_at_least("speed", 30.0)
 	d._process(0.0)
 	var before: SimCommand.Ask = _b.last(SimCommand.Ask)
-	d.leave_world()
-	d.strike(start)
-	d.fraction_with_gene_at_least("speed", 30.0)
+	d.dish.leave_world()
+	d.dish.strike(start)
+	d.dish.fraction_with_gene_at_least("speed", 30.0)
 	d._process(0.0)
 	var after: SimCommand.Ask = _b.last(SimCommand.Ask)
-	TestUtil.check(before.dish != d.handle and after.dish == d.handle and after.questions.same_as(before.questions), "a dish struck again asks the same questions under its new handle (%d; %d, %d)" % [d.handle, before.dish, after.dish])
+	TestUtil.check(before.dish != d.dish.handle and after.dish == d.dish.handle and after.questions.same_as(before.questions), "a dish struck again asks the same questions under its new handle (%d; %d, %d)" % [d.dish.handle, before.dish, after.dish])
 
 
 func _husk_view(dish: int, version: int, transforms: PackedFloat32Array) -> HuskView:
@@ -227,35 +227,35 @@ func _husk_view(dish: int, version: int, transforms: PackedFloat32Array) -> Husk
 	return out
 
 
-func _picture(d: Dish) -> void:
+func _picture(d: DishView) -> void:
 	var t := PackedFloat32Array()
 	for k in 3:
 		t.append_array(PackedFloat32Array([1.0, 0.0, 0.0, 10.0 * k, 0.0, 1.0, 0.0, -5.0 * k]))
-	d.drawing.refresh_husks(_husk_view(d.handle, 1, t))
+	d.drawing.refresh_husks(_husk_view(d.dish.handle, 1, t))
 	var mm := d.drawing.husks_mesh.multimesh
-	TestUtil.check(d.drawing.husks_drawn() == 3 and mm.instance_count == Dish.HUSK_MIN_CAPACITY, "3 husks are drawn (%d of %d)" % [d.drawing.husks_drawn(), mm.instance_count])
+	TestUtil.check(d.drawing.husks_drawn() == 3 and mm.instance_count == DishView.HUSK_MIN_CAPACITY, "3 husks are drawn (%d of %d)" % [d.drawing.husks_drawn(), mm.instance_count])
 	TestUtil.check((mm.mesh as QuadMesh).size == Vector2.ONE * d.husk_draw_size(), "a husk is drawn at the husk's size (%s)" % (mm.mesh as QuadMesh).size)
 	var many := PackedFloat32Array()
 	many.resize(2000 * 8)
-	d.drawing.refresh_husks(_husk_view(d.handle, 2, many))
+	d.drawing.refresh_husks(_husk_view(d.dish.handle, 2, many))
 	TestUtil.check(d.drawing.husks_drawn() == 2000 and mm.instance_count == 2048, "2,000 husks fit a room of 2,048 (%d)" % mm.instance_count)
 	mm.visible_instance_count = 7
-	d.drawing.refresh_husks(_husk_view(d.handle, 2, many))
+	d.drawing.refresh_husks(_husk_view(d.dish.handle, 2, many))
 	TestUtil.check(mm.visible_instance_count == 7, "a list already drawn is not put in again (%d)" % mm.visible_instance_count)
 	mm.visible_instance_count = 2000
-	d.drawing.refresh_husks(_husk_view(d.handle + 1, 3, t))
+	d.drawing.refresh_husks(_husk_view(d.dish.handle + 1, 3, t))
 	TestUtil.check(d.drawing.husks_drawn() == 2000, "another dish's list is not taken")
-	d.show_layer(Dish.Layer.HUSKS, false)
-	d.drawing.refresh_husks(_husk_view(d.handle, 4, t))
+	d.show_layer(DishView.Layer.HUSKS, false)
+	d.drawing.refresh_husks(_husk_view(d.dish.handle, 4, t))
 	TestUtil.check(d.drawing.husks_drawn() == 0, "with the layer hidden no husk is drawn")
-	d.show_layer(Dish.Layer.HUSKS, true)
+	d.show_layer(DishView.Layer.HUSKS, true)
 
 
-func _probe(d: Dish) -> void:
+func _probe(d: DishView) -> void:
 	var local := Vector2(30.0, 40.0)
-	d.nutrient_reading(local)
+	d.dish.nutrient_reading(local)
 	_serve(d, 1000.0, {"probes": PackedFloat32Array([0.6, 0.8, 0.7, 1e-3, 1e-5])})
-	var r := d.nutrient_reading(local)
+	var r := d.dish.nutrient_reading(local)
 	TestUtil.check(is_equal_approx(r.x, 1e-3) and absf(r.y - 6e-6) < 1e-12 and absf(r.z - 8e-6) < 1e-12, "the probe's way and size make the gradient (%s)" % r)
 	var text := PanelText.point(d.nutrient_at(d.global_position + local))
 	TestUtil.check(text.contains(Strings.t("panel.compass_se")) and not text.contains(Strings.t("panel.gradient_flat")), "the point readout says which way it rises (%s)" % text.replace("\n", " | "))
@@ -264,21 +264,21 @@ func _probe(d: Dish) -> void:
 	TestUtil.check(text.contains(Strings.t("panel.gradient_flat")), "no gradient reads flat")
 
 
-func _sources(d: Dish) -> void:
+func _sources(d: DishView) -> void:
 	var copy := DishWorldCopy.new()
 	copy.version = 7
 	copy.time = 1000.0
 	copy.sources = [{"id": 1, "pos": Vector2(20.0, 0.0), "rate": 6.0, "emitted": 100.0}]
-	_serve(d, 1000.0, {}, {d.handle: copy})
-	TestUtil.check(d.sources.size() == 1 and is_equal_approx(d.source_details(d.sources[0])["emitted"], 100.0), "a source's release so far is the copy's")
+	_serve(d, 1000.0, {}, {d.dish.handle: copy})
+	TestUtil.check(d.dish.sources.size() == 1 and is_equal_approx(d.source_details(d.dish.sources[0])["emitted"], 100.0), "a source's release so far is the copy's")
 	_serve(d, 1120.0, {})
-	TestUtil.check(is_equal_approx(d.source_details(d.sources[0])["emitted"], 112.0), "two minutes later it has released its rate's worth more (%.2f)" % d.source_details(d.sources[0])["emitted"])
+	TestUtil.check(is_equal_approx(d.source_details(d.dish.sources[0])["emitted"], 112.0), "two minutes later it has released its rate's worth more (%.2f)" % d.source_details(d.dish.sources[0])["emitted"])
 
 
-func _drop(d: Dish) -> void:
-	d.drop_nutrients(d.global_position + Vector2(10.0, 0.0), 9)
+func _drop(d: DishView) -> void:
+	d.dish.drop_nutrients(Vector2(10.0, 0.0), 9)
 	var e: WorldEdit = (_b.last(SimCommand.EditWorld) as SimCommand.EditWorld).edit
 	TestUtil.check(e != null and e.kind == WorldEdit.Kind.DROP and is_equal_approx(e.amount, 144.0) and is_equal_approx(e.radius, 15.0), "a dose of 9 is dropped over the circle the preview shows (%s, %s)" % [e.amount if e != null else -1.0, e.radius if e != null else -1.0])
-	d.drop_nutrients(d.global_position + Vector2(10.0, 0.0), 1)
+	d.dish.drop_nutrients(Vector2(10.0, 0.0), 1)
 	e = (_b.last(SimCommand.EditWorld) as SimCommand.EditWorld).edit
 	TestUtil.check(e != null and e.radius == 0.0, "one unit lands on its point")

@@ -1,18 +1,18 @@
 extends SceneTree
 ## The select tool's pick on the real pool, with the picking that needs the real picture: the fixture state (tools/gpu/golden/parity) loaded as a dish of
-## the game's world (ParityGame.fixture_dish), paused, a Dish node at ParityGame.PLACE drawing it. Needs a GPU (windowed).
+## the game's world (ParityGame.fixture_dish), paused, a DishView node at ParityGame.PLACE drawing it. Needs a GPU (windowed).
 ##
 ## Expected values [derived unless marked]:
 ## L  The pool holds the fixture word for word: its 20,000 records (ids given the dish's number), its grid and its 60 clouds.
 ## F  The fixture's 300 picks (queries_pick_near.txt: point, slack, pixel -> id), asked of the dish's picture (ViewRenderer.pick, the
-##    question Dish.square_at sends, with the fixture's pixel): every answer is the fixture's id (or none where it found none). The payload's
+##    question DishView.square_at sends, with the fixture's pixel): every answer is the fixture's id (or none where it found none). The payload's
 ##    x and y are the records' floats, its length a half float of the record's (within one half-float ulp), and the kernel's
 ##    rule is the pick's (within half the drawn length at that pixel plus the slack, the nearest, a tie to the lowest index, which
 ##    in this state is the lowest id): an answer may differ only where the fixture's bup lies within 1e-3 µm of the reach. Such cases are
 ##    counted and named; none is expected.
 ## N  The fixture's 1,200 nearest-and-count questions (the same answers' `nearest` and `near`): the nearest distance within 1e-5 relative
 ##    (the kernel's float d² against the fixture's), the count exact except a bup within 1e-3 µm of the radius (none expected).
-## R  The check: 200 points (100 on bups, 100 anywhere in the dish) clicked through Dish.square_at with the camera at 0.25 px a
+## R  The check: 200 points (100 on bups, 100 anywhere in the dish) clicked through DishView.square_at with the camera at 0.25 px a
 ##    µm and the select tool's slack (4 px), each answered by the brute force over the gathered records (nearest within half the drawn
 ##    length at that pixel plus the slack, ties to the lowest index): 200 of 200, boundary cases as in F.
 ## S  The select tool (it needs the real picture): the pointer resting on a bup outlines it within 3 frames; a click there
@@ -20,7 +20,7 @@ extends SceneTree
 ##    within 10 frames. The pointer on bare medium (no bup within reach) outlines nothing, and a click there selects nothing.
 
 var g: ParityGame
-var dish: Dish
+var dish: DishView
 var consts := {}
 
 
@@ -52,7 +52,7 @@ func _run() -> void:
 
 
 ## The answer to a pick asked of the dish's view now (the build of the frames after it answers it). The kernel takes the pixel the view is
-## drawn at (the camera's, as Dish.square_at's own is), so the camera is set to `pixel` µm a screen pixel first.
+## drawn at (the camera's, as DishView.square_at's own is), so the camera is set to `pixel` µm a screen pixel first.
 func _ask(local: Vector2, slack: float, pixel: float, near := 0.0) -> Dictionary:
 	var view := dish.drawing.view
 	if not is_equal_approx(dish.pixel(), pixel):
@@ -63,7 +63,7 @@ func _ask(local: Vector2, slack: float, pixel: float, near := 0.0) -> Dictionary
 	await g.wait_until(func() -> bool: return int(view.answer(false).get("seq", -1)) == seq, 30)
 	var a := view.answer(false)
 	if int(a.get("id", -1)) == ViewRenderer.UNRESOLVED:  # (handed over as bytes, with no ids: the simulation gives the picked bup's)
-		var reply := dish.world.ids_at(int(a["pub"]), PackedInt32Array([int(a["index"])]))
+		var reply := dish.dish.world.ids_at(int(a["pub"]), PackedInt32Array([int(a["index"])]))
 		await g.wait_until(func() -> bool: return reply.is_done(), 120)
 		var ids: Variant = reply.value()
 		a = a.duplicate()
@@ -119,7 +119,7 @@ func _fixture_picks(records: PackedByteArray) -> void:
 			var p: Vector2 = str_to_var(m.get_string(2))
 			var slack := float(m.get_string(3))
 			var pixel := float(m.get_string(4))
-			var want := ParityGame.pooled_id(dish.number, int(m.get_string(5)))
+			var want := ParityGame.pooled_id(dish.dish.number, int(m.get_string(5)))
 			var a := await _ask(p, slack, pixel)
 			var got := int(a.get("id", -2))
 			if got == want:
@@ -192,7 +192,7 @@ func _random_picks(records: PackedByteArray) -> void:
 			edge += 1
 		else:
 			print("     click %d at %s: the brute force %d, the pool %d" % [k, local, want, got])
-	TestUtil.show(right + edge == 200, "R 200 clicks through Dish.square_at (pixel %.2f µm, slack %.1f µm, %d on a bup): %d the brute force's, %d at the reach, %d wrong" % [pixel, slack, hits, right, edge, 200 - right - edge])
+	TestUtil.show(right + edge == 200, "R 200 clicks through DishView.square_at (pixel %.2f µm, slack %.1f µm, %d on a bup): %d the brute force's, %d at the reach, %d wrong" % [pixel, slack, hits, right, edge, 200 - right - edge])
 
 
 func _select_tool(records: PackedByteArray) -> void:
@@ -213,12 +213,12 @@ func _select_tool(records: PackedByteArray) -> void:
 	TestUtil.show(dish.selected.bup == id, "S a click there selects it (%d)" % dish.selected.bup)
 	var info_at := -1
 	for k in 120:
-		if not dish.bup_info(id).is_empty() and not dish.lineage_info(id).is_empty():
+		if not dish.dish.bup_info(id).is_empty() and not dish.dish.lineage_info(id).is_empty():
 			info_at = k
 			break
 		await g.frame()
-	var info := dish.bup_info(id)
-	var family := dish.lineage_info(id)
+	var info := dish.dish.bup_info(id)
+	var family := dish.dish.lineage_info(id)
 	TestUtil.show(info_at >= 0 and info_at <= 30 and is_equal_approx(float(info.get("mass", -1.0)), f[i * GpuLayout.RECORD_WORDS + GpuLayout.R_MASS]) and bool(family.get("alive", false)), "S its info (mass %s) and family record (alive %s) come at frame %d (paused; questions are answered about every 0.1 s)" % [info.get("mass"), family.get("alive"), info_at])
 	var bare := Vector2.ZERO
 	var rng := RandomNumberGenerator.new()
@@ -244,11 +244,11 @@ func _select_tool(records: PackedByteArray) -> void:
 	TestUtil.show(dish.hovered.bup < 0 and outlined_at <= 2, "S the pointer moved onto bare medium at %s: the old outline goes within 3 frames (last outlined at frame %d), then nothing (%d)" % [bare, outlined_at, dish.hovered.bup])
 	dish.select_at(ParityGame.PLACE + bare, slack)
 	TestUtil.show(dish.selected.bup == -1, "S a click on bare medium selects nothing (%d; the last click elsewhere found %d)" % [dish.selected.bup, stale])
-	if dish.bup_info(id).is_empty():
+	if dish.dish.bup_info(id).is_empty():
 		dish.selected.bup = id
 		var running_at := -1
 		for k in 60:
-			if not dish.bup_info(id).is_empty():
+			if not dish.dish.bup_info(id).is_empty():
 				running_at = k
 				break
 			await g.frame(1.0, false)

@@ -1,6 +1,6 @@
 extends SceneTree
 ## The hover ring shows within 3 frames of the pointer stopping, on the real pool at x10,000: a 100,000-bup dish (the
-## goal-sized dish: 45 mm, filled at once) at ParityGame.PLACE, drawn by its Dish at the stage's fit, the pointer moved to a new place and
+## goal-sized dish: 45 mm, filled at once) at ParityGame.PLACE, drawn by its DishView at the stage's fit, the pointer moved to a new place and
 ## resting there, the select tool's hover asked every frame as Main asks it (StageInput.update_pointer: clear_hover, then hover_at, before
 ## the dish's own frame). Windowed only.
 ##
@@ -28,7 +28,7 @@ const BUPS := 100000
 const TRIALS := 50
 
 var g: ParityGame
-var dish: Dish
+var dish: DishView
 
 
 func _initialize() -> void:
@@ -47,7 +47,7 @@ func _run() -> void:
 	var spec: DishSpec = gates.filled_spec(BUPS, 45000.0)
 	dish = await g.add(spec)
 	var view_size := g.camera.get_viewport_rect().size
-	g.look_at(dish, minf(view_size.x, view_size.y) * 0.5 / dish.radius)
+	g.look_at(dish, minf(view_size.x, view_size.y) * 0.5 / dish.dish.radius)
 	await g.wait_picture(dish)
 	for k in 120:
 		await g.frame(10000.0, false)
@@ -61,9 +61,9 @@ func _run() -> void:
 	var started := Time.get_ticks_usec()
 	var frames_at := Engine.get_process_frames()
 	for t in TRIALS:
-		var at := dish.global_position + Vector2.from_angle(rng.randf() * TAU) * 0.5 * dish.radius * sqrt(rng.randf())
-		while last.is_finite() and at.distance_to(last) <= 10.0 * Dish.HOVER_CLICK_PIXELS * dish.pixel():
-			at = dish.global_position + Vector2.from_angle(rng.randf() * TAU) * 0.5 * dish.radius * sqrt(rng.randf())
+		var at := dish.global_position + Vector2.from_angle(rng.randf() * TAU) * 0.5 * dish.dish.radius * sqrt(rng.randf())
+		while last.is_finite() and at.distance_to(last) <= 10.0 * DishView.HOVER_CLICK_PIXELS * dish.pixel():
+			at = dish.global_position + Vector2.from_angle(rng.randf() * TAU) * 0.5 * dish.dish.radius * sqrt(rng.randf())
 		last = at
 		var view := dish.drawing.view
 		var moved := Engine.get_process_frames()
@@ -91,6 +91,6 @@ func _run() -> void:
 	var bound := 3 + (1 + ceili((Governor.T_ITER_MS + 10.0) / frame_ms) if ViewRenderer.cpu_handover() else 0)
 	var late := latencies.filter(func(l: int) -> bool: return l < 0 or l > bound).size()
 	var snap := g.world.latest()
-	print("     x10,000: achieved x%.0f, %d bups; ring latencies (frames) %s; readback lags (frames drawn, asked to answered) %s" % [snap.achieved_speed, dish.population(), latencies, lags])
+	print("     x10,000: achieved x%.0f, %d bups; ring latencies (frames) %s; readback lags (frames drawn, asked to answered) %s" % [snap.achieved_speed, dish.dish.population(), latencies, lags])
 	TestUtil.show(latencies.size() + empty == TRIALS and latencies.size() >= TRIALS - 2 and late == 0, "R the hover ring within %d frames of the pointer stopping (frames of %.1f ms): %d trials, worst %d frames, %d late, %d with no bup under the pointer" % [bound, frame_ms, latencies.size(), worst, late, empty])
 	TestUtil.finish(self, "OK parity_pick_latency_test")

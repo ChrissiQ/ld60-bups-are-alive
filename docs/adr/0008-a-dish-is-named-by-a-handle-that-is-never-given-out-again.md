@@ -9,5 +9,5 @@ The game and the simulation run on two threads, so a snapshot, a picture, a refu
 
 ## Consequences
 
-- `WorldClient` sets no limit on how many dishes there are. `SimCore` refuses a dish past its table (`GpuLayout.D_MAX`) and that refusal comes back like one for want of memory; the limits the player meets are the interface's (`Main.MAX_DISHES`, `MemoryMode.max_dishes`).
+- `WorldClient` sets no limit on how many dishes there are. `SimCore` refuses a dish past its table (`GpuLayout.D_MAX`) and that refusal comes back like one for want of memory; the limits the player meets are the interface's (`Game.MAX_DISHES`, `MemoryMode.max_dishes`).
 - A handle is no index into anything. `SimThread` maps it to the core's row (`SimThread.MappedDish`), which `SimCore` does give out again.

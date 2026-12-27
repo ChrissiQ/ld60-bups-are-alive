@@ -10,7 +10,7 @@ const PREVIEW_MIN_RADIUS := 120.0  ## the preview dish is left out, and the pane
 const BOTTOM_CLEARANCE := 24.0  ## and from the bottom
 const PLANKTON_SETTLE_SECONDS := 0.5  ## how long the settings are still before the preview fills with plankton (up to thousands, so not on every nudge of a slider)
 
-@onready var dish: Dish = $Dish
+@onready var view: DishView = $Dish  ## the preview
 var _still: StillBups  ## the founders as a still picture, when the world has no device
 @onready var panel: PanelContainer = $Panel
 @onready var scroll: ScrollContainer = $Panel/Box/Scroll  ## the rows, which scroll when there are more than fit below the title
@@ -109,8 +109,8 @@ func _ready() -> void:
 	reset_button.pressed.connect(_reset_to_defaults)
 	reset_button.tooltip_text = Strings.t("free_setup.defaults_tip")
 	go_button.pressed.connect(_go)
-	dish.visible = _preview_fits()
-	dish.position = _dish_center()
+	view.visible = _preview_fits()
+	view.position = _dish_center()
 	_refresh()
 	bups_row.slider.grab_focus()
 
@@ -250,14 +250,14 @@ func _dish_center() -> Vector2:
 
 
 func _process(_delta: float) -> void:
-	dish.visible = _preview_fits()
+	view.visible = _preview_fits()
 	var scale_now := Vector2.ONE * minf(1.0, _preview_radius() / _start.radius)
-	if not dish.scale.is_equal_approx(scale_now):
-		dish.scale = scale_now
-		dish.queue_redraw()
-	if not dish.position.is_equal_approx(_dish_center()):
-		dish.recenter(_dish_center())
-		dish.queue_redraw()
+	if not view.scale.is_equal_approx(scale_now):
+		view.scale = scale_now
+		view.queue_redraw()
+	if not view.position.is_equal_approx(_dish_center()):
+		view.position = _dish_center()
+		view.queue_redraw()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -268,23 +268,23 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _refresh() -> void:
-	dish.scale = Vector2.ONE * minf(1.0, _preview_radius() / _start.radius)
+	view.scale = Vector2.ONE * minf(1.0, _preview_radius() / _start.radius)
 	# Preview the real thing: the same strike() the game will call.
-	dish.set_seed(PREVIEW_SEED)
-	dish.strike(_start)
-	dish.flash = 0.0
-	dish.queue_redraw()
+	view.dish.set_seed(PREVIEW_SEED)
+	view.dish.strike(_start)
+	view.flash = 0.0
+	view.queue_redraw()
 	if _still == null:
 		_still = StillBups.new()
-		dish.add_child(_still)
-	_still.show_start(_start if not WorldClient.shared().can_simulate() else null, dish.radius)  # (no device: the founders as a still picture)
+		view.add_child(_still)
+	_still.show_start(_start if not WorldClient.shared().can_simulate() else null, view.dish.radius)  # (no device: the founders as a still picture)
 	# A bloom's plankton are put in once the settings have been still for a moment (a dish that has run a while has them floating).
 	_refreshes += 1
 	var refresh := _refreshes
 	await get_tree().create_timer(PLANKTON_SETTLE_SECONDS).timeout
 	if refresh == _refreshes:
-		dish.add_steady_state_plankton()
-		dish.queue_redraw()
+		view.dish.add_steady_state_plankton()
+		view.queue_redraw()
 
 
 ## Loads the defaults into the sliders. Deliberately touches nothing else: the remembered

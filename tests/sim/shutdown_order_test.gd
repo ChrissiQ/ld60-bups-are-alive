@@ -20,7 +20,7 @@ func _run() -> void:
 		TestUtil.show(false, "the world's device was made")
 		TestUtil.finish(self, "OK shutdown_order_test")
 		return
-	var a: Dish = await g.add(_spec())
+	var a: DishView = await g.add(_spec())
 	g.look_at(a, 0.5)
 	TestUtil.show(await g.wait_picture(a), "the dish's picture is drawn")
 	var shared := not ViewRenderer.cpu_handover()

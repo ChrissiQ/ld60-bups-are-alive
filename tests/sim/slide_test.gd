@@ -65,8 +65,8 @@ func _run() -> void:
 			break
 		await process_frame
 	m.toolbar.set_paused(false)
-	m._set_paused(false)
-	m.sim_speed = 10000.0
+	m.game.set_paused(false)
+	m.game.speed = 10000.0
 	_fill(m.dish, m, bups)
 	for i in 3600:
 		await process_frame
@@ -75,12 +75,12 @@ func _run() -> void:
 	var t0 := Time.get_ticks_msec()
 	while Time.get_ticks_msec() - t0 < SETTLE_MSEC:
 		await process_frame
-		if m.paused:  # (the screen may pause on its own as the dish is put in again: a goal reached, the emptied row's notice)
+		if m.game.paused:  # (the screen may pause on its own as the dish is put in again: a goal reached, the emptied row's notice)
 			m.toolbar.set_paused(false)
-			m._set_paused(false)
-			m.sim_speed = 10000.0
+			m.game.set_paused(false)
+			m.game.speed = 10000.0
 	var d: Dish = m.dish
-	var v: ViewRenderer = d.drawing.view
+	var v: ViewRenderer = m.view.drawing.view
 	if v == null:
 		TestUtil.show(false, "the dish's view was made")
 		TestUtil.finish(self, "OK slide_test")
@@ -89,24 +89,24 @@ func _run() -> void:
 	var skipped_at: int = WorldClient.shared().picture_rate().get("skipped", 0)
 	var pl0: Variant = WorldClient.shared().get("_playout")
 	var snaps_at: int = pl0.snaps if pl0 != null else 0
-	var mo := await _frames(d, func() -> int: return 0)
+	var mo := await _frames(m.view, func() -> int: return 0)
 	var skipped: int = int(WorldClient.shared().picture_rate().get("skipped", 0)) - skipped_at
 	var snaps: int = (pl0.snaps - snaps_at) if pl0 != null else 0
 	var motion: Dictionary = mo[3]
 	TestUtil.show(motion["stalls"] <= FRAMES * 3 / 100 and motion["jumps"] == 0 and snaps == 0, "M zoomed out: %d stalled frames of %d (share held at 1: %d), %d jumps (speed over 3 x the median %.2f; the fastest %.2f), %d snaps, %d pictures skipped; lag %.0f ms, %.2f pictures on average; %d new pictures" % [motion["stalls"], FRAMES, motion["at_one"], motion["jumps"], motion["median"], motion["largest"], snaps, skipped, motion["lag_ms"], motion["lag_pictures"], mo[2]])
-	var z := await _frames(d, func() -> int: return _density_hash(v))
+	var z := await _frames(m.view, func() -> int: return _density_hash(v))
 	TestUtil.show(z[0] > 0 and z[1] == z[0], "Z zoomed out: %d pairs of frames between pictures (of %d frames), the density picture changed in %d; %d new pictures" % [z[0], FRAMES, z[1], z[2]])
 	var zoom: Vector2 = m.camera.zoom
 	var at: Vector2 = m.camera.position
 	m.camera.zoom = Vector2.ONE
-	m.camera.position = d.global_position
+	m.camera.position = m.view.global_position
 	for i in 30:
 		await process_frame
-	var c := await _frames(d, func() -> int: return _instances_hash(d))
+	var c := await _frames(m.view, func() -> int: return _instances_hash(m.view))
 	TestUtil.show(c[0] > 0 and c[1] == c[0], "C zoomed in: %d pairs of frames between pictures (of %d frames), the instances changed in %d (%d drawn); %d new pictures" % [c[0], FRAMES, c[1], int(v._visible.get("count", -1)), c[2]])
 	m.camera.zoom = zoom
 	m.camera.position = at
-	var s := await _shares(d)
+	var s := await _shares(m.view)
 	if s.size() == 3:
 		TestUtil.show(absf(s[0] - s[1]) <= 0.02 and s[0] > 0.5, "S over %d bups in two pictures shown one after the other: place before apart from the place %.4f, really moved %.4f" % [s[2], s[0], s[1]])
 	elif s.size() == 1:
@@ -119,7 +119,7 @@ func _run() -> void:
 ## Over FRAMES frames: [pairs of consecutive frames with the same picture and another share, of those the pairs whose `look` differs,
 ## new pictures, {stalls, at_one (stalls at a share of 1), jumps, median, largest (speeds: simulated s drawn a real s, or pictures a
 ## second without a clock), lag_ms, lag_pictures}].
-func _frames(d: Dish, look: Callable) -> Array:
+func _frames(d: DishView, look: Callable) -> Array:
 	var v := d.drawing.view
 	var pairs := 0
 	var changed := 0
@@ -182,7 +182,7 @@ func _density_hash(v: ViewRenderer) -> int:
 	return hash(got[0])
 
 
-func _instances_hash(d: Dish) -> int:
+func _instances_hash(d: DishView) -> int:
 	var buf := RenderingServer.multimesh_get_buffer_rd_rid(d.drawing.bups_mesh.multimesh.get_rid())
 	var n := mini(INSTANCES, maxi(int(d.drawing.view._visible.get("count", 0)), 0))
 	if n == 0:
@@ -194,7 +194,7 @@ func _instances_hash(d: Dish) -> int:
 
 ## The share of bups with a place before apart from their place, and (on the shared path) the share that really moved, over the bups in
 ## both of two pictures shown one after the other: [before, moved, bups] ([before] on the byte handover; [] if none was read).
-func _shares(d: Dish) -> Array:
+func _shares(d: DishView) -> Array:
 	var v := d.drawing.view
 	var first := {}
 	var seq := v.payload().seq
@@ -261,7 +261,7 @@ func _read(v: ViewRenderer) -> Dictionary:
 func _fill(d: Dish, m: Node, n: int) -> void:
 	var spec: DishSpec = _perf.filled_spec(n, _perf.DISH_90MM, d.number)
 	spec.bloom_density = 1.0
-	d._leave_world()
+	m.dish.leave_world()
 	d.radius = spec.radius
 	d.game_settings.nutrient_resolution = spec.nutrient_resolution
 	d.game_settings.upkeep_factor = spec.upkeep_factor

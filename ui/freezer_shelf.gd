@@ -1,11 +1,9 @@
 class_name FreezerShelf
 extends VBoxContainer
-## What is inside the tray's "Freezer" section: the buttons that freeze or trash the dish in view, a note while nothing is frozen, and a row for each frozen dish (its picture,
-## its number and bups, and icon buttons to unfreeze it, show what is known of it or trash it). The section itself is a plain TraySection that holds this as its content. It keeps
-## the frozen dishes (`entries`, in the order they went in): {number (its world number), label (the number it is shown by), data ({time}: when it was frozen), frozen_at (the moment it was frozen at, on the game's clock; an entry a load put on the shelf), host (what the host keeps with the dish: its history, watch list and nutrient dropped in), picture (a
-## texture of its tile, or null), bups, reply (the freeze's SimReply: the dish is in the freezer for good once it has answered), thawing (true while its thaw is under way)}. A dish whose freeze has not answered
-## is shown as freezing: its details line says so, and unfreezing it and its info are off (trashing it is not). The screen does the
-## freezing, thawing and trashing, and calls `refresh` when a freeze has answered; this only holds and shows.
+## What is inside the tray's "Freezer" section: the buttons that freeze or trash the dish in view, a note while nothing is frozen, and a row for each frozen dish of
+## the `game` (its picture, its number and bups, and icon buttons to unfreeze it, show what is known of it or trash it). The section itself is a plain TraySection
+## that holds this as its content. A dish whose freeze has not answered is shown as freezing: its details line says so, and unfreezing it and its info are off
+## (trashing it is not). This only shows the freezer, afresh whenever the game says it changed; the buttons ask the screen.
 ##
 ## The rows scroll inside a height of their own (up to SCROLL_MAX_HEIGHT), and only those in view and OVERSCAN either side are made: they are reused for other entries as
 ## the list scrolls, and a spacer at each end stands for the rest, so a thousand frozen dishes cost what a screenful does. Every row is as tall as the first one made (and its
@@ -20,8 +18,8 @@ const OVERSCAN := 3  ## rows made past each end of what is in view
 
 signal freeze_requested
 signal trash_requested
-signal thaw_requested(entry: Dictionary)
-signal trash_entry_requested(entry: Dictionary)
+signal thaw_requested(entry: FrozenDish)
+signal trash_entry_requested(entry: FrozenDish)
 
 @onready var actions: DishActions = %FreezerActions  ## freeze or trash the dish in the main view
 @onready var empty_note: Label = %FreezerEmpty
@@ -30,13 +28,16 @@ signal trash_entry_requested(entry: Dictionary)
 @onready var lead: Control = %FreezerList/Lead  ## stands for the rows before the first one made
 @onready var tail: Control = %FreezerList/Tail  ## and for those after the last
 
-var entries: Array[Dictionary] = []
+var game: Game:  ## the game whose freezer is shown
+	set(value):
+		game = value
+		game.freezer_changed.connect(refresh)
 var unfreeze_alpha := 1.0:  ## the opacity of the rows' Unfreeze buttons: the screen fades it while the game waits for one to be pressed
 	set(value):
 		unfreeze_alpha = value
 		for box: Control in _rows:
 			_fade_unfreeze(box)
-var _shown_info: Array[Dictionary] = []  ## the entries whose details are open
+var _shown_info: Array[FrozenDish] = []  ## the entries whose details are open
 var _rows: Array[Control] = []  ## the rows made, in order: row k shows entry _first + k
 var _first := 0
 var _row_height := 0.0  ## a row's height without its details
@@ -51,27 +52,22 @@ func _ready() -> void:
 	refresh()
 
 
-func add(entry: Dictionary) -> void:
-	entries.append(entry)
-	refresh()
-
-
-func remove(entry: Dictionary) -> void:
-	entries.erase(entry)
-	_shown_info.erase(entry)
-	refresh()
-
-
-## The entries changed: the rows in view are shown afresh.
+## The frozen dishes changed: the rows in view are shown afresh.
 func refresh() -> void:
+	var entries := _entries()
+	_shown_info = _shown_info.filter(func(entry: FrozenDish) -> bool: return entries.has(entry))
 	empty_note.visible = entries.is_empty()
 	scroll.visible = not entries.is_empty()
 	_lay_out()
 
 
+func _entries() -> Array[FrozenDish]:
+	return game.frozen if game != null else ([] as Array[FrozenDish])
+
+
 ## The row made for `entry` (null when it is out of view and not made).
-func row_for(entry: Dictionary) -> Control:
-	var k := entries.find(entry) - _first
+func row_for(entry: FrozenDish) -> Control:
+	var k := _entries().find(entry) - _first
 	return _rows[k] if k >= 0 and k < _rows.size() else null
 
 
@@ -80,20 +76,15 @@ func rows_made() -> int:
 	return _rows.size()
 
 
-## Whether the dish of `entry` is still on its way out of the world: its freeze has not answered, so there is no blob to unfreeze or tell of.
-static func is_freezing(entry: Dictionary) -> bool:
-	var reply: SimReply = entry.get("reply")
-	return reply != null and not reply.is_done()
-
-
-func _details_open(entry: Dictionary) -> bool:
-	return is_freezing(entry) or _shown_info.has(entry)
+func _details_open(entry: FrozenDish) -> bool:
+	return entry.is_freezing() or _shown_info.has(entry)
 
 
 ## Makes the rows in view and OVERSCAN either side (and no more), shows in each the entry its place stands for, and sizes the spacers for the rest.
 func _lay_out() -> void:
 	if not is_node_ready():
 		return
+	var entries := _entries()
 	var n := entries.size()
 	if n == 0:
 		_keep_rows(0)
@@ -151,7 +142,10 @@ func _measure() -> void:
 	_measured_at = size_now
 	var probe := _make_row()
 	list.add_child(probe)  # (in the tree, so it has the theme's sizes)
-	_bind(probe, {"number": 1000, "label": 999, "data": {"time": 0.0}, "bups": 1000000, "picture": null})
+	var widest := FrozenDish.new()
+	widest.label = Game.MAX_DISHES
+	widest.bups = 1000000
+	_bind(probe, widest)
 	_row_height = (probe.get_node("Row") as Control).get_combined_minimum_size().y
 	var details: Label = probe.get_node("Details")
 	_details_height = details.get_theme_font("font").get_height(details.get_theme_font_size("font_size")) + float(probe.get_theme_constant("separation"))  # (one line: an entry's details are short)
@@ -192,17 +186,17 @@ func _make_row() -> Control:
 
 
 ## Shows `entry` in a row made before: its picture, number and bups, and its details when they are open.
-func _bind(box: Control, entry: Dictionary) -> void:
+func _bind(box: Control, entry: FrozenDish) -> void:
 	box.set_meta(&"entry", entry)
 	var thumb := (box.get_node("Row/Picture") as TextureRect).texture as DishThumb
-	var picture: Texture2D = entry.get("picture")
+	var picture := entry.picture
 	thumb.atlas = picture
 	thumb.region = Rect2(Vector2.ZERO, picture.get_size()) if picture != null else Rect2()
 	(box.get_node("Row/Picture") as TextureRect).queue_redraw()
-	(box.get_node("Row/Caption") as Label).text = Strings.t("hud.frozen_row", [entry["label"], UiText.thousands(entry["bups"])])
+	(box.get_node("Row/Caption") as Label).text = Strings.t("hud.frozen_row", [entry.label, UiText.thousands(entry.bups)])
 	var details: Label = box.get_node("Details")
-	var freezing := is_freezing(entry)
-	details.text = Strings.t("hud.frozen_pending") if freezing else Strings.t("hud.frozen_info", [SimClock.format(float(entry["data"].get("time", 0.0))), UiText.thousands(entry["bups"])])
+	var freezing := entry.is_freezing()
+	details.text = Strings.t("hud.frozen_pending") if freezing else Strings.t("hud.frozen_info", [SimClock.format(entry.time), UiText.thousands(entry.bups)])
 	details.visible = _details_open(entry)
 	(box.get_node("Row/Unfreeze") as Button).disabled = freezing
 	_fade_unfreeze(box)
@@ -226,7 +220,7 @@ func _icon_button(button_name: String, icon: Texture2D, tip: String, action: Cal
 	return button
 
 
-func _toggle_info(entry: Dictionary) -> void:
+func _toggle_info(entry: FrozenDish) -> void:
 	if _shown_info.has(entry):
 		_shown_info.erase(entry)
 	else:

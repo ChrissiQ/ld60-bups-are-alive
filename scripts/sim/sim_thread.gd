@@ -42,8 +42,8 @@ extends RefCounted
 ## after a sync, which every publish has done), and `texture_bound` is how the main side tells each texture it used, on which frame and
 ## holding which publish (PayloadInfo.seq, FieldViewInfo.seq), so the core never writes one it may still be reading (SimCore's header).
 
-const HUSK_VIEW_MSEC := 100  ## the least real time between two reads of the main dish's husks (dish.gd's HUSK_REFRESH_MSEC)
-const FIELD_VIEW_MSEC := 100  ## the least real time between two field pictures (dish.gd's HAZE_REFRESH_MSEC)
+const HUSK_VIEW_MSEC := 100  ## the least real time between two reads of the main dish's husks (dish_view.gd's HUSK_REFRESH_MSEC)
+const FIELD_VIEW_MSEC := 100  ## the least real time between two field pictures (dish_view.gd's HAZE_REFRESH_MSEC)
 const THUMBS_MSEC := 1000  ## the least real time between two thumbnail atlases
 const ANSWER_MSEC := 100  ## the least real time between two answers to a dish's fraction questions
 const SPEED_WINDOW_MSEC := 1000  ## the achieved speed is the world time over the real time of about this much

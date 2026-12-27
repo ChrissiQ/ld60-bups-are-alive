@@ -37,29 +37,29 @@ func _run() -> void:
 	spec.bup_limit = 1000
 	spec.seed = 17
 	spec.nutrient_density = 0.0
-	var d: Dish = await g.add(spec)
+	var d: DishView = await g.add(spec)
 	g.look_at(d, 0.02)
 	await _burst(d)
 	await _bloom(d)
 	TestUtil.finish(self, "OK parity_plankton_test")
 
 
-func _burst(d: Dish) -> void:
+func _burst(d: DishView) -> void:
 	var t_placed := g.world.latest().sim_time
-	TestUtil.show(d.place_plankton(d.global_position + Vector2(1000.0, -2000.0)), "L the plankton is taken")
+	TestUtil.show(d.dish.place_plankton(Vector2(1000.0, -2000.0)), "L the plankton is taken")
 	await g.settle()
-	var p: Plankton = d.plankton[0] if d.plankton.size() == 1 else null
+	var p: Plankton = d.dish.plankton[0] if d.dish.plankton.size() == 1 else null
 	var life := p.burst_at - p.born_at if p != null else -1.0
 	TestUtil.show(p != null and is_equal_approx(p.born_at, t_placed) and life >= 0.5 * Plankton.MEAN_LIFE and life <= 1.5 * Plankton.MEAN_LIFE, "L the dish's copy shows it, born at %s (placed at %s), bursting %.0f s later" % [p.born_at if p != null else -1.0, t_placed, life])
 	if p == null:
 		return
-	var last_seen := d.time
+	var last_seen := d.dish.time
 	var gone_at := -1.0
 	var early := false
 	for k in 4000:
 		await g.frame(3600.0, false)
-		var now := d.time  # (the time of the snapshot the dish last took: world.latest() may be newer than what the screen has seen)
-		if d.plankton.is_empty():
+		var now := d.dish.time  # (the time of the snapshot the dish last took: world.latest() may be newer than what the screen has seen)
+		if d.dish.plankton.is_empty():
 			gone_at = now
 			break
 		last_seen = now
@@ -69,24 +69,24 @@ func _burst(d: Dish) -> void:
 	var blob: DishBlob = await g.gather(d)
 	var energy := Plankton.UNITS * Medium.NUTRIENT_ENERGY
 	var total := ParityGame.total(blob)
-	TestUtil.show(blob.clouds.size() == 8 and absf(total - energy) <= 1e-3 * energy, "C at once after the burst (%.0f s): %d cloud, the dish holds %.4f (want %.0f)" % [d.time, blob.clouds.size() / 8, total, energy])
-	var t_burst := d.time
+	TestUtil.show(blob.clouds.size() == 8 and absf(total - energy) <= 1e-3 * energy, "C at once after the burst (%.0f s): %d cloud, the dish holds %.4f (want %.0f)" % [d.dish.time, blob.clouds.size() / 8, total, energy])
+	var t_burst := d.dish.time
 	await g.run_for(d, 700.0, 600.0)
 	blob = await g.gather(d)
 	var grid := ParityGame.grid_total(blob)
-	TestUtil.show(blob.clouds.is_empty() and absf(grid - energy) <= 1e-3 * energy, "S %.0f s later: %d clouds, the grid holds %.4f (want %.0f)" % [d.time - t_burst, blob.clouds.size() / 8, grid, energy])
+	TestUtil.show(blob.clouds.is_empty() and absf(grid - energy) <= 1e-3 * energy, "S %.0f s later: %d clouds, the grid holds %.4f (want %.0f)" % [d.dish.time - t_burst, blob.clouds.size() / 8, grid, energy])
 
 
-func _bloom(d: Dish) -> void:
-	d.bloom_density = 1.0
-	var interval := 86400.0 / d.bloom_per_day()
+func _bloom(d: DishView) -> void:
+	d.dish.bloom_density = 1.0
+	var interval := 86400.0 / d.dish.bloom_per_day()
 	var born := {}
-	var t_end := d.time + 1000.0
+	var t_end := d.dish.time + 1000.0
 	for k in 4000:
-		if d.time >= t_end:
+		if d.dish.time >= t_end:
 			break
 		await g.frame(600.0, false)
-		for p: Plankton in d.plankton:
+		for p: Plankton in d.dish.plankton:
 			born[p.born_at] = true
 	await g.settle()
 	var step := g.step_bound(600.0)

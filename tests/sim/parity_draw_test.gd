@@ -1,12 +1,12 @@
 extends SceneTree
 ## The nutrient haze and the steering arcs and map on the real pool: the fixture state (tools/gpu/golden/parity) as a dish of the
-## game's world (ParityGame.fixture_dish), paused, a Dish node drawing it; the pictures read back from the textures the dish draws (the
+## game's world (ParityGame.fixture_dish), paused, a DishView node drawing it; the pictures read back from the textures the dish draws (the
 ## world's published haze and steering map, as the main device imported them), the steering read as the selected bup's panel reads it.
 ## Windowed only.
 ##
 ## Expected values [derived unless marked]:
 ## L  The pool holds the fixture word for word.
-## H  The haze the dish draws (the medium layer shown; Dish's look: DETECTION_FLOOR, 0.5 x 255 / sqrt(10 HALF_SATURATION), 0.45 x 255)
+## H  The haze the dish draws (the medium layer shown; DishView's look: DETECTION_FLOOR, 0.5 x 255 / sqrt(10 HALF_SATURATION), 0.45 x 255)
 ##    equals the fixture's haze_bytes: alpha within 1 in every cell, RGB equal wherever either alpha is above 0 (the bound: the float
 ##    view against the fixture's doubles moves a truncation by one at most).
 ## M  With bup 4, 10001 or 20000 selected (the medium hidden, so the map is what is drawn), the steering map the dish draws equals the
@@ -21,7 +21,7 @@ const STEER_ALPHA_TOLERANCE := 15  ## alpha units of 255: the measured worst 14 
 const ANSWER_FRAMES_MOST := 120  ## frames a selected bup's steering answer is waited for past `answer_now`: a bound for an answer that never comes, not a measured time
 
 var g: ParityGame
-var dish: Dish
+var dish: DishView
 
 
 func _initialize() -> void:
@@ -88,16 +88,16 @@ func _haze() -> void:
 
 
 func _steer_maps() -> void:
-	dish.show_layer(Dish.Layer.MEDIUM, false)
+	dish.show_layer(DishView.Layer.MEDIUM, false)
 	for id: int in [4, 10001, 20000]:
-		dish.selected.bup = ParityGame.pooled_id(dish.number, id)
+		dish.selected.bup = ParityGame.pooled_id(dish.dish.number, id)
 		await g.answer_now()
 		await g.answer_now()  # (the first brings the bup's record; the map for its speed and sense range is published after the view that asks it)
 		await _newest_field()
-		var info := dish.bup_info(dish.selected.bup)
+		var info := dish.dish.bup_info(dish.selected.bup)
 		print("     bup %d: speed %s, sense range %s (the map's)" % [id, info.get("speed"), info.get("sense_range")])
 		_compare("M the steering map of bup %d against the fixture's" % id, _picture("steer"), ParityGame.gz("steer_%d.bin.gz" % id), STEER_ALPHA_TOLERANCE)
-	dish.show_layer(Dish.Layer.MEDIUM, true)
+	dish.show_layer(DishView.Layer.MEDIUM, true)
 
 
 func _steering() -> void:
@@ -115,15 +115,15 @@ func _steering() -> void:
 		if id < 0 or not s.begins_with("steering Vector3("):
 			continue
 		var want: Vector3 = str_to_var(s.get_slice(" radius2", 0).trim_prefix("steering "))
-		var pooled := ParityGame.pooled_id(dish.number, id)
+		var pooled := ParityGame.pooled_id(dish.dish.number, id)
 		dish.selected.bup = pooled
 		await g.answer_now()
 		for wait in ANSWER_FRAMES_MOST:  # (this checks the value; how soon an answer comes is parity_pick_latency_test's)
-			if dish._state != null and dish._state.steer.has(pooled):
+			if dish.dish._state != null and dish.dish._state.steer.has(pooled):
 				break
 			await g.frame()
-		var got := dish.bup_steering(pooled)
-		var tracked := dish._state != null and dish._state.steer.has(pooled)
+		var got := dish.dish.bup_steering(pooled)
+		var tracked := dish.dish._state != null and dish.dish._state.steer.has(pooled)
 		var off := maxf(absf(got.x - want.x), maxf(absf(got.y - want.y), absf(got.z - want.z)))
 		worst = maxf(worst, off)
 		bups += 1

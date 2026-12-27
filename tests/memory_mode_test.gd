@@ -66,7 +66,6 @@ func _limits_in_ranges() -> void:
 	start.bup_limit = 1500000
 	start.nutrient_resolution = 400
 	var d := Dish.new()
-	root.add_child(d)
 	var clamped := MemoryMode.within_limits(start)
 	TestUtil.check(clamped != start and clamped.nutrient_resolution == 200 and start.nutrient_resolution == 400, "a game's settings are held to the grid limit once, in a copy: the chosen start is not changed")
 	d.strike(start)
@@ -78,7 +77,7 @@ func _limits_in_ranges() -> void:
 	TestUtil.check(d.bup_limit == 800000, "a dish over the most cannot be raised")
 	d.change_limit(300000)
 	TestUtil.check(d.bup_limit == 300000, "and can be lowered")
-	d.queue_free()
+	d.leave_world()
 	var goal := StartConditions.new()
 	TestUtil.check(goal.bup_limit <= 500000 and goal.nutrient_resolution <= 200, "goal mode's defaults are inside every limit")
 
@@ -140,13 +139,13 @@ func _dishes() -> void:
 	var m: Node = TestUtil.game_screen(self, chosen)
 	await process_frame
 	await process_frame
-	TestUtil.check(m.game_settings.nutrient_resolution == 200 and m.dish.game_settings == m.game_settings and m.game_settings != chosen and chosen.nutrient_resolution == 400, "a game begun over the grid limit holds its settings inside it, once: the dish holds that object, and the choice is as it was")
+	TestUtil.check(m.game.settings.nutrient_resolution == 200 and m.dish.game_settings == m.game.settings and m.game.settings != chosen and chosen.nutrient_resolution == 400, "a game begun over the grid limit holds its settings inside it, once: the dish holds that object, and the choice is as it was")
 	for i in 9:
-		TestUtil.check(m.add_dish(chosen) != null, "dish %d is added" % (i + 2))
-	TestUtil.check(m.dishes.size() == 10, "ten dishes run")
-	TestUtil.check(m.add_dish(chosen) == null and m.dishes.size() == 10, "an 11th is refused in low mode")
+		TestUtil.check(m.game.add_dish(chosen) != null, "dish %d is added" % (i + 2))
+	TestUtil.check(m.game.dishes.size() == 10, "ten dishes run")
+	TestUtil.check(m.game.add_dish(chosen) == null and m.game.dishes.size() == 10, "an 11th is refused in low mode")
 	TestUtil.check(m.banner.text == Strings.t("banner.low_dish_limit", [10]), "and the banner says why: " + m.banner.text)
-	m.pipette(Vector2.ZERO, 30.0)
-	TestUtil.check(m.dishes.size() == 10 and m._pipette_pending.is_empty(), "the pipette is refused too")
+	m.game.pipette(m.dish, Vector2.ZERO, 30.0)
+	TestUtil.check(m.game.dishes.size() == 10 and m.game.pipetting.is_empty(), "the pipette is refused too")
 	m.queue_free()
 	await process_frame

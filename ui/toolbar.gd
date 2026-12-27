@@ -8,8 +8,8 @@ enum Tool { SELECT, PAN, NUTRIENT, SOURCE, ERASE, PLANKTON, PIPETTE }
 signal tool_selected(tool: Tool)
 signal zoom_in_requested
 signal zoom_out_requested
-signal speed_selected(multiplier: float)
-signal pause_toggled(paused: bool)
+signal speed_selected(multiplier: float)  ## play at this speed was asked for (while `resume_locked`: once play resumes)
+signal pause_selected
 signal resume_refused  ## a key asked for play while `resume_locked`
 
 @onready var select_button: Button = %SelectButton
@@ -30,7 +30,8 @@ signal resume_refused  ## a key asked for play while `resume_locked`
 var _tool_buttons: Dictionary = {}
 var _keyed: Array[Button] = []  ## every button that has a key action (see _setup)
 var _last_play: Button  ## the speed button to resume with
-var resume_locked := false  ## nothing but the screen can resume play (a PlayHolds hold locks it): Space and the speed buttons do nothing
+var _showing := false  ## `show_play` is setting the buttons: nobody chose them, so no signal says so
+var resume_locked := false  ## only the game can resume play (`Game.resume_locked`, as `show_play` was told): Space and the speed buttons do nothing
 
 
 func _ready() -> void:
@@ -51,7 +52,9 @@ func _ready() -> void:
 	# Pause and the four play speeds are one exclusive group: exactly one is selected, so
 	# you are either paused or playing. Space swaps between pause and the last speed (below).
 	var playback := ButtonGroup.new()
-	_setup_toggle(pause_button, playback, Strings.t("toolbar.pause"), "pause", pause_toggled.emit.bind(true))
+	_setup_toggle(pause_button, playback, Strings.t("toolbar.pause"), "pause", func() -> void:
+		if not _showing:
+			pause_selected.emit())
 	_setup_speed(speed_1_button, playback, 1.0, Strings.t("toolbar.speed_1"), "speed_1")
 	_setup_speed(speed_100_button, playback, 100.0, Strings.t("toolbar.speed_100"), "speed_2")
 	_setup_speed(speed_1000_button, playback, 1000.0, Strings.t("toolbar.speed_1000"), "speed_3")
@@ -90,6 +93,18 @@ func set_paused(paused: bool) -> void:
 		pause_button.button_pressed = true
 	else:
 		_last_play.button_pressed = true
+
+
+## Shows how the game plays: paused, or at `speed`, and whether only the game can resume it.
+func show_play(paused: bool, speed: float, locked: bool) -> void:
+	resume_locked = locked
+	_showing = true
+	for button in _speed_buttons():
+		if button.get_meta("speed") == speed:
+			_last_play = button
+	(pause_button if paused else _last_play).button_pressed = true
+	_mark_resume()
+	_showing = false
 
 
 func _shortcut_input(event: InputEvent) -> void:
@@ -160,13 +175,13 @@ func _setup_tool(button: Button, tool: Tool, group: ButtonGroup, description: St
 
 
 func _setup_speed(button: Button, group: ButtonGroup, multiplier: float, description: String, action: String) -> void:
+	button.set_meta("speed", multiplier)
 	_setup_toggle(button, group, description, action, func() -> void:
 		_last_play = button
 		if resume_locked:
 			pause_button.button_pressed = true  # (the choice is kept for when play resumes)
-			return
-		pause_toggled.emit(false)
-		speed_selected.emit(multiplier))
+		if not _showing:
+			speed_selected.emit(multiplier))
 
 
 ## A button of an exclusive group: choosing it (not letting go of it) does `on_chosen`.

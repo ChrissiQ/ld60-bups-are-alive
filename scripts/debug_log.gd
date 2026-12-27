@@ -29,7 +29,7 @@ static func _display() -> Dictionary:
 ## Everything worth knowing about the screen, the run and its dish (when there is one), as text. `extra` is what only the screen knows (speed, tour, goals).
 ## `key_usec` is when F12 was pressed (`Time.get_ticks_usec`; 0: now), where the recent frames and iterations end.
 ## `medium` is `read_medium`'s answer ({}: the nutrient is reported as not read).
-static func report(dish: Dish, scene: Node, extra: Dictionary, key_usec := 0, medium := {}) -> String:
+static func report(view: DishView, scene: Node, extra: Dictionary, key_usec := 0, medium := {}) -> String:
 	var data := {
 		"written": Time.get_datetime_string_from_system(false, true),
 		"godot": Engine.get_version_info()["string"],
@@ -48,43 +48,43 @@ static func report(dish: Dish, scene: Node, extra: Dictionary, key_usec := 0, me
 		},
 		"screen": extra,
 	}
-	if dish != null:
-		var game: StartConditions = dish.game_settings if dish.game_settings != null else StartConditions.new()
-		var squares := DishGrid.squares_across(dish.radius, game.nutrient_resolution)
+	if view != null:
+		var game: StartConditions = view.dish.game_settings if view.dish.game_settings != null else StartConditions.new()
+		var squares := DishGrid.squares_across(view.dish.radius, game.nutrient_resolution)
 		data["dish"] = {
-			"radius_um": dish.radius,
-			"time_s": dish.time,
-			"population": dish.population(),
-			"bup_limit": dish.bup_limit,
-			"stats": dish.population_stats(),
-			"feed_density": dish.feed_density,
-			"bloom_density": dish.bloom_density,
+			"radius_um": view.dish.radius,
+			"time_s": view.dish.time,
+			"population": view.dish.population(),
+			"bup_limit": view.dish.bup_limit,
+			"stats": view.dish.population_stats(),
+			"feed_density": view.dish.feed_density,
+			"bloom_density": view.dish.bloom_density,
 			"medium_thickness": game.medium_thickness,
 			"upkeep_factor": game.upkeep_factor,
 			"death_husks": game.death_husks,
 			"plankton_husks": game.plankton_husks,
 			"stationary_phase": game.stationary_phase,
-			"husks": _husks(dish),
-			"global_position": [dish.global_position.x, dish.global_position.y],
-			"history": _history(dish),
-			"patch_seed": dish.patch_seed,
-			"nutrients_placed": dish.nutrients_placed,
-			"sources": dish.sources.size(),
-			"plankton": dish.plankton.size(),
-			"watched": dish.watched,
-			"layers_hidden": _layers_hidden(dish),
-			"pick_mode": Dish.PickMode.keys()[dish.pick_mode],
-			"births_refused": _births_refused(dish),
+			"husks": _husks(view),
+			"global_position": [view.global_position.x, view.global_position.y],
+			"history": _history(view),
+			"patch_seed": view.dish.patch_seed,
+			"nutrients_placed": view.dish.nutrients_placed,
+			"sources": view.dish.sources.size(),
+			"plankton": view.dish.plankton.size(),
+			"watched": view.dish.watched,
+			"layers_hidden": _layers_hidden(view),
+			"pick_mode": DishView.PickMode.keys()[view.pick_mode],
+			"births_refused": _births_refused(view),
 		}
-		data["backend"] = backend(dish)
+		data["backend"] = backend(view)
 		data["nutrient"] = {
 			"squares_across": squares,
 			"max_across": game.nutrient_resolution,
-			"square_um": 2.0 * dish.radius / squares,
+			"square_um": 2.0 * view.dish.radius / squares,
 			"diffusion": Biology.WATER_DIFFUSION / game.medium_thickness,
 			"by_distance_from_centre": medium.get("by_distance", "not read"),
 		}
-		data["selected"] = _selected(dish, medium)
+		data["selected"] = _selected(view, medium)
 	data["constants"] = _constants()
 	return JSON.stringify(data, "\t", false, true)  # (in the order written here: what is looked at first comes first)
 
@@ -95,7 +95,7 @@ static func report(dish: Dish, scene: Node, extra: Dictionary, key_usec := 0, me
 ## what of them is in use, which is what a step's cost follows), the syncs found unfinished (`syncs_unfinished`: submits the device
 ## returned from before it had finished, whose read back was waited for and read again), the
 ## payload's age behind the clock, and the pick latency.
-static func backend(dish: Dish) -> Dictionary:
+static func backend(view: DishView) -> Dictionary:
 	var world := WorldClient.shared()
 	var snap: Snapshot = world.latest() if world != null else Snapshot.new()
 	var timing := snap.timing
@@ -147,40 +147,40 @@ static func backend(dish: Dish) -> Dictionary:
 		"pick_latency_frames": world.pick_latency() if world != null else {"last": 0, "max": 0, "last_ms": 0.0},
 		"pictures_last_second": world.picture_rate() if world != null else {},
 		"time_process": Performance.get_monitor(Performance.TIME_PROCESS),
-		"draw_slots": _draw_slots(dish),
+		"draw_slots": _draw_slots(view),
 	}
 
 
 ## The births this dish has had refused at the pool's edge, as the newest snapshot counts them (-1: the dish is not in the world).
-static func _births_refused(dish: Dish) -> int:
+static func _births_refused(view: DishView) -> int:
 	var world := WorldClient.shared()
-	if world == null or dish.handle < 0:
+	if world == null or view.dish.handle < 0:
 		return -1
-	var state: DishState = world.latest().dishes.get(dish.handle)
+	var state: DishState = world.latest().dishes.get(view.dish.handle)
 	return state.overflow if state != null else -1
 
 
 ## The bups' picture's instance slots: drawn (visible), capacity (allocated), and the bups alive.
-static func _draw_slots(dish: Dish) -> Dictionary:
-	var mesh := dish.drawing.bups_mesh
+static func _draw_slots(view: DishView) -> Dictionary:
+	var mesh := view.drawing.bups_mesh
 	if mesh == null or mesh.multimesh == null:
-		return {"drawn": 0, "capacity": 0, "live": dish.population()}
-	return {"drawn": mesh.multimesh.visible_instance_count, "capacity": mesh.multimesh.instance_count, "live": dish.population()}
+		return {"drawn": 0, "capacity": 0, "live": view.dish.population()}
+	return {"drawn": mesh.multimesh.visible_instance_count, "capacity": mesh.multimesh.instance_count, "live": view.dish.population()}
 
 
 ## The nutrient as the simulation reads it now, for `report`: {"by_distance": the mean concentration at each of RIM_FRACTIONS of the
 ## radius, averaged over RIM_DIRECTIONS directions (where a ring or a step shows up), "at_selected": the concentration where the selected
 ## bup is}. Asked once of the world and waited for (MEDIUM_WAIT_FRAMES at most: {} if it does not answer); the screen's own reading
 ## (`Dish.nutrient_reading`) follows one point and answers a frame later, so it cannot read many points at once.
-static func read_medium(dish: Dish, tree: SceneTree) -> Dictionary:
+static func read_medium(view: DishView, tree: SceneTree) -> Dictionary:
 	var world := WorldClient.shared()
-	if dish == null or dish.handle < 0 or world == null:
+	if view == null or view.dish.handle < 0 or world == null:
 		return {}
 	var points := PackedVector2Array()
 	for fraction: float in RIM_FRACTIONS:
 		for k in RIM_DIRECTIONS:
-			points.append(Vector2.from_angle(TAU * k / RIM_DIRECTIONS) * dish.radius * fraction)
-	var info := dish.bup_info(dish.selected.bup) if dish.has_bup(dish.selected.bup) else {}
+			points.append(Vector2.from_angle(TAU * k / RIM_DIRECTIONS) * view.dish.radius * fraction)
+	var info := view.dish.bup_info(view.selected.bup) if view.dish.has_bup(view.selected.bup) else {}
 	if info.has("pos"):
 		points.append(info["pos"])
 	var replies: Array[SimReply] = []
@@ -188,7 +188,7 @@ static func read_medium(dish: Dish, tree: SceneTree) -> Dictionary:
 		var asked := PackedFloat32Array()
 		for p in points.slice(first, first + GpuLayout.PROBES_MOST):
 			asked.append_array([p.x, p.y, Dish.PROBE_SPEED, Dish.PROBE_SENSE])
-		replies.append(world.probe(dish.handle, asked))
+		replies.append(world.probe(view.dish.handle, asked))
 	for i in MEDIUM_WAIT_FRAMES:
 		if replies.all(func(r: SimReply) -> bool: return r.is_done()):
 			break
@@ -278,44 +278,44 @@ static func _constants() -> Dictionary:
 
 
 ## The husks: how many the newest snapshot counts, and how many the layer draws (none: the pooled world publishes no picture of them).
-static func _husks(dish: Dish) -> Dictionary:
-	return {"count": dish.husk_count(), "drawn": 0}
+static func _husks(view: DishView) -> Dictionary:
+	return {"count": view.dish.husk_count(), "drawn": 0}
 
 
 ## The dish's graph history: where it began, how many samples each part holds, and the newest figures.
-static func _history(dish: Dish) -> Dictionary:
+static func _history(view: DishView) -> Dictionary:
 	var newest := {}
-	for series: String in dish.history.fine:
-		if not (dish.history.fine[series] as Array).is_empty():
-			newest[series] = dish.history.fine[series][-1]
+	for series: String in view.dish.history.fine:
+		if not (view.dish.history.fine[series] as Array).is_empty():
+			newest[series] = view.dish.history.fine[series][-1]
 	return {
-		"origin_s": dish.history.origin,
-		"samples": dish.history.fine["pop"].size(),
-		"whole_run_samples": dish.history.whole["pop"].size(),
-		"whole_run_factor": dish.history.whole_factor,
-		"version": dish.history.version,
+		"origin_s": view.dish.history.origin,
+		"samples": view.dish.history.fine["pop"].size(),
+		"whole_run_samples": view.dish.history.whole["pop"].size(),
+		"whole_run_factor": view.dish.history.whole_factor,
+		"version": view.dish.history.version,
 		"newest": newest,
 	}
 
 
-static func _layers_hidden(dish: Dish) -> Array:
+static func _layers_hidden(view: DishView) -> Array:
 	var hidden := []
-	for layer: String in Dish.Layer.keys():
-		if not dish.layer_shown(Dish.Layer[layer]):
+	for layer: String in DishView.Layer.keys():
+		if not view.layer_shown(DishView.Layer[layer]):
 			hidden.append(layer)
 	return hidden
 
 
-static func _selected(dish: Dish, medium: Dictionary) -> Dictionary:
-	var info := dish.bup_info(dish.selected.bup) if dish.has_bup(dish.selected.bup) else {}
+static func _selected(view: DishView, medium: Dictionary) -> Dictionary:
+	var info := view.dish.bup_info(view.selected.bup) if view.dish.has_bup(view.selected.bup) else {}
 	if not info.is_empty():  # (on the GPU path a bup's info comes a few frames after it is chosen, and goes as it dies)
-		info["steering_reading"] = dish.bup_steering(dish.selected.bup)
+		info["steering_reading"] = view.dish.bup_steering(view.selected.bup)
 		info["nutrient_here"] = medium.get("at_selected", "not read")
 		return {"bup": info}
-	if dish.selected.source != null:
-		return {"source": dish.source_details(dish.selected.source)}
-	if dish.selected.plankton != null:
-		return {"plankton": dish.plankton_details(dish.selected.plankton)}
-	if dish.selected.husk != Dish.NO_HUSK:
-		return {"husk": dish.husk_details(dish.selected.husk)}
+	if view.selected.source != null:
+		return {"source": view.source_details(view.selected.source)}
+	if view.selected.plankton != null:
+		return {"plankton": view.plankton_details(view.selected.plankton)}
+	if view.selected.husk != DishPick.NO_HUSK:
+		return {"husk": view.husk_details(view.selected.husk)}
 	return {}

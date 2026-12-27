@@ -54,9 +54,9 @@ static func _inside(blob: DishBlob) -> int:
 
 
 func _starting_nutrient() -> void:
-	var a: Dish = await g.strike(_start(3000.0, 32.0), 7, 1)
-	var b: Dish = await g.strike(_start(3000.0, 32.0), 7, 2)
-	var c: Dish = await g.strike(_start(3000.0, 32.0), 8, 3)
+	var a: DishView = await g.strike(_start(3000.0, 32.0), 7, 1)
+	var b: DishView = await g.strike(_start(3000.0, 32.0), 7, 2)
+	var c: DishView = await g.strike(_start(3000.0, 32.0), 8, 3)
 	var ba: DishBlob = await g.gather(a)
 	var bb: DishBlob = await g.gather(b)
 	var bc: DishBlob = await g.gather(c)
@@ -80,7 +80,7 @@ func _detail() -> void:
 	for res in [100, 200, 400]:
 		var s := _start(45000.0, 4.0)
 		s.nutrient_resolution = res
-		var d: Dish = await g.strike(s, 9, 10 + res)
+		var d: DishView = await g.strike(s, 9, 10 + res)
 		var blob: DishBlob = await g.gather(d)
 		sizes.append(blob.conc.size())
 		d.queue_free()
@@ -96,7 +96,7 @@ func _feed() -> void:
 	spec.seed = 13
 	spec.nutrient_density = 0.0
 	spec.feed_density = 3.0
-	var d: Dish = await g.add(spec)
+	var d: DishView = await g.add(spec)
 	await g.settle()
 	var t0 := g.world.latest().sim_time
 	var before: DishBlob = await g.gather(d)

@@ -16,7 +16,7 @@ extends SceneTree
 
 var g: ParityGame
 var times: Array = []  ## every sample time of the dish the snapshots carried, in order
-var dish: Dish
+var dish: DishView
 
 
 func _initialize() -> void:
@@ -37,7 +37,7 @@ func _run() -> void:
 	start.bup_limit = 20000
 	start.nutrient_density = 32.0
 	dish = await g.strike(start, 5)
-	TestUtil.show(dish.time == 0.0, "the world's clock is at 0 when the dish is struck (%s)" % dish.time)
+	TestUtil.show(dish.dish.time == 0.0, "the world's clock is at 0 when the dish is struck (%s)" % dish.dish.time)
 	g.look_at(dish, 0.05)
 	g.world.snapshot_changed.connect(_on_snapshot)
 	await g.run_for(dish, 7200.0, 10000.0)
@@ -50,9 +50,9 @@ func _run() -> void:
 
 
 func _on_snapshot(snap: Snapshot) -> void:
-	if dish == null or dish.handle < 0:
+	if dish == null or dish.dish.handle < 0:
 		return
-	for s: Dictionary in snap.history.get(dish.handle, []):
+	for s: Dictionary in snap.history.get(dish.dish.handle, []):
 		if times.is_empty() or float(s["time"]) > float(times[-1]):
 			times.append(float(s["time"]))
 
@@ -64,7 +64,7 @@ func _check_exact(label: String, from: int) -> void:
 			bad += 1
 			if bad <= 3:
 				print("     sample %d at %s s (want %s)" % [i, times[i], (i + 1) * DishHistory.INTERVAL])
-	TestUtil.show(times.size() - from >= 55 and bad == 0 and dish.history.fine["pop"].size() == times.size(), "%s: %d samples, %d not at k x 120 s exactly; the history holds %d" % [label, times.size() - from, bad, dish.history.fine["pop"].size()])
+	TestUtil.show(times.size() - from >= 55 and bad == 0 and dish.dish.history.fine["pop"].size() == times.size(), "%s: %d samples, %d not at k x 120 s exactly; the history holds %d" % [label, times.size() - from, bad, dish.dish.history.fine["pop"].size()])
 
 
 func _check_within(label: String, from: int, step: float) -> void:
@@ -75,26 +75,26 @@ func _check_within(label: String, from: int, step: float) -> void:
 			bad += 1
 			if bad <= 3:
 				print("     sample %d at %s s (due %s, a step %.3f s)" % [i, times[i], due, step])
-	TestUtil.show(times.size() - from >= 25 and bad == 0 and dish.history.fine["pop"].size() == times.size(), "%s: %d samples, %d not within a step after their multiple of 120 s; the history holds %d" % [label, times.size() - from, bad, dish.history.fine["pop"].size()])
+	TestUtil.show(times.size() - from >= 25 and bad == 0 and dish.dish.history.fine["pop"].size() == times.size(), "%s: %d samples, %d not within a step after their multiple of 120 s; the history holds %d" % [label, times.size() - from, bad, dish.dish.history.fine["pop"].size()])
 
 
 func _extinct() -> void:
 	var signalled := [0]
-	dish.extinct.connect(func() -> void: signalled[0] += 1)
-	var reply := dish.pipette(dish.global_position, dish.radius)
+	dish.dish.extinct.connect(func(_d: Dish) -> void: signalled[0] += 1)
+	var reply := dish.dish.pipette(Vector2.ZERO, dish.dish.radius)
 	var got: Variant = await g.reply_value(reply)
 	await g.settle()
-	TestUtil.show(got is PipetteResult and got.moved > 0 and dish.population() == 0, "X the pipette took every bup (%s moved; %d left)" % [got.moved if got is PipetteResult else got, dish.population()])
+	TestUtil.show(got is PipetteResult and got.moved > 0 and dish.dish.population() == 0, "X the pipette took every bup (%s moved; %d left)" % [got.moved if got is PipetteResult else got, dish.dish.population()])
 	var held: Dictionary = {}
 	for series in DishHistory.TRAITS:
-		held[series] = dish.history.fine[series][-1]
+		held[series] = dish.dish.history.fine[series][-1]
 	var before := times.size()
 	await g.run_for(dish, 1200.0, 10000.0)
 	var empty_ok := times.size() - before >= 9
 	for i in range(before, times.size()):
 		var due := (i + 1) * DishHistory.INTERVAL
 		empty_ok = empty_ok and times[i] >= due and times[i] < due + Governor.MAX_STEP + 1e-6
-	var fine := dish.history.fine
+	var fine := dish.dish.history.fine
 	var n: int = fine["pop"].size()
 	for k in range(n - (times.size() - before), n):
 		if fine["pop"][k] != 0:

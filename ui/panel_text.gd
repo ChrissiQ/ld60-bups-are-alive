@@ -1,7 +1,7 @@
 class_name PanelText
 extends RefCounted
 ## The words of the inspector's panels and the hover card, worked out from what a dish says about a thing
-## (the detail dictionaries of Dish.source_details, plankton_details, husk_details, nutrient_at, bup_info).
+## (the detail dictionaries of DishView.source_details, plankton_details, husk_details, nutrient_at, bup_info).
 
 
 static func plankton(d: Dictionary) -> String:
