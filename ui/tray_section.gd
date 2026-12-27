@@ -31,6 +31,10 @@ var open := true:
 		open = value
 		_show_open()
 		toggled.emit(open)
+var available := true:  ## whether the screen has the section in the tray now (it hides one it has no use for); the one being dragged is out of the tray whichever
+	set(value):
+		available = value
+		_show_available()
 
 
 func _init() -> void:
@@ -69,6 +73,10 @@ func _ready() -> void:
 		for node: Node in owned:
 			node.owner = scene_owner  # (taking a node out of the tree lets go of its owner: the scene's % names need it)
 	_show_open()
+
+
+func _show_available() -> void:
+	visible = available and not _dragged
 
 
 func _show_open() -> void:
@@ -141,7 +149,7 @@ func _drag_data(at: Vector2) -> Variant:
 		set_drag_preview(holder)
 	else:
 		holder.free()
-	visible = false
+	_show_available()
 	var headings: Array = _movable(tray).map(func(s: TraySection) -> Button: return s.header)  # (they have their own drag handlers: leave them be)
 	_accepting = [tray] + tray.find_children("*", "Control", true, false).filter(func(c: Node) -> bool: return not headings.has(c))
 	for c: Control in _accepting:  # (a control that cannot take the drop shows the "not allowed" pointer, so every control of the tray takes it)
@@ -221,7 +229,7 @@ func _finish_drag(kept: bool) -> void:
 		if is_instance_valid(c):
 			c.set_drag_forwarding(Callable(), Callable(), Callable())
 	_accepting = []
-	visible = true
+	_show_available()
 	open = _open_before
 	(func() -> void: open = _open_before).call_deferred()  # (a press the release raises after the drag's end)
 	if kept:

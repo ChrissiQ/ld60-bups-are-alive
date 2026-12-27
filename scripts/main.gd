@@ -286,7 +286,7 @@ func _sync_unlocks() -> void:
 	for locked_tool in [Toolbar.Tool.NUTRIENT, Toolbar.Tool.SOURCE, Toolbar.Tool.ERASE, Toolbar.Tool.PLANKTON]:
 		toolbar.set_tool_locked(locked_tool, locked, Strings.t("toolbar.locked_reason"))
 	toolbar.set_tool_locked(Toolbar.Tool.PIPETTE, not game.all_unlocked(), Strings.t("toolbar.pipette_locked_reason"))
-	freezer_section.visible = game.all_unlocked()
+	freezer_section.available = game.all_unlocked()
 	card_actions.visible = game.all_unlocked()
 
 
@@ -597,7 +597,7 @@ func _show_section(section: TraySection) -> void:
 ## What the graph's controls show follows the graph (they are one choice whichever way it is made), and what depends on how many dishes run.
 func _show_graph_choices() -> void:
 	graph_controls.show_choices(graph, game.dishes.size(), game.label(dish))
-	all_details.visible = game.dishes.size() > 1  # (with one dish there is no "all")
+	all_details.available = game.dishes.size() > 1  # (with one dish there is no "all")
 	freezer_shelf.actions.set_available(game.dishes.size() > 1)  # (the last running dish stays)
 	card_actions.set_available(game.dishes.size() > 1)
 	var full := game.labels_full()

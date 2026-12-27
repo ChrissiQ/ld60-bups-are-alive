@@ -2,7 +2,7 @@ extends SceneTree
 ## Run: godot --headless --path . -s tests/tray_sections_test.gd
 ## Every section of the side tray is the same thing: a plain TraySection of the game screen's scene (the same script, the same place in the tray, the same size flags and theme, its own
 ## content as children), never a scene or a subclass of its own. So they open and close the same way, fill the tray's width the same way, and shrink to a heading the same way, in every
-## state the tray can be in.
+## state the tray can be in. A section the screen shows and hides itself stays lifted out while it is dragged.
 
 
 func _initialize() -> void:
@@ -113,6 +113,17 @@ func _run() -> void:
 	tray.move_child(dragged._slot, m.graph_section.get_index())
 	dragged._finish_drag(true)
 	TestUtil.check(dragged.visible and TraySection.order_of(tray).find("FreezerSection") < before.find("FreezerSection"), "letting go puts the section in the slot")
+	m.game.add_dish(chosen)
+	for i in 3:
+		await process_frame
+	var lifted: TraySection = m.all_details  # (one the screen shows and hides itself, a frame at a time)
+	TestUtil.check(lifted.visible, "with two dishes the all-dishes section is in the tray")
+	lifted._drag_data(Vector2(5, 5))
+	for i in 3:
+		await process_frame
+	TestUtil.check(not lifted.visible, "a section the screen shows itself stays lifted out of the tray while it is dragged")
+	lifted._finish_drag(false)
+	TestUtil.check(lifted.visible, "...and is back in it when it is let go")
 	var chosen_order := TraySection.order_of(tray)
 	TestUtil.check(UserSettings.tray_order == chosen_order, "the order is kept as a user setting")
 	var kept := ConfigFile.new()
