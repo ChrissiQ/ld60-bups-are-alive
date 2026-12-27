@@ -450,10 +450,12 @@ func _take_pipette() -> void:
 	if got == null:
 		if dishes.has(source) and reply.error() != "":  # (the stub backend, CpuSimBackend, answers with nothing and no error: nothing ran)
 			notice.emit(Strings.t("banner.memory_budget"), Notice.ADVICE)
+		_say_if_empty(source)
 		return
 	if got.moved == 0 or not dishes.has(source):
 		WorldClient.shared().remove_dish(got.dish)
 		notice.emit(Strings.t("hud.banner_pipette_empty"), Notice.BRIEF)
+		_say_if_empty(source)
 		return
 	next_number = maxi(next_number, got.number + 1)
 	WorldClient.shared().moved(got.ids, got.number, got.lineage)  # (their homes in the family tree follow when it gets to the retarget)
@@ -481,7 +483,14 @@ func answer_old_dish(choice: OldDish, picture: Texture2D = null) -> void:
 				trash(source)
 	holds.release(&"old_dish")  # (the question held the game; answering gives it back as it was, unless the pipette's timer still holds it ...)
 	end_pipette_wait(true)  # (... the pause the pipette's timer held is what using the pipette ends)
-	if choice == OldDish.KEEP and dishes.has(source) and source.is_empty():  # (a pipette that took every bup: the dish is one that died out, as it would have been with no question)
+	if choice == OldDish.KEEP:
+		_say_if_empty(source)
+
+
+## The pipette is done with `source`: when it has no bups left (the pipette took them all, or they died while its answer was awaited) it is a dish that
+## died out, which `_on_extinct` left unsaid until now.
+func _say_if_empty(source: Dish) -> void:
+	if dishes.has(source) and source.is_empty():
 		_on_extinct(source)
 
 
@@ -583,7 +592,7 @@ func _thawed(d: Dish) -> void:
 ## A dish has no bups left. The game pauses on that dish and says so; resuming goes on without it (it is deleted). When it was the last running dish,
 ## `_settle` says whether the game is over.
 func _on_extinct(d: Dish) -> void:
-	if holds.has(&"end") or not dishes.has(d) or extinct.has(d) or pipetting_from(d) or d == old_dish:  # (a pipette emptied it: the question about it comes first, see `answer_old_dish`)
+	if holds.has(&"end") or not dishes.has(d) or extinct.has(d) or pipetting_from(d) or d == old_dish:  # (a pipette's answer or the question about the old dish comes first: `_say_if_empty`)
 		return
 	extinct.append(d)
 	if extinct.size() == 1:

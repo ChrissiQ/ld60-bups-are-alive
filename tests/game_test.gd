@@ -390,6 +390,24 @@ func _pipette_takes_everything() -> void:
 	TestUtil.check(lasted.size() == 1 and g.holds.has(&"end"), "with the new dish dead too, keeping the empty one ends the game once the dead one is deleted")
 	g.leave()
 
+	# The dish dies out while a pipette's answer is awaited, and the pipette takes nothing or is refused: no question comes, and the dish is announced.
+	for refused: bool in [false, true]:
+		var h := _game()
+		h.add_dish(TestUtil.small_start())
+		_play(h, 3)
+		var dying := h.dishes[1]
+		var said: Array[Dish] = []
+		h.died_out.connect(func(d: Dish) -> void: said.append(d))
+		fake.reply_frames = 4
+		if refused:
+			fake.refuse_next(SimCommand.Pipette)
+		fake.kill(dying.handle)
+		h.pipette(dying, Vector2.ZERO, dying.radius * 2.0)
+		TestUtil.check(h.pipetting_from(dying), "(the pipette's answer is awaited)")
+		_play(h, 12)
+		TestUtil.check(h.pipetting.is_empty() and h.old_dish == null and said == [dying] and h.extinct == [dying] and h.paused, "a dish that died out under a pipette that %s is announced once the answer is in (%d said)" % ["was refused" if refused else "took nothing", said.size()])
+		h.leave()
+
 
 ## A goal completed, and the save it asks for, read back by another game.
 func _goals_and_save() -> void:
