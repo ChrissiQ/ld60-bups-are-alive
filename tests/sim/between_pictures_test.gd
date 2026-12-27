@@ -192,7 +192,7 @@ func _run() -> void:
 	await process_frame
 	camera.make_current()
 	Engine.max_fps = 60  # (a 60 Hz display: see the header)
-	d.dish.world.display_ms = 1000.0 / 60.0
+	WorldClient.shared().display_ms = 1000.0 / 60.0
 	d.dish.strike(start)
 	var t0 := Time.get_ticks_msec()
 	while Time.get_ticks_msec() - t0 < 5000 and d.drawing.view == null:
