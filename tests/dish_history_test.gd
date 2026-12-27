@@ -14,6 +14,8 @@ extends SceneTree
 ##    7 s the next is at 845 s (past 840). The padding is the multiples crossed, not the gap over 120 s: 119 -> 241 s adds 2 (120, 240),
 ##    121 -> 239 s none, 239 -> 241 s one (240); with a whole-run factor of 2 (multiples of 240 s), 119 -> 241 s adds one whole-run sample
 ##    and 241 -> 479 s none.
+##  - A long freeze: 10 whole-run samples of 1, padded over 5,000 multiples more (10 to 5,010): a run of 5,010 multiples does not fit in 1,024,
+##    so it is thinned to 8 a sample, as a running dish's is: 626 samples (5,010 / 8), and the last ends within one sample of the clock.
 ##  - One sample of counts and means comes out as the series: pop the count, each gene's mean, harm, donor and key as percents
 ##    (x100), the mutator and the generation as they are.
 ##  - 6,000 samples keep the fine history at LEN (5,040) and the whole run at 750 samples of 8 each (1,024 at 1, thinned to 512 at
@@ -110,6 +112,13 @@ func _after_thaw() -> void:
 		var added: int = saved["history"]["pop"].size() - 1
 		var added_whole: int = saved["history_all"]["pop"].size() - 1
 		TestUtil.check(added == case[2] and added_whole == case[3], "frozen at %s s, thawed at %s s: %d level samples and %d whole-run ones (want %d and %d: the multiples crossed)" % [case[0], case[1], added, added_whole, case[2], case[3]])
+
+	var ones := []
+	ones.resize(10)
+	ones.fill(1.0)
+	var long := {"history": {"pop": ones.duplicate()}, "history_all": {"pop": ones.duplicate()}, "history_all_factor": 1}
+	DishHistory.pad(long, 10 * DishHistory.INTERVAL, 5010 * DishHistory.INTERVAL)
+	TestUtil.check(long["history_all_factor"] == 8 and long["history_all"]["pop"].size() == 626, "a long freeze thins the whole run instead of leaving time out (%d samples of %d)" % [long["history_all"]["pop"].size(), long["history_all_factor"]])
 
 
 func _series() -> void:

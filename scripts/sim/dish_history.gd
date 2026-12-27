@@ -158,12 +158,15 @@ func _fill_to(time: float, stats: Dictionary, deadline: int) -> bool:
 ## Merges the whole-run history's neighbours in pairs (each the mean of two), so it holds twice the time in half the samples.
 func _thin() -> void:
 	for series in SERIES:
-		var samples: Array = whole[series]
-		var merged := []
-		for i in range(0, samples.size() - 1, 2):
-			merged.append((samples[i] + samples[i + 1]) * 0.5)
-		whole[series] = merged
+		whole[series] = _merged(whole[series])
 	whole_factor *= 2
+
+
+static func _merged(samples: Array) -> Array:
+	var merged := []
+	for i in range(0, samples.size() - 1, 2):
+		merged.append((samples[i] + samples[i + 1]) * 0.5)
+	return merged
 
 
 ## Takes a history `read` has checked, for a dish whose clock is at `time`: the next sample taken is for the next multiple of the interval.
@@ -209,7 +212,8 @@ static func read(d: Dictionary) -> Dictionary:
 
 ## A save made at world time `saved_at`, coming back at `now`: its history goes on level (the last figures it had, which is what a frozen
 ## dish was) with a sample for each multiple of INTERVAL the clock crossed meanwhile (and a whole-run sample for each multiple of the
-## whole run's factor of them), the samples it would have taken, so the graph's time axis stays the world's.
+## whole run's factor of them), the samples it would have taken, so the graph's time axis stays the world's. A whole run that would fill up is
+## thinned first, as a running dish's is.
 static func pad(data: Dictionary, saved_at: float, now: float) -> void:
 	var from := boundary_of(saved_at)
 	var to := boundary_of(now)
@@ -219,7 +223,28 @@ static func pad(data: Dictionary, saved_at: float, now: float) -> void:
 	var saved_whole: Variant = data.get("history_all")
 	if saved_whole is Dictionary and Validate.is_number(data.get("history_all_factor")):
 		var factor := maxi(int(data["history_all_factor"]), 1)
-		_pad_series(saved_whole, clampi(floori(float(to) / factor) - floori(float(from) / factor), 0, ALL_LEN))
+		var count := _crossed(from, to, factor)
+		if not saved_whole.values().all(func(series: Variant) -> bool: return series is Array and Validate.all_numbers(series)):
+			return  # (`read` refuses it)
+		while count > 0 and _longest(saved_whole) + count >= ALL_LEN:
+			for key in saved_whole:
+				saved_whole[key] = _merged(saved_whole[key])
+			factor *= 2
+			count = _crossed(from, to, factor)
+		data["history_all_factor"] = factor
+		_pad_series(saved_whole, count)
+
+
+## The multiples of `factor` crossed between two multiples of INTERVAL.
+static func _crossed(from: int, to: int, factor: int) -> int:
+	return maxi(floori(float(to) / factor) - floori(float(from) / factor), 0)
+
+
+static func _longest(series_by_name: Dictionary) -> int:
+	var longest := 0
+	for series: Array in series_by_name.values():
+		longest = maxi(longest, series.size())
+	return longest
 
 
 static func _pad_series(series_by_name: Dictionary, count: int) -> void:
