@@ -6,16 +6,18 @@ extends SceneTree
 ##   2. the table carries hashes of what it was measured from (the constants, and the text of the swimming, MotionFingerprint.CODE) and
 ##      they must match what is there now; code that cannot be read never matches; and the generator's `stamp=` gives a table the hash of a
 ##      reworded text only on a recording that shows the same compiled code;
-##   3. tests/sim/motion_test.gd has passed with this table and with the code that reads the nutrient and the table (MotionFingerprint.READS);
-##   4. the table has the shape the lookup counts on.
+##   3. what a bup pays and how it grows sits outside that hash (UPKEEP_GROWTH), so nothing there may write a word of the movement;
+##   4. tests/sim/motion_test.gd has passed with this table and with the code that reads the nutrient and the table (MotionFingerprint.READS);
+##   5. the table has the shape the lookup counts on.
 ## What a hash cannot catch (a change in how the model works that the kernel's text does not show) is checked on the GPU by
 ## tests/sim/motion_test.gd, which runs the coarse model against the real one and checks the generator's calibration factor.
 ## A failure of 2 is fixed by running tools/gen_motion_table.gd (windowed, see its header) and committing the new table.
-## A failure of 3 is fixed by running that test and then tools/gen_motion_table.gd with checked=<the test's output file> (headless).
+## A failure of 4 is fixed by running that test and then tools/gen_motion_table.gd with checked=<the test's output file> (headless).
 
 const Gen := preload("res://tools/gen_motion_table.gd")
 const REGENERATE := "stale: run tools/gen_motion_table.gd (windowed: see its header)"
 const CHECK_AGAIN := "run tests/sim/motion_test.gd, windowed; when it passes, run tools/gen_motion_table.gd with checked=<the test's output file> (headless)"
+const UPKEEP_GROWTH := "res://gpu/src/include/upkeep_growth.glsl"  ## what a bup pays and how it grows: the end of the swim, outside the hash because nothing in it moves a bup
 const RISING_S_MAX := 0.3  ## up to here the drift never falls with s; past it, at low eps, it declines from its peak (a measurement)
 const MAX_DECLINE := 0.01  ## the most a row may fall below the one before, as a share of speed
 
@@ -56,6 +58,12 @@ func _check_table_is_current() -> void:
 	TestUtil.check(MotionFingerprint.code_hash(["x", "y"]) != MotionFingerprint.code_hash(["z", "y"]) and MotionFingerprint.code_hash(["x", "y"]) != MotionFingerprint.code_hash(["x", "z"]), "the code hash sees the code of each file")
 	TestUtil.check(MotionFingerprint.CODE.any(func(path: String) -> bool: return path.ends_with("/swim.glsl")) and MotionFingerprint.CODE.any(func(path: String) -> bool: return path.ends_with("/random.glsl")), "the code hash covers the swim and its random numbers")
 	TestUtil.check(MotionFingerprint.code_current(), "the motion table was measured from the swimming's code as it is now (%s)" % REGENERATE)
+	var moved := []
+	for m: RegExMatch in RegEx.create_from_string("BUPS\\[[^\\]]*R_([A-Z_0-9]+)\\]\\s*[-+*/]?=[^=]").search_all(FileAccess.get_file_as_string(UPKEEP_GROWTH)):
+		if not moved.has(m.get_string(1)):
+			moved.append(m.get_string(1))
+	moved.sort()
+	TestUtil.check(moved == ["ENERGY", "MASS"], "%s, which the hash leaves out, writes only the reserve and the mass (%s)" % [UPKEEP_GROWTH, moved])
 
 
 ## When `stamp=` accepts a recording of the compiled kernels: the code hash and the compiled code are the table's, and the constants are.

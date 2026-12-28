@@ -426,7 +426,7 @@ The game's `stationary_phase` (`StartConditions.stationary_phase`, an advanced o
 - It dies at a constant rate that grows with its metabolism gene (`Biology.STARVE_DEATH_RATE`, `STARVE_DEATH_GROWTH_HOURS`), or when it has shrunk to `STARVE_MIN_MASS_SHARE` of its birth mass.
 - Without the option, a bup dies when the reserve is gone instead.
 
-The shrinking is at the end of `swim` (`gpu/src/include/swim.glsl`), the deaths are in `life_slot` (`include/life.glsl`).
+The shrinking is at the end of `swim` (`gpu/src/include/upkeep_growth.glsl`), the deaths are in `life_slot` (`include/life.glsl`).
 
 ### Conjugation
 
@@ -519,7 +519,7 @@ A kernel's file starts with what it does, then:
 
 What the host shares with the kernels of a folder (constants, the order of a step's kernels, how a buffer is laid out) is in `gpu/kernels_<folder>.gd`; what it shares with all of them in `gpu/kernels.gd` (`GpuKernels`).
 
-The game runs the `pool_*` kernels (and `ev_deposits`, and `view_*` and `density_*` on the main device). The motion table's code hash covers `include/swim.glsl` and `include/random.glsl`, which every kernel that moves the bups includes ([The motion table](build-and-release.md#the-motion-table)).
+The game runs the `pool_*` kernels (and `ev_deposits`, and `view_*` and `density_*` on the main device). The motion table's code hash covers `include/swim.glsl` and `include/random.glsl`, which every kernel that moves the bups includes ([The motion table](build-and-release.md#the-motion-table)). What a bup pays and how it grows is the end of the same function but a file of its own, `include/upkeep_growth.glsl`, which the hash leaves out: it moves no bup.
 
 After editing a kernel, regenerate the shaders and import ([Generated files](build-and-release.md#generated-files)). The importer reports success even when a shader fails to compile; `tests/gpu_shaders_test.gd` reads the errors and fails on stale files.
 

@@ -380,6 +380,10 @@ void swim(uint i, uint d, uint l) {
 		BUPS[b + R_FAST] = -1.0;  // (the signal memory isn't kept up while drifting)
 	}
 	BUPS[b + R_X] = x; BUPS[b + R_Y] = y; BUPS[b + R_DX] = dx; BUPS[b + R_DY] = dy;
+// The end of `swim` (`include/swim.glsl`, which includes this inside the function, after the bup has moved): the bup pays its upkeep and grows. It
+// reads that function's d, b, speed, sense, metab, donor, drag, size and delta, and changes its energy and mass. It is a file of its own because
+// nothing here moves a bup: the motion table's code hash covers `include/swim.glsl`, so a change to what living costs leaves the table as it is.
+
 	// then it pays its upkeep and grows (with the stationary phase on, a bup at the growth floor pays only the starving maintenance, from the
 	// reserve and then from its body)
 	if (((DPU(d, DP_FLAGS) >> DPF_STATIONARY) & 1u) != 0u && energy <= P[P_MAINTENANCE_FLOOR]) {

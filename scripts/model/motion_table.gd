@@ -12,7 +12,7 @@ extends RefCounted
 ## high s and low eps are measured and kept.
 ## Row-major: the value for S_AXIS[i] and E_AXIS[j] is at index i * E_AXIS.size() + j.
 const CONSTANTS_HASH := "4b9d349b386b9ab1364f6abe709ce2c92466abe2fae2e27143d5f607f6052a28"
-const CODE_HASH := "122801bcd0585c61e4e818a02b551da997ce7b6c3d32d7df617f2ced8452f937"
+const CODE_HASH := "ece0ed147b3d9b6bcd32be96004eba1ec6430c527884c46be2bdf3fbbfe4b702"
 ## What tests/sim/motion_test.gd last passed with (MotionFingerprint.checked_hash), or "" for a table it has not passed with yet.
 const CHECKED_HASH := "ed1ffa03d576ece7a95d7d5aafae09ab09dab27d88ca0b479a837916e012bad3"
 const S_AXIS := [
