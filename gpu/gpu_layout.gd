@@ -298,7 +298,7 @@ const P_SLOTS := {
 	"base_upkeep": [16, "const"],
 	"maintenance_per_mass": [17, "const"],
 	"sense_upkeep": [18, "const"],
-	"maintenance_floor": [19, "const"],
+	"floor_per_mass": [19, "const"],
 	"growth_rate": [20, "const"],
 	"cost_per_mass": [21, "const"],
 	"reserve_per_mass": [22, "const"],

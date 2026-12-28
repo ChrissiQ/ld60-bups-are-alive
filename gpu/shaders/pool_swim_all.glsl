@@ -52,10 +52,10 @@ const int P_DETECTION_FLOOR = 9;
 const int P_DONOR_COST = 91;
 const int P_DRAG_UPKEEP = 57;
 const int P_FINE_STEP = 108;
+const int P_FLOOR_PER_MASS = 19;
 const int P_GRADIENT_NOISE = 11;
 const int P_GROWTH_RATE = 20;
 const int P_KEY_COST = 107;
-const int P_MAINTENANCE_FLOOR = 19;
 const int P_MAINTENANCE_PER_MASS = 17;
 const int P_MASS_UM = 14;
 const int P_MEMORY_LONG = 117;
@@ -384,9 +384,9 @@ void swim(uint i, uint d, uint l) {
 // reads that function's d, b, speed, sense, metab, donor, drag, size and delta, and changes its energy and mass. It is a file of its own because
 // nothing here moves a bup: the motion table's code hash covers `include/swim.glsl`, so a change to what living costs leaves the table as it is.
 
-	// then it pays its upkeep and grows (with the stationary phase on, a bup at the growth floor pays only the starving maintenance, from the
+	// then it pays its upkeep and grows (with the stationary phase on, a bup at the growth floor, which goes with its mass, pays only the starving maintenance, from the
 	// reserve and then from its body)
-	if (((DPU(d, DP_FLAGS) >> DPF_STATIONARY) & 1u) != 0u && energy <= P[P_MAINTENANCE_FLOOR]) {
+	if (((DPU(d, DP_FLAGS) >> DPF_STATIONARY) & 1u) != 0u && energy <= P[P_FLOOR_PER_MASS] * mass) {
 		energy -= P[P_STARVE_COST] * mass * delta;
 		if (energy < 0.0) { mass += energy / P[P_COST_PER_MASS]; energy = 0.0; }
 		BUPS[b + R_ENERGY] = energy; BUPS[b + R_MASS] = mass;
@@ -394,10 +394,11 @@ void swim(uint i, uint d, uint l) {
 	}
 	float upkeep = DPF(d, DP_UPKEEP_SCALE) * (P[P_BASE_UPKEEP] + P[P_MAINTENANCE_PER_MASS] * mass) + drag * size + P[P_SENSE_UPKEEP] * sense;
 	energy -= upkeep * delta;
-	if (energy > P[P_MAINTENANCE_FLOOR]) {
+	float spare = energy - P[P_FLOOR_PER_MASS] * mass;  // (what growth can spend; the mass it adds raises the floor)
+	if (spare > 0.0) {
 		int rl = int(BUPS[b + R_REACH] + 0.5);
 		float raised = float((rl & 3) + ((rl >> 2) & 3) + ((rl >> 4) & 3) + ((rl >> 6) & 3));
-		float grow = min(P[P_GROWTH_RATE] * metab * mass * delta * (donor > 0.5 ? 1.0 - P[P_DONOR_COST] : 1.0) * max(0.2, 1.0 - P[P_REACH_COST] * raised) * (((rl >> 8) & 3) == 2 ? 1.0 - P[P_KEY_COST] : 1.0), (energy - P[P_MAINTENANCE_FLOOR]) / P[P_COST_PER_MASS]);  // (a donor, and a bup with raised ceilings, give up a share of their growth)
+		float grow = min(P[P_GROWTH_RATE] * metab * mass * delta * (donor > 0.5 ? 1.0 - P[P_DONOR_COST] : 1.0) * max(0.2, 1.0 - P[P_REACH_COST] * raised) * (((rl >> 8) & 3) == 2 ? 1.0 - P[P_KEY_COST] : 1.0), spare / (P[P_COST_PER_MASS] + P[P_FLOOR_PER_MASS]));  // (a donor, and a bup with raised ceilings, give up a share of their growth)
 		energy -= grow * P[P_COST_PER_MASS];
 		mass += grow;
 	}

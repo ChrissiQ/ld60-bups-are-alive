@@ -46,6 +46,7 @@ const int P_DELTA = 5;
 const int P_DIVISION_SPREAD = 58;
 const int P_DONOR_GAIN = 90;
 const int P_DONOR_LOSS = 92;
+const int P_FLOOR_PER_MASS = 19;
 const int P_GENE_MAX = 48;
 const int P_GENE_MIN = 44;
 const int P_GENE_STEP = 52;
@@ -56,7 +57,6 @@ const int P_HUE_STEP = 40;
 const int P_KEY_POTENTIATION_RATE = 104;
 const int P_KEY_RATE = 105;
 const int P_LETHAL_FRACTION = 35;
-const int P_MAINTENANCE_FLOOR = 19;
 const int P_MASS_UM = 14;
 const int P_MAX_HARM = 39;
 const int P_MEAN_HARM = 37;
@@ -250,7 +250,7 @@ void life_slot(uint i, uint d, uint l) {
 	bool natural;
 	if (FLAG(d, DPF_STATIONARY)) {  // the stationary phase: a starving bup (at the growth floor) dies at a constant rate that grows with its metabolism, or when it has shrunk to a share of its birth mass
 		natural = u01(s) < P[P_DEATH_CHANCE];
-		if (!natural && energy <= P[P_MAINTENANCE_FLOOR]) natural = mass < P[P_STARVE_MIN_MASS_SHARE] * birth || u01(s) < 1.0 - exp(-P[P_STARVE_DEATH_RATE] * exp(P[P_STARVE_DEATH_EXPONENT] * BUPS[b + R_METABOLISM]) * P[P_DELTA]);
+		if (!natural && energy <= P[P_FLOOR_PER_MASS] * mass) natural = mass < P[P_STARVE_MIN_MASS_SHARE] * birth || u01(s) < 1.0 - exp(-P[P_STARVE_DEATH_RATE] * exp(P[P_STARVE_DEATH_EXPONENT] * BUPS[b + R_METABOLISM]) * P[P_DELTA]);
 	} else {
 		natural = energy <= 0.0 || u01(s) < P[P_DEATH_CHANCE];
 	}

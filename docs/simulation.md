@@ -420,7 +420,7 @@ A bup that starves or dies by chance returns `Biology.DEATH_RELEASE` of its body
 
 ### Starvation
 
-The game's `stationary_phase` (`StartConditions.stationary_phase`, an advanced option in free mode; the `DPF_STATIONARY` flag of each dish) changes what happens to a bup whose reserve is at `MAINTENANCE_FLOOR`.
+The game's `stationary_phase` (`StartConditions.stationary_phase`, an advanced option in free mode; the `DPF_STATIONARY` flag of each dish) changes what happens to a bup whose reserve is at the floor. The floor is `Bup.FLOOR_PER_MASS` times the mass, below which growth never spends the reserve, with or without the option.
 
 - It stops growing and pays `Biology.STARVE_MAINTENANCE` from its reserve and then from its mass, so it shrinks.
 - It dies at a constant rate that grows with its metabolism gene (`Biology.STARVE_DEATH_RATE`, `STARVE_DEATH_GROWTH_HOURS`), or when it has shrunk to `STARVE_MIN_MASS_SHARE` of its birth mass.

@@ -29,7 +29,7 @@ const COST_PER_MASS := 4.0
 const GROWTH_RATE := 0.6931471805599453 / Biology.DOUBLING_SECONDS  ## per second at metabolism 1
 const FAST_BUDGET := COST_PER_MASS * GROWTH_RATE * REFERENCE_MASS  ## energy per second of a bup growing flat out
 const RESERVE_PER_MASS := 8.0  ## how much energy a body can store; surplus intake is lost
-const MAINTENANCE_FLOOR := 5.0  ## growth never spends the reserve below this
+const FLOOR_PER_MASS := 5.0 / REFERENCE_MASS  ## growth never spends the reserve below this times the mass: a share of what the body can hold (RESERVE_PER_MASS), so both products of a division stand to the floor as their mother did, and a body of any size can fill it [choice: 5 at the reference mass]
 const BASE_UPKEEP := 0.5 * Biology.MAINTENANCE_SHARE * FAST_BUDGET
 const MAINTENANCE_PER_MASS := 0.5 * Biology.MAINTENANCE_SHARE * FAST_BUDGET / REFERENCE_MASS
 const DRAG_UPKEEP := Biology.MOTILITY_SHARE * FAST_BUDGET / (Biology.SWIM_SPEED * Biology.SWIM_SPEED * 3.464)  ## swimming costs speed squared, and drag grows with size (3.464 = sqrt(REFERENCE_MASS))
