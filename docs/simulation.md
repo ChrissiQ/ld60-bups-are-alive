@@ -242,7 +242,7 @@ The marking passes cost a pass over every square, and the reader's fallback code
 
 ### The nutrient picture and probes
 
-The nutrient picture shows every cloud and reads no list. `pool_view_faint` adds every cloud that has a reach, with the mass it had when the lists were built, in fixed point, to the grid's concentration (`tests/sim/faint_view_test.gd`). The probes add the same back for an unlisted square.
+The nutrient picture shows every cloud and reads no list. `pool_view_faint` adds every cloud that has a reach, with the mass it had when the lists were built, in fixed point, to the grid's concentration (`tests/sim/faint_view_test.gd`). The probes add the same back for an unlisted square. What the bups took is counted by cloud slot, so the compaction of the cloud slots comes first in a step (`SimCore._record_cloud_compact`): the clouds then keep their slots from one step's lists until the next step.
 
 `pool_probe_full` answers a probe on a listed square alone; `pool_probe_slots` takes an unlisted one, a workgroup of 64 threads to a probe that strides over the cloud slots and adds its partial sums in a fixed tree. One thread scanning every slot costs tens of ms a pass with millions of bups' clouds, and a dish no step has listed yet (one a pipette has just made) has every probe on an unlisted square while a paused world answers each move of the pointer.
 

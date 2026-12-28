@@ -373,6 +373,7 @@ func _close_gaps(steps := 0, world_clouds := 0) -> bool:
 	_run_list(func(cl: int) -> void:
 		_record_pipette(cl, bg, Vector2.ZERO, 0.0, float(idle + idle * D_MAX))
 		_record_cloud_compact(cl)
+		_disp(cl, "pool_puff_clear", _groups(maxi(_wd(GpuLayout.WD_CLOUD_SLOTS), 64)))  # (what the last step took is counted by the slots the clouds have left)
 		_record_husk_cull(cl))
 	if failure != "":
 		return false
@@ -1039,6 +1040,8 @@ func _record_step(cl: int, s: int) -> int:
 	var hg := _groups(maxi(_wd(GpuLayout.WD_CLOUD_SLOTS), 64))
 	var kg := _groups(maxi(_wd(GpuLayout.WD_HUSK_SLOTS), 64))
 	var slots := maxi(_wd(GpuLayout.WD_SLOTS), BLK)
+	if _world_step % CLOUD_COMPACT_EVERY == 0:
+		_record_cloud_compact(cl)  # (first in the step: after its commit the clouds must stay in the slots that what the bups took is counted by, which the probes and the nutrient picture put back)
 	_disp(cl, "pool_ev_puffs", 1, float(s))
 	_disp(cl, "ev_deposits", 1, float(s))
 	if lone_field:
@@ -1125,15 +1128,14 @@ func _record_step(cl: int, s: int) -> int:
 	_disp(cl, "pool_compact", bg)
 	_disp(cl, "pool_setcount", D_MAX / 64, 1.0)
 	_flipped = not _flipped
-	if _world_step % CLOUD_COMPACT_EVERY == CLOUD_COMPACT_EVERY - 1:
-		_record_cloud_compact(cl)
 	if _world_step % HUSK_CULL_EVERY == HUSK_CULL_EVERY - 1:
 		_record_husk_cull(cl)
 	_world_step += 1
 	return cl
 
 
-## The cloud slots' compaction: the dead slots (a dish that left cleared its own) close up and the live ones keep their order.
+## The cloud slots' compaction: the dead slots (a dish that left cleared its own) close up and the live ones keep their order. What the bups took
+## of each cloud (PDLO, PDHI, PSCALE) stays in the old slots, so a compaction comes before the step's `pool_puff_clear` or is followed by one.
 func _record_cloud_compact(cl: int) -> void:
 	var hint := maxi(_wd(GpuLayout.WD_CLOUD_SLOTS), 64)
 	_disp(cl, "pool_pmark", _groups(hint))
