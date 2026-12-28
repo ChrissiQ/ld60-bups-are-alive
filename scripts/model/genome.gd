@@ -76,12 +76,13 @@ const CONTACT_UM := 1.0  ## how close the bodies must be, in µm: conjugation ha
 const CONJ_CONTINUE := 0.5  ## the chance that a transfer goes on to the next gene of the run (speed, sense, metabolism, size, from a fixed origin) [choice: the genes' places on the chromosome are not real, and so is this; in life transfer is sequential and breaks off at random, so the first genes move most]
 const DONOR_GAIN := 1.0e-4  ## the chance, per division, that a daughter's chromosome takes up the F factor [choice: no measured rate for the integration]
 const DONOR_LOSS := 1.0e-3  ## the chance that a donor's daughter loses it [choice]
-## How fast a touching donor and recipient transfer, per second. Real conjugation completes in minutes (a plasmid-sized piece in about 3 minutes at 620
-## nucleotides a second; @Couturier2023); 0.1 a second is about eighteen times faster, so that a touch of a few seconds, which is all that swimming
-## bups have, can transfer [choice: scaled for playability]. It is not what limits the number of transfers: how often a donor touches a bup is (measured
-## in a dish with about 0.1% of the bups donors, one transfer per 480 divisions at 0.1, only 1.4 times as many at 0.6).
+## How often a touching donor and recipient transfer, per second. A touch is tested once a step, with this times the step as its chance (at most 1), so
+## a length of time gives as many transfers in long steps as in short ones, and the playback speed does not change how often genes move
+## (tests/sim/conjugation_rate_test.gd). Steps of 20 s can give at most 0.05. Real conjugation completes in minutes (a plasmid-sized piece in about
+## 3 minutes at 620 nucleotides a second; @Couturier2023); this is about eight times faster, so that a passing touch, which is
+## all that swimming bups have, can be enough [choice: scaled for playability].
 ## In an evolving laboratory culture whose cells carry the F plasmid, chromosomal genes move at about 1e-4 per cell per generation (@Cooper2007), 3% of the mutation rate; here it is about 0.5% of it.
-const CONJ_RATE := 0.1
+const CONJ_RATE := 0.0432
 
 # Raised ceilings. Real adaptation has no hard ceiling: gains slow but go on for tens of thousands of generations (@Wiser2013, @Good2017),
 # and a single regulatory mutation can move a trait well past where it was: one in clpX raised the run speed of E. coli from 18.7 to 24.2 µm/s, and

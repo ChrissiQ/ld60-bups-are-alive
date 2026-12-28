@@ -430,7 +430,7 @@ The shrinking is at the end of `swim` (`gpu/src/include/upkeep_growth.glsl`), th
 
 ### Conjugation
 
-A bup's record word 14 is its donor flag (0 or 1; the drag cost is worked out from the speed gene). A donor (`Genome.DONOR_*`, `CONJ_*`) copies a run of its genes into a non-donor it touches.
+A bup's record word 14 is its donor flag (0 or 1; the drag cost is worked out from the speed gene). A donor (`Genome.DONOR_*`, `CONJ_*`) copies a run of its genes into a non-donor it touches. The chance that a touch transfers in a step is `CONJ_RATE` times the step, not `1 - exp(-rate x step)`: a touch lasts less than a second and is tested once a step, so only a chance in proportion to the step gives the same transfers at every playback speed (`tests/sim/conjugation_rate_test.gd`).
 
 The kernels `pool_conj_clear`, `pool_conj_count`, `pool_conj_scan`, `pool_conj_scatter` and `pool_conj_apply` run before `pool_life`. They keep a hashed table of donors by 20 µm grid square for each dish; each recipient looks at the grid squares as far round it as the largest donor could touch it, and changes only itself. `tests/sim/conjugation_isolation_test.gd` checks that dishes do not touch.
 

@@ -6,6 +6,7 @@
 #   isolation, permutation, field_padding, continuation, conjugation_isolation, medium_isolation, near_lists:
 #     each compares runs made on the one device, word for word (near_lists its probes to rounding; conjugation_isolation also expects a
 #     dish's donors to grow in number, which is not derived for any device);
+#   conjugation_rate: the transfers of genes counted in steps of 20 s against those in steps of 0.5 s, within a quarter;
 #   invariants, stats: exact counts, and sums within the tolerances the tests state;
 #   faint_view: the nutrient picture against the sum the test works out from the dish's own clouds;
 #   picture_steps: the pictures made within an iteration's steps against runs stopped at those steps, word for word;
@@ -57,7 +58,7 @@ jobs:
       matrix:
         include:
           - part: 1
-            tests: fused small_limit conjugation_isolation places_before
+            tests: fused small_limit conjugation_isolation conjugation_rate places_before
           - part: 2
             tests: near_lists goldens displacement permutation
           - part: 3

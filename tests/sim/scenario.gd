@@ -30,6 +30,7 @@ var seed_value := 1
 var layout_seed := 0
 var step_start := 0  ## the dish's own step at its strike
 var sources: Array = []  ## [Vector2 dish-local, rate]
+var edit_founders := Callable()  ## called with the founders' records and the random numbers they were made with, to change them before the dish is made
 
 
 ## Goal mode's dish: `StartConditions.new()`'s values.
@@ -164,4 +165,6 @@ func founder_records(dish_number: int) -> PackedByteArray:
 		out.encode_float(o + GpuLayout.R_PX * 4, GpuLayout.NO_PICTURE)
 		out.encode_float(o + GpuLayout.R_PY * 4, GpuLayout.NO_PICTURE)
 		out.encode_float(o + GpuLayout.R_FAST * 4, -1.0)
+	if edit_founders.is_valid():
+		edit_founders.call(out, rng)
 	return out

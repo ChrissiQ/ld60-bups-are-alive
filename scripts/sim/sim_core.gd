@@ -3071,7 +3071,7 @@ func _set_step(delta: float) -> void:
 	put.call("sub", delta)
 	put.call("death_chance", minf(float(_consts["death_rate"]) * delta, 1.0))
 	put.call("death_puff", _p[GpuLayout.p_slot("death_give")])
-	put.call("conj_chance", 1.0 - exp(-float(_consts["conj_rate"]) * delta))
+	put.call("conj_chance", minf(float(_consts["conj_rate"]) * delta, 1.0))
 	_upload_p()
 	for row: int in _dishes:
 		_put_dishp(row)
