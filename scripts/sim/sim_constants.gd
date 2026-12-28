@@ -22,7 +22,7 @@ const OTHER_CONSTANTS := [
 	"diffusion", "field_target_spacing", "field_min_across", "field_max_across", "nutrient_energy", "max_squares",
 	"diffuse_interval", "diffuse_accuracy", "division_spread", "death_rate", "death_release", "growth_rate", "cost_per_mass", "reserve_per_mass",
 	"floor_per_mass", "base_upkeep", "maintenance_per_mass", "drag_upkeep", "sense_upkeep", "uptake_per_mass",
-	"half_saturation", "mass_um", "width", "trait_mutations", "harmful_mutations", "compensatory_mutations", "starve_maintenance", "starve_death_rate", "starve_death_exponent", "starve_min_mass_share", "acetate_slope", "acetate_threshold", "acetate_uptake", "key_potentiation_rate", "key_rate", "key_factor", "key_cost", "reach_rate", "reach_cost", "reach_factor_1", "reach_factor_2", "reach_factor_3", "donor_gain", "donor_loss", "donor_cost", "contact_um", "conj_rate", "conj_continue", "mutator_rate", "mutator_down_share", "mutator_fold_weak", "mutator_fold_strong", "mutator_fold_top",
+	"half_saturation", "mass_um", "width", "trait_mutations", "harmful_mutations", "compensatory_mutations", "starve_maintenance", "starve_still", "starve_swim", "starve_death_rate", "starve_death_exponent", "starve_min_mass_share", "acetate_slope", "acetate_threshold", "acetate_uptake", "key_potentiation_rate", "key_rate", "key_factor", "key_cost", "reach_rate", "reach_cost", "reach_factor_1", "reach_factor_2", "reach_factor_3", "donor_gain", "donor_loss", "donor_cost", "contact_um", "conj_rate", "conj_continue", "mutator_rate", "mutator_down_share", "mutator_fold_weak", "mutator_fold_strong", "mutator_fold_top",
 	"lethal_fraction", "harm_shape", "mean_harm", "mean_repair", "max_harm", "hue_step", "sat_step", "val_step", "val_min",
 	"add_mass_factor", "min_length_px", "min_width_px", "max_trail_px", "founder_hue", "founder_sat", "founder_val",
 	"gene_min", "gene_max", "gene_step", "motion_s", "motion_e", "motion_drift", "motion_d_along", "motion_d_across",
@@ -97,6 +97,8 @@ static func build() -> Dictionary:
 		"harmful_mutations": Genome.HARMFUL_MUTATIONS,
 		"compensatory_mutations": Genome.COMPENSATORY_MUTATIONS,
 		"starve_maintenance": Biology.STARVE_MAINTENANCE,
+		"starve_still": 1.0 - Biology.STARVE_SWIM_SHARE,
+		"starve_swim": Biology.STARVE_SWIM_SHARE / (Biology.SWIM_SPEED * Biology.SWIM_SPEED),  # (per speed gene squared)
 		"starve_death_rate": Biology.STARVE_DEATH_RATE,
 		"starve_death_exponent": Biology.STARVE_DEATH_GROWTH_HOURS * Bup.GROWTH_RATE * 3600.0,  # (per unit of the metabolism gene: the growth rate per hour of a bup that has it)
 		"starve_min_mass_share": Biology.STARVE_MIN_MASS_SHARE,

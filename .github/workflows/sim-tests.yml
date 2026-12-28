@@ -15,7 +15,7 @@
 #   straight run gives, and one that never finishes fails the world after the core's bound;
 #   size_growth: the doubling times of founders of three sizes against one another, within a ratio set between two spreads measured
 #   on another GPU (not measured on this driver).
-#   upkeep_growth: what a bup's growth takes from its reserve and where growth stops, against figures worked out from the constants;
+#   upkeep_growth: what a bup's growth takes from its reserve and where growth stops, and what starving bups lose and how many die, against figures worked out from the constants;
 #   husk_room: the husks' pieces that fall due, counted by the device, against the count the host works out and the cloud slots an
 #   iteration is asked to have room for (exact counts);
 #   core: the pool's arena grown and shrunk against runs in pools of other sizes (word for word), the bytes the buffers hold against the

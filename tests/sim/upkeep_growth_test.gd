@@ -1,5 +1,5 @@
 extends SceneTree
-## What a bup's growth costs it and where growth stops (`gpu/src/include/upkeep_growth.glsl`).
+## What a bup's growth costs it, where growth stops, and what a starving bup pays (`gpu/src/include/upkeep_growth.glsl`, `life.glsl`).
 ##
 ## Expected values [derived from the constants of Bup, Biology and Genome]:
 ## - Growth when food is short: one step of 20 s with no nutrient, every bup of mass 12, and one dish of mass 24, with a reserve just over
@@ -9,11 +9,16 @@ extends SceneTree
 ##   key. Its reserve is then its floor. The spare here is a third of what growth at the full rate would take, so the ceiling is not met.
 ##   Tolerance 1% of the growth (float32: a mass of 12 is held to 1e-6, the growth is about 0.02).
 ## - The floor goes with the mass: a bup of mass 0.5 (it holds at most 4) with an empty reserve in plenty of nutrient weighs more after 2 h.
+## - A starving bup's upkeep is STARVE_MAINTENANCE x (1 - STARVE_SWIM_SHARE + STARVE_SWIM_SHARE x (speed / SWIM_SPEED)^2) of its body: with an empty
+##   reserve the median bup loses that share of its mass in 10 minutes, at speeds 5, 20 and 40 (0.67, 1 and 2.05 times 0.08 a day). Within 3%.
+## - It dies at a rate that goes with speed in the same way: of 3,000 of metabolism 2 the dead in an hour are 3,000 x (1 - exp(-rate / 24)), rate =
+##   0.22 x exp(0.95 x 1.04 x 2) a day times that factor: 130 and 380 at speeds 5 and 40, within 4 standard deviations (chance).
 ## Needs a GPU (windowed).
 
 const MASS := 12.0  ## the reference mass, where the floor (`Bup.FLOOR_PER_MASS` x mass) is 5
 const HEAVY_MASS := 24.0  ## twice it, where they do not
 const MASSES := [MASS, HEAVY_MASS]
+const SPEEDS := [5.0, 20.0, 40.0]
 
 
 func _init() -> void:
@@ -21,6 +26,8 @@ func _init() -> void:
 		return
 	_growth_when_food_is_short()
 	_small_body()
+	_starving_upkeep()
+	_starving_deaths()
 	TestUtil.finish(self, "OK upkeep_growth_test")
 
 
@@ -58,6 +65,40 @@ func _small_body() -> void:
 	var h := SimHarness.make([s]).step(360)
 	var masses := _masses(h, 0)
 	TestUtil.show(masses.size() >= 40 and masses[masses.size() / 2] > 0.6, "a bup starved to a mass of 0.5 grows again when it finds food (median mass %.2f of %d after 2 h)" % [masses[masses.size() / 2], masses.size()])
+
+
+func _starving_upkeep() -> void:
+	var rows: Array = []
+	for speed: float in SPEEDS:
+		var s := _dish(200)
+		s.founder_genes = {"speed": speed}
+		s.edit_founders = func(recs: PackedByteArray, _rng: RandomNumberGenerator) -> void: _put_all(recs, {GpuLayout.R_MASS: MASS, GpuLayout.R_ENERGY: 0.0})
+		rows.append(s)
+	var h := SimHarness.make(rows).step(30)
+	for i in SPEEDS.size():
+		var masses := _masses(h, i)
+		var lost := -log(masses[masses.size() / 2] / MASS)
+		var expected := Biology.STARVE_MAINTENANCE * 600.0 * _pace(SPEEDS[i])
+		TestUtil.show(absf(lost - expected) <= 0.03 * expected, "starving at speed %.0f it loses %.4f%% of its body in 10 min (expected %.4f%%)" % [SPEEDS[i], lost * 100.0, expected * 100.0])
+
+
+func _starving_deaths() -> void:
+	var speeds := [SPEEDS[0], SPEEDS[2]]
+	var rows: Array = []
+	for speed: float in speeds:
+		var s := _dish(3000)
+		s.founder_genes = {"speed": speed, "metabolism": 2.0}
+		rows.append(s)
+	var h := SimHarness.make(rows).step(180)
+	for i in speeds.size():
+		var died := 3000 - h.count(i)
+		var rate := Biology.STARVE_DEATH_RATE * exp(Biology.STARVE_DEATH_GROWTH_HOURS * Bup.GROWTH_RATE * 3600.0 * 2.0) * _pace(speeds[i])
+		var share := 1.0 - exp(-rate * 3600.0)
+		TestUtil.show(absf(died - 3000.0 * share) <= 4.0 * sqrt(3000.0 * share * (1.0 - share)), "starving at speed %.0f, %d of 3,000 die in an hour (expected %.0f)" % [speeds[i], died, 3000.0 * share])
+
+
+static func _pace(speed: float) -> float:
+	return 1.0 - Biology.STARVE_SWIM_SHARE + Biology.STARVE_SWIM_SHARE * pow(speed / Biology.SWIM_SPEED, 2.0)
 
 
 ## A dish with no nutrient and starvation on, its founders with an empty reserve; what the dead leave leaks from husks, slowly.

@@ -387,6 +387,8 @@ const P_SLOTS := {
 	"rotational_diffusion": [115, "const"],
 	"memory_short": [116, "const"],
 	"memory_long": [117, "const"],
+	"starve_still": [118, "const"],
+	"starve_swim": [119, "const"],
 }
 
 

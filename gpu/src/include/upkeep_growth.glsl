@@ -5,7 +5,7 @@
 	// then it pays its upkeep and grows (with the stationary phase on, a bup at the growth floor, which goes with its mass, pays only the starving maintenance, from the
 	// reserve and then from its body)
 	if (((DPU(d, DP_FLAGS) >> DPF_STATIONARY) & 1u) != 0u && energy <= P[P_FLOOR_PER_MASS] * mass) {
-		energy -= P[P_STARVE_COST] * mass * delta;
+		energy -= P[P_STARVE_COST] * (P[P_STARVE_STILL] + P[P_STARVE_SWIM] * speed * speed) * mass * delta;
 		if (energy < 0.0) { mass += energy / P[P_COST_PER_MASS]; energy = 0.0; }
 		BUPS[b + R_ENERGY] = energy; BUPS[b + R_MASS] = mass;
 		return;

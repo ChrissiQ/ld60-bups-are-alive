@@ -212,6 +212,13 @@ Kalinin YV, Jiang L, Tu Y, Wu M. Logarithmic sensing in *Escherichia coli* bacte
 - Used for: the decay constant of the response to a logarithmic gradient, read from figure 6 (`Bup.CHEMOTAXIS_GAIN`).
 - Checked (full text and figure 6, read by eye, about ±15%; the model comparison was not run): "We have found that μ is essentially a constant in the set of MeAsp concentrations shown in Fig. 6 , which is between 125–150 μ m 2 /s." (Results). Figure 6 caption: "The decay constant or v d / μ , from the exponential fits versus grad [L]/[L] near the peak chemotactic response region."
 
+### Keegstra2026
+
+Keegstra JM, Braissant O, Foffi R, Ushijima B, Müller O, Orphan VJ, Stocker R. Microcalorimetry reveals bacterial motility as an expensive trait during starvation. *bioRxiv* (2026), a preprint that no journal has reviewed. [doi:10.64898/2026.10.11.757999](https://doi.org/10.64898/2026.10.11.757999)
+
+- Used for: the share of a starving bup's maintenance that is swimming (`Biology.STARVE_SWIM_SHARE`; the encyclopedia's starvation entry).
+- Checked (abstract, https://sciety.org/articles/activity/10.64898/2026.10.11.757999): "The power dissipated for motility equals 35 % of total metabolism during starvation". That is *Vibrio coralliilyticus*, a marine bacterium. For *E. coli* the abstract gives the power, "0.70 µW/mL/OD when in motility buffer, comparable to marine bacteria despite the much lower swimming speed", and no share of its metabolism.
+
 ### Khan2011
 
 Khan AI, Dinh DM, Schneider D, Lenski RE, Cooper TF. Negative epistasis between beneficial mutations in an evolving bacterial population. *Science* 332(6034): 1193–1196 (2011). [doi:10.1126/science.1203801](https://doi.org/10.1126/science.1203801)
@@ -307,7 +314,7 @@ Rosenzweig RF, Sharp RR, Treves DS, Adams J. Microbial evolution in a simple uns
 
 Schink SJ, Biselli E, Ammar C, Gerland U. Death rate of *E. coli* during starvation is set by maintenance cost and biomass recycling. *Cell Systems* 9(1): 64–73 (2019). [doi:10.1016/j.cels.2019.06.003](https://doi.org/10.1016/j.cels.2019.06.003)
 
-- Used for: starvation death as a constant rate set by maintenance and by what the living recover from the dead (`Biology` starvation section; the encyclopedia's starvation entry).
+- Used for: starvation death as a constant rate set by maintenance and by what the living recover from the dead (`Biology` starvation section; the encyclopedia's starvation entry). Also the choice that a starving bup's death rate rises with its swimming upkeep (`Biology.STARVE_SWIM_SHARE`): the paper's relation is for a whole culture, and applying it to one bup's speed is the game's choice.
 
 ### Segall1986
 

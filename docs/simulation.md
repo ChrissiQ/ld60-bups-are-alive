@@ -426,8 +426,8 @@ A bup that starves or dies by chance returns `Biology.DEATH_RELEASE` of its body
 
 The game's `stationary_phase` (`StartConditions.stationary_phase`, an advanced option in free mode; the `DPF_STATIONARY` flag of each dish) changes what happens to a bup whose reserve is at the floor. The floor is `Bup.FLOOR_PER_MASS` times the mass, below which growth never spends the reserve, with or without the option.
 
-- It stops growing and pays `Biology.STARVE_MAINTENANCE` from its reserve and then from its mass, so it shrinks.
-- It dies at a constant rate that grows with its metabolism gene (`Biology.STARVE_DEATH_RATE`, `STARVE_DEATH_GROWTH_HOURS`), or when it has shrunk to `STARVE_MIN_MASS_SHARE` of its birth mass.
+- It stops growing and pays `Biology.STARVE_MAINTENANCE` from its reserve and then from its mass, so it shrinks. That replaces the upkeep of a fed bup, swimming and sensing included, but it still swims: `STARVE_SWIM_SHARE` of it goes with the square of the speed gene, so a fast bup starves sooner.
+- It dies at a constant rate that grows with its metabolism gene (`Biology.STARVE_DEATH_RATE`, `STARVE_DEATH_GROWTH_HOURS`) and, as a choice of the game, with its speed as the maintenance does, or when it has shrunk to `STARVE_MIN_MASS_SHARE` of its birth mass.
 - Without the option, a bup dies when the reserve is gone instead.
 
 The shrinking is at the end of `swim` (`gpu/src/include/upkeep_growth.glsl`), the deaths are in `life_slot` (`include/life.glsl`).

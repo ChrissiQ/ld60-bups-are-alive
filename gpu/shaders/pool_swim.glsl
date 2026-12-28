@@ -76,6 +76,8 @@ const int P_REFERENCE_SIZE = 13;
 const int P_ROTATIONAL_DIFFUSION = 115;
 const int P_SENSE_UPKEEP = 18;
 const int P_STARVE_COST = 86;
+const int P_STARVE_STILL = 118;
+const int P_STARVE_SWIM = 119;
 const int P_TUMBLE_BASE = 109;
 const int P_TUMBLE_SECONDS = 112;
 const int P_TUMBLE_TURN_MEAN = 113;
@@ -384,7 +386,7 @@ void swim(uint i, uint d, uint l) {
 	// then it pays its upkeep and grows (with the stationary phase on, a bup at the growth floor, which goes with its mass, pays only the starving maintenance, from the
 	// reserve and then from its body)
 	if (((DPU(d, DP_FLAGS) >> DPF_STATIONARY) & 1u) != 0u && energy <= P[P_FLOOR_PER_MASS] * mass) {
-		energy -= P[P_STARVE_COST] * mass * delta;
+		energy -= P[P_STARVE_COST] * (P[P_STARVE_STILL] + P[P_STARVE_SWIM] * speed * speed) * mass * delta;
 		if (energy < 0.0) { mass += energy / P[P_COST_PER_MASS]; energy = 0.0; }
 		BUPS[b + R_ENERGY] = energy; BUPS[b + R_MASS] = mass;
 		return;
