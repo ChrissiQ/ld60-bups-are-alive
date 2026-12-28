@@ -5,11 +5,15 @@ extends RefCounted
 ## pooled GPU world (the `pool_life` kernel, gpu/src/life/pool_life.glsl); this file holds the numbers it uses and the helpers
 ## that make and show genomes.
 ##
-## Mutation follows the shape of real distributions of fitness effects (Eyre-Walker & Keightley
-## 2007): most mutations that matter are harmful, with many of small effect and a few lethal;
-## helpful ones are rare. Harmful ones add to `harm`, which only a rare compensatory mutation
-## can reduce. With no recombination to rebuild the least-harmed class, harm accumulates in
-## small populations once that class is lost by chance (Muller's ratchet, @Felsenstein1974).
+## The damage follows the shape of real distributions of fitness effects (Eyre-Walker & Keightley
+## 2007): most mutations that matter are harmful, with many of small effect and a few lethal.
+## They add to `harm`, which only a rare compensatory mutation can reduce. With no recombination
+## to rebuild the least-harmed class, harm accumulates in small populations once that class is
+## lost by chance (Muller's ratchet, @Felsenstein1974).
+##
+## The trait changes do not follow it: about five in six mutations move one gene by a step that is
+## as often down as up, and whether it helps depends on the dish, so helpful changes are far
+## commoner than in life.
 ##
 ## RATES ARE RAISED. A real E. coli makes about 1-3 x 10^-3 mutations per genome per division
 ## (@Drake1991: about 3 x 10^-3; @Lee2012: about 1 x 10^-3 by sequencing), so the rates below are about a
@@ -17,7 +21,7 @@ extends RefCounted
 ## here holds 100,000 bups by default (2,000,000 at most), so the supply of new mutations per generation (population x rate) would be much smaller.
 ## Raising the rate keeps that supply near what a real culture sees, and selection and clonal
 ## interference work in a comparable regime; drift is much stronger than in life (a mutation's
-## chance of fixing by luck is 1/N). The shape of the spectrum is realistic. Mutations happen at
+## chance of fixing by luck is 1/N). Mutations happen at
 ## division, so how many arrive per second of simulation time depends on how often bups divide;
 ## playing at x100 or x10,000 multiplies the divisions, and so the mutations, per second you wait.
 
