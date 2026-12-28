@@ -61,8 +61,8 @@ func _kernel_text() -> void:
 	TestUtil.check(life.contains("mass >= birth + add_mass"), "a bup divides when its mass is at least its birth mass plus add_mass")
 	TestUtil.check(life.contains("add_mass = P[P_ADD_MASS_FACTOR] * BUPS[b + R_SIZE] * BUPS[b + R_SIZE]"), "add_mass is ADD_MASS_FACTOR x size^2")
 	var swim := _flat(["pool_swim"])
-	var grow_expr := "float grow = min(P[P_GROWTH_RATE] * metab * mass * delta * (donor > 0.5 ? 1.0 - P[P_DONOR_COST] : 1.0) * max(0.2, 1.0 - P[P_REACH_COST] * raised) * (((rl >> 8) & 3) == 2 ? 1.0 - P[P_KEY_COST] : 1.0),"
-	TestUtil.check(swim.contains(grow_expr), "a bup's growth in a step is the expression the bound is derived from")
+	var share_expr := "float share = (donor > 0.5 ? 1.0 - P[P_DONOR_COST] : 1.0) * max(0.2, 1.0 - P[P_REACH_COST] * raised) * (((rl >> 8) & 3) == 2 ? 1.0 - P[P_KEY_COST] : 1.0);"
+	TestUtil.check(swim.contains(share_expr) and swim.contains("float grow = min(P[P_GROWTH_RATE] * metab * mass * delta * share,"), "a bup's growth in a step is the expression the bound is derived from")
 	TestUtil.check(swim.contains("mass += grow;"), "mass grows only by `grow` in the swim kernel")
 	# the places a bup's mass is written: the swim kernel (growth, starvation), division (a share each) and a daughter's birth
 	var writers := 0

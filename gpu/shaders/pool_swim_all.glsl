@@ -398,8 +398,10 @@ void swim(uint i, uint d, uint l) {
 	if (spare > 0.0) {
 		int rl = int(BUPS[b + R_REACH] + 0.5);
 		float raised = float((rl & 3) + ((rl >> 2) & 3) + ((rl >> 4) & 3) + ((rl >> 6) & 3));
-		float grow = min(P[P_GROWTH_RATE] * metab * mass * delta * (donor > 0.5 ? 1.0 - P[P_DONOR_COST] : 1.0) * max(0.2, 1.0 - P[P_REACH_COST] * raised) * (((rl >> 8) & 3) == 2 ? 1.0 - P[P_KEY_COST] : 1.0), spare / (P[P_COST_PER_MASS] + P[P_FLOOR_PER_MASS]));  // (a donor, and a bup with raised ceilings, give up a share of their growth)
-		energy -= grow * P[P_COST_PER_MASS];
+		float share = (donor > 0.5 ? 1.0 - P[P_DONOR_COST] : 1.0) * max(0.2, 1.0 - P[P_REACH_COST] * raised) * (((rl >> 8) & 3) == 2 ? 1.0 - P[P_KEY_COST] : 1.0);  // (what the F factor, raised ceilings and the acetate key leave of its growth)
+		float cost = P[P_COST_PER_MASS] / share;  // (so each unit of body costs the bup that much more: it loses the share when food is short too)
+		float grow = min(P[P_GROWTH_RATE] * metab * mass * delta * share, spare / (cost + P[P_FLOOR_PER_MASS]));
+		energy -= grow * cost;
 		mass += grow;
 	}
 	BUPS[b + R_ENERGY] = energy; BUPS[b + R_MASS] = mass;

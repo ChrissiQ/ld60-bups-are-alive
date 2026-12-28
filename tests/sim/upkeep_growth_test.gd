@@ -4,8 +4,9 @@ extends SceneTree
 ## Expected values [derived from the constants of Bup, Biology and Genome]:
 ## - Growth when food is short: one step of 20 s with no nutrient, every bup of mass 12, and one dish of mass 24, with a reserve just over
 ##   its floor and born at that mass, so that none of them is near dividing. After its upkeep U (base,
-##   per mass, swimming, sensing) it has `spare` = reserve - U - FLOOR_PER_MASS x mass, and grows by spare / (COST_PER_MASS + FLOOR_PER_MASS).
-##   Its reserve is then its floor. The spare here is a third of what growth at the full rate would take, so the ceiling is not met.
+##   per mass, swimming, sensing) it has `spare` = reserve - U - FLOOR_PER_MASS x mass, and grows by spare / (COST_PER_MASS / share +
+##   FLOOR_PER_MASS), where share is 1, or 1 - DONOR_COST for a donor, 1 - 3 x REACH_COST with three raised ceilings, 1 - KEY_COST with the acetate
+##   key. Its reserve is then its floor. The spare here is a third of what growth at the full rate would take, so the ceiling is not met.
 ##   Tolerance 1% of the growth (float32: a mass of 12 is held to 1e-6, the growth is about 0.02).
 ## - The floor goes with the mass: a bup of mass 0.5 (it holds at most 4) with an empty reserve in plenty of nutrient weighs more after 2 h.
 ## Needs a GPU (windowed).
@@ -24,26 +25,29 @@ func _init() -> void:
 
 
 func _growth_when_food_is_short() -> void:
+	var kinds := {"plain": 1.0, "heavy": 1.0, "donor": 1.0 - Genome.DONOR_COST, "raised": 1.0 - 3.0 * Genome.REACH_COST, "key": 1.0 - Genome.KEY_COST}
 	var step := 20.0
 	var rows: Array = []
 	var spares: Array = []
-	for mass: float in MASSES:
+	for kind: String in kinds:
+		var mass: float = HEAVY_MASS if kind == "heavy" else MASS
 		var upkeep := (Bup.BASE_UPKEEP + Bup.MAINTENANCE_PER_MASS * mass + Bup.DRAG_UPKEEP * 400.0 * sqrt(mass) + Bup.SENSE_UPKEEP * 50.0) * step
 		var spare := Bup.COST_PER_MASS * Bup.GROWTH_RATE * mass * step / 3.0
 		spares.append(spare)
 		var s := _dish(8)
 		s.edit_founders = func(recs: PackedByteArray, _rng: RandomNumberGenerator) -> void:
-			_put_all(recs, {GpuLayout.R_MASS: mass, GpuLayout.R_BIRTH_MASS: mass, GpuLayout.R_ENERGY: Bup.FLOOR_PER_MASS * mass + upkeep + spare})
+			_put_all(recs, {GpuLayout.R_MASS: mass, GpuLayout.R_BIRTH_MASS: mass, GpuLayout.R_ENERGY: Bup.FLOOR_PER_MASS * mass + upkeep + spare, GpuLayout.R_DONOR: 1.0 if kind == "donor" else 0.0, GpuLayout.R_REACH: {"raised": 3.0, "key": 512.0}.get(kind, 0.0)})
 		rows.append(s)
-	var h := SimHarness.make(rows, {"delta": step}).step(1)
-	for i in MASSES.size():
-		var mass: float = MASSES[i]
+	var h := SimHarness.make(rows, {"delta": step})
+	h.step(1)
+	for i in kinds.size():
+		var mass: float = MASSES[1] if kinds.keys()[i] == "heavy" else MASSES[0]
 		var recs: PackedByteArray = h.dump(i)["records"]
 		var grown := recs.decode_float(GpuLayout.R_MASS * 4) - mass
-		var expected: float = spares[i] / (Bup.COST_PER_MASS + Bup.FLOOR_PER_MASS)
-		TestUtil.show(absf(grown - expected) <= 0.01 * expected, "a bup of mass %.0f grows by %.5f when food is short (expected %.5f)" % [mass, grown, expected])
+		var expected: float = spares[i] / (Bup.COST_PER_MASS / float(kinds.values()[i]) + Bup.FLOOR_PER_MASS)
+		TestUtil.show(absf(grown - expected) <= 0.01 * expected, "%s: grows by %.5f when food is short (expected %.5f)" % [kinds.keys()[i], grown, expected])
 		var floor_now := Bup.FLOOR_PER_MASS * recs.decode_float(GpuLayout.R_MASS * 4)
-		TestUtil.show(absf(recs.decode_float(GpuLayout.R_ENERGY * 4) - floor_now) <= 1e-4 * floor_now, "a bup of mass %.0f is left with its reserve at its floor" % [mass])
+		TestUtil.show(absf(recs.decode_float(GpuLayout.R_ENERGY * 4) - floor_now) <= 1e-4 * floor_now, "%s: its reserve is left at its floor" % kinds.keys()[i])
 
 
 func _small_body() -> void:

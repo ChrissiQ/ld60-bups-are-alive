@@ -71,7 +71,7 @@ const MUTATOR_DOWN_SHARE := 0.3  ## antimutator mutations in a mutator, as a sha
 
 # Conjugation: a donor is a bup with the F factor integrated in its chromosome (an Hfr cell). It passes a run of its genes to a bup that is not a
 # donor and that it touches (see the conjugation kernel). Only the facts below are sourced; the rest are choices, marked as such.
-const DONOR_COST := 0.09  ## the share of its growth a donor gives up: carrying a plasmid costs about 9% (@Vogwill2015, the mean of 49 resistance plasmids)
+const DONOR_COST := 0.09  ## the share of its growth a donor gives up, whether food is short or not (each unit of body costs it that much more; REACH_COST and KEY_COST work the same way): carrying a plasmid costs about 9% (@Vogwill2015, the mean of 49 resistance plasmids)
 const CONTACT_UM := 1.0  ## how close the bodies must be, in µm: conjugation happens between cells in tight contact, and the F pilus is about 1 µm long (@Goldlust2023)
 const CONJ_CONTINUE := 0.5  ## the chance that a transfer goes on to the next gene of the run (speed, sense, metabolism, size, from a fixed origin) [choice: the genes' places on the chromosome are not real, and so is this; in life transfer is sequential and breaks off at random, so the first genes move most]
 const DONOR_GAIN := 1.0e-4  ## the chance, per division, that a daughter's chromosome takes up the F factor [choice: no measured rate for the integration]
@@ -92,7 +92,7 @@ const CONJ_RATE := 0.0432
 const REACH_FACTOR_1 := 1.25  ## the first raise: the gene's bound times this [choice: below the +50% that Fraebel's strains reached with several mutations]
 const REACH_FACTOR_2 := 1.40  ## the second [choice]
 const REACH_FACTOR_3 := 1.50  ## the third
-const REACH_COST := 0.05  ## the share of its growth a bup gives up for each raise [@Fraebel2017: about 10% less growth for about 50% more speed; motility costs several percent of protein and energy, in proportion to expression (@Ni2020)], on top of what the larger trait already costs in upkeep
+const REACH_COST := 0.05  ## the share of its growth a bup gives up for each raise, as with DONOR_COST [@Fraebel2017: about 10% less growth for about 50% more speed; motility costs several percent of protein and energy, in proportion to expression (@Ni2020)], on top of what the larger trait already costs in upkeep
 ## A raise per division: beneficial mutations arise at about 1e-5 per genome per generation (@Perfeito2007) with an exponential spread of effects of mean 2% (@Imhof2001),
 ## so one of 10% or more (the chance e^-5, about 0.7%) is about 7e-8 a generation; scaled as the mutator's rate is, by this dish's mutation rate over a real genome's.
 const REACH_RATE := 1.0e-5 * exp(-5.0) * (TRAIT_MUTATIONS + HARMFUL_MUTATIONS) / Biology.REAL_MUTATIONS_PER_DIVISION
@@ -104,7 +104,7 @@ const REACH_RATE := 1.0e-5 * exp(-5.0) * (TRAIT_MUTATIONS + HARMFUL_MUTATIONS) /
 const KEY_POTENTIATION_RATE := 1.0e-5  ## the chance a division potentiates its daughter's line [choice: no measured rate; whether the experiment's potentiating change cost anything was left open (@Blount2008), and here it costs nothing]
 const KEY_RATE := 3.0e-6  ## the chance a division of a potentiated line makes the key [choice: the measured 6.6e-13 per division scaled up the way the mutation rates are, to about once or twice a simulated week in a dish of a hundred thousand]
 const KEY_FACTOR := 2.2  ## how many times faster a bup with the key takes acetate up: from 0.45 of its glucose rate to about its whole glucose rate [search: growth on acetate alone is 0.27-0.45 per hour, against about 1 on glucose (@Pinhal2019; @Basan2020), and the acs mutants of the chemostats take up low acetate better (@Treves1998)]
-const KEY_COST := 0.03  ## the share of its growth a bup with the key gives up (the cost of the extra enzyme) [choice: less than a raised ceiling's 5%; flagella cost several percent of the protein and energy budget (@Ni2020)]
+const KEY_COST := 0.03  ## the share of its growth a bup with the key gives up, as with DONOR_COST (the cost of the extra enzyme) [choice: less than a raised ceiling's 5%; flagella cost several percent of the protein and energy budget (@Ni2020)]
 
 ## The level of a bup's key (its record's `reach` word keeps it in bits 8-9: 0 none, 1 potentiated, 2 the key).
 static func key_level(reach: int) -> int:
