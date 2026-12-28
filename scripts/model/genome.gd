@@ -59,7 +59,9 @@ const MEAN_REPAIR := 0.02
 # Mutators. A bup carries `mutator`: how many times the usual rate it makes its daughters at (1 for the usual). It changes in jumps, as the
 # loss of a repair gene does in life (the folds are measured: mutY 11x and mutT 156x in @Foster2015, mutL 138x in @Lee2012, mutT about 150x in
 # @Wielgoss2013; mutS is taken as mutL's), and an antimutator mutation halves it again (@Wielgoss2013: mutY antimutators cut a mutT mutator's rate
-# by 40-60%). The cost comes with the rate: more harmful mutations, more load, no extra penalty; and no direct benefit,
+# by 40-60%). It multiplies the raised ceilings and the acetate key's two steps as well, which the game treats as
+# copying errors; in life some such changes are jumps of mobile DNA, no more common without the repair genes (@Lee2016). New mutator alleles, their
+# halving and the F factor keep their own rates. The cost comes with the rate: more harmful mutations, more load, no extra penalty; and no direct benefit,
 # the mutator spreads only by hitchhiking on the helpful mutations it makes in the same asexual genome (Sniegowski et al. 1997).
 const MUTATOR_FOLD_WEAK := 10.0  ## a mutY-like allele (a fifth of the new alleles)
 const MUTATOR_FOLD_STRONG := 100.0  ## a mutS- or mutL-like allele, the commonest (three fifths)
@@ -95,13 +97,14 @@ const REACH_FACTOR_3 := 1.50  ## the third
 const REACH_COST := 0.05  ## the share of its growth a bup gives up for each raise, as with DONOR_COST [@Fraebel2017: about 10% less growth for about 50% more speed; motility costs several percent of protein and energy, in proportion to expression (@Ni2020)], on top of what the larger trait already costs in upkeep
 ## A raise per division: beneficial mutations arise at about 1e-5 per genome per generation (@Perfeito2007) with an exponential spread of effects of mean 2% (@Imhof2001),
 ## so one of 10% or more (the chance e^-5, about 0.7%) is about 7e-8 a generation; scaled as the mutator's rate is, by this dish's mutation rate over a real genome's.
+## A mutator multiplies it (see the mutators above).
 const REACH_RATE := 1.0e-5 * exp(-5.0) * (TRAIT_MUTATIONS + HARMFUL_MUTATIONS) / Biology.REAL_MUTATIONS_PER_DIVISION
 
 # --- The acetate key: a rare two-step change that lets a lineage live on acetate far better ---
 # Cross-feeding on acetate is kept in real populations by regulatory mutations (of acs) that raise uptake at low acetate (@Rosenzweig1994; @Treves1998). Like the citrate use of the
 # long-term experiment, which arose once in twelve populations after an earlier potentiating change (@Blount2008: 6.6e-13 per cell division once potentiated, below 3.6e-13 before), it takes two
 # steps here: a neutral potentiation, then the key itself, which only a potentiated lineage can make.
-const KEY_POTENTIATION_RATE := 1.0e-5  ## the chance a division potentiates its daughter's line [choice: no measured rate; whether the experiment's potentiating change cost anything was left open (@Blount2008), and here it costs nothing]
+const KEY_POTENTIATION_RATE := 1.0e-5  ## the chance a division potentiates its daughter's line; a mutator multiplies this and KEY_RATE [choice: no measured rate; whether the experiment's potentiating change cost anything was left open (@Blount2008), and here it costs nothing]
 const KEY_RATE := 3.0e-6  ## the chance a division of a potentiated line makes the key [choice: the measured 6.6e-13 per division scaled up the way the mutation rates are, to about once or twice a simulated week in a dish of a hundred thousand]
 const KEY_FACTOR := 2.2  ## how many times faster a bup with the key takes acetate up: from 0.45 of its glucose rate to about its whole glucose rate [search: growth on acetate alone is 0.27-0.45 per hour, against about 1 on glucose (@Pinhal2019; @Basan2020), and the acs mutants of the chemostats take up low acetate better (@Treves1998)]
 const KEY_COST := 0.03  ## the share of its growth a bup with the key gives up, as with DONOR_COST (the cost of the extra enzyme) [choice: less than a raised ceiling's 5%; flagella cost several percent of the protein and energy budget (@Ni2020)]

@@ -240,6 +240,13 @@ Lee H, Popodi E, Tang H, Foster PL. Rate and molecular spectrum of spontaneous m
 - Used for: the mutation rate of wild-type *E. coli* per genome per generation (`Biology.REAL_MUTATIONS_PER_DIVISION`; `Genome`, the rates and the mutator folds; the encyclopedia's mutator entry).
 - Checked (full text, https://pmc.ncbi.nlm.nih.gov/articles/PMC3478608/): "the best estimate of the spontaneous mutation rate is the midpoint of these limits, 2.2 × 10 −10 mutations per nucleotide per generation or 1.0 × 10 −3 mutations per genome per generation ( Table 1 )" (Results). The paper calls this "about threefold lower than Drake's value of 3–4 × 10 −3 per genome per generation for all DNA-based microbes". For the mutL strain: "a 138-fold increase relative to the wild-type" (mutation accumulation). The mutS strain is not in this paper.
 
+### Lee2016
+
+Lee H, Doak TG, Popodi E, Foster PL, Tang H. Insertion sequence-caused large-scale rearrangements in the genome of *Escherichia coli*. *Nucleic Acids Research* 44(15): 7109–7119 (2016). [doi:10.1093/nar/gkw647](https://doi.org/10.1093/nar/gkw647)
+
+- Used for: what a mutator does not raise in life, the jumps of mobile DNA (`Genome`, the mutators comment; the encyclopedia's mutator entry).
+- Checked (abstract): "we estimate that the rate of IS insertion is 3.5 × 10(-4) insertions per genome per generation"; "transposition and deletion rates remain constant across the wild-type and 12 mutant E. coli lines", each deficient in a DNA repair pathway.
+
 ### Marshall2022
 
 Marshall DJ, Malerba M, Lines T, Sezmis AL, Hasan CM, Lenski RE, McDonald MJ. Long-term experimental evolution decouples size and production costs in *Escherichia coli*. *Proceedings of the National Academy of Sciences* 119(21): e2200713119 (2022). [doi:10.1073/pnas.2200713119](https://doi.org/10.1073/pnas.2200713119)

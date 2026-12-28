@@ -16,6 +16,7 @@
 #   size_growth: the doubling times of founders of three sizes against one another, within a ratio set between two spreads measured
 #   on another GPU (not measured on this driver).
 #   upkeep_growth: what a bup's growth takes from its reserve and where growth stops, and what starving bups lose and how many die, against figures worked out from the constants;
+#   mutator: the raised ceilings and first steps of the acetate key among mutators' daughters, against the rates;
 #   husk_room: the husks' pieces that fall due, counted by the device, against the count the host works out and the cloud slots an
 #   iteration is asked to have room for (exact counts);
 #   core: the pool's arena grown and shrunk against runs in pools of other sizes (word for word), the bytes the buffers hold against the
@@ -61,7 +62,7 @@ jobs:
           - part: 1
             tests: fused small_limit conjugation_isolation conjugation_rate places_before
           - part: 2
-            tests: near_lists goldens displacement permutation
+            tests: near_lists goldens displacement permutation mutator
           - part: 3
             tests: isolation core stale_read invariants medium_isolation continuation field_padding picture_steps size_growth upkeep_growth faint_view stats husk_room
     steps:

@@ -440,7 +440,7 @@ The kernels `pool_conj_clear`, `pool_conj_count`, `pool_conj_scan`, `pool_conj_s
 
 ### Raised ceilings
 
-A bup's record word 12 is its `reach`: two bits a gene, speed the lowest, counting how many times that gene's ceiling has been raised (`Genome.REACH_*`). It is not the bup's yield, which is `exp(-harm) / sqrt(metabolism)` worked out where it is read. A raise multiplies the gene's `gene_max` in the mutation clamp (in `pool_life`), costs growth ([What a trait costs](#what-a-trait-costs)), and travels with the genes in a conjugation.
+A bup's record word 12 is its `reach`: two bits a gene, speed the lowest, counting how many times that gene's ceiling has been raised (`Genome.REACH_*`). It is not the bup's yield, which is `exp(-harm) / sqrt(metabolism)` worked out where it is read. A division raises one at `REACH_RATE` times the bup's mutator fold. A raise multiplies the gene's `gene_max` in the mutation clamp (in `pool_life`), costs growth ([What a trait costs](#what-a-trait-costs)), and travels with the genes in a conjugation.
 
 ### Acetate: the second nutrient
 
@@ -452,7 +452,7 @@ Not modelled: inhibition by acetate (not significant at neutral pH), the glucose
 
 ### The acetate key
 
-`Genome.key_level(reach)` reads bits 8-9 of the `reach` word: 0 none, 1 potentiated, 2 the key. The gene-ceiling code reads only the low eight bits. A division potentiates a level-0 line at `KEY_POTENTIATION_RATE`, and a level-1 line makes the key at `KEY_RATE`. The key multiplies acetate uptake by `KEY_FACTOR` and costs `KEY_COST` of growth. The stats pass sums it as a ninth value (`key`, a graph series).
+`Genome.key_level(reach)` reads bits 8-9 of the `reach` word: 0 none, 1 potentiated, 2 the key. The gene-ceiling code reads only the low eight bits. A division potentiates a level-0 line at `KEY_POTENTIATION_RATE`, and a level-1 line makes the key at `KEY_RATE`, both times the bup's mutator fold. The key multiplies acetate uptake by `KEY_FACTOR` and costs `KEY_COST` of growth. The stats pass sums it as a ninth value (`key`, a graph series).
 
 ### Divisions and generation
 
