@@ -4,7 +4,8 @@ extends SceneTree
 ## Expected values:
 ## - dish X (number 1, seed 11, every flag on, resolution 100, 40 founders, radius 600 µm) alone and the same dish with 1, 7 and 64
 ##   random other dishes beside it: after every 20 steps of 20 s (200 steps in all) the canonical dumps differ nowhere
-##   (diff == "") [derived: per-dish segments, RNG and clouds are pooled by dish]. Three seeds for the others.
+##   (diff == "") [derived: per-dish segments, RNG and clouds are pooled by dish]. Three seeds for the 1 and the 7 others, one for the 64:
+##   each seed draws every dish afresh, so one is 64 random neighbours, and a run of 65 dishes takes minutes on a software GPU.
 ## - the others' own invariants hold in every run (invariants() empty) [derived];
 ## - a dish of 4,000 bups at its limit (radius 3,000 µm) alone and beside a dish of 600 µm with 100,000 bups at its limit: the same after every 4 of 12
 ##   steps [derived]. The small dish's limit alone would make 65 neighbourhoods across, more than its 48 grid squares
@@ -13,8 +14,7 @@ extends SceneTree
 
 const STEPS := 200
 const CHECK_EVERY := 20
-const OTHERS := [1, 7, 64]
-const SEEDS := [101, 202, 303]
+const OTHERS := {1: [101, 202, 303], 7: [101, 202, 303], 64: [101]}  ## how many others -> the seeds they are drawn with
 const FULL_STEPS := 12
 const FULL_CHECK_EVERY := 4
 
@@ -29,8 +29,8 @@ func _init() -> void:
 	for k in STEPS / CHECK_EVERY:
 		lone.step(CHECK_EVERY)
 		lone_dumps.append(lone.dump(0))
-	for n in OTHERS:
-		for seed_value in SEEDS:
+	for n: int in OTHERS:
+		for seed_value: int in OTHERS[n]:
 			var rng := RandomNumberGenerator.new()
 			rng.seed = seed_value
 			var all: Array = [x.copy()]

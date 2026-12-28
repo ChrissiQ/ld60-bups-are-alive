@@ -4,7 +4,7 @@
 #
 # The tests need no values recorded on another machine, except goldens_test, which checks against a set recorded on this same driver:
 #   isolation, permutation, field_padding, continuation, conjugation_isolation, medium_isolation, near_lists:
-#     each compares runs made on the one device, word for word (conjugation_isolation also expects a
+#     each compares runs made on the one device, word for word (near_lists its probes to rounding; conjugation_isolation also expects a
 #     dish's donors to grow in number, which is not derived for any device);
 #   invariants, stats: exact counts, and sums within the tolerances the tests state;
 #   faint_view: the nutrient picture against the sum the test works out from the dish's own clouds;
@@ -22,12 +22,14 @@
 #   fused: the step's fused passes against the lone kernels they stand for, on one device, word for word;
 #   displacement: the bups of a slower line far from a faster one kept at the limit, against the count they started with, within bounds set between runs with and without the local trim, and the shares a cut limit takes from both lines;
 #   small_limit: the bups dishes with low limits hold, against those limits, and each step's deaths against the trim's number;
-#   motion: the motion of long steps against the real swimming, the average of five crowds a slope, within limits well outside the crowds' spread;
 #   goldens: a run of each scenario against the set tools/gpu/golden/vulkan-llvmpipe/, byte for byte. The runner image and the env pins
 #   below decide its bits (docs/adr/0005); the set is recorded by dispatching this workflow with record_goldens
 #   (docs/testing.md, "Goldens").
 # Not run here: the timing gates, the tests of the game's screens, and list_agreement_test (it grows a 90 mm dish to about 200,000 bups
-# first, too long for a software GPU).
+# first, too long for a software GPU), and motion_test (long too, and motion_table_test, which runs on every push, fails until it has passed
+# with the code and the table as they are).
+#
+# The tests are split over jobs that run at once, each part about as long as the others: a new test goes into the shortest.
 #
 # A test counts as passed only when its OK line is in its log and no script error is; its exit status is not read.
 name: sim-tests
@@ -47,8 +49,19 @@ env:
   LP_NATIVE_VECTOR_WIDTH: "256" # (llvmpipe's vector width in bits; the default is the CPU's, capped at 256)
 jobs:
   lavapipe:
+    name: lavapipe (${{ matrix.part }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 150
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false # (a failure in one part leaves the others' results to be seen)
+      matrix:
+        include:
+          - part: 1
+            tests: fused small_limit conjugation_isolation places_before
+          - part: 2
+            tests: near_lists goldens displacement permutation
+          - part: 3
+            tests: isolation core stale_read invariants medium_isolation continuation field_padding picture_steps size_growth faint_view stats husk_room
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/native-linux
@@ -82,14 +95,15 @@ jobs:
           # The import reports success even when a GPU shader fails to compile, so the shaders are checked here.
           godot --headless --path . -s tests/gpu_shaders_test.gd || { echo "::error::The GPU shader check failed (tests/gpu_shaders_test.gd). The failures are listed above."; exit 1; }
           godot --headless --path . -s tests/native_layout_test.gd || { echo "::error::The native layout header is stale (tests/native_layout_test.gd). The failures are listed above."; exit 1; }
+      # (by one job, the one that has goldens_test: an artifact's name can be used once in a run)
       - name: Record the golden set
-        if: ${{ inputs.record_goldens }}
+        if: ${{ inputs.record_goldens && contains(matrix.tests, 'goldens') }}
         run: |
           timeout -k 30 "$TEST_TIMEOUT" xvfb-run -a -s "-screen 0 1280x720x24" \
             godot --path . --rendering-driver vulkan -s tests/sim/goldens_test.gd -- record 2>&1 | tee "$RUNNER_TEMP/record.log"
           grep -q "^RECORDED goldens_test: set vulkan-llvmpipe" "$RUNNER_TEMP/record.log" || { echo "::error::The recording did not print its RECORDED line for the set vulkan-llvmpipe"; exit 1; }
       - name: Upload the golden set
-        if: ${{ inputs.record_goldens }}
+        if: ${{ inputs.record_goldens && contains(matrix.tests, 'goldens') }}
         uses: actions/upload-artifact@v4
         with:
           name: goldens-vulkan-llvmpipe
@@ -99,7 +113,7 @@ jobs:
         if: ${{ !inputs.record_goldens }}
         run: |
           failed=""
-          for t in isolation permutation field_padding continuation conjugation_isolation medium_isolation near_lists invariants stats faint_view picture_steps places_before stale_read size_growth husk_room core fused displacement small_limit motion goldens; do
+          for t in ${{ matrix.tests }}; do
             log="$RUNNER_TEMP/${t}_test.log"
             echo "::group::${t}_test"
             timeout -k 30 "$TEST_TIMEOUT" xvfb-run -a -s "-screen 0 1280x720x24" \
