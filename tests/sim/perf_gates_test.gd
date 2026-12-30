@@ -6,7 +6,7 @@ extends SceneTree
 ## Scenario letters (the baseline's keys, the gates' names): A, one 90 mm dish of 1,000,000 bups on the game screen; B, that dish with 940,000
 ## bups and six more dishes of 12,000; C100 and C48, 20 dishes of 100 bups with grids of 100 x 100 and 48 x 48 grid squares; C (the gate), 100 dishes
 ## of 100 bups; D, 100 dishes of 10,000 bups; E, one 45 mm dish of 100,000 bups; F, one 90 mm dish of 2,000,000
-## bups; G, 50, 200 or 1,000 bups in one 45 mm dish; x1, the share of display frames in which a new picture is shown at playback speed x1.
+## bups; G, 50, 200 or 1,000 bups in one 45 mm dish; x1, the share of display frames whose drawn time stands still at playback speed x1.
 ## A, B and the interface are measured by tests/sim/interface_gate.gd, the others here. Gates C, D, F, G and x1 run their dishes with both
 ## husk kinds and starvation on (the game's defaults, StartConditions); gate E's speed and the 1M pipette here run them off.
 ## `husks=0` runs C, D, F, G or x1 with them off (a diagnosis, not the gate).
@@ -22,7 +22,7 @@ extends SceneTree
 ##   E: p95 <= min(baseline E p95, 1.15 x display frame) and speed >= 9,500 (measured baseline: p95 10.18 ms, speed 9,994; display frame
 ##   8.33 ms [measured] so the cap is 9.58 ms). F: p95 and speed no worse than the husks-on baseline's (p95 65.33 ms, speed 306 [measured]) and
 ##   per-step cost at 2M <= 0.85 x the baseline's. A and B: p95 <= the baseline's (A: 32.0 ms [measured]). G: frame mean <= the best of the
-##   baseline's two backends' + 1 SD, and speed >= 10,000. x1: payload advances in >= 99% of display frames.
+##   baseline's two backends' + 1 SD, and speed >= 10,000. x1: drawn time stands still in <= 1% of display frames.
 ## - The speed column of gates E, F, G and x1 is measured windowed through the real sim thread (GpuSimBackend, WorldClient; no game
 ##   stack): the main thread only sends set_time each frame, tells the sim which payload texture it bound, and reads snapshots.
 ##   The dishes are filled to their limit at once (the founder's genes, reserves from none to full,
@@ -36,12 +36,10 @@ extends SceneTree
 ##   G: 50, 200 and 1,000 bups (limit = count), 45 mm, x10,000, 30 s each: >= x9,990 (x10,000 less what one iteration's lag of at most
 ##     T_ITER of steps leaves unmeasured over 30 s and frame capping) [derived]; the husks-on baseline's best is x10,000 at each size (the
 ##     CPU backend's) [measured baseline]; measured x10,000, x10,000 and x9,997 [measured].
-##   x1: 1,000 and 100,000 bups, 45 mm, x1, 60 s: the share of display frames in which a new payload is shown; >= 0.99 is the gate. The
-##     sim steps a display frame of simulated time while it keeps up with such steps (Governor.shortest_step), so every frame can have a new one [derived];
-##     this script shows the payload WorldClient's playout gives each frame (oldest first, at most one a frame: publishes that land
-##     together are shown on the frames after; tests/playout_test.gd checks the rule), as the game does: 1.000 at 1,000 and at 100,000, no frame without a new
-##     payload in 7,200 [measured; at 1,000, 348 frames brought no publish and 359 brought two, and the waiting publishes covered every
-##     one].
+##   x1: 1,000 and 100,000 bups, 45 mm, x1, 60 s: the share of display frames whose drawn time (WorldClient._playout.before plus
+##     shown_share() of the way to the shown picture's time) did not rise; <= 0.01 is the gate. Every frame draws the bups part of the way
+##     between two pictures, so fewer pictures than frames can still move smoothly when the governor stretches the step slightly; the share
+##     of frames with a new picture is printed beside it, not gated.
 ##     Edit to visible (paused, a source placed, 8 times): frames until a snapshot shows it, <= 2 frames + one iteration [derived], the baseline's 1 frame
 ##     [measured baseline, a pixel hash].
 ##   The interface column (frame p95 and worst on the game screen) is measured by tests/sim/interface_gate.gd; the main frames printed here
@@ -82,7 +80,7 @@ const E_SPEED_FLOOR := 9500.0
 const E_FRAME_SHARE := 1.15
 const F_STEP_COST_SHARE := 0.85
 const G_SPEED_FLOOR := 10000.0
-const X1_SHARE := 0.99
+const X1_SHARE := 0.01  ## gate x1: the most of display frames whose drawn time may stand still
 const C_SPEED_FLOOR := 5000.0  ## gate C: the speed 100 default dishes must reach
 const C_DISHES := 100
 const C_BUPS := 100
@@ -196,8 +194,8 @@ static func gate_g(frame_ms_mean: float, speed: float, best_cpu_ms: float, best_
 	return frame_ms_mean <= minf(best_cpu_ms, best_gpu_ms) + sd_ms and speed >= G_SPEED_FLOOR
 
 
-static func gate_x1(share_advanced: float) -> bool:
-	return share_advanced >= X1_SHARE
+static func gate_x1(share_still: float) -> bool:
+	return share_still <= X1_SHARE
 
 
 ## Gate C (100 default dishes of 100 bups): the speed reached >= x5,000.
@@ -227,7 +225,7 @@ func _gate_checks() -> void:
 	TestUtil.show(gate_ab(32.0, 32.0) and not gate_ab(32.1, 32.0), "gates A and B: p95 against the baseline")
 	TestUtil.show(gate_g(8.4, 10000.0, 8.33, 8.33, 0.1) and not gate_g(8.6, 10000.0, 8.33, 8.33, 0.1), "gate G: the best of the two plus 1 SD")
 	TestUtil.show(not gate_g(8.3, 9999.0, 8.33, 8.33, 0.1), "gate G fails a speed under x10,000")
-	TestUtil.show(gate_x1(0.99) and not gate_x1(0.9899), "gate x1: 99% of frames")
+	TestUtil.show(gate_x1(0.01) and not gate_x1(0.0101), "gate x1: at most 1% of frames still")
 	TestUtil.show(gate_c(5000.0) and not gate_c(4999.0), "gate C: speed >= x5,000")
 	TestUtil.show(gate_d(900.0) and not gate_d(899.0), "gate D: speed >= x900")
 	TestUtil.show(gate_interface(10.33, 9.3, 10.33, 9.31) and not gate_interface(10.34, 9.3, 10.33, 9.31), "interface: p95 no worse than the 20-dish baseline's")
@@ -348,6 +346,8 @@ func _measure(label: String, one_or_many: Variant, speed: float, seconds: float,
 	var frames: Array = []
 	var payload_frames := 0
 	var last_payload := -1
+	var last_drawn := -1.0
+	var still := 0
 	var started := -1
 	var last_iteration := -1
 	var busy_ms := 0.0  ## the window's iterations' busy time and steps (each iteration once): the step's cost is their ratio
@@ -375,6 +375,10 @@ func _measure(label: String, one_or_many: Variant, speed: float, seconds: float,
 				fresh += 1
 		if shown != null:
 			w.texture_bound("payload", shown.texture_index, frame, shown.seq)
+		var pl := w._playout
+		var drawn: float = (pl.before + w.shown_share() * (shown.sim_time - pl.before)) if shown != null and pl.before >= 0.0 else -1.0
+		var moved := drawn > last_drawn
+		last_drawn = drawn
 		if now < settle_until:
 			last_payload = shown.seq if shown != null else -1
 			continue
@@ -392,6 +396,7 @@ func _measure(label: String, one_or_many: Variant, speed: float, seconds: float,
 				step_ms.append(snap.timing.run_ms / snap.timing.steps)
 			if snap.timing.iteration_ms > 14.0:
 				long_iterations.append(snappedf((now - started) / 1e6, 0.1))
+		still += 0 if moved else 1
 		var pseq := shown.seq if shown != null else -1
 		if pseq != last_payload:
 			payload_frames += 1
@@ -404,6 +409,7 @@ func _measure(label: String, one_or_many: Variant, speed: float, seconds: float,
 	out["samples"] = samples
 	out["frames"] = frames
 	out["payload_frames"] = payload_frames
+	out["still"] = still
 	out["miss_frames"] = miss_frames
 	out["miss_times"] = miss_times
 	out["arrivals"] = arrivals
@@ -638,13 +644,15 @@ func _gate_x1_speed() -> void:
 		var m := await _measure("x1/%d" % n, filled_spec(n, DISH_45MM, 1, 3, gate_husks_on()), 1.0, X1_SECONDS, X1_EDITS)
 		_print_run(m)
 		var frames: Array = m.get("frames", [])
-		var share := float(m.get("payload_frames", 0)) / maxf(frames.size(), 1)
+		var payload_share := float(m.get("payload_frames", 0)) / maxf(frames.size(), 1)
+		var still := int(m.get("still", 0))
+		var still_share := float(still) / maxf(frames.size(), 1)
 		var edit_frames: Array = m.get("edit_frames", [])
 		var hz := DisplayServer.screen_get_refresh_rate()
-		print("GATE x1/%d [measured]: a new payload in %.3f of %d display frames (display %.0f Hz; derived most %.2f); edit to visible (frames) %s" % [n, share, frames.size(), hz, 1.0, edit_frames])
+		print("GATE x1/%d [measured]: drawn time stood still in %d of %d display frames (%.4f, most %.2f); a new payload in %.3f (display %.0f Hz); edit to visible (frames) %s" % [n, still, frames.size(), still_share, X1_SHARE, payload_share, hz, edit_frames])
 		_print_misses(m)
 		TestUtil.show(m["ok"], "gate x1 (%d bups): the run was clean" % n)
-		TestUtil.show(gate_x1(share), "gate x1 (%d bups): a new payload in >= 99%% of display frames (at most every frame)" % n)
+		TestUtil.show(gate_x1(still_share), "gate x1 (%d bups): drawn time stood still in <= 1%% of display frames (%d of %d, %.4f)" % [n, still, frames.size(), still_share])
 		TestUtil.show(not edit_frames.is_empty() and edit_frames.max() <= 3, "gate x1 (%d bups): edit to visible <= 2 frames + one iteration (%s)" % [n, edit_frames])
 
 
