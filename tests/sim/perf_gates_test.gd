@@ -19,8 +19,8 @@ extends SceneTree
 ##   the game's earlier CPU simulation and its earlier GPU one, both replaced by the pooled world) and best_of_the_two, x1 by_bups "1000"
 ##   and "100000" with runs.
 ## - The gate functions (`gate_*`), checked on synthetic numbers [derived from the gate text]:
-##   E: p95 <= min(baseline E p95, 1.15 x display frame) and speed >= 9,500 (measured baseline: p95 10.18 ms, speed 9,994; display frame
-##   8.33 ms [measured] so the cap is 9.58 ms). F: p95 and speed no worse than the husks-on baseline's (p95 65.33 ms, speed 306 [measured]) and
+##   E: p95 <= min(baseline E p95, 1.15 x display frame) scaled by display_frame_ms(hz) / DISPLAY_FRAME_MS and speed >= 9,500 (measured baseline:
+##   p95 10.18 ms, speed 9,994; display frame 8.33 ms [measured] so the cap is 9.58 ms there, never tighter on a faster display). F: p95 and speed no worse than the husks-on baseline's (p95 65.33 ms, speed 306 [measured]) and
 ##   per-step cost at 2M <= 0.85 x the baseline's. A and B: p95 <= the baseline's (A: 32.0 ms [measured]). G: frame mean <= the best of the
 ##   baseline's two backends' + 1 SD, and speed >= 10,000. x1: drawn time stands still in <= 1% of display frames.
 ## - The speed column of gates E, F, G and x1 is measured windowed through the real sim thread (GpuSimBackend, WorldClient; no game
@@ -178,8 +178,14 @@ static func lookup(d: Variant, path: Array) -> Variant:
 	return at
 
 
-static func gate_e(p95_ms: float, speed: float, baseline_p95_ms: float) -> bool:
-	return p95_ms <= minf(baseline_p95_ms, E_FRAME_SHARE * DISPLAY_FRAME_MS) and speed >= E_SPEED_FLOOR
+## The display's frame in ms for `hz`, never tighter than DISPLAY_FRAME_MS (the baseline's 120 Hz display), and DISPLAY_FRAME_MS when no rate is reported.
+static func display_frame_ms(hz: float) -> float:
+	return DISPLAY_FRAME_MS if is_nan(hz) or hz <= 0.0 else maxf(1000.0 / hz, DISPLAY_FRAME_MS)
+
+
+static func gate_e(p95_ms: float, speed: float, baseline_p95_ms: float, frame_ms: float) -> bool:
+	var scale := frame_ms / DISPLAY_FRAME_MS
+	return p95_ms <= minf(baseline_p95_ms * scale, E_FRAME_SHARE * frame_ms) and speed >= E_SPEED_FLOOR
 
 
 static func gate_f(p95_ms: float, speed: float, step_cost: float, baseline_p95_ms: float, baseline_speed: float, baseline_step_cost: float) -> bool:
@@ -208,17 +214,21 @@ static func gate_d(speed: float) -> bool:
 	return speed >= D_SPEED_FLOOR
 
 
-## The 1,000-dish interface: the p95 frame and the mean no worse than the 20-dish baseline's. (The worst frame is printed, not gated:
-## no bound is set for it.)
-static func gate_interface(p95_ms: float, mean_ms: float, baseline_p95_ms: float, baseline_mean_ms: float) -> bool:
-	return p95_ms <= baseline_p95_ms and mean_ms <= baseline_mean_ms
+## The 1,000-dish interface: the p95 frame and the mean no worse than the 20-dish baseline's, scaled by this display's frame over
+## DISPLAY_FRAME_MS (never tighter on a faster display). (The worst frame is printed, not gated: no bound is set for it.)
+static func gate_interface(p95_ms: float, mean_ms: float, baseline_p95_ms: float, baseline_mean_ms: float, frame_ms: float) -> bool:
+	var scale := frame_ms / DISPLAY_FRAME_MS
+	return p95_ms <= baseline_p95_ms * scale and mean_ms <= baseline_mean_ms * scale
 
 
 func _gate_checks() -> void:
+	TestUtil.show(display_frame_ms(0.0) == DISPLAY_FRAME_MS and display_frame_ms(-1.0) == DISPLAY_FRAME_MS and display_frame_ms(NAN) == DISPLAY_FRAME_MS, "display frame: no rate (0, -1, NaN) gives DISPLAY_FRAME_MS")
+	TestUtil.show(display_frame_ms(240.0) == DISPLAY_FRAME_MS, "display frame: 240 Hz is never tighter than DISPLAY_FRAME_MS")
 	var cap := minf(10.18, E_FRAME_SHARE * DISPLAY_FRAME_MS)
-	TestUtil.show(gate_e(cap, 9500.0, 10.18), "gate E passes at its limits")
-	TestUtil.show(not gate_e(cap + 0.01, 9994.0, 10.18), "gate E fails a p95 over the cap")
-	TestUtil.show(not gate_e(9.0, 9499.0, 10.18), "gate E fails a speed under x9,500")
+	TestUtil.show(gate_e(cap, 9500.0, 10.18, DISPLAY_FRAME_MS), "gate E passes at its limits")
+	TestUtil.show(not gate_e(cap + 0.01, 9994.0, 10.18, DISPLAY_FRAME_MS), "gate E fails a p95 over the cap")
+	TestUtil.show(not gate_e(9.0, 9499.0, 10.18, DISPLAY_FRAME_MS), "gate E fails a speed under x9,500")
+	TestUtil.show(gate_e(19.1, 9500.0, 10.18, 16.667) and not gate_e(19.2, 9500.0, 10.18, 16.667), "gate E at 60 Hz (16.667 ms): 19.1 passes, 19.2 fails")
 	TestUtil.show(gate_f(65.33, 306.0, 0.85, 65.33, 306.0, 1.0), "gate F passes at its limits")
 	TestUtil.show(not gate_f(65.33, 306.0, 0.86, 65.33, 306.0, 1.0), "gate F fails a step cost over 0.85")
 	TestUtil.show(not gate_f(65.34, 400.0, 0.5, 65.33, 306.0, 1.0), "gate F fails a p95 regression")
@@ -228,8 +238,10 @@ func _gate_checks() -> void:
 	TestUtil.show(gate_x1(0.01) and not gate_x1(0.0101), "gate x1: at most 1% of frames still")
 	TestUtil.show(gate_c(5000.0) and not gate_c(4999.0), "gate C: speed >= x5,000")
 	TestUtil.show(gate_d(900.0) and not gate_d(899.0), "gate D: speed >= x900")
-	TestUtil.show(gate_interface(10.33, 9.3, 10.33, 9.31) and not gate_interface(10.34, 9.3, 10.33, 9.31), "interface: p95 no worse than the 20-dish baseline's")
-	TestUtil.show(not gate_interface(9.0, 9.32, 10.33, 9.31), "interface: the mean no worse than the 20-dish baseline's")
+	TestUtil.show(gate_interface(10.33, 9.3, 10.33, 9.31, DISPLAY_FRAME_MS) and not gate_interface(10.34, 9.3, 10.33, 9.31, DISPLAY_FRAME_MS), "interface: p95 no worse than the 20-dish baseline's")
+	TestUtil.show(not gate_interface(9.0, 9.32, 10.33, 9.31, DISPLAY_FRAME_MS), "interface: the mean no worse than the 20-dish baseline's")
+	TestUtil.show(gate_interface(20.6, 18.6, 10.33, 9.31, 16.667) and not gate_interface(20.7, 18.6, 10.33, 9.31, 16.667), "interface at 60 Hz (16.667 ms): p95 20.6 passes, 20.7 fails")
+	TestUtil.show(not gate_interface(20.6, 18.7, 10.33, 9.31, 16.667), "interface at 60 Hz (16.667 ms): mean 18.7 fails")
 
 
 # ---- the speed column: measured through the sim thread ---------------------------------------------------------------------------

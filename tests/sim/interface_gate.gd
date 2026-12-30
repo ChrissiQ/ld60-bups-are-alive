@@ -12,7 +12,7 @@ extends SceneTree
 ## `scenario=E`: gate E's frame bound measured the way its baseline was (the game screen,
 ## ONE dish of 45 mm and a 100,000 limit filled to the limit at once (perf_gates_test.filled_spec, put on the screen's own dish through a
 ## DishSpec: StartConditions.bups stops at 250), nutrient and feed at the setup maxima, asked x10,000, 12 s settle, 30 s of frames, three runs in
-## three processes). The bound is `gate_e` (p95 <= min(the baseline's 10.18 ms, 1.15 x the display frame = 9.58 ms on the 120 Hz display of the machine the baseline was measured on), speed >= x9,500).
+## three processes). The bound is `gate_e` (p95 <= min(the baseline's 10.18 ms, 1.15 x the display frame = 9.58 ms on the 120 Hz display of the machine the baseline was measured on), scaled by perf_gates_test.display_frame_ms(hz) / DISPLAY_FRAME_MS so slower displays get the same bound in frames and faster ones never get a tighter bound, speed >= x9,500).
 ## Expected values:
 ## - A frame here is the main thread's part only (the sim runs on its own thread): the snapshot swap and its decode for one 100,000-bup dish,
 ##   the view kernels and the draw of 100,000 instances at 2560 x 1440, the tray, graph and history refresh, the strip. The baseline's frames
@@ -26,7 +26,7 @@ extends SceneTree
 ##
 ## Expected values:
 ## - The bound is `gate_interface` of perf_gates_test.gd: the p95 and the mean no worse than the baseline's scenario with 20 dishes of 48 x 48 grid squares (C48;
-##   the same grids; perf_pre_pool.json: mean 9.31 ms, p95 10.33, max 14.48).
+##   the same grids; perf_pre_pool.json: mean 9.31 ms, p95 10.33, max 14.48), scaled by perf_gates_test.display_frame_ms(hz) / DISPLAY_FRAME_MS (never tighter on a faster display).
 ## - The dishes are the game's defaults (StartConditions.new(): water, both husk kinds and starvation on) at 300 um, with 100 bups at their
 ##   limit and nutrient and feed at the setup maxima. A frame is the main thread's part, but the simulation's work shares the card: in
 ##   water such a dish runs 129 diffusion rounds a 20 s step, and the 999 dishes' step is about 140 ms of GPU work, mostly those rounds,
@@ -193,7 +193,8 @@ func _run() -> void:
 	var p50: float = sorted[sorted.size() / 2]
 	var worst: float = sorted[-1]
 	var hz := DisplayServer.screen_get_refresh_rate()
-	var display_ms: float = 1000.0 / hz if hz > 0.0 else float(_perf.DISPLAY_FRAME_MS)
+	var display_ms: float = _perf.display_frame_ms(hz)
+	var scale: float = display_ms / float(_perf.DISPLAY_FRAME_MS)
 	print("IFACE [measured] %d dishes running (%d in the snapshot), %d frames over %.1f s: mean %.2f ms, p50 %.2f, p95 %.2f, worst %.2f; speed reached x%.0f (asked x10,000); display %.1f Hz (%.3f ms)" % [m.game.dishes.size(), in_world, frames.size(), wall, mean, p50, p95, worst, reached, hz, display_ms])
 	if gate_ab:
 		var base_speed_ab := float(_perf.lookup(baseline, ["scenarios", scenario, "achieved_speed_mean_of_runs"]))
@@ -208,20 +209,24 @@ func _run() -> void:
 	if gate_e:
 		steps_ms.sort()
 		iter_ms.sort()
+		var base_p95_scaled: float = base_p95 * scale
+		var e_cap: float = float(_perf.E_FRAME_SHARE) * display_ms
 		print("IFACE E the simulation's own times [measured]: step median %.2f ms (p95 %.2f), iteration median %.2f ms (p95 %.2f, worst %.2f)" % [steps_ms[steps_ms.size() / 2], steps_ms[int(0.95 * steps_ms.size())], iter_ms[iter_ms.size() / 2], iter_ms[int(0.95 * iter_ms.size())], iter_ms[-1]])
 		var base_speed := float(_perf.lookup(baseline, ["scenarios", "E", "achieved_speed_mean_of_runs"]))
 		print("IFACE E [measured] p95 %.2f ms, mean %.2f, p50 %.2f, worst %.2f, speed x%.0f, population %d at the start of the window and %d at the end" % [p95, mean, p50, worst, reached, pop_start, m.dish.population()])
-		print("IFACE E baseline [measured]: p95 %.2f ms, mean %.2f, worst %.2f, speed x%.0f; cap min(%.2f, %.2f x %.3f = %.2f) ms, speed >= x%.0f" % [base_p95, base_mean, base_max, base_speed, base_p95, _perf.E_FRAME_SHARE, _perf.DISPLAY_FRAME_MS, _perf.E_FRAME_SHARE * _perf.DISPLAY_FRAME_MS, _perf.E_SPEED_FLOOR])
+		print("IFACE E baseline [measured]: p95 %.2f ms, mean %.2f, worst %.2f, speed x%.0f; cap min(%.2f, %.2f x %.3f = %.2f) ms, speed >= x%.0f" % [base_p95, base_mean, base_max, base_speed, base_p95_scaled, _perf.E_FRAME_SHARE, display_ms, e_cap, _perf.E_SPEED_FLOOR])
 		var status_e: Dictionary = WorldClient.shared().status()
 		TestUtil.show((status_e.get("errors", []) as Array).is_empty() and status_e.get("alive", false), "gate E: the world is clean (%s)" % [status_e])
-		TestUtil.show(_perf.gate_e(p95, reached, base_p95), "gate E: p95 %.2f ms <= min(%.2f, %.2f) and speed x%.0f >= x%.0f" % [p95, base_p95, _perf.E_FRAME_SHARE * _perf.DISPLAY_FRAME_MS, reached, _perf.E_SPEED_FLOOR])
+		TestUtil.show(_perf.gate_e(p95, reached, base_p95, display_ms), "gate E: p95 %.2f ms <= min(%.2f, %.2f) and speed x%.0f >= x%.0f" % [p95, base_p95_scaled, e_cap, reached, _perf.E_SPEED_FLOOR])
 		TestUtil.finish(self, "OK interface_gate E (p95 %.2f ms, mean %.2f ms, worst %.2f ms, x%.0f reached)" % [p95, mean, worst, reached])
 		return
-	print("IFACE baseline (20 dishes, %s, 2560 x 1440): mean %.2f ms, p95 %.2f, worst %.2f [measured]; this run's bound: p95 <= %.2f ms, mean <= %.2f ms" % [BASELINE_KEY, base_mean, base_p95, base_max, base_p95, base_mean])
+	var bound_p95: float = base_p95 * scale
+	var bound_mean: float = base_mean * scale
+	print("IFACE baseline (20 dishes, %s, 2560 x 1440): mean %.2f ms, p95 %.2f, worst %.2f [measured]; this run's bound: p95 <= %.2f ms, mean <= %.2f ms" % [BASELINE_KEY, base_mean, base_p95, base_max, bound_p95, bound_mean])
 	var status: Dictionary = WorldClient.shared().status()
 	TestUtil.show(in_world >= m.game.dishes.size() and m.game.dishes.size() >= count, "interface gate: %d dishes running in the world (%d asked)" % [in_world, count])
 	TestUtil.show((status.get("errors", []) as Array).is_empty() and status.get("alive", false), "interface gate: the world is clean (%s)" % [status])
-	TestUtil.show(_perf.gate_interface(p95, mean, base_p95, base_mean), "interface gate: p95 %.2f ms <= the 20-dish baseline's %.2f and mean %.2f ms <= %.2f" % [p95, base_p95, mean, base_mean])
+	TestUtil.show(_perf.gate_interface(p95, mean, base_p95, base_mean, display_ms), "interface gate: p95 %.2f ms <= %.2f and mean %.2f ms <= %.2f" % [p95, bound_p95, mean, bound_mean])
 	TestUtil.finish(self, "OK interface_gate (%d dishes: p95 %.2f ms, mean %.2f ms, worst %.2f ms, x%.0f reached)" % [m.game.dishes.size(), p95, mean, worst, reached])
 
 
