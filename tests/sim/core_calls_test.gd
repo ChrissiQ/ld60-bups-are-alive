@@ -21,9 +21,9 @@ extends SceneTree
 ##    centre lies past 1.5 mm (one death event of 56 bytes each), keeps the others (those inside 1.5 mm less half their length byte
 ##    for byte), leaves none past the new edge and no cloud past it; both run on for 20 steps with WORLD.overflow 0. 300 plankton clouds are
 ##    dropped over the 4.5 mm dish first (a step of their discs): the ones past 1.5 mm go with the shrink, the others stay.
-## Y  shrink (compaction owed): 200 founders with 200 clouds and 200 husks dropped out to 2.9 mm, then shrunk to 2 mm
-##    with the bup block count unchanged: the emptied cloud and husk slots owe a compaction (`_gap_steps` > 0,
-##    `_leave_owed`), and `_close_gaps()` closes them, dropping the world's cloud and husk slot counts.
+## Y  shrink (compaction owed): 200 founders with 200 live clouds and 200 husks, half at 1 mm and half at 2.5 mm, then
+##    shrunk to 2 mm with the bup block count unchanged: the 100 outside slots of each kind are emptied, owe a compaction
+##    (`_gap_steps` > 0, `_leave_owed`), and `_close_gaps()` closes them without dropping the 100 live slots of either kind.
 ## V  resize (the memory budget): a dish of 3000 founders at 800 um beside one of 700, with the budget at the bytes the pool holds, a growth
 ##    to 4 mm changes nothing (every part of the dish, and the arena's tops, caps and free lists); with the budget raised again, resizes
 ##    over 500 to 900 um keep both dishes running (a shrink leaves the blocks past its last no dish's, and the next compaction closes the
@@ -308,28 +308,32 @@ func _shrink_owes_compaction() -> void:
 	var core: SimCore = h.core
 	var discs := PackedFloat64Array()
 	var husks := PackedFloat64Array()
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 24
 	for k in 200:
-		var a := rng.randf() * TAU
-		var r := 2900.0 * sqrt(rng.randf())
+		var a := TAU * k / 200.0
+		var r := 1000.0 if k < 100 else 2500.0
 		discs.append_array(PackedFloat64Array([1.0, r * cos(a), r * sin(a), 50.0, 20.0]))
 		husks.append_array(PackedFloat64Array([1.0, r * cos(a), r * sin(a), 50.0]))
 	var plan := IterationPlan.new()
 	plan.events = {0: {"discs": discs, "husks": husks, "puffs": PackedFloat64Array(), "deposits": PackedFloat64Array()}}
-	core.run(1, 20.0, plan)
+	core.run(1, 1.0, plan)
+	var before := core.gather(0)
+	TestUtil.show(before.clouds.size() / 8 == 200 and before.husks.size() / 8 == 200, "Y the step leaves 200 live clouds and 200 husks (%d and %d)" % [before.clouds.size() / 8, before.husks.size() / 8])
 	var before_count := core.count(0)
-	var before_blocks := (before_count + 255) / 256
+	var before_blocks := (before_count + GpuLayout.BLK_SLOTS - 1) / GpuLayout.BLK_SLOTS
 	TestUtil.show(core._gap_steps == 0, "Y no gap is owed before the shrink (gap steps %d)" % core._gap_steps)
 	var res := core.resize(0, 2000.0)
 	var after_count := core.count(0)
-	var after_blocks := (after_count + 255) / 256
+	var after_blocks := (after_count + GpuLayout.BLK_SLOTS - 1) / GpuLayout.BLK_SLOTS
 	TestUtil.show(not res.is_empty() and after_blocks == before_blocks, "Y the shrink keeps the bup block count (%d of %d bups, %d blocks)" % [after_count, before_count, after_blocks])
+	var after := core.gather(0)
+	TestUtil.show(after.clouds.size() / 8 == 100 and after.husks.size() / 8 == 100, "Y the shrink empties the 100 outside slots of each kind (%d clouds and %d husks left)" % [after.clouds.size() / 8, after.husks.size() / 8])
 	TestUtil.show(core._gap_steps > 0 and core._leave_owed, "Y the emptied cloud and husk slots owe a compaction (gap steps %d, leave owed %s)" % [core._gap_steps, str(core._leave_owed)])
 	var clouds_before := core._wd(GpuLayout.WD_CLOUD_SLOTS)
 	var husks_before := core._wd(GpuLayout.WD_HUSK_SLOTS)
 	TestUtil.show(core._close_gaps(), "Y _close_gaps closes the emptied slots")
 	TestUtil.show(core._wd(GpuLayout.WD_CLOUD_SLOTS) < clouds_before and core._wd(GpuLayout.WD_HUSK_SLOTS) < husks_before, "Y compaction drops the dead cloud and husk slots (clouds %d -> %d, husks %d -> %d)" % [clouds_before, core._wd(GpuLayout.WD_CLOUD_SLOTS), husks_before, core._wd(GpuLayout.WD_HUSK_SLOTS)])
+	var compacted := core.gather(0)
+	TestUtil.show(compacted.clouds.size() / 8 == 100 and compacted.husks.size() / 8 == 100, "Y compaction keeps the 100 live slots of each kind (%d clouds and %d husks)" % [compacted.clouds.size() / 8, compacted.husks.size() / 8])
 	core.release()
 
 
