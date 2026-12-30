@@ -3,8 +3,8 @@ extends SceneTree
 ## DishCodec's blob format, on blobs built here (no device).
 ##
 ## Expected values:
-## - Round trip: a blob with records, device blocks, clouds, husks, a world, history, watch list and lineage bytes, written, put through JSON text
-##   and read back, is the same blob: every block byte for byte, the spec and the world as dictionaries (equal and equal in hash), the
+## - Round trip: a blob with records, device blocks, clouds, husks, a world with pending rows of all four kinds, history, watch list and lineage
+##   bytes, written, put through JSON text and read back, is the same blob: every block byte for byte, the spec and the world as dictionaries (equal and equal in hash), the
 ##   host's history keys, watch list (order kept), lineage bytes and nutrients_placed [derived: the blocks are bytes and the spec and
 ##   world are binary variants, so nothing is rounded]. Every key `Dish.host_part()` gives a dish comes back from a round trip with its value.
 ##   The lineage bytes imported into an empty LineageStore give the family tree the
@@ -15,6 +15,8 @@ extends SceneTree
 ##   feed out of range is made safe, not refused: limit 0 with 5 bups reads as 5, a feed of -3 as 0. Lineage bytes LineageStore.import_bytes cannot read whole are refused: a count with no count of names
 ##   after it (4 bytes, and a record with none), a name cut short by a byte, a byte past the names; read are none at all, a lineage of
 ##   no records (8 bytes) and one of two records and two names, which the store then holds (the second named "Ada").
+## - Pending nutrient rows are refused when the pending value is missing or not a dictionary, a kind is unknown, a value is a plain array,
+##   a row's size is not a multiple of its kind's stride, a number is not finite, or a row does not start at step 0. The input is not changed.
 ## - The game's settings are the save's, once: the saved spec holds no game or start key (settings_table_test), and read_blob puts
 ##   the game's keys into the spec it builds, before it checks the grid (a game with another resolution refuses a grid built for the first). A game
 ##   written and read back is the same (SaveGame.settings_of), and the part is read as strictly as a spec: each key missing, or of the wrong kind,
@@ -90,7 +92,7 @@ func _init() -> void:
 # ---- a blob made by hand ------------------------------------------------------------------------------------------------
 
 ## {blob, store}: five bups, a grid, clouds and husks of made-up numbers (the floats not exactly representable in decimal), a world with
-## a source and plankton, a history, a watch list and the lineage of the recorded export (its living bups the dish's).
+## a source, plankton and a pending release, a history, a watch list and the lineage of the recorded export (its living bups the dish's).
 func _blob() -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 12345
@@ -121,7 +123,9 @@ func _blob() -> Dictionary:
 	world.apply({"op": "add_source", "pos": Vector2(12.5, -40.25), "rate": 4.1})
 	world.apply({"op": "add_plankton", "pos": Vector2(-30.1, 77.7)})
 	world.apply({"op": "add_plankton", "pos": Vector2(100.3, 5.9)})
+	world.set_medium(500.0, 400.0, 0.5, 16.0)
 	world.events(0.0, 3, 20.0)
+	world.apply({"op": "move_source", "id": 1, "pos": Vector2(12.5, -40.25)})
 	blob.world = world.save()
 	var history := DishHistory.new()
 	for i in 4:
@@ -172,6 +176,8 @@ static func _living_ids(export: PackedByteArray) -> PackedInt64Array:
 # ---- round trip ----------------------------------------------------------------------------------------------------------------
 
 func _round_trip(original: DishBlob, parsed: Variant, store: LineageStore) -> void:
+	var pending: Variant = original.world.get("pending", {})
+	TestUtil.check(pending is Dictionary and pending.size() == 4 and not (pending["puffs"] as PackedFloat64Array).is_empty(), "the round-trip blob has a pending release and all four kinds")
 	var back := DishCodec.read_blob(parsed, _game())
 	TestUtil.check(back != null, "the blob reads back after JSON text")
 	if back == null:
@@ -287,6 +293,13 @@ func _refusals(written: Dictionary) -> void:
 		"a spec number that is text": func(m: Dictionary) -> void: m["spec"]["feed_density"] = "9",
 		"a world number that is not finite": func(m: Dictionary) -> void: m["world"]["time"] = NAN,
 		"a world number missing": func(m: Dictionary) -> void: m["world"].erase("rng_state"),
+		"pending missing": func(m: Dictionary) -> void: m["world"].erase("pending"),
+		"pending that is not a dictionary": func(m: Dictionary) -> void: m["world"]["pending"] = [],
+		"pending with an unknown kind": func(m: Dictionary) -> void: m["world"]["pending"] = {"unknown": PackedFloat64Array()},
+		"pending with a plain array": func(m: Dictionary) -> void: m["world"]["pending"] = {"discs": [0.0, 1.0, 2.0, 3.0, 4.0]},
+		"a pending row of the wrong size": func(m: Dictionary) -> void: m["world"]["pending"] = {"discs": PackedFloat64Array([0.0])},
+		"a pending number that is not finite": func(m: Dictionary) -> void: m["world"]["pending"] = {"discs": PackedFloat64Array([0.0, NAN, 2.0, 3.0, 4.0])},
+		"a pending row not at step zero": func(m: Dictionary) -> void: m["world"]["pending"] = {"discs": PackedFloat64Array([1.0, 1.0, 2.0, 3.0, 4.0])},
 		"a plankton with no place": func(m: Dictionary) -> void: m["world"]["plankton"][0].erase("pos"),
 		"a source of the wrong kind": func(m: Dictionary) -> void: m["world"]["sources"][1] = 5,
 		"a watch list of text": func(m: Dictionary) -> void: m["host"]["watched"] = ["a"],

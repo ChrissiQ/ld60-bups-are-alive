@@ -7,7 +7,7 @@ extends RefCounted
 
 const MAX_SAVED_BYTES := 600000000  ## the most a save's block of bups or of family records may be once decompressed (2,000,000 bups are 224 MB)
 
-const FORMAT := 4  ## the blob format; a save of any other format is refused, never read
+const FORMAT := 5  ## the blob format; a save of any other format is refused, never read
 const SPEC_OWN := ["number", "seed", "step", "patch_seed", "patchiness", "cloud_quota", "husk_quota"]  ## the spec's numbers that are the codec's own, beside the dish's settings (the table's): a spec without one is refused
 const WORLD_NUMBERS := ["time", "next_plankton", "next_source", "bloom_due", "burst_clock", "rng_seed", "rng_state"]
 const PLANKTON_NUMBERS := ["id", "born_at", "burst_at", "units", "shape"]
@@ -192,6 +192,23 @@ static func _read_world(saved: Dictionary) -> Variant:
 		for key: String in SOURCE_NUMBERS:
 			if not Validate.is_number(s.get(key)):
 				return null
+	var pending: Variant = saved.get("pending")
+	if not (pending is Dictionary):
+		return null
+	var strides := {"discs": DishWorld.STRIDE_DISC, "puffs": DishWorld.STRIDE_PUFF, "deposits": DishWorld.STRIDE_DEPOSIT, "husks": DishWorld.STRIDE_HUSK}
+	for key: Variant in pending:
+		if not strides.has(key) or not (pending[key] is PackedFloat64Array):
+			return null
+		var rows: PackedFloat64Array = pending[key]
+		var stride: int = strides[key]
+		if rows.size() % stride != 0:
+			return null
+		for i in range(0, rows.size(), stride):
+			if rows[i] != 0.0:
+				return null
+			for j in stride:
+				if not is_finite(rows[i + j]):
+					return null
 	return saved
 
 

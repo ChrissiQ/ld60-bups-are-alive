@@ -306,8 +306,8 @@ func copy() -> Dictionary:
 	return {"time": time, "radius": radius, "bloom_density": bloom_density, "plankton": _plankton, "sources": ss}
 
 
-## What the world itself holds, as plain data (emitters keep what they hold; the generator's seed and state). What the dish's spec says (its size,
-## bloom, medium) is not in it: `load_blob` takes it from the spec.
+## What the world itself holds, as plain data (emitters keep what they hold; the pending rows are copied so later edits cannot change the save;
+## the generator's seed and state). What the dish's spec says (its size, bloom, medium) is not in it: `load_blob` takes it from the spec.
 func save() -> Dictionary:
 	var ps: Array = []
 	for p in _plankton:
@@ -318,12 +318,13 @@ func save() -> Dictionary:
 	return {
 		"time": time,
 		"plankton": ps, "next_plankton": _next_plankton, "sources": ss, "next_source": _next_source, "bloom_due": _bloom_due, "burst_clock": _burst_clock,
-		"rng_seed": rng.seed, "rng_state": rng.state,
+		"pending": _pending.duplicate(true), "rng_seed": rng.seed, "rng_state": rng.state,
 	}
 
 
 ## Restores a `save` at `world_time`, set up by the dish's spec `s` as a new dish's world is (`configure`): the plankton keep their ids, and the
 ## plankton's and the bloom's times move on by the time away (the frozen time is not simulated). The bloom's clock is the save's, not started again.
+## The pending rows are copied at step 0, so the next window hands them out as the saved world's would.
 func load_blob(blob: Dictionary, world_time: float, s: DishSpec) -> void:
 	var shift := world_time - float(blob["time"])
 	time = world_time
@@ -343,6 +344,6 @@ func load_blob(blob: Dictionary, world_time: float, s: DishSpec) -> void:
 	_next_source = blob["next_source"]
 	_bloom_due = float(blob["bloom_due"]) + shift
 	_burst_clock = blob["burst_clock"]
-	_pending = {}
+	_pending = (blob["pending"] as Dictionary).duplicate(true)
 	rng.seed = blob["rng_seed"]
 	rng.state = blob["rng_state"]

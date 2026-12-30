@@ -18,6 +18,8 @@ extends SceneTree
 ##   them, so a world of Plankton.MAX_FLOATING plankton checkpoints in at most 5 x what a world of none does (a copy would cost thousands
 ##   of times more); checkpointing 1,000 worlds of 3 sources costs at most a quarter of their window [placeholder]. Both are measured in
 ##   the same run, so they hold on any machine.
+## - A removed source's pending release is saved and copied on load: the next window gives the same rows as the world that was not saved,
+##   and a later edit of the loaded world does not change the saved rows.
 
 const R := 20000.0
 const DELTA := 20.0
@@ -267,6 +269,30 @@ func _test_split_and_save() -> void:
 	tail.append_array(_rows(ea["discs"], DishWorld.STRIDE_DISC, int(t_saved / DELTA)))
 	var want := rows_split.filter(func(r): return r[0] > int(t_saved / DELTA) and r[0] <= int(t_saved / DELTA) + 600)
 	check(_same_rows(tail, want, 3), "a loaded save continues as the world it was saved from")
+
+	# A removed source's release waits at step 0; a save and load keep it, and do not share its rows.
+	var pending := DishWorld.new(R, 9)
+	pending.set_medium(D, 400.0, 0.5, ENERGY)
+	pending.set_bloom(of_the_dish.bloom_density)
+	var removed: int = pending.apply({"op": "add_source", "pos": Vector2(10, 10), "rate": 12.0})
+	var kept: int = pending.apply({"op": "add_source", "pos": Vector2(-10, -10), "rate": 12.0})
+	pending.events(0.0, 1, DELTA)
+	pending.events(DELTA, 1, DELTA)
+	pending.apply({"op": "remove_source", "id": removed})
+	var pending_saved := pending.save()
+	var pending_time: float = pending_saved["time"]
+	check(pending_saved.has("pending"), "a save holds the removed source's pending release")
+	var pending_loaded := DishWorld.new(1.0, 1)
+	pending_loaded.load_blob(pending_saved, pending_time, of_the_dish)
+	var pending_want := pending.events(2.0 * DELTA, 1, DELTA)
+	var pending_got := pending_loaded.events(2.0 * DELTA, 1, DELTA)
+	check(pending_got == pending_want and pending_got["puffs"].size() == DishWorld.STRIDE_PUFF and pending_got["puffs"][0] == 0.0 and absf(pending_got["puffs"][3] - 64.0) < 1e-9, "the next window after a load gives the removed source's release, equal to the unsaved world's")
+	if (pending_saved.get("pending", {}) as Dictionary).has("puffs"):
+		var rows_before: PackedFloat64Array = (pending_saved["pending"]["puffs"] as PackedFloat64Array).duplicate()
+		var pending_copy := DishWorld.new(1.0, 1)
+		pending_copy.load_blob(pending_saved, pending_time, of_the_dish)
+		pending_copy.apply({"op": "remove_source", "id": kept})
+		check((pending_saved["pending"]["puffs"] as PackedFloat64Array) == rows_before, "loading copies the pending rows instead of sharing them")
 
 
 func _test_edits() -> void:
