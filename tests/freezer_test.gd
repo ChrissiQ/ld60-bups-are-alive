@@ -242,6 +242,7 @@ func _run() -> void:
 	await _empty_last_dish()
 	await _refused_continue()
 	await _world_stopped()
+	await _world_stopped_dialogs()
 	TestUtil.finish(self, "FREEZER TESTS OK")
 
 
@@ -527,6 +528,24 @@ func _world_stopped() -> void:
 	TestUtil.check(m.world_stopped_dialog.visible, "the stopped world's dialog returns if it is dismissed")
 	m.queue_free()
 	await process_frame
+
+
+## The stopped-world dialog also replaces the free-mode quit confirmation and a failed-save dialog, and clears a pending trash entry.
+func _world_stopped_dialogs() -> void:
+	for kind: String in ["confirm", "save_failed"]:
+		var fake := TestUtil.use_fake_world(self)
+		var m: Node = TestUtil.game_screen(self, TestUtil.small_start())
+		await process_frame
+		var dialog: AcceptDialog = m.pause_menu.confirm if kind == "confirm" else m.save_failed_dialog
+		dialog.popup_centered()
+		m._entry_to_trash = FrozenDish.new()
+		fake.fail("the device did not finish")
+		for i in 3:
+			await process_frame
+		TestUtil.check(m.game.stopped and m.world_stopped_dialog.visible and not dialog.visible and m._entry_to_trash == null, "the stopped-world dialog replaces the %s dialog" % kind)
+		m.queue_free()
+		await process_frame
+		await process_frame
 
 
 ## The end of the game: it comes whenever the freezer is empty and no running dish has bups, however it came to that — the last running dish

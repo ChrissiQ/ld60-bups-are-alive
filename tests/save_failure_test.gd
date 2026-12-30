@@ -13,6 +13,7 @@ func _initialize() -> void:
 func _run() -> void:
 	SimConstants.apply()
 	await _dialog_and_close()
+	await _competing_dialogs()
 	await _pipette_dialog()
 	await _quit_setting()
 	SaveGame.delete(SCRATCH)
@@ -44,9 +45,13 @@ func _dialog_and_close() -> void:
 	m._notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
 	TestUtil.check(requests[0] == 1 and m.save_failed_dialog.visible, "a second close request while the dialog is open does nothing")
 
-	# Stay is the cancel button; it keeps the game and does not call the requested action.
-	m._save_stay_button.pressed.emit()
+	# Stay is the cancel button; it keeps the game and does not call the requested action. A canceled dialog also lets a later leave through.
+	m.save_failed_dialog.canceled.emit()
 	TestUtil.check(not m.save_failed_dialog.visible and not m._save_failed_open and requests[0] == 1 and left.is_empty(), "Stay closes the dialog and keeps the game")
+	m._leave(func() -> void: left.append(true))
+	TestUtil.check(m.save_failed_dialog.visible, "a canceled failed-save dialog does not block a later leave")
+	m._save_stay_button.pressed.emit()
+	TestUtil.check(not m.save_failed_dialog.visible and not m._save_failed_open, "Stay also closes a dialog reopened after cancellation")
 
 	# Try again runs the leave again. It fails while the fake fails, then succeeds when the fake is repaired.
 	m._quit_to_menu()
@@ -72,6 +77,29 @@ func _dialog_and_close() -> void:
 	await process_frame
 	await process_frame
 	TestUtil.check(root.get_tree().auto_accept_quit, "leaving the goal screen turns automatic window closing back on")
+
+
+## A failed close-save replaces either kind of competing question, without leaving another exclusive dialog open.
+func _competing_dialogs() -> void:
+	for kind: String in ["trash", "memory"]:
+		SaveGame.delete(SCRATCH)
+		var fake := TestUtil.use_fake_world(self)
+		Session.mode = Session.Mode.GOALS
+		Session.load_requested = false
+		var m: Node = load(Scenes.GAME).instantiate()
+		m.save_path = SCRATCH
+		root.add_child(m)
+		for i in 3:
+			await process_frame
+		fake.fail_save = true
+		var dialog: AcceptDialog = m.trash_dialog if kind == "trash" else m.memory_notice
+		dialog.popup_centered()
+		m._entry_to_trash = FrozenDish.new()
+		m._leave(func() -> void: pass)
+		TestUtil.check(m.save_failed_dialog.visible and not dialog.visible and m._entry_to_trash == null, "the failed-save dialog replaces the %s dialog" % kind)
+		m.queue_free()
+		await process_frame
+		await process_frame
 
 
 ## A pipette's question is already up when leaving's save fails. Stay leaves that question in place, beneath the failed-save dialog.

@@ -586,7 +586,7 @@ func _ask_to_trash() -> void:
 func _setup_save_failed_dialog() -> void:
 	save_failed_dialog.add_button(Strings.t("hud.save_leave_without_saving"), false, &"leave")
 	_save_stay_button = save_failed_dialog.add_cancel_button(Strings.t("hud.save_stay"))
-	_save_stay_button.pressed.connect(_stay_after_save_failure)
+	save_failed_dialog.canceled.connect(_stay_after_save_failure)
 	save_failed_dialog.confirmed.connect(_retry_save_leave)
 	save_failed_dialog.custom_action.connect(_on_save_failed_action)
 
@@ -699,7 +699,9 @@ func _show_save_failed() -> void:
 	if game.stopped:
 		return
 	_save_failed_open = true
-	old_dish_dialog.hide()
+	for dialog: AcceptDialog in [old_dish_dialog, trash_dialog, memory_notice]:
+		dialog.hide()
+	_entry_to_trash = null
 	save_failed_dialog.dialog_text = Strings.t("hud.save_failed_text")
 	save_failed_dialog.popup_centered()
 
@@ -728,6 +730,8 @@ func _leave_without_saving() -> void:
 
 
 func _stay_after_save_failure() -> void:
+	if not _save_failed_open:
+		return
 	_save_failed_open = false
 	_leave_then = Callable()
 	save_failed_dialog.hide()
@@ -826,7 +830,8 @@ func _on_retiring(d: Dish) -> void:
 func _on_world_stopped() -> void:
 	_save_failed_open = false
 	_leave_then = Callable()
-	for dialog: AcceptDialog in [old_dish_dialog, trash_dialog, end_dialog, memory_notice, save_failed_dialog]:
+	_entry_to_trash = null
+	for dialog: AcceptDialog in [old_dish_dialog, trash_dialog, end_dialog, memory_notice, save_failed_dialog, pause_menu.confirm]:
 		dialog.hide()
 	world_stopped_dialog.dialog_text = Strings.t("hud.world_stopped_text")
 	world_stopped_dialog.popup_centered()
