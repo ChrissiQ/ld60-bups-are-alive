@@ -39,6 +39,7 @@ signal world_stopped  ## the simulation failed; its last save is kept and the sc
 
 const MAX_DISHES := 999  ## the most dishes running at once, and the highest number a dish is shown by: an interface choice (three digits), not the world's limit (GpuLayout.D_MAX rows)
 const RECORD_BUDGET_USEC := 1000  ## the most of a frame spent recording the parked dishes' history samples (about 10 us a dish)
+const PIPETTE_WAIT_MSEC := 10000  ## the longest a save on leaving waits for a pipette's reply before reporting a failed save
 
 var free_mode: bool  ## no goals and no saving; goal mode has the mechanics of several dishes locked until `all_unlocked`
 ## The game's settings, held once for the game and by every dish of it (`Dish.game_settings`): how a free game began, kept as it was (the setup screens'
@@ -69,6 +70,8 @@ var resume_locked := false:  ## only a hold's release resumes play (`PlayHolds`)
 var holds := PlayHolds.new(self)  ## what holds the game besides the player: the pipette's timer (&"pipette"), the question about the old dish (&"old_dish"), the tour (&"tour"), the last dish left empty (&"empty"), the end of the game (&"end"), and quietly the wait for the simulation's answer to a pipette, an unfreeze or a save (&"sim_reply"; a freeze holds nothing: its row in the freezer says it is under way)
 var old_dish: Dish = null  ## the dish a pipette took bups from, while the question about it is up (null: no question)
 var saving: SimReply = null  ## a save waiting for the simulation's dishes
+var _save_due := false  ## an asynchronous save asked while a pipette is under way; send it once that pipette has been taken
+var pipette_wait_msec := PIPETTE_WAIT_MSEC  ## the bounded wait for a pipette before a save on leaving; tests may shorten it
 var stopped := false  ## the simulation failed; no dish can be added, thawed or pipetted and no save can be asked for
 var _pipette_hours := 0.0  ## the pipette timer: the game pauses for the pipette every this many simulated hours (0: off)
 var _pipette_clock := 0.0  ## simulated seconds since the last pause for the pipette
@@ -210,10 +213,15 @@ func frame(real_dt: float, frozen_behind_menu := false) -> void:
 		return
 	holds.enforce()  # (the game waits while the tour is up, even on a step that asks the player to act)
 	_take_pipette()
+	if _save_due and pipetting.is_empty():
+		_save_due = false
+		save(false)
 	take_answers()
 	if saving != null and saving.is_done():
-		_write_save(saving.value())
+		var result := _write_save(saving)
 		saving = null
+		if result == Saved.FAILED:
+			notice.emit(Strings.t("hud.save_failed_notice"), Notice.ADVICE)
 	sync_waiting()
 	_settle()
 	record_parked_history()
@@ -443,7 +451,7 @@ func end_pipette_wait(resume: bool) -> void:
 ## a few later (`_take_pipette`); a circle with nothing in it, or no room, makes no dish. The world stands still meanwhile, so the circle takes the bups that
 ## were in it.
 func pipette(d: Dish, at: Vector2, circle_radius: float) -> void:
-	if stopped:
+	if stopped or saving != null:
 		return
 	if at_dish_limit() or not pipetting.is_empty():
 		return
@@ -691,19 +699,43 @@ func _on_goal_completed(goal: Goal) -> void:
 	save(false)
 
 
-## A goal game is saved whole: every running dish and every frozen one (free mode is not saved). It is saved when a running dish has a bup alive, the
-## freezer holds a dish, or a saved running dish is still waiting to be put back (`thawing`), so a wipe-out with nothing frozen never overwrites a good save.
-## With dishes frozen it is saved even when no running dish has a bup alive, holding one empty running dish in its place (`_write_save`). The simulation
-## gathers every running dish for it; the quit save (`now`) is the one place the game waits for its answer, any other save is written when the answer comes.
+## A goal game is saved whole: every running dish and every frozen one (free mode is not saved). It is saved when a running dish is not known empty, the
+## freezer holds a dish, a saved running dish is still waiting to be put back (`thawing`), or a pipette is under way, so a wipe-out with nothing frozen
+## never overwrites a good save. An unshown dish is not known empty. With dishes frozen it is saved even when no running dish has a bup alive, holding one
+## empty running dish in its place (`_write_save`). The simulation gathers every running dish for it. A save with `now` waits for its own answer and for a
+## pipette already under way, the latter for at most `pipette_wait_msec`; an asynchronous save asked during a pipette is sent by `frame` once the pipette
+## has been taken. `Saved.FAILED` means that no new save was written, and the last good save stays.
 func save(now := true) -> Saved:
 	if free_mode or stopped:
 		return Saved.NOTHING
-	if not dishes.any(func(d: Dish) -> bool: return d.population() > 0 and d.handle >= 0) and frozen.is_empty() and thawing.is_empty():
+	if not dishes.any(func(d: Dish) -> bool: return d.handle >= 0 and not d.is_empty()) and frozen.is_empty() and thawing.is_empty() and pipetting.is_empty():
 		return Saved.NOTHING
+	if now and not pipetting.is_empty():
+		var pipette_reply: SimReply = pipetting["reply"]
+		if not pipette_reply.wait_for(pipette_wait_msec):
+			return Saved.FAILED
+		WorldClient.shared().poll()
+		if stopped:
+			return Saved.NOTHING
+		_take_pipette()
+		_save_due = false  # (this synchronous save also satisfies a save deferred while the pipette was under way)
+	if not pipetting.is_empty():
+		if now:
+			return Saved.FAILED
+		_save_due = true
+		sync_waiting()
+		return Saved.LATER
+	if saving != null:
+		if not now:
+			return Saved.LATER
+		saving.wait()
+		var previous := _write_save(saving)
+		saving = null
+		return previous
 	var reply := WorldClient.shared().save_all()
 	if now:
-		_write_save(reply.wait())
-		return Saved.WRITTEN
+		reply.wait()
+		return _write_save(reply)
 	saving = reply
 	sync_waiting()
 	return Saved.LATER
@@ -714,10 +746,17 @@ func save(now := true) -> Saved:
 ## save has, even in the quit save, which does not wait for `take_answers` to see it. A dish that has died out and waits to be retired is left out, as retiring it
 ## would — unless no running dish has a bup alive and a frozen dish is saved, when one empty running dish (the main view's, or the first there is a blob for) is saved
 ## in its place, and the load puts it back as the empty last dish. A saved running dish still waiting to be put back is saved as frozen if it has no running blob;
-## if every running dish was refused, one saved entry is written as running again on its old clock so Continue can try it.
-func _write_save(blobs: Variant) -> void:
+## if every running dish was refused, one saved entry is written as running again on its old clock so Continue can try it. The reply's error is a
+## failed save; a non-array value without an error is the stub backend's nothing; a blob of no dish of this game is a failed save. The result says
+## whether a new save was written, so a failure never gets mistaken for a successful quit.
+func _write_save(reply: SimReply) -> Saved:
+	if not reply.is_done():
+		return Saved.LATER
+	if reply.error() != "":
+		return Saved.FAILED
+	var blobs: Variant = reply.value()
 	if not (blobs is Array):
-		return
+		return Saved.NOTHING
 	var running := []
 	var main_at := 0
 	var clock_saved := 0.0  # (the game's clock at the save: the first saved running blob's world time less the game's)
@@ -730,7 +769,9 @@ func _write_save(blobs: Variant) -> void:
 	var blobs_arr: Array = blobs if blobs is Array else []
 	for blob: DishBlob in blobs_arr:
 		var d: Dish = by_number.get(blob.number())
-		if d == null or blob.count() == 0:
+		if d == null:
+			return Saved.FAILED
+		if blob.count() == 0:
 			continue
 		blob.host.merge(d.host_part(), true)
 		if d == in_view:
@@ -766,7 +807,7 @@ func _write_save(blobs: Variant) -> void:
 					empty_blob = blob
 					break
 		if empty_blob == null:
-			return
+			return Saved.NOTHING
 		var empty_dish: Dish = by_number[empty_blob.number()]
 		empty_blob.host.merge(empty_dish.host_part(), true)
 		main_at = 0
@@ -781,8 +822,8 @@ func _write_save(blobs: Variant) -> void:
 		blob.host.merge(entry.host, true)
 		kept.append(SaveGame.frozen_entry(entry, blob, began))
 	if not had_living and kept.is_empty():
-		return  # (no running dish has a bup alive and nothing is frozen to save: a wipe-out never overwrites a good save)
-	SaveGame.write(SaveGame.make(running, main_at, kept, clock_saved, next_number, labels_given, label_of, tracker.to_dict(), settings), _save_path)
+		return Saved.NOTHING  # (no running dish has a bup alive and nothing is frozen to save: a wipe-out never overwrites a good save)
+	return Saved.WRITTEN if SaveGame.write(SaveGame.make(running, main_at, kept, clock_saved, next_number, labels_given, label_of, tracker.to_dict(), settings), _save_path) else Saved.FAILED
 
 
 ## Once a frame: the freezes that have answered. A dish whose blob has come is frozen; one the simulation could not freeze (it answered with nothing)
@@ -879,6 +920,7 @@ func _on_world_failed(_why: String) -> void:
 	thawing.clear()
 	pipetting.clear()
 	saving = null
+	_save_due = false
 	sync_waiting()
 	world_stopped.emit()
 

@@ -53,10 +53,15 @@ const LONGEST_CLOCK_HOURS := 999999  ## the top bar keeps room for the clock up 
 @onready var pause_menu: PauseMenu = $MenuLayer/PauseMenu
 @onready var end_dialog: ConfirmationDialog = $MenuLayer/EndDialog
 @onready var memory_notice: AcceptDialog = $MenuLayer/MemoryNoticeDialog  ## says what the computer's memory means for this game (`MemoryMode.start_notices`)
+@onready var save_failed_dialog: AcceptDialog = $MenuLayer/SaveFailedDialog  ## a save could not be written; try again, leave without saving, or stay
 @onready var world_stopped_dialog: AcceptDialog = $MenuLayer/WorldStoppedDialog  ## the simulation has stopped; its last save is kept
 @onready var pause_ring: Panel = %PauseRing
 
 var save_path := SaveGame.PATH  ## where the game is saved and loaded from (a test sets a scratch file before the screen is in the tree)
+var leave_request: Callable  ## the one leave route for the menu and the window; a screen test can replace it before `_ready`
+var _leave_then: Callable  ## the action waiting for a save answer while `save_failed_dialog` is open
+var _save_failed_open := false  ## the failed-save dialog owns the leave request until one of its three buttons answers
+var _save_stay_button: Button  ## Stay, the cancel button of `save_failed_dialog`
 ## The game being played: its dishes, their numbers, its clock and limits (free mode differs from goal mode in having no goals and no saving, and goal mode
 ## has the mechanics of several dishes locked until `Game.all_unlocked`). This screen shows it, and hands it what the player does.
 var game: Game = null
@@ -95,8 +100,11 @@ var _banner_left := 0.0
 
 
 func _ready() -> void:
+	if not leave_request.is_valid():
+		leave_request = _leave
 	UserSettings.ensure_applied()
 	var free_mode := Session.mode == Session.Mode.FREE
+	get_tree().auto_accept_quit = free_mode
 	game = Game.new(free_mode, Session.free_start if free_mode else StartConditions.new(), save_path)
 	game.dish_added.connect(_on_dish_added)
 	game.dish_leaving.connect(_on_dish_leaving)
@@ -199,6 +207,7 @@ func _ready() -> void:
 	_on_pick_mode_selected(tool_options.pick_mode())  # and its tray the starting mode
 	_adapt_layout()
 	_sync_unlocks()
+	_setup_save_failed_dialog()
 	layers_panel.sync_from(view)
 	tool_options.set_husks_available(dish.has_husks())
 	stage_input.refit_when_laid_out.call_deferred()
@@ -277,6 +286,8 @@ func view_of(d: Dish) -> DishView:
 
 ## The screen goes, and the game with it (every view has left the tree by now, and its dish the world).
 func _exit_tree() -> void:
+	if is_inside_tree():
+		get_tree().auto_accept_quit = true
 	if game != null:
 		game.leave()
 	UserSettings.unlisten_tray(_apply_tray_order)
@@ -301,7 +312,9 @@ func _sync_unlocks() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
-		game.save()
+		if game == null or game.free_mode or game.stopped or _save_failed_open:
+			return
+		leave_request.call(func() -> void: get_tree().quit())
 
 
 func _process(delta: float) -> void:
@@ -570,6 +583,14 @@ func _ask_to_trash() -> void:
 	trash_dialog.popup_centered()
 
 
+func _setup_save_failed_dialog() -> void:
+	save_failed_dialog.add_button(Strings.t("hud.save_leave_without_saving"), false, &"leave")
+	_save_stay_button = save_failed_dialog.add_cancel_button(Strings.t("hud.save_stay"))
+	_save_stay_button.pressed.connect(_stay_after_save_failure)
+	save_failed_dialog.confirmed.connect(_retry_save_leave)
+	save_failed_dialog.custom_action.connect(_on_save_failed_action)
+
+
 func _setup_old_dish_dialog() -> void:
 	old_dish_dialog.ok_button_text = Strings.t("hud.old_freeze")  # (the main answer: freezing is safe and spares the computer)
 	old_dish_dialog.add_button(Strings.t("hud.old_keep"), false, "keep")
@@ -578,9 +599,9 @@ func _setup_old_dish_dialog() -> void:
 	old_dish_dialog.confirmed.connect(_answer_old_dish.bind("freeze"))
 	old_dish_dialog.custom_action.connect(func(action: StringName) -> void: _answer_old_dish(String(action)))
 	old_dish_dialog.visibility_changed.connect(func() -> void:  # (only a button answers: nothing else closes it, as with the end of the game)
-		if game.old_dish != null and not game.stopped and not old_dish_dialog.visible:
+		if game.old_dish != null and not game.stopped and not _save_failed_open and not old_dish_dialog.visible:
 			(func() -> void:  # (OK hides the dialog before `confirmed` answers it: look again once the answer has been given)
-				if game.old_dish != null and not game.stopped and not old_dish_dialog.visible:
+				if game.old_dish != null and not game.stopped and not _save_failed_open and not old_dish_dialog.visible:
 					old_dish_dialog.popup_centered()).call_deferred())
 
 
@@ -657,10 +678,66 @@ func _resize_dish(target: Dish, new_radius: float) -> void:
 		stage_input.keep_on_dish()
 
 
+## Leaves through `then` after saving. A failed save keeps the game here and opens the three-answer dialog; a stopped world keeps its own dialog.
+func _leave(then: Callable) -> void:
+	if game == null or game.stopped or _save_failed_open:
+		return
+	_leave_then = then
+	var result := game.save()
+	if game.stopped:
+		_leave_then = Callable()
+		return
+	if result == Game.Saved.FAILED:
+		_show_save_failed()
+		return
+	_leave_then = Callable()
+	if then.is_valid():
+		then.call()
+
+
+func _show_save_failed() -> void:
+	if game.stopped:
+		return
+	_save_failed_open = true
+	old_dish_dialog.hide()
+	save_failed_dialog.dialog_text = Strings.t("hud.save_failed_text")
+	save_failed_dialog.popup_centered()
+
+
+func _retry_save_leave() -> void:
+	var then := _leave_then
+	_save_failed_open = false
+	_leave_then = Callable()
+	save_failed_dialog.hide()
+	if then.is_valid():
+		_leave(then)
+
+
+func _on_save_failed_action(action: StringName) -> void:
+	if action == &"leave":
+		_leave_without_saving()
+
+
+func _leave_without_saving() -> void:
+	var then := _leave_then
+	_save_failed_open = false
+	_leave_then = Callable()
+	save_failed_dialog.hide()
+	if then.is_valid():
+		then.call()
+
+
+func _stay_after_save_failure() -> void:
+	_save_failed_open = false
+	_leave_then = Callable()
+	save_failed_dialog.hide()
+	if game.old_dish != null and not game.stopped and not old_dish_dialog.visible:
+		old_dish_dialog.popup_centered()
+
+
 ## A goal game is saved on the way out (every dish of it); free mode is not saved.
 func _quit_to_menu() -> void:
-	game.save()
-	get_tree().change_scene_to_file(Scenes.MENU)
+	leave_request.call(func() -> void: get_tree().change_scene_to_file(Scenes.MENU))
 
 
 # Click vs. drag: remember where the button went down. If the pointer travels past the
@@ -747,7 +824,9 @@ func _on_retiring(d: Dish) -> void:
 
 ## The simulation has stopped. This dialog takes the place of any other one and stays until its button quits.
 func _on_world_stopped() -> void:
-	for dialog: AcceptDialog in [old_dish_dialog, trash_dialog, end_dialog, memory_notice]:
+	_save_failed_open = false
+	_leave_then = Callable()
+	for dialog: AcceptDialog in [old_dish_dialog, trash_dialog, end_dialog, memory_notice, save_failed_dialog]:
 		dialog.hide()
 	world_stopped_dialog.dialog_text = Strings.t("hud.world_stopped_text")
 	world_stopped_dialog.popup_centered()

@@ -36,6 +36,7 @@ func _run() -> void:
 	_extinction_beside_others()
 	_pipette_takes_everything()
 	_goals_and_save()
+	_failed_saves()
 	_world_failed()
 	TestUtil.finish(self, "OK game_test")
 
@@ -437,6 +438,117 @@ func _continue_refused_more() -> void:
 	TestUtil.check(g.left_empty == null and g.dishes.size() == 1 and g.dishes[0].population() > 0, "the unfrozen dish takes the empty dish's place")
 	g.leave()
 	SaveGame.delete(SCRATCH)
+
+
+## A save that cannot be written says so and keeps the last good file. Leaving takes a pipette's answer before gathering the dishes, with a
+## bounded wait when the answer never comes; an asynchronous save asked during a pipette is sent after the answer is taken.
+func _failed_saves() -> void:
+	SaveGame.delete(SCRATCH)
+	var g := _game(true)
+	g._save_path = "user://game_test_missing_folder/save.json"
+	TestUtil.check(g.save() == Game.Saved.FAILED, "a save path in a folder that does not exist is a failed save")
+	g.leave()
+
+	SaveGame.delete(SCRATCH)
+	g = _game(true)
+	TestUtil.check(g.save() == Game.Saved.WRITTEN, "a good save is written before the failure cases")
+	var before := FileAccess.get_file_as_string(SCRATCH)
+	fake.fail_save = true
+	TestUtil.check(g.save() == Game.Saved.FAILED and FileAccess.get_file_as_string(SCRATCH) == before, "a save_all error is FAILED and leaves the last good file's bytes as they were")
+	fake.fail_save = false
+	g.leave()
+
+	SaveGame.delete(SCRATCH)
+	g = _game(true)
+	g.save()
+	before = FileAccess.get_file_as_string(SCRATCH)
+	fake.unknown_save = true
+	TestUtil.check(g.save() == Game.Saved.FAILED and FileAccess.get_file_as_string(SCRATCH) == before, "a blob of no dish of the game is FAILED and does not replace the save")
+	fake.unknown_save = false
+	g.leave()
+
+	SaveGame.delete(SCRATCH)
+	g = _game(true)
+	g.tracker.index = g.tracker.goals.size()
+	fake.fail_save = true
+	var due := g.save(false)
+	var pipette_calls := fake.calls_of(SimCommand.Pipette).size()
+	var notice_count := notices.size()
+	g.pipette(g.dishes[0], Vector2.ZERO, g.dishes[0].radius * 2.0)
+	TestUtil.check(fake.calls_of(SimCommand.Pipette).size() == pipette_calls and notices.size() == notice_count, "a pipette is refused while a save is under way, without another notice")
+	_play(g, 3)
+	TestUtil.check(due == Game.Saved.LATER and g.saving == null and notices.any(func(n: Array) -> bool: return n[0] == Strings.t("hud.save_failed_notice") and n[1] == Game.Notice.ADVICE), "an asynchronous save failure is known in a later frame and emits its advice notice")
+	fake.fail_save = false
+	g.leave()
+
+	# The pipette's reply is done but has not been taken: leaving takes it, then saves both dishes and every bup once.
+	SaveGame.delete(SCRATCH)
+	g = _game(true)
+	g.tracker.index = g.tracker.goals.size()
+	var source: Dish = g.dishes[0]
+	fake.add_bups(source.handle, [Vector2(250.0, 250.0), Vector2(-250.0, -250.0)])
+	_play(g, 2)
+	var total := fake.ids_in(source.handle).size()
+	fake.reply_frames = 0
+	g.pipette(source, Vector2(250.0, 250.0), 1.0)
+	TestUtil.check(not g.pipetting.is_empty(), "the pipette's answer is done but not taken when leaving asks for the save")
+	var result := g.save()
+	var saved := SaveGame.read(SCRATCH)
+	var counts: Array[int] = []
+	for entry: Dictionary in saved.get("dishes", []):
+		var blob := DishCodec.read_blob(entry["dish"], SaveGame.settings_of(saved))
+		counts.append(blob.count() if blob != null else -1)
+	var saved_total := 0
+	for count: int in counts:
+		saved_total += count
+	TestUtil.check(result == Game.Saved.WRITTEN and g.pipetting.is_empty() and saved.get("dishes", []).size() == 2 and counts.all(func(count: int) -> bool: return count > 0) and saved_total == total, "leaving takes the pipette and saves both dishes and every bup once (%s, total %d of %d)" % [str(counts), saved_total, total])
+	g.leave()
+
+	# A reply that never comes hits the short test limit rather than waiting for ever.
+	g = _game(true)
+	g.tracker.index = g.tracker.goals.size()
+	source = g.dishes[0]
+	fake.silent = true
+	g.pipette(source, Vector2.ZERO, source.radius * 2.0)
+	g.pipette_wait_msec = 1
+	var started := Time.get_ticks_msec()
+	result = g.save()
+	TestUtil.check(result == Game.Saved.FAILED and not g.pipetting.is_empty() and Time.get_ticks_msec() - started < 2000, "a silent pipette makes the save fail at its bounded wait")
+	fake.silent = false
+	g.leave()
+
+	# An asynchronous save asked during a pipette is not sent until the answer has been taken.
+	SaveGame.delete(SCRATCH)
+	g = _game(true)
+	g.tracker.index = g.tracker.goals.size()
+	source = g.dishes[0]
+	fake.reply_frames = 4
+	var save_calls := fake.calls_of(SimCommand.SaveAll).size()
+	g.pipette(source, Vector2.ZERO, source.radius * 2.0)
+	due = g.save(false)
+	TestUtil.check(due == Game.Saved.LATER and g._save_due and fake.calls_of(SimCommand.SaveAll).size() == save_calls, "a goal's save due during a pipette is deferred, with no SaveAll sent yet")
+	_play(g, 1)
+	TestUtil.check(not g.pipetting.is_empty() and fake.calls_of(SimCommand.SaveAll).size() == save_calls, "the deferred save still waits while the pipette's answer is pending")
+	_play(g, 4)
+	TestUtil.check(g.pipetting.is_empty() and fake.calls_of(SimCommand.SaveAll).size() == save_calls + 1, "the frame that takes the pipette sends the deferred save")
+	_play(g, 5)
+	TestUtil.check(g.saving == null and SaveGame.has_save(SCRATCH), "the deferred save is written when its own answer comes")
+	g.leave()
+
+	# A synchronous leave-save that takes the pipette also satisfies a deferred save.
+	SaveGame.delete(SCRATCH)
+	g = _game(true)
+	g.tracker.index = g.tracker.goals.size()
+	source = g.dishes[0]
+	fake.reply_frames = 0
+	g.pipette(source, Vector2.ZERO, source.radius * 2.0)
+	due = g.save(false)
+	save_calls = fake.calls_of(SimCommand.SaveAll).size()
+	result = g.save()
+	TestUtil.check(due == Game.Saved.LATER and result == Game.Saved.WRITTEN and not g._save_due and fake.calls_of(SimCommand.SaveAll).size() == save_calls + 1, "a synchronous save that takes the pipette satisfies the deferred save")
+	_play(g, 2)
+	TestUtil.check(fake.calls_of(SimCommand.SaveAll).size() == save_calls + 1, "the satisfied deferred save is not sent again")
+	g.leave()
 
 
 ## A running world fails while a pipette, an unfreeze and a save are under way. The failure is said once, all three waits are let go,

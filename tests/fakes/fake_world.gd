@@ -39,6 +39,8 @@ var failed := false  ## the world has failed; `status` reports it, and `can_simu
 var alive := true  ## the thread's `alive` flag, for a failure at start-up as well as a running world
 var failure := ""  ## the reason `fail` was given
 var silent := false  ## commands are logged but publish nothing and answer no reply
+var fail_save := false  ## `SaveAll` answers with an error instead of blobs
+var unknown_save := false  ## `SaveAll` also returns a blob of a dish the game does not know
 var status_calls := 0  ## how often `status` was asked (WorldClient asks it until it reports a failure)
 
 var _dishes := {}  ## dish -> {number, spec: DishSpec, bups: {id: Vector2 (dish-local)}, had_bups, asked: ids, over: {id: {word: value}}, world: DishWorld, world_version, world_sent}
@@ -288,9 +290,14 @@ func submit(cmd: SimCommand) -> void:
 			_dishes[c.dish]["asked"] = c.questions.tracked
 	elif cmd is SimCommand.SaveAll:
 		var blobs := _save_all()
+		if unknown_save:
+			var unknown := DishBlob.new()
+			unknown.spec = {"number": 999999}
+			blobs.append(unknown)
+		var save_error := "the save could not be written" if fail_save else ""
 		_store_op(func() -> void:  # (a save is answered by the family tree's worker, in order with the freezes asked before it)
 			_answer_pending()
-			cmd.reply.complete(blobs))
+			cmd.reply.complete(null if fail_save else blobs, save_error))
 	elif cmd is SimCommand.BeginGame:
 		var c := cmd as SimCommand.BeginGame
 		_next_number = maxi(c.first_number, 1)

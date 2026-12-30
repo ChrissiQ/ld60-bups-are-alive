@@ -999,6 +999,16 @@ visible = false
 ok_button_text = "@hud.memory_notice_ok"
 dialog_autowrap = true
 
+[node name="SaveFailedDialog" type="AcceptDialog" parent="MenuLayer"]
+title = "@hud.save_failed_title"
+initial_position = 2
+size = Vector2i(580, 130)
+visible = false
+ok_button_text = "@hud.save_retry"
+dialog_text = "@hud.save_failed_text"
+dialog_autowrap = true
+dialog_close_on_escape = false
+
 [node name="WorldStoppedDialog" type="AcceptDialog" parent="MenuLayer"]
 title = "@hud.world_stopped_title"
 initial_position = 2

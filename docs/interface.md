@@ -91,6 +91,8 @@ Dialogs are styled in `ui/dialog_style.gd`; the look is in the design system pag
 
 When the running simulation fails, `WorldStoppedDialog` says that it has stopped, that the last save is kept, and that the game must be started again. It replaces any other open dialog, does not close on Escape, returns if dismissed, and its button quits. A failure while the device is being made is not this dialog: the game handles that before play begins.
 
+When a save on leaving fails, `SaveFailedDialog` says that the last save is unchanged and offers Try again, Leave without saving, and Stay. Try again runs the save and leave again; Leave without saving calls the requested action; Stay keeps the game. If the pipette's old-dish question was open, it is hidden while the failed-save dialog is up and returns when Stay is chosen. Escape does not close it, and a second window close request does nothing while it is open. In a goal game `Main` turns `SceneTree.auto_accept_quit` off in `_ready` and on again in `_exit_tree`, so the window's cross uses the same save-and-leave route as the menu. Free mode leaves it on, and its close notification does not quit by itself.
+
 ### Interface size
 
 How the interface scales is in the design system page under "Interface size". For layout, never place a panel at a fixed pixel offset that a bigger font can overrun: use containers, a title's measured bottom, or a `ScrollContainer` as the fallback.
