@@ -766,6 +766,7 @@ func _write_save(reply: SimReply) -> Saved:
 		if d.handle >= 0 or not by_number.has(d.number):  # (a refused dish left as the empty last one has the number of the dish that is thawed to take its place)
 			by_number[d.number] = d
 	var held := frozen + thawing.values().filter(func(entry: FrozenDish) -> bool: return not frozen.has(entry))
+	held = held.filter(func(entry: FrozenDish) -> bool: return entry.blob() != null)  # (a null entry cannot be the running fallback; the kept loop skips it too)
 	var blobs_arr: Array = blobs if blobs is Array else []
 	for blob: DishBlob in blobs_arr:
 		var d: Dish = by_number.get(blob.number())
@@ -785,7 +786,7 @@ func _write_save(reply: SimReply) -> Saved:
 		# The simulation runs no dish: it refused every one of a save. One of them is saved as the running dish again, as it was saved, on the clock it was saved on.
 		var entry: FrozenDish = held.back()
 		for each: FrozenDish in held:
-			if each.number == in_view.number:
+			if in_view != null and each.number == in_view.number:
 				entry = each
 		var as_saved := entry.blob()
 		as_saved.host.merge(entry.host, true)

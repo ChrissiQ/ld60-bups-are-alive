@@ -37,6 +37,7 @@ func _run() -> void:
 	_pipette_takes_everything()
 	_goals_and_save()
 	_failed_saves()
+	_null_blob_saves()
 	_world_failed()
 	TestUtil.finish(self, "OK game_test")
 
@@ -548,6 +549,44 @@ func _failed_saves() -> void:
 	TestUtil.check(due == Game.Saved.LATER and result == Game.Saved.WRITTEN and not g._save_due and fake.calls_of(SimCommand.SaveAll).size() == save_calls + 1, "a synchronous save that takes the pipette satisfies the deferred save")
 	_play(g, 2)
 	TestUtil.check(fake.calls_of(SimCommand.SaveAll).size() == save_calls + 1, "the satisfied deferred save is not sent again")
+	g.leave()
+
+
+## A save with no running blobs uses only freezer entries that have a blob. A null entry is not a running dish and cannot be dereferenced;
+## a valid sibling can still be written as the running dish on its old clock.
+func _null_blob_saves() -> void:
+	SaveGame.delete(SCRATCH)
+	var g := _game(true)
+	var null_entry := FrozenDish.new()
+	null_entry.number = g.dishes[0].number
+	null_entry.label = g.label(g.dishes[0])
+	g.frozen.append(null_entry)
+	fake.empty_save = true
+	var result := g.save()
+	TestUtil.check(result == Game.Saved.NOTHING and not SaveGame.has_save(SCRATCH), "a null-blob freezer entry alone makes the save NOTHING, not a written save")
+	fake.empty_save = false
+	g.leave()
+
+	SaveGame.delete(SCRATCH)
+	g = _game(true)
+	var first: Dish = g.dishes[0]
+	var second := g.add_dish(TestUtil.small_start())
+	_frames(g)
+	g.freeze(second)
+	_frames(g)
+	g.take_answers()
+	TestUtil.check(g.frozen.size() == 1 and g.frozen[0].blob() != null, "the valid freezer sibling has a blob")
+	var valid: FrozenDish = g.frozen[0]
+	null_entry = FrozenDish.new()
+	null_entry.number = first.number
+	null_entry.label = g.label(first)
+	g.frozen.append(null_entry)
+	g.in_view = first
+	fake.empty_save = true
+	result = g.save()
+	var saved := SaveGame.read(SCRATCH)
+	TestUtil.check(result == Game.Saved.WRITTEN and not saved.is_empty() and saved["dishes"].size() == 1 and int(saved["dishes"][0]["label"]) == valid.label, "the save skips the viewed null entry and writes the valid sibling")
+	fake.empty_save = false
 	g.leave()
 
 

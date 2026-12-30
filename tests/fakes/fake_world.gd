@@ -40,6 +40,7 @@ var alive := true  ## the thread's `alive` flag, for a failure at start-up as we
 var failure := ""  ## the reason `fail` was given
 var silent := false  ## commands are logged but publish nothing and answer no reply
 var fail_save := false  ## `SaveAll` answers with an error instead of blobs
+var empty_save := false  ## `SaveAll` answers with no blobs, as when every running dish was refused
 var unknown_save := false  ## `SaveAll` also returns a blob of a dish the game does not know
 var status_calls := 0  ## how often `status` was asked (WorldClient asks it until it reports a failure)
 
@@ -525,6 +526,8 @@ func _pipette(dish: int, centre: Vector2, radius: float, dest: int, reply: SimRe
 
 
 func _save_all() -> Array:
+	if empty_save:
+		return []
 	var handles := _dishes.keys()
 	handles.sort()
 	return handles.map(func(dish: int) -> DishBlob: return _blob(dish))
