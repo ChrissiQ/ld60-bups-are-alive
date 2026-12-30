@@ -879,7 +879,7 @@ func _stop_unfreeze_pulse() -> void:
 
 ## The banner while the last dish is left empty. Another banner can replace it for its time.
 func _show_left_empty() -> void:
-	_show_banner(Strings.t("hud.banner_dish_extinct" if game.left_empty.handle >= 0 else "banner.memory_freezer", [game.label(game.left_empty)]), 0.0)
+	_show_banner(Strings.t("hud.banner_dish_extinct" if game.left_empty.handle >= 0 else "banner.memory_freezer", [game.label(game.left_empty)]), 0.0, game.left_empty.handle < 0)
 
 
 ## A key asked for play, which the empty last dish does not allow: its banner is brought back if another is up, and blinks, and the freezer's
