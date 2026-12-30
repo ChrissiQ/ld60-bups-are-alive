@@ -198,7 +198,7 @@ A new gene or flag goes in `Genome.LOCI`, the ribbon's `show_bup` and the `[geno
 
 The quiet hold (`PlayHolds.hold_quietly`, `&"sim_reply"`) remains for a pipette's answer, an unfrozen dish not shown yet and a save.
 
-**Thawing.** `Game.thaw` makes a new `Dish` from the blob (`Dish.load_blob`, a new handle; `Game.register` gives it the old shown number) and pads its history up to the world's time (`DishHistory.pad`). A thaw the simulation refuses (no room for it in the memory budget) leaves its entry in the freezer and shows the `banner.memory_budget` banner. A running dish of a save that is refused while Continue puts it back stays in the freezer under its number and shows `banner.memory_freezer`; the section is available even while the other goal mechanics are locked. `Game.trash` removes a dish for good.
+**Thawing.** `Game.thaw` makes a new `Dish` from the blob (`Dish.load_blob`, a new handle; `Game.register` gives it the old shown number) and pads its history up to the world's time (`DishHistory.pad`). A thaw the simulation refuses (no room for it in the memory budget) leaves its entry in the freezer and shows the `banner.memory_budget` banner. A running dish of a save that is refused while Continue puts it back stays in the freezer under its number and shows `banner.memory_freezer` for one or `banner.memory_freezer_many` for several; the section is available even while the other goal mechanics are locked. `Game.trash` removes a dish for good.
 
 **Limits.**
 

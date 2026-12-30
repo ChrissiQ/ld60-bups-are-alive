@@ -369,6 +369,8 @@ func _continue_refused_more() -> void:
 	g = _continue_load([0, 1], ended)
 	_play(g)
 	TestUtil.check(_continue_labels(g.frozen.map(func(e: FrozenDish) -> Dictionary: return {"label": e.label})) == [1, 2] and not g.dishes.is_empty() and g.dishes.size() == 1 and g.left_empty == g.dishes[0] and ended[0] == 0, "two refused dishes are both in the freezer, and the game waits")
+	var expected_many := Strings.t("banner.memory_freezer_many", ["1, 2"])
+	TestUtil.check(notices.any(func(n: Array) -> bool: return n[0] == expected_many), "the notice uses the plural freezer wording for two refused dishes")
 	g.save()
 	after = SaveGame.read(SCRATCH)
 	all = _continue_saved_labels(after)
