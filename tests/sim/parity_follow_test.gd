@@ -12,7 +12,7 @@ extends SceneTree
 ##    [derived]. A frame drawn from a
 ##    payload published before the dish asked after the bup has no place for it; the 60 frames before the window leave none of those.
 ##    Frames are measured only while StageInput.following_id is the followed bup: if following stops because the bup died, the test selects
-##    another living bup, follows it, waits until the picture shows it, and continues until 100 frames have been measured. If following stops
+##    another living bup, follows it, waits until a picture carrying the bup's tracked place (`PayloadInfo.places`) is shown, and continues until 100 frames have been measured. If following stops
 ##    while the bup is still alive, or if the bup is missing from the picture while followed, the test fails.
 
 var g: ParityGame
@@ -80,11 +80,12 @@ func _run() -> void:
 			followed += 1
 			waiting_for_picture = true
 			continue
-		var at: Variant = _drawn_at(view, id)
 		if waiting_for_picture:
-			if at == null:
+			var p: PayloadInfo = view.drawing.view.payload() if view.drawing.view != null else null
+			if p == null or not p.places.has(id):
 				continue
 			waiting_for_picture = false
+		var at: Variant = _drawn_at(view, id)
 		var t := view.drawing.share()
 		between += 1 if t > 0.0 and t < 1.0 else 0
 		if at == null:
