@@ -69,7 +69,8 @@ extends SceneTree
 ##   step alone is longer) and is printed beside it. The screen's side of the reply (a DishView adopting the receiver, as the Game does, and drawing it: its MultiMesh made for
 ##   twice the payload's count, at most the limit's): adopt < one display frame and no frame of the 20 after it over 3 display frames
 ##   [derived: adopt only sets fields and sends commands; the drawing makes its instance buffer once, for the moved bups, and its view
-##   (ViewRenderer) from kernel text the first view of the run took].
+##   (ViewRenderer) from kernel text the first view of the run took]. The display-frame bounds here (the two 3-frame limits and the reply's
+##   display frame) use display_frame_ms(hz), never tighter than DISPLAY_FRAME_MS; adopt < DISPLAY_FRAME_MS stays fixed (our own code).
 ##   Args (windowed): `-- gate=E|F|G|x1|55|C|D|all` (55 is the 1M pipette check) (default all; E alone takes about 11 minutes); `seconds=N` shortens E's window (a diagnosis,
 ##   not the gate).
 
@@ -737,12 +738,13 @@ func _row_55() -> void:
 		DishGrid.make(spec.radius, spec.nutrient_resolution, spec.patchiness, 1234 + k)
 		grid_ms.append((Time.get_ticks_usec() - g0) / 1000.0)
 	grid_ms.sort()
-	var bound := most_iteration + most_rest + own_pass + DISPLAY_FRAME_MS
+	var display_ms := display_frame_ms(DisplayServer.screen_get_refresh_rate())
+	var bound := most_iteration + most_rest + own_pass + display_ms
 	print("PIPETTE1M [measured] 1M dish at x10,000: %d bups moved; the call %d us on the main thread; reply after %.1f ms (%d iterations ended meanwhile; the longest iteration seen %.2f ms, rest %.2f ms; its retarget pass %.2f ms; last sync %.2f ms); the worst frame of the wait %.1f ms; a new dish's grid (DishGrid.make, 100 grid squares, on this thread: made ahead, so not waited for) %.1f ms median of 3; a second pipette's pass alone (SimCore.pipette with its grid made, %d bups) %.1f ms" % [moved, call_us, reply_ms, iterations, most_iteration, most_rest, own_pass, t.sync_ms, worst_ms, grid_ms[1], timed.value()[1], pass_ms])
-	TestUtil.show(moved > 0 and call_us < 1000 and worst_ms <= 3.0 * DISPLAY_FRAME_MS, "1M pipette: the pipette of a 1M dish moved %d bups; the main thread's call %d us (< 1 ms), no frame of the wait over 3 display frames (worst %.1f ms)" % [moved, call_us, worst_ms])
+	TestUtil.show(moved > 0 and call_us < 1000 and worst_ms <= 3.0 * display_ms, "1M pipette: the pipette of a 1M dish moved %d bups; the main thread's call %d us (< 1 ms), no frame of the wait over 3 display frames (worst %.1f ms, bound %.1f ms)" % [moved, call_us, worst_ms, 3.0 * display_ms])
 	print("PIPETTE1M [measured] the screen's side of the reply: Dish.adopt of the receiver (the source's 1M limit) %.2f ms; the worst of the 20 frames after it, the receiver drawn in the main view (its picture made for its count), %.1f ms; Main's own part (_finish_pipette: the strip, the dish set) not measured here" % [adopt[0], adopt[1]])
-	TestUtil.show(adopt[0] < DISPLAY_FRAME_MS and adopt[1] <= 3.0 * DISPLAY_FRAME_MS, "1M pipette: taking the reply stalls no frame (adopt %.2f ms, then the worst frame %.1f ms)" % [adopt[0], adopt[1]])
-	TestUtil.show(reply_ms <= bound, "1M pipette: the reply within one iteration of the command (<= the longest iteration %.1f + its rest %.1f + its pass %.1f + a display frame = %.1f ms [derived]): %.1f ms (T_ITER %.0f ms + sync %.1f = %.1f ms, the placeholder)" % [most_iteration, most_rest, own_pass, bound, reply_ms, Governor.T_ITER_MS, t.sync_ms, Governor.T_ITER_MS + t.sync_ms])
+	TestUtil.show(adopt[0] < DISPLAY_FRAME_MS and adopt[1] <= 3.0 * display_ms, "1M pipette: taking the reply stalls no frame (adopt %.2f ms, then the worst frame %.1f ms, bound %.1f ms)" % [adopt[0], adopt[1], 3.0 * display_ms])
+	TestUtil.show(reply_ms <= bound, "1M pipette: the reply within one iteration of the command (<= the longest iteration %.1f + its rest %.1f + its pass %.1f + a display frame %.1f = %.1f ms [derived]): %.1f ms (T_ITER %.0f ms + sync %.1f = %.1f ms, the placeholder)" % [most_iteration, most_rest, own_pass, display_ms, bound, reply_ms, Governor.T_ITER_MS, t.sync_ms, Governor.T_ITER_MS + t.sync_ms])
 
 
 ## Frees the dish nodes (and with them their views' imports of the simulation's textures) and lets the main device's frames in flight finish,
