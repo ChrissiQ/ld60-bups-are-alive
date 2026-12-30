@@ -225,6 +225,7 @@ static func gate_interface(p95_ms: float, mean_ms: float, baseline_p95_ms: float
 func _gate_checks() -> void:
 	TestUtil.show(display_frame_ms(0.0) == DISPLAY_FRAME_MS and display_frame_ms(-1.0) == DISPLAY_FRAME_MS and display_frame_ms(NAN) == DISPLAY_FRAME_MS, "display frame: no rate (0, -1, NaN) gives DISPLAY_FRAME_MS")
 	TestUtil.show(display_frame_ms(240.0) == DISPLAY_FRAME_MS, "display frame: 240 Hz is never tighter than DISPLAY_FRAME_MS")
+	TestUtil.show(is_equal_approx(display_frame_ms(60.0), 1000.0 / 60.0), "display frame: 60 Hz gives 1000/60 ms")
 	var cap := minf(10.18, E_FRAME_SHARE * DISPLAY_FRAME_MS)
 	TestUtil.show(gate_e(cap, 9500.0, 10.18, DISPLAY_FRAME_MS), "gate E passes at its limits")
 	TestUtil.show(not gate_e(cap + 0.01, 9994.0, 10.18, DISPLAY_FRAME_MS), "gate E fails a p95 over the cap")
