@@ -1606,7 +1606,8 @@ func _take_field(row: int, cd: CoreDish, grid: DishGrid, size: Array[int]) -> vo
 
 func _alloc_field(cd: CoreDish, size: Array[int], beside: Array = [0, 0, 0]) -> void:
 	cd.squares = size[1]
-	cd.base = arena.alloc_squares(size[1], beside)
+	var extra_bins := arena.field_growth(size[1], size[3])[1]
+	cd.base = arena.alloc_squares(size[1], beside, extra_bins)
 	cd.bins_across = size[2]
 	cd.bins = size[3]
 	cd.bin_base = arena.alloc_bins(size[3], beside)

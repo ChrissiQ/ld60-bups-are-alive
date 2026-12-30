@@ -45,6 +45,7 @@ func _init() -> void:
 	_stale_refusal()
 	_adds_never_pass_the_budget(400.0, 43941888)
 	_adds_never_pass_the_budget(1500.0, 49348608)
+	_both_growths_never_pass_the_budget()
 	_alone_loads()
 	_refused_resize_keeps_the_dish()
 	TestUtil.finish(self, "OK refusal_test")
@@ -250,6 +251,44 @@ func _adds_never_pass_the_budget(radius: float, budget: int) -> void:
 		TestUtil.show(a.bytes_now() <= budget, "%0.0f um dish %d added under the budget %d: the pool holds %d" % [radius, k + 1, budget, a.bytes_now()])
 	TestUtil.show(accepted > 0 and accepted < 40 and caps_grown, "%0.0f um dishes: %d added (a capacity grew: %s), one refused, the pool at %d of the %d" % [radius, accepted, caps_grown, core.arena.bytes_now(), budget])
 	core.release()
+
+
+## An add and a resize whose field block needs both squares and bins. Each budget is the exact-fit point for the operation: growing
+## squares by GROW as well would pass it, so the square capacity must stay at the aligned top and the held bytes may include only the
+## arena's existing per-buffer 16-byte rounding slack.
+func _both_growths_never_pass_the_budget() -> void:
+	var add_limits := PoolLimits.new()
+	var add_core := SimCore.new(add_limits)
+	for k in 2:
+		var s := Scenario.small(20, 2000.0).seed(100 + k)
+		s.bup_limit = 400
+		s.nutrient_resolution = 200
+		add_core.add_dish(_spec(k + 1, s))
+	add_limits.memory_budget_bytes = 50561172
+	var next := Scenario.small(20, 2000.0).seed(102)
+	next.bup_limit = 400
+	next.nutrient_resolution = 200
+	var row := add_core.add_dish(_spec(3, next))
+	var add_arena := add_core.arena
+	TestUtil.show(row >= 0, "an add needing squares and bins is accepted at its exact-fit budget (row %d)" % row)
+	TestUtil.show(add_arena.square_cap == SimArena._align(add_arena.square_top), "the add does not grow squares by GROW before reserving bins (square cap %d, top %d)" % [add_arena.square_cap, add_arena.square_top])
+	TestUtil.show(add_arena.bytes_now() <= 50561172 + 64, "the add stays within its budget (held %d, budget %d)" % [add_arena.bytes_now(), 50561172])
+	add_core.release()
+
+	var resize_limits := PoolLimits.new()
+	var resize_core := SimCore.new(resize_limits)
+	for k in 2:
+		var s := Scenario.small(20, 2000.0).seed(100 + k)
+		s.bup_limit = 400
+		s.nutrient_resolution = 200
+		resize_core.add_dish(_spec(k + 1, s))
+	resize_limits.memory_budget_bytes = 50496636
+	var resized := resize_core.resize(1, 2550.0, 256)
+	var resize_arena := resize_core.arena
+	TestUtil.show(not resized.is_empty(), "a resize needing squares and bins is accepted at its exact-fit budget (%s)" % resized)
+	TestUtil.show(resize_arena.square_cap == SimArena._align(resize_arena.square_top), "the resize does not grow squares by GROW before reserving bins (square cap %d, top %d)" % [resize_arena.square_cap, resize_arena.square_top])
+	TestUtil.show(resize_arena.bytes_now() <= 50496636 + 64, "the resize stays within its budget (held %d, budget %d)" % [resize_arena.bytes_now(), 50496636])
+	resize_core.release()
 
 
 ## A dish whose limit was raised while it ran (set_params asks for no room) is frozen, and its blob loaded: into an empty world it loads
