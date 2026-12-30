@@ -7,8 +7,7 @@ extends SceneTree
 ## Expected values [derived from game.gd, dish.gd and WorldClient: a refusal lets the dish's handle go (`WorldClient.poll`) and
 ## `Game._on_refused` takes the dish out of the set the way a trash does, with no RemoveDish (the world never had it); a handle is never
 ## given out again, so a refusal of a trashed dish reaches no dish of the screen]:
-##  - The game's own first dish, refused as it is added, stays as the screen's dish with no handle: the screen says why and its shown number goes
-##    back to be handed out again.
+##  - The game's own first dish, refused as it is added, ends the game with the memory text; Restart tries the dish again.
 ##  - A dish refused as it is added is gone a frame later: not in `dishes` or the strip or the labels, its node freed, its handle let go of by the
 ##    client and no command sent for it but its AddDish; the main view stays where it was and the screen says why.
 ##  - The same when the dish had been brought into the main view before the refusal came: the view goes to a neighbour.
@@ -33,9 +32,12 @@ func _run() -> void:
 	var own: Node = TestUtil.game_screen(self, chosen)
 	for i in 5:
 		await process_frame
-	TestUtil.check(own.dish.handle == -1, "the game's first dish keeps its place, with no handle")
-	TestUtil.check(own.banner.text == Strings.t("banner.memory_budget"), "...and the screen says why (%s)" % own.banner.text)
-	TestUtil.check(own.game.labels_given == 0, "...and its number goes back to be handed out again (%d given)" % own.game.labels_given)
+	TestUtil.check(own.dish.handle == -1 and own.game.holds.has(&"end") and own.end_dialog.visible, "the game's first dish refused leaves the game over, with its own window")
+	TestUtil.check(own.end_dialog.dialog_text == Strings.t("hud.end_memory"), "...and the window says that there is not enough memory to start a dish (%s)" % own.end_dialog.dialog_text)
+	own.end_dialog.confirmed.emit()  # Restart
+	for i in 5:
+		await process_frame
+	TestUtil.check(not own.game.holds.has(&"end") and own.dish.handle >= 0 and own.dish.population() > 0, "Restart tries the first dish again")
 	own.queue_free()
 	for i in 2:
 		await process_frame
@@ -59,7 +61,7 @@ func _run() -> void:
 		await process_frame
 	TestUtil.check(not is_instance_valid(refused_view) and refused.handle < 0, "a refused dish's view is freed and it holds no handle")
 	TestUtil.check(m.game.dishes.size() == 2 and m.dish == first and m.dish_strip.count() == 2 and not m.game.labels.has(refused), "...it is in no list of the screen and the view stays (%d dishes, %d tabs)" % [m.game.dishes.size(), m.dish_strip.count()])
-	TestUtil.check(not WorldClient.shared().handles().has(refused_handle) and fake.calls_of(SimCommand.RemoveDish).is_empty(), "...its handle is let go of and no RemoveDish was sent for a dish the world never had")
+	TestUtil.check(not WorldClient.shared().handles().has(refused_handle) and fake.calls_of(SimCommand.RemoveDish).filter(func(c: SimCommand) -> bool: return c.dish == refused_handle).is_empty(), "...its handle is let go of and no RemoveDish was sent for a dish the world never had")
 	TestUtil.check(m.banner.text == Strings.t("banner.memory_budget"), "...and the screen says why (%s)" % m.banner.text)
 	TestUtil.check(m.game.labels_given == 2, "...and its number goes back to be handed out again (%d given)" % m.game.labels_given)
 	for i in 5:

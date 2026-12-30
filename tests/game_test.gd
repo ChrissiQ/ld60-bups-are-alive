@@ -9,6 +9,17 @@ var added: Array[Dish] = []
 var notices: Array = []  ## [text, kind] of each notice
 
 
+class RefusingWorld extends FakeWorld:
+	var refuse: Array = []
+	var thaws := 0
+
+	func _thaw(dish: int, blob: DishBlob) -> void:
+		if refuse.has(thaws):
+			refuse_next(SimCommand.Thaw)
+		thaws += 1
+		super(dish, blob)
+
+
 func _initialize() -> void:
 	_run()
 
@@ -18,6 +29,8 @@ func _run() -> void:
 	_registry()
 	_limits()
 	_freezer()
+	_continue_refused()
+	_continue_refused_more()
 	_pipette()
 	_extinction()
 	_extinction_beside_others()
@@ -225,7 +238,207 @@ func _pipette() -> void:
 	g.leave()
 
 
-func _play(g: Game, frames: int) -> void:
+## A saved goal game for the Continue cases. `freeze` and `kill` are indices into the dishes in save order;
+## `main` chooses the viewed dish, and `history` gives the dishes samples before the save.
+func _continue_made(count: int, freeze := [], main := -1, kill := [], extra_bups := false, history := false) -> Dictionary:
+	SaveGame.delete(SCRATCH)
+	fake = TestUtil.use_fake_world(self)
+	var g := Game.new(false, TestUtil.small_start(), SCRATCH)
+	g.begin()
+	_play(g, 400)
+	g.tracker.index = g.tracker.goals.size()
+	while g.dishes.size() < count:
+		g.add_dish(TestUtil.small_start())
+		_play(g)
+	var all := g.dishes.duplicate()
+	if extra_bups:
+		for d: Dish in all:
+			var at: Array = []
+			for i in 5:
+				at.append(Vector2(float(i), 0.0))
+			fake.add_bups(d.handle, at)
+	if history:
+		g.speed = 100.0
+		_play(g, 300)
+		g.speed = 1.0
+	for i: int in freeze:
+		g.freeze(all[i])
+	_play(g)
+	g.take_answers()
+	for i: int in kill:
+		fake.kill(all[i].handle)
+	_play(g)
+	g.in_view = all[main] if main >= 0 and g.dishes.has(all[main]) else g.dishes[-1]
+	g.save()
+	var saved := SaveGame.read(SCRATCH)
+	g.leave()
+	return saved
+
+
+## Continue the save with the indicated zero-based running dishes refused, counting ends for the caller.
+func _continue_load(refuse: Array, ended: Array) -> Game:
+	var rf := RefusingWorld.new()
+	rf.refuse = refuse
+	get_root().get_node("SimService").use_backend(rf)
+	var g := Game.new(false, TestUtil.small_start(), SCRATCH)
+	ended[0] = 0
+	g.ended.connect(func(_s: float) -> void: ended[0] += 1)
+	notices.clear()
+	g.notice.connect(func(text: String, kind: Game.Notice) -> void: notices.append([text, kind]))
+	g.begin(true)
+	return g
+
+
+func _continue_labels(entries: Array) -> Array:
+	return entries.map(func(entry: Dictionary) -> int: return int(entry["label"]))
+
+
+func _continue_saved_labels(saved: Dictionary) -> Array:
+	if saved.is_empty():
+		return []
+	var out := _continue_labels(saved["dishes"])
+	out.append_array(_continue_labels(saved["frozen"]))
+	out.sort()
+	return out
+
+
+func _continue_held(g: Game) -> Array:
+	var out: Array = g.dishes.map(func(d: Dish) -> int: return g.label(d))
+	out.append_array(g.frozen.map(func(entry: FrozenDish) -> int: return entry.label))
+	out.sort()
+	return out
+
+
+## One of three running dishes is refused in every position, including the viewed and newest ones. The same
+## refusal is tried with one running dish, and beside dishes already in the freezer. Each refused dish keeps
+## its number in the freezer, the next new dish gets a new number, and a save and a later thaw hold every dish.
+func _continue_refused() -> void:
+	var scenarios := [
+		[3, [], 2, 0], [3, [], 2, 1], [3, [], 1, 1], [3, [], 2, 2], [3, [], 0, 0],
+		[1, [], 0, 0], [2, [1], 0, 0], [3, [2], 1, 0],
+	]
+	for scenario: Array in scenarios:
+		var saved := _continue_made(scenario[0], scenario[1], scenario[2], [], true)
+		var ended := [0]
+		var g := _continue_load([scenario[3]], ended)
+		var refused_label := int(saved["dishes"][scenario[3]]["label"])
+		var pending: FrozenDish = null
+		for d: Dish in g.thawing:
+			if g.thawing[d].label == refused_label:
+				pending = g.thawing[d]
+		_play(g, 3)
+		TestUtil.check(pending != null and g.frozen.has(pending) and not pending.thawing, "a refused saved dish is in the freezer under its number (%d)" % refused_label)
+		TestUtil.check(g.labels_given == int(saved["labels_given"]), "a refused saved dish does not give back its shown number")
+		var expected := Strings.t("banner.memory_freezer", [str(refused_label)])
+		TestUtil.check(notices.any(func(n: Array) -> bool: return n[0] == expected), "the notice names the refused dish in the freezer")
+		var before := _continue_saved_labels(saved)
+		g.save()
+		var after := SaveGame.read(SCRATCH)
+		TestUtil.check(not after.is_empty() and _continue_saved_labels(after) == before, "a save after the refusal holds every saved dish once")
+		var n := g.add_dish(TestUtil.small_start())
+		TestUtil.check(n != null and g.label(n) == int(saved["labels_given"]) + 1, "the next new dish gets a new number")
+		for entry: FrozenDish in g.frozen.duplicate():
+			g.thaw(entry)
+		_play(g, 6)
+		var held := _continue_held(g)
+		var all_kept := true
+		for number in before:
+			all_kept = all_kept and held.has(number)
+		TestUtil.check(all_kept, "Continue and a later thaw hold every dish of the save")
+		g.leave()
+
+
+## The less frequent Continue cases: all refused, a save in the load frame, the only dish refused, history,
+## and an empty last dish beside a frozen one.
+func _continue_refused_more() -> void:
+	var ended := [0]
+	var saved: Dictionary
+	var g: Game
+	var after: Dictionary
+	var all: Array
+	var late: Dictionary
+	var usual: Dictionary
+	var entry: FrozenDish
+	var back: Dish
+
+	# Two dishes, both refused: the game waits, and a save holds each once on the old clock.
+	saved = _continue_made(2)
+	g = _continue_load([0, 1], ended)
+	_play(g)
+	TestUtil.check(_continue_labels(g.frozen.map(func(e: FrozenDish) -> Dictionary: return {"label": e.label})) == [1, 2] and not g.dishes.is_empty() and g.dishes.size() == 1 and g.left_empty == g.dishes[0] and ended[0] == 0, "two refused dishes are both in the freezer, and the game waits")
+	g.save()
+	after = SaveGame.read(SCRATCH)
+	all = _continue_saved_labels(after)
+	TestUtil.check(all == [1, 2], "the save after two refusals holds each dish once")
+	TestUtil.check(not after.is_empty() and is_equal_approx(float(after["clock"]), float(saved["clock"])), "the save keeps the clock it had")
+	g.leave()
+	g = _continue_load([], ended)
+	_play(g)
+	TestUtil.check(g.dishes.size() + g.frozen.size() == 2 and not g.dishes.is_empty() and g.dishes[0].population() > 0 and absf(g.time() - float(saved["clock"])) < 5.0, "Continue without a refusal has both dishes")
+	g.leave()
+
+	# A save asked in the frame of the load, before any snapshot.
+	saved = _continue_made(3)
+	g = _continue_load([1], ended)
+	g.save()
+	after = SaveGame.read(SCRATCH)
+	TestUtil.check(_continue_saved_labels(after) == [1, 2, 3], "a save before any snapshot misses no dish")
+	g.leave()
+
+	# The only dish refused: it waits as the empty last dish, and trashing its freezer entry ends the game.
+	saved = _continue_made(1)
+	g = _continue_load([0], ended)
+	g.save()
+	after = SaveGame.read(SCRATCH)
+	TestUtil.check(not after.is_empty() and _continue_labels(after["dishes"]) == [1] and after["frozen"].is_empty() and is_equal_approx(float(after["clock"]), float(saved["clock"])), "the only refused dish is saved as running again on the old clock")
+	_play(g)
+	TestUtil.check(ended[0] == 0 and g.left_empty != null, "the only refused dish waits instead of ending")
+	if not g.frozen.is_empty():
+		g.trash_frozen(g.frozen[0])
+	_play(g)
+	TestUtil.check(ended[0] == 1, "trashing the only refused dish's freezer entry ends the game")
+	g.leave()
+
+	# A refused dish and one frozen at the save have the same history after a later thaw. The save has samples.
+	saved = _continue_made(2, [], -1, [], false, true)
+	g = _continue_load([0], ended)
+	_play(g, 300)
+	if not g.frozen.is_empty():
+		entry = g.frozen[0]
+		g.thaw(entry)
+	_play(g, 6)
+	if not g.dishes.is_empty():
+		back = g.dishes[-1]
+		late = back.history.write()
+	g.leave()
+	_continue_made(2, [0], -1, [], false, true)
+	g = _continue_load([], ended)
+	_play(g, 300)
+	if not g.frozen.is_empty():
+		g.thaw(g.frozen[0])
+	_play(g, 6)
+	if not g.dishes.is_empty():
+		back = g.dishes[-1]
+		usual = back.history.write()
+	TestUtil.check(not late.is_empty() and not usual.is_empty() and late.keys() == usual.keys() and not (late["history"]["pop"] as Array).is_empty(), "the history comparison has the same parts and real samples")
+	for key in late:
+		TestUtil.check(usual.has(key) and str(late[key]) == str(usual[key]), "the refused and originally frozen dish histories agree (%s)" % key)
+	g.leave()
+
+	# An empty last dish beside a frozen one waits as before, and the unfrozen dish takes its place.
+	_continue_made(2, [0], -1, [1])
+	g = _continue_load([], ended)
+	_play(g)
+	TestUtil.check(g.left_empty != null and g.thawing.is_empty() and g.frozen.size() == 1 and ended[0] == 0, "an empty last dish beside a frozen one waits as before")
+	if not g.frozen.is_empty():
+		g.thaw(g.frozen[0])
+	_play(g, 6)
+	TestUtil.check(g.left_empty == null and g.dishes.size() == 1 and g.dishes[0].population() > 0, "the unfrozen dish takes the empty dish's place")
+	g.leave()
+	SaveGame.delete(SCRATCH)
+
+
+func _play(g: Game, frames := 4) -> void:
 	for i in frames:
 		WorldClient.shared().poll()
 		g.frame(1.0 / 60.0)

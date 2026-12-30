@@ -102,6 +102,15 @@ static func shelf_entry(saved: Dictionary, blob: DishBlob) -> FrozenDish:
 	return out
 
 
+## The frozen dish a save's running dish is until the simulation has shown it: frozen at the save's `clock`, with no picture. Made before anything of the
+## blob is moved to this run's clock: its history is a copy, as saved.
+static func running_entry(saved: Dictionary, blob: DishBlob, clock: float) -> FrozenDish:
+	var out := shelf_entry({"label": saved["label"], "time": clock, "frozen_at": clock, "bups": blob.count()}, blob)
+	out.host = blob.host.duplicate(true)
+	out.thawing = true
+	return out
+
+
 ## The image of a `frozen_entry` (null: it had none, or it is not a picture).
 static func picture_of(entry: Dictionary) -> Image:
 	var bytes: Variant = DishCodec.unpack_bytes(entry.get("picture"))

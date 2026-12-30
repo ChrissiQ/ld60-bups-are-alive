@@ -52,7 +52,8 @@ var began := 0.0  ## the world time this game began at: the world's clock runs f
 var frozen: Array[FrozenDish] = []  ## the freezer's dishes, in the order they went in
 var extinct: Array[Dish] = []  ## dishes that have died out and are not yet deleted (the first is the one that has been said so about)
 var left_empty: Dish = null  ## the last running dish, empty while dishes are frozen: the game cannot be played until an unfrozen dish takes its place
-var thawing := {}  ## Dish -> its FrozenDish: an unfrozen dish the simulation has not shown yet (its entry stays in the freezer until it has; a refusal puts it back as it was)
+var _not_put_back: Array[int] = []  ## the numbers of the save's dishes the simulation refused
+var thawing := {}  ## Dish -> its FrozenDish: an unfreeze or a saved running dish the simulation has not shown yet. An unfreeze's entry stays in the freezer; a refusal of either puts the entry back in the freezer.
 var paused := false
 var speed := 1.0  ## seconds of simulation per real second
 var achieved_speed := 1.0  ## what the simulation actually managed lately: lower than `speed` when the frame budget cut a step short
@@ -145,8 +146,11 @@ func _load(data: Dictionary) -> bool:
 	var main_dish: Dish = null
 	for k in running.size():
 		var blob := running[k]
+		var entry := SaveGame.running_entry(data["dishes"][k], blob, float(data["clock"])) if blob.count() > 0 and WorldClient.shared().can_simulate() else null
 		_carry_by(blob, now - float(blob.world.get("time", now)))
 		var d := put_back(blob, int(data["dishes"][k]["label"]), k == int(data["main"]))
+		if entry != null:  # (until a snapshot shows the dish: a refusal puts it in the freezer. An empty dish gets none: it is `left_empty`, whose place a thawed one takes)
+			thawing[d] = entry
 		if k == int(data["main"]):
 			main_dish = d
 	if not has_bups and main_dish != null:
@@ -154,6 +158,7 @@ func _load(data: Dictionary) -> bool:
 	for k in frozen_blobs.size():
 		frozen.append(SaveGame.shelf_entry(data["frozen"][k], frozen_blobs[k]))  # (its history origin moves at the thaw, not here)
 	freezer_changed.emit()
+	sync_waiting()
 	tracker.from_dict(data["goals"])
 	return true
 
@@ -618,7 +623,7 @@ func _settle() -> void:
 		return
 	if dishes.size() > 1 and not extinct.is_empty():
 		return
-	if not dishes.all(func(d: Dish) -> bool: return d.is_empty()):  # (a dish no snapshot has shown yet counts 0 bups too, and is not empty)
+	if not dishes.all(func(d: Dish) -> bool: return d.is_empty() or d.handle < 0):  # (a dish no snapshot has shown yet counts 0 bups too, and is not empty; one the simulation refused is in no world)
 		return
 	for d: Dish in dishes.duplicate():
 		if d != in_view:
@@ -670,14 +675,14 @@ func _on_goal_completed(goal: Goal) -> void:
 	save(false)
 
 
-## A goal game is saved whole: every running dish and every frozen one (free mode is not saved). It is saved when a running dish has a bup alive or the
-## freezer holds a dish, so a wipe-out with nothing frozen never overwrites a good save; with dishes frozen it is saved even when no running dish has a
-## bup alive, holding one empty running dish in its place (`_write_save`). The simulation gathers every running dish for it; the quit save (`now`) is the
-## one place the game waits for its answer, any other save is written when the answer comes.
+## A goal game is saved whole: every running dish and every frozen one (free mode is not saved). It is saved when a running dish has a bup alive, the
+## freezer holds a dish, or a saved running dish is still waiting to be put back (`thawing`), so a wipe-out with nothing frozen never overwrites a good save.
+## With dishes frozen it is saved even when no running dish has a bup alive, holding one empty running dish in its place (`_write_save`). The simulation
+## gathers every running dish for it; the quit save (`now`) is the one place the game waits for its answer, any other save is written when the answer comes.
 func save(now := true) -> void:
 	if free_mode:
 		return
-	if not dishes.any(func(d: Dish) -> bool: return d.population() > 0 and d.handle >= 0) and frozen.is_empty():
+	if not dishes.any(func(d: Dish) -> bool: return d.population() > 0 and d.handle >= 0) and frozen.is_empty() and thawing.is_empty():
 		return
 	var reply := WorldClient.shared().save_all()
 	if now:
@@ -691,15 +696,20 @@ func save(now := true) -> void:
 ## with a save asked after them (both are completed by the family tree's worker, in the order they were asked), so a freeze asked before the save has answered when the
 ## save has, even in the quit save, which does not wait for `take_answers` to see it. A dish that has died out and waits to be retired is left out, as retiring it
 ## would — unless no running dish has a bup alive and a frozen dish is saved, when one empty running dish (the main view's, or the first there is a blob for) is saved
-## in its place, and the load puts it back as the empty last dish.
+## in its place, and the load puts it back as the empty last dish. A saved running dish still waiting to be put back is saved as frozen if it has no running blob;
+## if every running dish was refused, one saved entry is written as running again on its old clock so Continue can try it.
 func _write_save(blobs: Variant) -> void:
+	if not (blobs is Array):
+		return
 	var running := []
 	var main_at := 0
 	var clock_saved := 0.0  # (the game's clock at the save: the first saved running blob's world time less the game's)
 	var taken := {}
 	var by_number := {}  # (the running dishes by their world number, so each blob finds its dish once)
 	for d: Dish in dishes:
-		by_number[d.number] = d
+		if d.handle >= 0 or not by_number.has(d.number):  # (a refused dish left as the empty last one has the number of the dish that is thawed to take its place)
+			by_number[d.number] = d
+	var held := frozen + thawing.values().filter(func(entry: FrozenDish) -> bool: return not frozen.has(entry))
 	var blobs_arr: Array = blobs if blobs is Array else []
 	for blob: DishBlob in blobs_arr:
 		var d: Dish = by_number.get(blob.number())
@@ -713,6 +723,18 @@ func _write_save(blobs: Variant) -> void:
 		running.append(SaveGame.dish_entry(label(d), blob))
 		taken[blob.number()] = true
 	var had_living := not running.is_empty()
+	if not had_living and blobs_arr.is_empty() and not held.is_empty():
+		# The simulation runs no dish: it refused every one of a save. One of them is saved as the running dish again, as it was saved, on the clock it was saved on.
+		var entry: FrozenDish = held.back()
+		for each: FrozenDish in held:
+			if each.number == in_view.number:
+				entry = each
+		var as_saved := entry.blob()
+		as_saved.host.merge(entry.host, true)
+		clock_saved = entry.taken_at(began)
+		running.append(SaveGame.dish_entry(entry.label, as_saved))
+		taken[entry.number] = true
+		had_living = true
 	if not had_living:
 		# No running dish has a bup alive: save one empty running dish, the main view's or the first there is a blob for, chosen before the frozen
 		# dishes are gathered and added to `taken`, so a dish is never in both lists. Any other dead dish is left out, as retiring it would.
@@ -735,7 +757,7 @@ func _write_save(blobs: Variant) -> void:
 		running.append(SaveGame.dish_entry(label(empty_dish), empty_blob))
 		taken[empty_blob.number()] = true
 	var kept := []
-	for entry in frozen:
+	for entry: FrozenDish in held:
 		var blob := entry.blob()
 		if blob == null or taken.has(entry.number):
 			continue  # (a dish being unfrozen runs already and is saved as running; one the simulation refused its thaw has no running blob, and its entry is saved as frozen)
@@ -800,7 +822,7 @@ func label_for(world_number: int) -> int:
 ## Whether every shown number is held: by the running dishes, the frozen ones (one on its way back out of the freezer is among the running already)
 ## and a pipette's dish not made yet. A freeze or a thaw only moves a number between the two, so at most MAX_DISHES run.
 func labels_full() -> bool:
-	return dishes.size() + frozen.size() - thawing.size() + (0 if pipetting.is_empty() else 1) >= MAX_DISHES
+	return dishes.size() + frozen.filter(func(entry: FrozenDish) -> bool: return not entry.thawing).size() + (0 if pipetting.is_empty() else 1) >= MAX_DISHES
 
 
 ## Whether every number is held, by the running dishes and the frozen ones together: then nothing that would add a dish (a pipette, a new dish)
@@ -831,12 +853,19 @@ func too_many_running() -> bool:
 
 ## The simulation refused a dish of the game: there was no room for it in the graphics memory (with MAX_DISHES rows far below the world's, that is the only
 ## refusal it can have). The dish has let go of its handle, so it goes without the world being told. An unfrozen dish's entry stays in the freezer, as it
-## was. A pipette's refusal comes with its reply.
+## was. A running dish of a save being continued joins the freezer under its shown number, and the notice names the refused saved dishes. A pipette's
+## refusal comes with its reply.
 func _on_refused(d: Dish) -> void:
 	var thawed := thawing.has(d)
+	var why := Strings.t("banner.memory_budget")
 	if thawed:
-		(thawing[d] as FrozenDish).thawing = false
+		var entry: FrozenDish = thawing[d]
+		entry.thawing = false
 		thawing.erase(d)
+		if not frozen.has(entry):  # (a dish of the save)
+			frozen.append(entry)
+			_not_put_back.append(entry.label)
+			why = Strings.t("banner.memory_freezer", [", ".join(_not_put_back.map(func(n: int) -> String: return str(n)))])
 		sync_waiting()
 		freezer_changed.emit()
 	_by_handle_count = -1  # (the handles' table is made again)
@@ -844,7 +873,7 @@ func _on_refused(d: Dish) -> void:
 		labels_given -= 1  # (the newest number goes back to be handed out again: a dish the world never ran leaves no gap in the numbers)
 	if dishes.has(d) and dishes.size() > 1:
 		remove(d)
-	notice.emit(Strings.t("banner.memory_budget"), Notice.ADVICE)
+	notice.emit(why, Notice.ADVICE)
 
 
 ## The newest snapshot: the parked dishes hear only what they must not miss (new history samples, a new copy of their world, dying out),

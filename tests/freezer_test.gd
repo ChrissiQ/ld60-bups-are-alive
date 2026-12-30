@@ -239,6 +239,7 @@ func _run() -> void:
 	await _refused_thaw()
 	await _game_ends()
 	await _empty_last_dish()
+	await _refused_continue()
 	TestUtil.finish(self, "FREEZER TESTS OK")
 
 
@@ -928,6 +929,36 @@ func _empty_last_dish() -> void:
 	TestUtil.check(m.game.dishes.size() == 1 and m.dish.population() > 0, "the refused load starts a new game")
 	m.queue_free()
 	await process_frame
+
+
+## A saved game continued with one of its running dishes refused: even with every goal still locked, the freezer section shows the dish and the
+## banner names it. The save is made with two running dishes so the refused one is not the last running dish.
+func _refused_continue() -> void:
+	SaveGame.delete(SCRATCH)
+	var fake := TestUtil.use_fake_world(self)
+	var m: Node = TestUtil.goal_game(self, SCRATCH)
+	for i in 3:
+		await process_frame
+	var second: Dish = m.game.add_dish(TestUtil.small_start())
+	for i in 3:
+		await process_frame
+	m.game.save()
+	var saved := SaveGame.read(SCRATCH)
+	TestUtil.check(not saved.is_empty() and saved["dishes"].size() == 2 and saved["frozen"].is_empty(), "the Continue refusal screen has a save with two running dishes")
+	m.queue_free()
+	await process_frame
+
+	fake = TestUtil.use_fake_world(self)
+	fake.refuse_next(SimCommand.Thaw)
+	m = TestUtil.goal_game(self, SCRATCH, true)
+	for i in 5:
+		await process_frame
+	TestUtil.check(not m.game.all_unlocked() and m.freezer_section.visible, "a refused saved dish shows the freezer section while every goal is still locked")
+	TestUtil.check(m.game.frozen.size() == 1 and m.game.frozen[0].label == 1, "the refused saved dish is in the freezer under its shown number")
+	TestUtil.check(m.banner.text == Strings.t("banner.memory_freezer", [str(m.game.frozen[0].label)]), "the banner names the dish in the freezer (%s)" % m.banner.text)
+	m.queue_free()
+	await process_frame
+	SaveGame.delete(SCRATCH)
 
 
 ## A freeze the family tree's worker is slow to answer (FakeWorld.hold_worker): nothing is held, the row says freezing, a second freeze, a pipette

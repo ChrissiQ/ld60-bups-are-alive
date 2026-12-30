@@ -1,7 +1,8 @@
 class_name FrozenDish
 extends RefCounted
 ## A dish in the freezer. It is in no world and does not advance; what it was is its blob, which the simulation answers with a frame or more after the
-## freeze was asked (until then it is freezing: it cannot be unfrozen, and there is little to tell of it).
+## freeze was asked (until then it is freezing: it cannot be unfrozen, and there is little to tell of it). A running dish of a save is also represented by
+## one while Continue tries to put it back; it joins the freezer if that attempt is refused.
 
 var number := 0  ## the dish's world number: the family tree keeps what it holds for the dish under it
 var label := 0  ## the number it is shown by, held while it is frozen
@@ -11,7 +12,7 @@ var host := {}  ## what is kept with the dish and not in the world: its history,
 var bups := 0
 var picture: Texture2D = null  ## its tile as it was in the strip (null: it had none)
 var reply: SimReply = null  ## the freeze's: its value is the blob (null: the world runs no dishes)
-var thawing := false  ## it runs again, and leaves the freezer when a snapshot shows it
+var thawing := false  ## it is being put back, and leaves the freezer when a snapshot shows it
 
 
 ## Whether it is still on its way out of the world.

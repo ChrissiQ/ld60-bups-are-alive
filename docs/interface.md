@@ -194,7 +194,7 @@ A new gene or flag goes in `Genome.LOCI`, the ribbon's `show_bup` and the `[geno
 
 The quiet hold (`PlayHolds.hold_quietly`, `&"sim_reply"`) remains for a pipette's answer, an unfrozen dish not shown yet and a save.
 
-**Thawing.** `Game.thaw` makes a new `Dish` from the blob (`Dish.load_blob`, a new handle; `Game.register` gives it the old shown number) and pads its history up to the world's time (`DishHistory.pad`). A thaw the simulation refuses (no room for it in the memory budget) is taken back out — the dish goes — and shows the `banner.memory_budget` banner. `Game.trash` removes a dish for good.
+**Thawing.** `Game.thaw` makes a new `Dish` from the blob (`Dish.load_blob`, a new handle; `Game.register` gives it the old shown number) and pads its history up to the world's time (`DishHistory.pad`). A thaw the simulation refuses (no room for it in the memory budget) leaves its entry in the freezer and shows the `banner.memory_budget` banner. A running dish of a save that is refused while Continue puts it back stays in the freezer under its number and shows `banner.memory_freezer`; the section is available even while the other goal mechanics are locked. `Game.trash` removes a dish for good.
 
 **Limits.**
 
@@ -202,7 +202,7 @@ The quiet hold (`PlayHolds.hold_quietly`, `&"sim_reply"`) remains for a pipette'
 - At `MAX_DISHES` (999, the interface's three digits; the world's own limit is `GpuLayout.D_MAX` rows) running, a dish cannot be thawed. Frozen dishes do not count.
 - When the game ends, and when it cannot be played: "Extinction" in [simulation.md](simulation.md). While it cannot be played, the screen shows why and what to press: the extinction banner stays and comes back after any other, the speed buttons are off with the reason in their tips, the Freezer section opens and scrolls into view with its Unfreeze buttons pulsing (as the pipette's button does while the game waits for it), and a key that would play it makes the banner blink and brings the section back (`Main._on_resume_refused`).
 
-**The shelf.** The Freezer section lists the frozen dishes (`ui/freezer_shelf.gd`): a row each with its picture, "Dish N: M bups", and Unfreeze, Info and Trash icon buttons. Info opens a details line under the row, since a frozen dish is saved data and not a live `Dish` the dish card could show; a dish still freezing shows its status there instead. Trash asks first. The Freezer section, the dish card's freeze and trash buttons and the pipette are hidden or locked in a goal game until `Game.all_unlocked`. A goal game's save keeps the shelf (`SaveGame`'s layout). `tests/freezer_test.gd` covers it.
+**The shelf.** The Freezer section lists the frozen dishes (`ui/freezer_shelf.gd`): a row each with its picture, "Dish N: M bups", and Unfreeze, Info and Trash icon buttons. Info opens a details line under the row, since a frozen dish is saved data and not a live `Dish` the dish card could show; a dish still freezing shows its status there instead. Trash asks first. The dish card's freeze and trash buttons and the pipette are hidden or locked in a goal game until `Game.all_unlocked`; the Freezer section is available then, and also whenever it holds a dish, including one a refused Continue put there. A goal game's save keeps the shelf (`SaveGame`'s layout). `tests/freezer_test.gd` covers it.
 
 ### The encyclopedia and tooltips
 

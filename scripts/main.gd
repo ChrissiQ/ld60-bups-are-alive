@@ -110,6 +110,7 @@ func _ready() -> void:
 	game.begun_again.connect(_on_begun_again)
 	game.goal_completed.connect(func(_goal: Goal) -> void: _sync_unlocks())
 	game.left_empty_changed.connect(_on_left_empty_changed)
+	game.freezer_changed.connect(_sync_unlocks)
 	stage_input.host = self
 	stage_input.blocked = func() -> bool: return menu_open or game.holds.stills_world() or get_node("/root/DialogStyle").is_open()
 	stage_input.camera = camera
@@ -286,7 +287,7 @@ func _sync_unlocks() -> void:
 	for locked_tool in [Toolbar.Tool.NUTRIENT, Toolbar.Tool.SOURCE, Toolbar.Tool.ERASE, Toolbar.Tool.PLANKTON]:
 		toolbar.set_tool_locked(locked_tool, locked, Strings.t("toolbar.locked_reason"))
 	toolbar.set_tool_locked(Toolbar.Tool.PIPETTE, not game.all_unlocked(), Strings.t("toolbar.pipette_locked_reason"))
-	freezer_section.available = game.all_unlocked()
+	freezer_section.available = game.all_unlocked() or not game.frozen.is_empty()
 	card_actions.visible = game.all_unlocked()
 
 
@@ -740,7 +741,7 @@ func _on_retiring(d: Dish) -> void:
 func _on_ended(survived: float) -> void:
 	_view_before_extinct = null
 	pause_ring.visible = false  # (the game is over, not paused: the dialog says what happened)
-	end_dialog.dialog_text = Strings.t("hud.end_text") + "\n" + Strings.t("hud.end_survived", [SimClock.format(survived)])
+	end_dialog.dialog_text = Strings.t("hud.end_text") + "\n" + Strings.t("hud.end_survived", [SimClock.format(survived)]) if game.in_view.handle >= 0 else Strings.t("hud.end_memory")
 	end_dialog.popup_centered()
 
 
@@ -776,7 +777,7 @@ func _stop_unfreeze_pulse() -> void:
 
 ## The banner while the last dish is left empty. Another banner can replace it for its time.
 func _show_left_empty() -> void:
-	_show_banner(Strings.t("hud.banner_dish_extinct", [game.label(game.left_empty)]), 0.0)
+	_show_banner(Strings.t("hud.banner_dish_extinct" if game.left_empty.handle >= 0 else "banner.memory_freezer", [game.label(game.left_empty)]), 0.0)
 
 
 ## A key asked for play, which the empty last dish does not allow: its banner is brought back if another is up, and blinks, and the freezer's
