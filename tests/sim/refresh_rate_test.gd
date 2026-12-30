@@ -5,7 +5,8 @@ extends SceneTree
 ## Windowed, through the lock.
 ##
 ## Expected values:
-## - both runs take steps of 1/120 s (x1 with no display known: Governor.shortest_step(1) [derived]; the dish is small, a step costs far less than 1/120 s, so the governor keeps up and the step stays the shortest) and run exactly N = 240 steps from (N + 0.5) steps'
+## - both runs take steps of 1/120 s (x1 with no display known: Governor.shortest_step(1) [derived]; the governor's stretch is held at
+##   1 so the machine's speed never lengthens the step, since this test is about how frames turn into steps) and run exactly N = 240 steps from (N + 0.5) steps'
 ##   time (N frames of 1/120 s and half a frame, or 2N + 1 frames of 1/240 s), then one more step alone (a frame of 1/120 s, or of 1/240 s
 ##   on the half step left), so the last iteration is a single step in both [derived from the Governor's owed time]; no time is dropped
 ##   (each frame waits until the sim has caught up, so what is owed never passes the cap).
@@ -68,6 +69,7 @@ func _run(dt: float) -> Dictionary:
 		out["note"] = "the dish never appeared (status %s)" % [backend.status()]
 		backend.shutdown()
 		return out
+	(backend.get("thread") as SimThread).governor._hold = 1 << 30
 	var step := Governor.shortest_step(1.0)
 	var frames: Array = []
 	if is_equal_approx(dt, step):
