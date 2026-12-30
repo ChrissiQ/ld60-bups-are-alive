@@ -666,7 +666,7 @@ func _gate_x1_speed() -> void:
 		print("GATE x1/%d [measured]: drawn time stood still in %d of %d display frames (%.4f, most %.2f); a new payload in %.3f (display %.0f Hz); edit to visible (frames) %s" % [n, still, frames.size(), still_share, X1_SHARE, payload_share, hz, edit_frames])
 		_print_misses(m)
 		TestUtil.show(m["ok"], "gate x1 (%d bups): the run was clean" % n)
-		TestUtil.show(gate_x1(still_share), "gate x1 (%d bups): drawn time stood still in <= 1%% of display frames (%d of %d, %.4f)" % [n, still, frames.size(), still_share])
+		TestUtil.show(not frames.is_empty() and gate_x1(still_share), "gate x1 (%d bups): drawn time stood still in <= 1%% of display frames (%d of %d, %.4f)" % [n, still, frames.size(), still_share])
 		TestUtil.show(not edit_frames.is_empty() and edit_frames.max() <= 3, "gate x1 (%d bups): edit to visible <= 2 frames + one iteration (%s)" % [n, edit_frames])
 
 
