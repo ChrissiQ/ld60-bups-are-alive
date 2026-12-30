@@ -12,8 +12,10 @@ extends RefCounted
 ## main dish's bups' picture after some of them when the plan asks for more than one picture (`_record_shot`), and after them the stats,
 ## the answers to the dishes' questions (`answer`) and the main dish's pictures (`publish`: into the next free shared texture), requests one read back of WORLD, DSTATE, STATS, the family events, the answers and the pictures' bytes (`_request`), then
 ## submits and syncs once. The pipette is its own zero-step pass (`pipette`, a retarget); a dish leaves by `remove_dish` (its blocks become
-## padding at once, its clouds and husks empty slots) and comes back by `load_dish` from what `gather` read; `resize` and `set_params`
-## change a running dish. Reads of parts of the buffers go through a right-sized copy (`read_parts`, `_request`).
+## padding at once, its clouds and husks empty slots) and comes back by `load_dish` from what `gather` read (into an empty world it asks for
+## the bups only, so a dish whose limit was raised while it ran can come back); `resize` changes a running dish in place — its row, record
+## slots and cloud and husk slots stay, only its field block is another — and `set_params` changes it too. Reads of parts of the buffers go
+## through a right-sized copy (`read_parts`, `_request`).
 ##
 ## The shared textures: each publish has a number (`publish_seq`, never reused) that every texture it wrote holds, and the
 ## main side tells each use of a texture with the number it held (`texture_bound`). A texture is written again only once the main side has
@@ -284,7 +286,7 @@ func load_dish(blob: DishBlob, at_row := -1) -> int:
 		return -1
 	var s := DishSpec.from_dict(blob.spec)
 	var grid := DishGrid.make(s.radius, s.nutrient_resolution, s.patchiness, s.patch_seed)
-	if not _make_room(row, s, grid, blob.count(), blob.clouds.size() / 8, blob.husks.size() / 8):
+	if not _make_room(row, s, grid, blob.count(), blob.clouds.size() / 8, blob.husks.size() / 8, not _dishes.is_empty()):  # (alone it needs room for its bups only: a limit raised while it ran asked for none, and it must be able to come back)
 		return -1
 	next_number = maxi(next_number, s.number + 1)
 	var past := maxi(blob.dstate.decode_u32(GpuLayout.DS_WORLD_ID_LO * 4) | (blob.dstate.decode_u32(GpuLayout.DS_WORLD_ID_HI * 4) << 32), 1)
@@ -322,16 +324,7 @@ func remove_dish(row: int) -> PackedInt64Array:
 		none.fill(0xFF)
 		rd.buffer_update(arena.buf(_cur("BLKDISH")), (start / BLK) * 4, none.size(), none)
 	_run_list(func(cl: int) -> void: _disp(cl, "pool_row_clear", _groups(maxi(_wd(GpuLayout.WD_CLOUD_SLOTS), _wd(GpuLayout.WD_HUSK_SLOTS))), float(row)))
-	var squares := PackedByteArray()
-	squares.resize(cd.squares * 4)
-	squares.fill(0xFF)
-	rd.buffer_update(arena.buf("SQUAREDISH"), cd.base * 4, squares.size(), squares)
-	arena.free_squares(cd.base, cd.squares)
-	var bin_bytes := PackedByteArray()
-	bin_bytes.resize(cd.bins * 4)
-	bin_bytes.fill(0xFF)
-	rd.buffer_update(arena.buf("BINDISH"), cd.bin_base * 4, bin_bytes.size(), bin_bytes)
-	arena.free_bins(cd.bin_base, cd.bins)
+	_free_field(cd)
 	_dishes.erase(row)
 	_event_rows.erase(row)
 	var zero := arena.zeros(GpuLayout.DP_WORDS * 4)
@@ -546,24 +539,40 @@ static func cap_for(limit: int) -> int:
 ## doubles, the deposits waiting folded in first; larger: scaled so no nutrient is lost; smaller: what is past the edge goes). Smaller:
 ## bups whose centre is past the new edge are gone, as deaths (their death events are returned for the family tree; they give nothing
 ## back, as any bup an edit removes), one straddling the edge is moved inside, and the clouds and husks past it go. The diffusion's k and
-## passes follow the new grid. Returns {row, removed, deaths (death event bytes, GpuLayout.ED_*)}, or {} when the dish could not be loaded
-## again within the budget (then it is back as it was, and `errors` says why).
+## passes follow the new grid. The dish keeps its row, its record slots and its cloud and husk slots; only its field block is another. Returns
+## {row, removed, deaths (death event bytes, GpuLayout.ED_*)}, or {} when the budget has no room for the new field block, which is asked
+## before anything is changed (then `errors` says so).
 func resize(row: int, new_radius: float, resolution := -1) -> Dictionary:
 	_moved_since_pic = true  # (bups past the new edge are moved inside it)
 	if not _dishes.has(row):
 		return {}
 	var cd: CoreDish = _dishes[row]
 	var res := resolution if resolution > 0 else cd.spec.nutrient_resolution
-	if is_equal_approx(new_radius, cd.spec.radius) and res == cd.spec.nutrient_resolution:
+	var old_radius := cd.spec.radius
+	if is_equal_approx(new_radius, old_radius) and res == cd.spec.nutrient_resolution:
 		return {"row": row, "removed": 0, "deaths": PackedByteArray()}
-	var blob := gather(row)
-	var made := _resized(blob, cd.grid, new_radius, res)
-	remove_dish(row)
-	if load_dish(made["blob"], row) != row:
-		load_dish(blob, row)
+	var size := _field_size(new_radius, res)
+	if not _field_fits(cd, size) and not (_close_gaps() and _field_fits(cd, size)):
 		errors.append("SimCore: a resize of dish %d to %.0f um was refused (the memory budget)" % [cd.spec.number, new_radius])
 		push_warning(errors[-1])
 		return {}
+	var blob := gather(row)
+	if failure != "":
+		return {}
+	var made := _resized(blob, cd.grid, new_radius, res)
+	var now: DishBlob = made["blob"]
+	_free_field(cd)
+	cd.spec.radius = new_radius
+	cd.spec.nutrient_resolution = res
+	_take_field(row, cd, made["grid"], size)
+	_put_field(cd, now.conc, now.conc2, now.dplo, now.dphi)
+	_put_records(row, now.records, now.dstate)
+	if new_radius < old_radius:
+		_empty_past(row, new_radius)
+	_event_rows.erase(row)
+	_stats_fresh = false
+	version += 1
+	_need_bytes = -1
 	return {"row": row, "removed": made["removed"], "deaths": made["deaths"]}
 
 
@@ -617,7 +626,7 @@ func _resized(blob: DishBlob, old: DishGrid, new_radius: float, res: int) -> Dic
 		for pair in [[GpuLayout.DS_CLOUD_SLOTS, (blob.clouds.size() - out.clouds.size()) / 8], [GpuLayout.DS_HUSKS, (blob.husks.size() - out.husks.size()) / 8]]:
 			ds.encode_u32(pair[0] * 4, maxi(0, ds.decode_u32(pair[0] * 4) - pair[1]))
 	out.dstate = ds
-	return {"blob": out, "removed": removed, "deaths": deaths}
+	return {"blob": out, "grid": grid, "removed": removed, "deaths": deaths}
 
 
 ## A field of the old grid on the new one: each inside square of the new grid whose centre lies over the old grid
@@ -1546,55 +1555,98 @@ func _put_world_capacities() -> void:
 
 ## A row's field block, squares and table rows; false when the arena cannot hold them within the budget. A dish that left owes its gaps
 ## (`_gap_steps`), which count against the room until closed: a refusal closes them (`_close_gaps`) and asks again.
-func _make_room(row: int, s: DishSpec, grid: DishGrid, count: int, clouds := 0, husks := 0) -> bool:
-	var squares := _align(grid.n * grid.n)
-	var bins_across := maxi(1, ceili(2.0 * s.radius / (0.5 * grid.spacing)) + 1)
-	var bins := bins_across * bins_across
-	var held := _grow_for_dish(s, count, squares, bins, clouds, husks)
-	if not held and _close_gaps():
-		held = _grow_for_dish(s, count, squares, bins, clouds, husks)
-	if not held:
-		return false
+func _make_room(row: int, s: DishSpec, grid: DishGrid, count: int, clouds := 0, husks := 0, with_limit := true) -> bool:
+	var size := _field_size(s.radius, s.nutrient_resolution)
 	var cd := CoreDish.new()
 	cd.spec = s
-	cd.grid = grid
-	cd.squares = squares
-	cd.base = arena.alloc_squares(squares)
-	cd.bins_across = bins_across
-	cd.bins = bins
-	cd.bin_base = arena.alloc_bins(bins)
 	cd.cap = cap_for(s.bup_limit)
 	cd.flags = s.flag_bits() | (1 << GpuLayout.DPF_RUNNING) | (1 << GpuLayout.DPF_ACETATE)
 	cd.seed32 = (s.seed ^ (s.seed >> 32)) & 0xFFFFFFFF
-	_after_growth()
+	var limit := _align(s.bup_limit) if with_limit and count > 0 else 0
+	if not _grow_for_dish(cd, size, count, clouds, husks, limit) and not (_close_gaps() and _grow_for_dish(cd, size, count, clouds, husks, limit)):
+		return false
 	_dishes[row] = cd
+	_write_field_tables(row, cd, grid)
+	return true
+
+
+## A field block's size for a dish: [grid squares across, squares (256-aligned), bins across, bins].
+func _field_size(radius: float, resolution: int) -> Array[int]:
+	var n := DishGrid.squares_across(radius, resolution)
+	var spacing := 2.0 * radius / n
+	var bins_across := maxi(1, ceili(2.0 * radius / (0.5 * spacing)) + 1)
+	return [n, _align(n * n), bins_across, bins_across * bins_across]
+
+
+## Whether the arena holds a field block of `size` once the dish's own is free.
+func _field_fits(cd: CoreDish, size: Array[int]) -> bool:
+	var more := arena.field_growth(size[1], size[3], [cd.base, cd.squares, cd.bin_base, cd.bins])
+	return more == [0, 0] or arena.fits(0, more[0], more[1], 0, 0)
+
+
+## The dish's field block goes back to the arena, its squares and bins no dish's.
+func _free_field(cd: CoreDish) -> void:
+	for pair in [["SQUAREDISH", cd.base, cd.squares], ["BINDISH", cd.bin_base, cd.bins]]:
+		var none := PackedByteArray()
+		none.resize(pair[2] * 4)
+		none.fill(0xFF)
+		rd.buffer_update(arena.buf(pair[0]), pair[1] * 4, none.size(), none)
+	arena.free_squares(cd.base, cd.squares)
+	arena.free_bins(cd.bin_base, cd.bins)
+	_set_wd(GpuLayout.WD_SQUARES, arena.square_top)
+	_set_wd(GpuLayout.WD_BINS, arena.bin_top)
+
+
+## A field block of `size` for the dish (which has none), and its tables.
+func _take_field(row: int, cd: CoreDish, grid: DishGrid, size: Array[int]) -> void:
+	_alloc_field(cd, size)
+	_after_growth()
+	_write_field_tables(row, cd, grid)
+
+
+func _alloc_field(cd: CoreDish, size: Array[int], beside: Array = [0, 0, 0]) -> void:
+	cd.squares = size[1]
+	cd.base = arena.alloc_squares(size[1], beside)
+	cd.bins_across = size[2]
+	cd.bins = size[3]
+	cd.bin_base = arena.alloc_bins(size[3], beside)
+
+
+func _write_field_tables(row: int, cd: CoreDish, grid: DishGrid) -> void:
+	cd.grid = grid
 	_put_dishp(row)
 	var squaredish := PackedInt32Array()
-	squaredish.resize(squares)
+	squaredish.resize(cd.squares)
 	squaredish.fill(-1)
 	for c in grid.n * grid.n:
 		squaredish[c] = row
 	var b := squaredish.to_byte_array()
 	rd.buffer_update(arena.buf("SQUAREDISH"), cd.base * 4, b.size(), b)
 	var bin_row := PackedInt32Array()
-	bin_row.resize(bins)
+	bin_row.resize(cd.bins)
 	bin_row.fill(row)
 	var sq := bin_row.to_byte_array()
 	rd.buffer_update(arena.buf("BINDISH"), cd.bin_base * 4, sq.size(), sq)
 	_set_wd(GpuLayout.WD_SQUARES, arena.square_top)
 	_set_wd(GpuLayout.WD_BINS, arena.bin_top)
-	return true
 
 
-## Whether the arena holds a dish of `count` bups, `squares` and `bins` and its clouds and husks beside what the world counts, grown for it.
-func _grow_for_dish(s: DishSpec, count: int, squares: int, bins: int, clouds: int, husks: int) -> bool:
-	if not arena.fits(_wd(GpuLayout.WD_SLOTS) + _align(count) + (_align(s.bup_limit) if count > 0 else 0), squares, bins, _wd(GpuLayout.WD_CLOUD_SLOTS) + clouds, _wd(GpuLayout.WD_HUSK_SLOTS) + husks):
+## Whether the arena holds a dish of `count` bups, a field block of `size` and its clouds and husks beside what the world counts, grown for it: the
+## block is then the dish's. False: it holds what it held.
+func _grow_for_dish(cd: CoreDish, size: Array[int], count: int, clouds: int, husks: int, limit: int) -> bool:
+	var slots := _wd(GpuLayout.WD_SLOTS) + _align(count)
+	var cloud_slots := _wd(GpuLayout.WD_CLOUD_SLOTS) + clouds + 1024
+	var husk_slots := _wd(GpuLayout.WD_HUSK_SLOTS) + husks + 1024
+	var more := arena.field_growth(size[1], size[3])
+	if not arena.fits(slots + limit, more[0], more[1], cloud_slots, husk_slots):
 		return false
-	if not arena.ensure_slots(_wd(GpuLayout.WD_SLOTS) + _align(count)) or not arena.ensure_clouds(_wd(GpuLayout.WD_CLOUD_SLOTS) + clouds + 1024) \
-			or not arena.ensure_husks(_wd(GpuLayout.WD_HUSK_SLOTS) + husks + 1024):
-		_after_growth()
-		return false
-	return true
+	_alloc_field(cd, size, [slots, cloud_slots, husk_slots])
+	var held := arena.ensure_slots(slots) and arena.ensure_clouds(cloud_slots) and arena.ensure_husks(husk_slots)
+	if not held:
+		arena.free_squares(cd.base, cd.squares)
+		arena.free_bins(cd.bin_base, cd.bins)
+	_after_growth()
+	return held
 
 
 ## The dish's grid: its squares, the acetate's, the deposits waiting, the owners (pool squares), the inside marks and the feed's weights.
@@ -1628,6 +1680,49 @@ func _put_segment(row: int, recs: PackedByteArray, ds: PackedByteArray) -> void:
 	var b := blk.to_byte_array()
 	rd.buffer_update(arena.buf(_cur("BLKDISH")), (start / BLK) * 4, b.size(), b)
 	_set_wd(GpuLayout.WD_SLOTS, start + blocks * BLK)
+
+
+## A dish's records written over its own segment, fewer than or as many as it has: the blocks past the last are no dish's from now on.
+func _put_records(row: int, recs: PackedByteArray, ds: PackedByteArray) -> void:
+	var start := _ds(row, GpuLayout.DS_START)
+	var had := (_ds(row, GpuLayout.DS_COUNT) + BLK - 1) / BLK
+	var count := recs.size() / RB
+	var d := ds.duplicate()
+	d.encode_u32(GpuLayout.DS_START * 4, start)
+	d.encode_u32(GpuLayout.DS_COUNT * 4, count)
+	_set_ds_row(row, d)
+	if count > 0:
+		rd.buffer_update(arena.buf(_cur("BUPS")), start * RB, recs.size(), recs)
+	var blocks := (count + BLK - 1) / BLK
+	if blocks == had:
+		return
+	var none := PackedByteArray()
+	none.resize((had - blocks) * 4)
+	none.fill(0xFF)
+	rd.buffer_update(arena.buf(_cur("BLKDISH")), (start / BLK + blocks) * 4, none.size(), none)
+	_leave_owed = true
+	_gap_steps = maxi(CLOUD_COMPACT_EVERY, HUSK_CULL_EVERY)
+
+
+## The clouds and husks of `row` past `radius` become empty slots, as `pool_row_clear` leaves a dish's.
+func _empty_past(row: int, radius: float) -> void:
+	var got := read_parts([["PUFF", 0, _wd(GpuLayout.WD_CLOUD_SLOTS) * 32], ["HUSK", 0, _wd(GpuLayout.WD_HUSK_SLOTS) * 32]])
+	for kind in 2:
+		var raw: PackedByteArray = got[kind]
+		var changed := false
+		for k in raw.size() / 32:
+			if raw.decode_u32((k * 8 + 5) * 4) != GpuLayout.PUFF_ROW_BASE + row:
+				continue
+			var x := raw.decode_float(k * 32)
+			var y := raw.decode_float(k * 32 + 4)
+			if sqrt(x * x + y * y) <= radius:
+				continue
+			raw.encode_u32((k * 8 + 5) * 4, 0)
+			if kind == 1:
+				raw.encode_u32((k * 8 + 6) * 4, 0)
+			changed = true
+		if changed:
+			rd.buffer_update(arena.buf(["PUFF", "HUSK"][kind]), 0, raw.size(), raw)
 
 
 ## Clouds or husks (8 floats each, word 5 any) after the pool's, stamped with `row`'s word.

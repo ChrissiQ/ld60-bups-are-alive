@@ -20,6 +20,15 @@ extends SceneTree
 ##    freeze left (the budget at the bytes held): the dish is added, not refused.
 ##  - A dish refused as it is added (its limit alone is past the budget), removed and followed by another before the snapshot: the snapshot's
 ##    `refused` names the first and not the second, and the second dish runs.
+##  - Dishes of 400 um (and of 1500 um) added one at a time under a budget the pool passes only by growing a capacity: no accepted add
+##    leaves the pool over the budget, a capacity does grow, and one add is refused (before, the add that grew a capacity was accepted over
+##    the budget, by 0.7% to 5.7%).
+##  - A blob whose limit does not fit the budget loads into an empty world and steps, and beside another dish it is refused [derived: a
+##    limit raised while the dish ran asked for no room (`set_params`), so the dish must be able to come back; `load_dish` into an empty
+##    world asks for the bups only].
+##  - A resize the budget refuses through the thread (a growth; a shrink is never refused, its block being the freed one): the reply carries
+##    the error, the dish shows with its bups and not extinct in the next snapshots, and a dish added after has a row of its own (before, the
+##    dish was gone from the world and the next dish shared its row).
 
 const GIB := 1024 * 1024 * 1024
 
@@ -34,6 +43,10 @@ func _init() -> void:
 	_leaver_makes_room(true)
 	_thaw_into_the_gap()
 	_stale_refusal()
+	_adds_never_pass_the_budget(400.0, 43941888)
+	_adds_never_pass_the_budget(1500.0, 49348608)
+	_alone_loads()
+	_refused_resize_keeps_the_dish()
 	TestUtil.finish(self, "OK refusal_test")
 
 
@@ -214,4 +227,83 @@ func _stale_refusal() -> void:
 	TestUtil.show(not snap.refused.has(8), "...and the one after it is not (refused %s)" % [snap.refused])
 	var ds: DishState = snap.dishes.get(8)
 	TestUtil.show(ds != null and ds.count > 0, "...which runs (count %d)" % (ds.count if ds != null else -1))
+	thread.stop()
+
+
+## Dishes of `radius` um (20 founders, limit 400) added one at a time under `budget`, until one is refused. The budgets are the ones the
+## probe found at which an add that grows a capacity was accepted over the budget (0.68% at 43941888 for 400 um, 1.00% at 49348608 for
+## 1500 um). No accepted add may leave the pool over the budget.
+func _adds_never_pass_the_budget(radius: float, budget: int) -> void:
+	var limits := PoolLimits.new()
+	limits.memory_budget_bytes = budget
+	var core := SimCore.new(limits)
+	var accepted := 0
+	var caps_grown := false
+	for k in 40:
+		var s := Scenario.small(20, radius).seed(80 + k)
+		s.bup_limit = 400
+		if core.add_dish(_spec(k + 1, s)) < 0:
+			break
+		accepted += 1
+		var a := core.arena
+		caps_grown = caps_grown or a.square_cap > 65536 or a.bin_cap > 65536
+		TestUtil.show(a.bytes_now() <= budget, "%0.0f um dish %d added under the budget %d: the pool holds %d" % [radius, k + 1, budget, a.bytes_now()])
+	TestUtil.show(accepted > 0 and accepted < 40 and caps_grown, "%0.0f um dishes: %d added (a capacity grew: %s), one refused, the pool at %d of the %d" % [radius, accepted, caps_grown, core.arena.bytes_now(), budget])
+	core.release()
+
+
+## A dish whose limit was raised while it ran (set_params asks for no room) is frozen, and its blob loaded: into an empty world it loads
+## and steps (the load asks for its bups only); beside another dish it is refused.
+func _alone_loads() -> void:
+	var h := SimHarness.make([Scenario.small(3000, 1500.0).seed(5)])
+	var core: SimCore = h.core
+	h.step(20)
+	var sent: DishSpec = core.spec_of(0).copy()
+	sent.bup_limit = 2000000
+	core.set_params(0, sent)
+	var blob: DishBlob = core.freeze(0)
+	var limits: PoolLimits = core.limits
+	limits.memory_budget_bytes = int(core.arena.bytes_now() * 1.2)
+	var row := core.load_dish(blob)
+	TestUtil.show(row == 0 and core.count(0) == blob.count(), "a blob whose limit does not fit loads into an empty world (row %d, %d bups, budget %d)" % [row, core.count(0), limits.memory_budget_bytes])
+	for i in 5:
+		h.step(1)  # (as the thread does once a longer iteration is refused)
+	TestUtil.show(core.failure == "" and core.overflow() == 0 and core.count(0) > 0, "...and steps (%d bups, overflow %d, %s)" % [core.count(0), core.overflow(), core.errors])
+	var other: DishBlob = core.freeze(0)
+	var small := h.add(Scenario.small(20, 400.0).seed(6))
+	var again := core.load_dish(other)
+	TestUtil.show(again == -1 and core.count(0) > 0, "beside another dish it is refused (%s, %d; %s)" % [small, again, core.errors])
+	core.release()
+
+
+## A resize the budget refuses, as the game sends it: the dish keeps its place, and the row map never gives two dishes one row. The refused
+## resize is a growth of a dish of 400 grid squares across: its field block grows with the radius and passes the 65536-square capacity at
+## 4000 um. A shrink is never refused, as its block is the freed one (`SimCore.resize` asks for the new field block alone, before anything is
+## changed).
+func _refused_resize_keeps_the_dish() -> void:
+	var limits := PoolLimits.new()
+	var thread := _start(limits)
+	var s := Scenario.small(3000, 1500.0).seed(72)
+	s.bup_limit = 200000
+	s.nutrient_resolution = 400  # (so the grid, and with it the field block, grows with the radius: at 100 across it is capped at 100)
+	thread.submit(SimCommand.AddDish.new(0, _spec(1, s)))
+	_frames(thread, 1500)
+	var held := _held(thread)
+	limits.memory_budget_bytes = held  # (what the memory watch does when the free memory has fallen: the budget is what is held)
+	_frames(thread, 800)
+	var reply := SimReply.new()
+	thread.submit(SimCommand.Resize.new(0, 4000.0, -1, reply))
+	_wait(reply)
+	TestUtil.show(reply.error() != "", "the refused resize answers with its error ('%s')" % reply.error())
+	_frames(thread, 1500)
+	var ds: DishState = _snap(thread).dishes.get(0)
+	TestUtil.show(ds != null and ds.count > 0 and not ds.extinct, "the dish shows with its bups and not extinct (count %d, extinct %s)" % [(ds.count if ds != null else -1), (ds.extinct if ds != null else "?")])
+	limits.memory_budget_bytes = 6 * GIB
+	thread.submit(SimCommand.AddDish.new(1, _spec(2, Scenario.small(40, 400.0).seed(73))))
+	_frames(thread, 800)
+	var r := SimReply.new()
+	thread.submit(SimCommand.Inspect.new(func(_core: SimCore, rows: Dictionary) -> Dictionary: return rows, r))
+	_wait(r)
+	var rows: Dictionary = r.value()
+	TestUtil.show(rows.get(0, -2) >= 0 and rows.get(1, -2) >= 0 and rows.get(0) != rows.get(1), "the dish added after has a row of its own (%s)" % rows)
 	thread.stop()

@@ -655,15 +655,32 @@ func alias(nm: String, target: String) -> void:
 	bufs[nm] = bufs[target]
 
 
-## A block of `squares` field squares (256-aligned); grows the cell buffers when the free list has none.
-func alloc_squares(squares: int) -> int:
+## The field squares and bins the arena lacks for a block of `squares` and `bins`: [squares, bins], as `fits` takes them (0 where a freed block
+## or the room over the top holds it). `giving`: a block that is freed first ([base, squares, bin base, bins]). Changes nothing.
+func field_growth(squares: int, bins: int, giving: Array = [-1, 0, -1, 0]) -> Array[int]:
+	return [_growth_for(_square_free, square_top, square_cap, squares, giving[0], giving[1]),
+			_growth_for(_bin_free, bin_top, bin_cap, bins, giving[2], giving[3])]
+
+
+static func _growth_for(free: Array, top: int, cap: int, size: int, given_at: int, given: int) -> int:
+	var left := free.duplicate(true)
+	if given_at >= 0:
+		_give(left, given_at, given)
+		top = _trim(left, top)
+	return 0 if _take(left, size) >= 0 else maxi(0, top + size - cap)
+
+
+## A block of `squares` field squares (256-aligned). With no room for it the cell buffers grow, by GROW when that fits the budget (with
+## `beside`, [slots, clouds, husks] still to be asked for, left free), else to what is asked: ask `field_growth` and `fits` first.
+func alloc_squares(squares: int, beside: Array = [0, 0, 0]) -> int:
 	var at := _take(_square_free, squares)
 	if at < 0:
 		at = square_top
 		square_top += squares
 		if square_top > square_cap:
+			var grown := _align(maxi(square_top, int(square_cap * GROW)))
 			_grew("cell")
-			square_cap = _align(maxi(square_top, int(square_cap * GROW)))
+			square_cap = grown if fits(beside[0], grown - square_cap, 0, beside[1], beside[2]) else _align(square_top)
 			_remake(["cell", "view"])
 	return at
 
@@ -673,14 +690,15 @@ func free_squares(at: int, squares: int) -> void:
 	square_top = _trim(_square_free, square_top)
 
 
-func alloc_bins(n: int) -> int:
+func alloc_bins(n: int, beside: Array = [0, 0, 0]) -> int:
 	var at := _take(_bin_free, n)
 	if at < 0:
 		at = bin_top
 		bin_top += n
 		if bin_top > bin_cap:
+			var grown := maxi(bin_top, int(bin_cap * GROW))
 			_grew("bin")
-			bin_cap = maxi(bin_top, int(bin_cap * GROW))
+			bin_cap = grown if fits(beside[0], 0, grown - bin_cap, beside[1], beside[2]) else bin_top
 			_remake(["bin"])
 	return at
 

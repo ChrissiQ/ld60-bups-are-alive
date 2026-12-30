@@ -21,6 +21,10 @@ extends SceneTree
 ##    centre lies past 1.5 mm (one death event of 56 bytes each), keeps the others (those inside 1.5 mm less half their length byte
 ##    for byte), leaves none past the new edge and no cloud past it; both run on for 20 steps with WORLD.overflow 0. 300 plankton clouds are
 ##    dropped over the 4.5 mm dish first (a step of their discs): the ones past 1.5 mm go with the shrink, the others stay.
+## V  resize (the memory budget): a dish of 3000 founders at 800 um beside one of 700, with the budget at the bytes the pool holds, a growth
+##    to 4 mm changes nothing (every part of the dish, and the arena's tops, caps and free lists); with the budget raised again, resizes
+##    over 500 to 900 um keep both dishes running (a shrink leaves the blocks past its last no dish's, and the next compaction closes the
+##    gap), the cap set_params raised stays, and the pool stays within the budget.
 ## T  track: the records of three ids of a dish are its records' first ANSWER_BYTES bytes; an id of the dish beside it and an id no bup
 ##    has are left out.
 ## Q  probe: in a dish with no bups and a uniform medium (32 units/mm², no patches, no feed) after one step, a point at the middle reads
@@ -68,6 +72,7 @@ func _init() -> void:
 	_reads()
 	_set_params()
 	_resize()
+	_resize_refused()
 	_track_and_probe()
 	_founders()
 	_refused()
@@ -295,6 +300,46 @@ static func _total(blob: DishBlob, grid: DishGrid) -> float:
 		var hi := blob.dphi.decode_u32(c * 4)
 		sum += blob.conc[c] + (float(hi) * 4096.0 + float(lo) * 9.5367431640625e-7) / (grid.spacing * grid.spacing)
 	return sum * grid.spacing * grid.spacing
+
+
+## V (see the header).
+func _resize_refused() -> void:
+	var limits := PoolLimits.new()
+	limits.field_squares = 4096
+	limits.bins = 4096
+	var h := SimHarness.new()
+	h.core = SimCore.new(limits)
+	var s := Scenario.small(3000, 800.0).seed(5)
+	s.bup_limit = 200000
+	h.add(s)
+	h.add(Scenario.small(700, 800.0).seed(6))
+	h.step(40)
+	var core: SimCore = h.core
+	limits.memory_budget_bytes = core.arena.bytes_now()
+	for row in [0, 1]:
+		var before := core.gather(row)
+		var tops := [core.arena.square_top, core.arena.bin_top, core.arena.square_cap, core.arena.bin_cap, core.arena._square_free.duplicate(true), core.arena._bin_free.duplicate(true), core.spec_of(row).radius]
+		var res := core.resize(row, 4000.0)
+		var after := core.gather(row)
+		var same := before.records == after.records and before.conc == after.conc and before.conc2 == after.conc2 and before.dplo == after.dplo and before.dphi == after.dphi and before.clouds == after.clouds and before.husks == after.husks and before.dstate == after.dstate and before.spec == after.spec
+		TestUtil.show(res.is_empty() and same and tops == [core.arena.square_top, core.arena.bin_top, core.arena.square_cap, core.arena.bin_cap, core.arena._square_free, core.arena._bin_free, core.spec_of(row).radius], "V row %d: a refused growth changes nothing (%s)" % [row, tops])
+	limits.memory_budget_bytes = int(core.arena.bytes_now() * 1.5)  # (at the bytes held the steps are refused with or without a resize, and overflow stays set)
+	var sent := core.spec_of(0).copy()
+	sent.bup_limit = 400000
+	core.set_params(0, sent)
+	var cap := core.cap_of(0)
+	for radius: float in [500.0, 650.0, 300.0, 900.0, 300.0]:
+		for row in [0, 1]:
+			var had := core.count(row)
+			var res := core.resize(row, radius)
+			h.scenarios[row].radius = radius
+			h._worlds[row].radius = radius
+			TestUtil.show(not res.is_empty() and core.count(row) == had - int(res["removed"]), "V row %d to %.0f: %d of %d left (last block %d), gap steps %d" % [row, radius, core.count(row), had, core.count(row) % 256, core._gap_steps])
+		h.step(40)
+		TestUtil.show(core.overflow() == 0 and h.invariants().is_empty() and core.failure == "", "V ...both run on (%s)" % [h.invariants()])
+	TestUtil.show(core.cap_of(0) == cap, "V the cap stays (%d)" % cap)
+	TestUtil.show(core.arena.bytes_now() <= limits.memory_budget_bytes, "V within the budget")
+	core.release()
 
 
 func _track_and_probe() -> void:

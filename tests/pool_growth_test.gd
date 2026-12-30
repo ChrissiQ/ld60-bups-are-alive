@@ -27,6 +27,11 @@ extends SceneTree
 ##      with the budget at H + N plus TOL it fits;
 ##      with O bytes pending (an earlier remake's old buffers not yet released) the same budget no longer fits, and fits again after
 ##      `synced()`, which sets the pending bytes to 0. The windowed `tests/sim/pool_remake_test.gd` makes the remakes themselves on a device.
+##  - `SimArena._growth_for` (the field squares and bins a dish's ask lacks, worked out on copies of the free lists, changing nothing): a
+##    free block that holds the ask is 0, beside smaller ones or not; without one, 0 while the top with the ask stays at or under the
+##    capacity (the ask exactly at the capacity, and an ask of 0), the count over the capacity when the top passes it, a free block too
+##    small for the ask holding nothing; a block given back first holds the ask when it alone (trimmed at the top) or joined to a free
+##    neighbour it touches does, where the top alone would not (416 and 1304 over); the list is as it was after the calls.
 const GIB := 1024 * 1024 * 1024
 const TOL := 1024
 
@@ -36,6 +41,7 @@ func _init() -> void:
 	_most_that_fits()
 	_reserve()
 	_buffer_bound()
+	_growth_for()
 	_remake_path()
 	TestUtil.finish(self, "OK pool_growth_test")
 
@@ -101,6 +107,23 @@ func _buffer_bound() -> void:
 	var tight := _arena()
 	tight.limits.memory_budget_bytes = tight.estimate_bytes(4096, tight.square_cap, tight.bin_cap, 2000, tight.husk_cap)
 	TestUtil.check(not tight.fits(0, 0, 0, 100000, 0) and not tight.passes_buffer_limit(0, 0, 0, 100000, 0), "past the budget alone is not a buffer's limit")
+
+
+func _growth_for() -> void:
+	TestUtil.check(SimArena._growth_for([[0, 1000]], 1000, 4096, 512, -1, 0) == 0, "a freed block that holds the ask: no growth")
+	TestUtil.check(SimArena._growth_for([[0, 1000], [2000, 300]], 2300, 4096, 512, -1, 0) == 0, "...a free block that holds it, beside smaller ones: still 0")
+	TestUtil.check(SimArena._growth_for([], 1000, 4096, 512, -1, 0) == 0, "no free block, room under the top: 0")
+	TestUtil.check(SimArena._growth_for([], 3584, 4096, 512, -1, 0) == 0, "...the ask exactly at the capacity: 0")
+	TestUtil.check(SimArena._growth_for([], 4096, 4096, 0, -1, 0) == 0, "...an ask of 0: 0")
+	TestUtil.check(SimArena._growth_for([], 4096, 4096, 512, -1, 0) == 512, "no free block, the top past the capacity with the ask: the count over")
+	TestUtil.check(SimArena._growth_for([[0, 500]], 4096, 4096, 512, -1, 0) == 512, "...a free block too small for the ask holds nothing: the count over")
+	var alone := [[0, 500]]
+	TestUtil.check(SimArena._growth_for(alone, 4000, 4096, 512, 3000, 1000) == 0, "a block given back first, alone: it trims the top and holds the ask")
+	TestUtil.check(SimArena._growth_for(alone, 4000, 4096, 512, -1, 0) == 416, "...which the top alone would not (416 over)")
+	var joined := [[0, 500]]
+	TestUtil.check(SimArena._growth_for(joined, 4000, 4096, 1400, 500, 1000) == 0, "a block given back joined to its free neighbour: the merged block holds the ask")
+	TestUtil.check(SimArena._growth_for(joined, 4000, 4096, 1400, -1, 0) == 1304, "...which the top alone would not (1304 over)")
+	TestUtil.check(alone == [[0, 500]] and joined == [[0, 500]], "the list is as it was after the calls")
 
 
 func _remake_path() -> void:
