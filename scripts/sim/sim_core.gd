@@ -1708,6 +1708,7 @@ func _put_records(row: int, recs: PackedByteArray, ds: PackedByteArray) -> void:
 ## The clouds and husks of `row` past `radius` become empty slots, as `pool_row_clear` leaves a dish's.
 func _empty_past(row: int, radius: float) -> void:
 	var got := read_parts([["PUFF", 0, _wd(GpuLayout.WD_CLOUD_SLOTS) * 32], ["HUSK", 0, _wd(GpuLayout.WD_HUSK_SLOTS) * 32]])
+	var any_changed := false
 	for kind in 2:
 		var raw: PackedByteArray = got[kind]
 		var changed := false
@@ -1723,7 +1724,11 @@ func _empty_past(row: int, radius: float) -> void:
 				raw.encode_u32((k * 8 + 6) * 4, 0)
 			changed = true
 		if changed:
+			any_changed = true
 			rd.buffer_update(arena.buf(["PUFF", "HUSK"][kind]), 0, raw.size(), raw)
+	if any_changed:
+		_leave_owed = true
+		_gap_steps = maxi(_gap_steps, maxi(CLOUD_COMPACT_EVERY, HUSK_CULL_EVERY))
 
 
 ## Clouds or husks (8 floats each, word 5 any) after the pool's, stamped with `row`'s word.
