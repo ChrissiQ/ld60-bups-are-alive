@@ -21,14 +21,12 @@ extends SceneTree
 ##  - A dish refused as it is added (its limit alone is past the budget), removed and followed by another before the snapshot: the snapshot's
 ##    `refused` names the first and not the second, and the second dish runs.
 ##  - Dishes of 400 um (and of 1500 um) added one at a time under a budget the pool passes only by growing a capacity: no accepted add
-##    leaves the pool over the budget, a capacity does grow, and one add is refused (before, the add that grew a capacity was accepted over
-##    the budget, by 0.7% to 5.7%).
+##    leaves the pool over the budget, a capacity does grow, and one add is refused.
 ##  - A blob whose limit does not fit the budget loads into an empty world and steps, and beside another dish it is refused [derived: a
 ##    limit raised while the dish ran asked for no room (`set_params`), so the dish must be able to come back; `load_dish` into an empty
 ##    world asks for the bups only].
 ##  - A resize the budget refuses through the thread (a growth; a shrink is never refused, its block being the freed one): the reply carries
-##    the error, the dish shows with its bups and not extinct in the next snapshots, and a dish added after has a row of its own (before, the
-##    dish was gone from the world and the next dish shared its row).
+##    the error, the dish shows with its bups and not extinct in the next snapshots, and a dish added after has a row of its own.
 
 const GIB := 1024 * 1024 * 1024
 
@@ -231,9 +229,8 @@ func _stale_refusal() -> void:
 	thread.stop()
 
 
-## Dishes of `radius` um (20 founders, limit 400) added one at a time under `budget`, until one is refused. The budgets are the ones the
-## probe found at which an add that grows a capacity was accepted over the budget (0.68% at 43941888 for 400 um, 1.00% at 49348608 for
-## 1500 um). No accepted add may leave the pool over the budget.
+## Dishes of `radius` um (20 founders, limit 400) added one at a time under `budget`, until one is refused. The budgets are fixed test
+## inputs chosen so each sequence grows a capacity and then refuses an add. No accepted add may leave the pool over the budget.
 func _adds_never_pass_the_budget(radius: float, budget: int) -> void:
 	var limits := PoolLimits.new()
 	limits.memory_budget_bytes = budget

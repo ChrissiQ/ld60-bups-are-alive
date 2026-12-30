@@ -534,8 +534,7 @@ static func cap_for(limit: int) -> int:
 
 
 ## Changes dish `row`'s size about its centre (Dish.resize_to), and with `resolution` > 0
-## its grid's most squares across: the dish is read whole, changed and loaded again under the same row (its segment, clouds and husks go to
-## the pool's end, which changes no dish's run). The field is resampled onto the new grid (bilinear, in
+## its grid's most squares across. The field is resampled onto the new grid (bilinear, in
 ## doubles, the deposits waiting folded in first; larger: scaled so no nutrient is lost; smaller: what is past the edge goes). Smaller:
 ## bups whose centre is past the new edge are gone, as deaths (their death events are returned for the family tree; they give nothing
 ## back, as any bup an edit removes), one straddling the edge is moved inside, and the clouds and husks past it go. The diffusion's k and
