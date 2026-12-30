@@ -45,6 +45,7 @@ extends SceneTree
 ## E  a read back that fails the world during a save or a freeze (a core whose `gather` sets `failure`): both reply with nothing and the reason, and
 ##    the dish stays mapped, so no save is written from what was read. Through a running SimThread, a pipette whose grid is still being made gets
 ##    the same reason when an Inspect command fails the world in the same command drain; its reply is done within 5 s, not left waiting.
+##    A retarget that finds the core failed leaves its reply pending until _fail_world sets failed; a paused quiet pass does the same without sleeping.
 ## S  through SimThread with a LineageStore (the path WorldClient's calls take): a dish of 20 founders run a few iterations and frozen
 ##    replies with lineage bytes of more than 8 and lineage ids holding every live id of its blob; for a second dish of 40 founders,
 ##    asking for two of its ids and a probe gives, in a later snapshot, their records (ANSWER_BYTES each, the right ids), a steering
@@ -80,6 +81,8 @@ func _init() -> void:
 	_refused_through_thread()
 	_failed_read()
 	_failed_world_through_thread()
+	_failed_pipette_retarget()
+	_failed_world_while_paused()
 	_memory_fraction()
 	_give_back()
 	_give_back_through_thread()
@@ -657,6 +660,25 @@ class FailingCore extends SimCore:
 		return blob
 
 
+class FailingPipetteCore extends SimCore:
+	func pipette(row: int, centre: Vector2, radius: float, dest: Variant = null, grid: DishGrid = null) -> Dictionary:
+		failure = "the device did not finish"
+		return {}
+
+
+class FailingQuietThread extends SimThread:
+	var quiet_called := false
+	var waited := false
+
+	func _quiet_pass() -> void:
+		quiet_called = true
+		_core.failure = "the device did not finish"
+
+	func _wait_for_tick() -> void:
+		waited = true
+		super()
+
+
 func _failed_read() -> void:
 	var thread := SimThread.new(PoolLimits.new(), null)  # (never started: its commands are called here)
 	thread._core = FailingCore.new()
@@ -693,6 +715,49 @@ func _failed_world_through_thread() -> void:
 	TestUtil.show(thread.status()["failed"] and thread.status()["alive"] and thread._pipettes.is_empty(), "E the failed status is set before the pending pipette is answered")
 	thread.stop()
 	TestUtil.show(not thread.status()["alive"], "E the failed thread stops and joins")
+
+
+## A failure found by the pipette's own retarget leaves its reply for _fail_world, which sets the failed status first.
+func _failed_pipette_retarget() -> void:
+	var thread := SimThread.new(PoolLimits.new(), null)  # (not started: its commands are called here)
+	var core := FailingPipetteCore.new()
+	thread._core = core
+	var spec := _spec(1, Scenario.small(20, 1000.0).seed(5))
+	thread._map(0, core.add_dish(spec))
+	var ahead := thread._grid_task(spec)
+	var task: int = ahead["task"]
+	while not WorkerThreadPool.is_task_completed(task):
+		OS.delay_msec(1)
+	var reply := SimReply.new()
+	thread._pipettes.append({"dish_handle": 0, "centre": Vector2.ZERO, "radius": 300.0, "dest": 1, "reply": reply, "spec": spec, "made": ahead["made"], "task": task})
+	thread._finish_pipettes()
+	TestUtil.show(not reply.is_done() and thread._pipettes.size() == 1, "E a pipette whose retarget fails the world stays pending")
+	thread._stop = true
+	thread._fail_world()
+	TestUtil.show(thread.status()["failed"] and reply.is_done() and reply.error() == "the device did not finish" and thread._pipettes.is_empty(), "E _fail_world sets failed before answering that pipette")
+	core.release()
+	thread._core = null
+
+
+## A paused quiet pass can find the failure too. No later command may be needed to release the thread from its sleep.
+func _failed_world_while_paused() -> void:
+	var thread := FailingQuietThread.new(PoolLimits.new(), null)
+	thread.start()
+	var until := Time.get_ticks_msec() + 20000
+	while not thread.status()["ready"] and Time.get_ticks_msec() < until:
+		OS.delay_msec(10)
+	thread.submit(SimCommand.AddDish.new(0, _spec(1, Scenario.small(20, 1000.0).seed(5))))
+	thread.submit(SimCommand.SetTime.new(1.0, true, 1.0 / 60.0))
+	var failed := false
+	until = Time.get_ticks_msec() + 2000
+	while Time.get_ticks_msec() < until:
+		if thread.status()["failed"]:
+			failed = true
+			break
+		OS.delay_msec(10)
+	TestUtil.show(failed and thread.quiet_called and not thread.waited, "E a paused quiet pass sets failed without entering the thread's sleep")
+	thread.stop()
+	TestUtil.show(not thread.status()["alive"], "E the paused failed thread stops and joins")
 
 
 func _through_thread() -> void:

@@ -243,6 +243,8 @@ func _run() -> void:
 		if _core.failure != "":
 			continue  # (the top of the loop stops the world)
 		_finish_pipettes()
+		if _core.failure != "":
+			continue  # (the top of the loop stops the world)
 		_make_grid_ahead()
 		if _stopping():
 			break
@@ -253,6 +255,8 @@ func _run() -> void:
 		if k <= 0:
 			if _changed or _view_dirty:
 				_quiet_pass()
+				if _core.failure != "":
+					continue  # (the top of the loop stops the world)
 			var retry_at := _retry_msec if _retry_msec > Time.get_ticks_msec() else -1  # (a refused world's next try, still to come)
 			if _owed_msec >= 0:
 				_wait_for_command(_owed_msec if retry_at < 0 else mini(_owed_msec, retry_at))
@@ -264,6 +268,8 @@ func _run() -> void:
 				_wait_for_tick()
 			continue
 		var busy := _iterate(k)
+		if _core.failure != "":
+			continue  # (the top of the loop stops the world)
 		_busy_ema = busy if _busy_ema == 0.0 else lerpf(_busy_ema, busy, 0.1)
 		_rest(governor.rest_ms(busy))
 	_answer_pipettes("shutdown")
@@ -295,10 +301,11 @@ func _refuse_all(why := "the simulation could not start") -> void:
 
 
 ## A pipette already waiting for its new dish's grid cannot wait for the result worker after the world has failed. Each grid task is
-## finished, its reply is completed with the reason, and the list is emptied; the same cleanup is used when the thread stops.
+## finished or already waited for, its reply is completed with the reason, and the list is emptied; the same cleanup is used when the thread stops.
 func _answer_pipettes(why: String) -> void:
 	for p: Dictionary in _pipettes:
-		WorkerThreadPool.wait_for_task_completion(p["task"])
+		if p["task"] >= 0:
+			WorkerThreadPool.wait_for_task_completion(p["task"])
 		if p["reply"] != null:
 			p["reply"].complete(null, why)
 	_pipettes.clear()
@@ -1206,10 +1213,14 @@ func _make_grid_ahead() -> void:
 
 ## The pipettes whose new dish's grid is ready, done now in the order they were asked.
 func _finish_pipettes() -> void:
-	while not _pipettes.is_empty() and WorkerThreadPool.is_task_completed(_pipettes[0]["task"]):
-		var p: Dictionary = _pipettes.pop_front()
+	while not _pipettes.is_empty() and _core.failure == "" and WorkerThreadPool.is_task_completed(_pipettes[0]["task"]):
+		var p: Dictionary = _pipettes[0]
 		WorkerThreadPool.wait_for_task_completion(p["task"])
 		_retarget(p["dish_handle"], p["centre"], p["radius"], p["dest"], p["reply"], p["spec"], p["made"]["grid"])
+		if _core.failure != "":
+			_pipettes[0]["task"] = -1  # (the task was waited for above; _fail_world answers the entry without waiting again)
+			break
+		_pipettes.pop_front()
 		_changed = true
 
 
@@ -1223,6 +1234,8 @@ func _retarget(dish_handle: int, centre: Vector2, radius: float, dest: int, repl
 	var t0 := Time.get_ticks_usec()
 	var res := _core.pipette(source.core_row, centre, radius, spec, grid)
 	var pass_ms := (Time.get_ticks_usec() - t0) / 1000.0
+	if _core.failure != "":
+		return  # (_finish_pipettes leaves the entry for _fail_world to answer)
 	if res.is_empty():
 		_refuse_dish(dest, _core.errors[-1] if not _core.errors.is_empty() else "the pipette was refused")
 		if reply != null:
