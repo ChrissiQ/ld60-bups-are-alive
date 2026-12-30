@@ -831,6 +831,8 @@ func _on_world_stopped() -> void:
 	_save_failed_open = false
 	_leave_then = Callable()
 	_entry_to_trash = null
+	if is_inside_tree():
+		get_tree().auto_accept_quit = true
 	for dialog: AcceptDialog in [old_dish_dialog, trash_dialog, end_dialog, memory_notice, save_failed_dialog, pause_menu.confirm]:
 		dialog.hide()
 	world_stopped_dialog.dialog_text = Strings.t("hud.world_stopped_text")

@@ -243,6 +243,7 @@ func _run() -> void:
 	await _refused_continue()
 	await _world_stopped()
 	await _world_stopped_dialogs()
+	await _world_stopped_close_setting()
 	TestUtil.finish(self, "FREEZER TESTS OK")
 
 
@@ -546,6 +547,23 @@ func _world_stopped_dialogs() -> void:
 		m.queue_free()
 		await process_frame
 		await process_frame
+
+
+## A goal game normally handles close requests itself. Once the world has stopped, the OS close route must be automatic again, as in free mode.
+func _world_stopped_close_setting() -> void:
+	SaveGame.delete(SCRATCH)
+	var fake := TestUtil.use_fake_world(self)
+	var m: Node = TestUtil.goal_game(self, SCRATCH)
+	await process_frame
+	TestUtil.check(not root.get_tree().auto_accept_quit, "a goal game handles its own close request before the failure")
+	fake.fail("the device did not finish")
+	for i in 3:
+		await process_frame
+	TestUtil.check(m.game.stopped and root.get_tree().auto_accept_quit, "the stopped goal game lets the OS close it")
+	m.queue_free()
+	await process_frame
+	await process_frame
+	SaveGame.delete(SCRATCH)
 
 
 ## The end of the game: it comes whenever the freezer is empty and no running dish has bups, however it came to that — the last running dish
