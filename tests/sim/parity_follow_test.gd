@@ -11,6 +11,9 @@ extends SceneTree
 ##    Main gives the view the frame's payload before it moves the camera), so the two differ by float rounding only: well under 0.01 px
 ##    [derived]. A frame drawn from a
 ##    payload published before the dish asked after the bup has no place for it; the 60 frames before the window leave none of those.
+##    Frames are measured only while StageInput.following_id is the followed bup: if following stops because the bup died, the test selects
+##    another living bup, follows it, waits until the picture shows it, and continues until 100 frames have been measured. If following stops
+##    while the bup is still alive, or if the bup is missing from the picture while followed, the test fails.
 
 var g: ParityGame
 var main: Node
@@ -57,11 +60,33 @@ func _run() -> void:
 	var errors: Array = []
 	var missing := 0
 	var between := 0
-	for f in 100:
+	var followed := 1
+	var stopped_alive := false
+	var waiting_for_picture := false
+	var waited := 0
+	while errors.size() + missing < 100 and waited < 600:
 		await process_frame
+		waited += 1
+		if main.stage_input.following_id != id:
+			if dish.has_bup(id):
+				stopped_alive = true
+				break
+			var alive := dish.bup_ids()
+			if alive.is_empty():
+				break
+			id = alive[alive.size() / 2]
+			view.selected.bup = id
+			main.stage_input.toggle_follow()
+			followed += 1
+			waiting_for_picture = true
+			continue
+		var at: Variant = _drawn_at(view, id)
+		if waiting_for_picture:
+			if at == null:
+				continue
+			waiting_for_picture = false
 		var t := view.drawing.share()
 		between += 1 if t > 0.0 and t < 1.0 else 0
-		var at: Variant = _drawn_at(view, id)
 		if at == null:
 			missing += 1
 			continue
@@ -71,9 +96,10 @@ func _run() -> void:
 		errors.append(((view.global_position + (at as Vector2)) - centre).length() * zoom)
 	errors.sort()
 	var worst: float = errors[-1] if not errors.is_empty() else INF
-	print("     x10,000 (achieved x%.0f): following %d, the drawn bup off the stage's middle by median %.1f px, p95 %.1f px, worst %.1f px; %d frames it was not in the picture; %d frames drawn between pictures" % [g.world.latest().achieved_speed, id, errors[errors.size() / 2] if not errors.is_empty() else -1.0, errors[int(errors.size() * 0.95)] if not errors.is_empty() else -1.0, worst, missing, between])
+	print("     x10,000 (achieved x%.0f): followed %d bup(s) (last %d), the drawn bup off the stage's middle by median %.1f px, p95 %.1f px, worst %.1f px; %d frames it was not in the picture; %d frames drawn between pictures" % [g.world.latest().achieved_speed, followed, id, errors[errors.size() / 2] if not errors.is_empty() else -1.0, errors[int(errors.size() * 0.95)] if not errors.is_empty() else -1.0, worst, missing, between])
 	TestUtil.show(g.world.latest().achieved_speed >= 5000.0, "the game runs at x10,000 (achieved x%.0f)" % g.world.latest().achieved_speed)
-	TestUtil.show(id >= 0 and main.stage_input.following_id == id and errors.size() >= 95 and worst <= 2.0, "F the followed bup stays within 2 px of the stage's middle over 100 frames at x10,000 (worst %.1f px)" % worst)
+	TestUtil.show(not stopped_alive, "following stayed on while bup %d lived" % id)
+	TestUtil.show(id >= 0 and main.stage_input.following_id == id and missing == 0 and errors.size() >= 100 and worst <= 2.0, "F the followed bup stays within 2 px of the stage's middle over 100 frames at x10,000 (worst %.1f px, %d missing, %d frames, %d bups followed)" % [worst, missing, errors.size(), followed])
 	TestUtil.finish(self, "OK parity_follow_test")
 
 
