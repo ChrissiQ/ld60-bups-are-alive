@@ -116,7 +116,7 @@ if [ -n "${RUN_TIMEOUT:-}" ]; then
 	(
 		sleep "$RUN_TIMEOUT" &
 		sleeper=$!
-		trap 'kill "$sleeper" 2>/dev/null; exit 0' TERM
+		trap 'kill "$sleeper" 2>/dev/null; wait "$sleeper" 2>/dev/null; exit 0' TERM
 		wait "$sleeper"
 		if kill -0 "$child" 2>/dev/null; then
 			: > "$LOCK_DIR/timed-out"
