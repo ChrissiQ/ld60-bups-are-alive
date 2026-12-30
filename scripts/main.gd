@@ -53,6 +53,7 @@ const LONGEST_CLOCK_HOURS := 999999  ## the top bar keeps room for the clock up 
 @onready var pause_menu: PauseMenu = $MenuLayer/PauseMenu
 @onready var end_dialog: ConfirmationDialog = $MenuLayer/EndDialog
 @onready var memory_notice: AcceptDialog = $MenuLayer/MemoryNoticeDialog  ## says what the computer's memory means for this game (`MemoryMode.start_notices`)
+@onready var world_stopped_dialog: AcceptDialog = $MenuLayer/WorldStoppedDialog  ## the simulation has stopped; its last save is kept
 @onready var pause_ring: Panel = %PauseRing
 
 var save_path := SaveGame.PATH  ## where the game is saved and loaded from (a test sets a scratch file before the screen is in the tree)
@@ -111,6 +112,7 @@ func _ready() -> void:
 	game.goal_completed.connect(func(_goal: Goal) -> void: _sync_unlocks())
 	game.left_empty_changed.connect(_on_left_empty_changed)
 	game.freezer_changed.connect(_sync_unlocks)
+	game.world_stopped.connect(_on_world_stopped)
 	stage_input.host = self
 	stage_input.blocked = func() -> bool: return menu_open or game.holds.stills_world() or get_node("/root/DialogStyle").is_open()
 	stage_input.camera = camera
@@ -140,10 +142,16 @@ func _ready() -> void:
 	end_dialog.confirmed.connect(game.start_again)
 	end_dialog.get_cancel_button().pressed.connect(_quit_to_menu)  # (only the button leaves: the window's cross and Escape do not, so the choice is always a deliberate one)
 	end_dialog.visibility_changed.connect(func() -> void:
-		if game.holds.has(&"end") and not end_dialog.visible:
+		if game.holds.has(&"end") and not game.stopped and not end_dialog.visible:
 			(func() -> void:  # (the button hides the dialog before `confirmed` answers it: look again once the answer has been given)
-				if game.holds.has(&"end") and not end_dialog.visible:
+				if game.holds.has(&"end") and not game.stopped and not end_dialog.visible:
 					end_dialog.popup_centered()).call_deferred())
+	world_stopped_dialog.confirmed.connect(func() -> void: get_tree().quit())
+	world_stopped_dialog.visibility_changed.connect(func() -> void:
+		if game.stopped and not world_stopped_dialog.visible:
+			(func() -> void:
+				if game.stopped and not world_stopped_dialog.visible:
+					world_stopped_dialog.popup_centered()).call_deferred())
 	pause_menu.resume_requested.connect(_close_menu)
 	pause_menu.quit_requested.connect(_quit_to_menu)
 	pause_menu.tour_requested.connect(_replay_tour)
@@ -570,9 +578,9 @@ func _setup_old_dish_dialog() -> void:
 	old_dish_dialog.confirmed.connect(_answer_old_dish.bind("freeze"))
 	old_dish_dialog.custom_action.connect(func(action: StringName) -> void: _answer_old_dish(String(action)))
 	old_dish_dialog.visibility_changed.connect(func() -> void:  # (only a button answers: nothing else closes it, as with the end of the game)
-		if game.old_dish != null and not old_dish_dialog.visible:
+		if game.old_dish != null and not game.stopped and not old_dish_dialog.visible:
 			(func() -> void:  # (OK hides the dialog before `confirmed` answers it: look again once the answer has been given)
-				if game.old_dish != null and not old_dish_dialog.visible:
+				if game.old_dish != null and not game.stopped and not old_dish_dialog.visible:
 					old_dish_dialog.popup_centered()).call_deferred())
 
 
@@ -735,6 +743,14 @@ func _on_retiring(d: Dish) -> void:
 		set_main_dish(_view_before_extinct)
 	if game.extinct.is_empty():
 		_view_before_extinct = null
+
+
+## The simulation has stopped. This dialog takes the place of any other one and stays until its button quits.
+func _on_world_stopped() -> void:
+	for dialog: AcceptDialog in [old_dish_dialog, trash_dialog, end_dialog, memory_notice]:
+		dialog.hide()
+	world_stopped_dialog.dialog_text = Strings.t("hud.world_stopped_text")
+	world_stopped_dialog.popup_centered()
 
 
 ## The game is over: only starting again or quitting to the menu go on.

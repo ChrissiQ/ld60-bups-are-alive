@@ -33,6 +33,7 @@ const PICTURE_WINDOW_MSEC := 1000  ## how far back `picture_rate` counts
 
 signal snapshot_changed(snap: Snapshot)
 signal refused(dish: int, why: String)
+signal failed(why: String)  ## the running simulation failed; emitted once, before any later snapshot
 
 var backend: SimBackend
 var _used := {}  ## the handles held -> true
@@ -50,6 +51,7 @@ var _asked := {}  ## dish -> {bup id: [poll, snapshot seq, msec] of its first qu
 var _pick_latency := {"last": 0, "max": 0, "last_ms": 0.0}  ## frames and ms from a bup's first question to its first answer
 var _paused := false  ## as the last `set_time` said
 var _moved: Array = []  ## [ticket, {id: true}, dish number] of each pipette whose retarget the family tree has not done yet (`moved`)
+var _failed := false  ## `failed` has been emitted; the backend's status is then not queried again
 
 
 ## The main view's playout on its own clock of simulated time (see the header). `step` once a frame with the publishes that arrived, the
@@ -314,7 +316,7 @@ func latest() -> Snapshot:
 
 ## Whether the simulation runs here (false for the stub, where no local GPU device can be made).
 func can_simulate() -> bool:
-	return backend.can_simulate()
+	return not _failed and backend.can_simulate()
 
 
 ## The name of the device the simulation runs on ("" when it runs on none).
@@ -351,6 +353,12 @@ func shown_share() -> float:
 ## Once a frame on the main thread: a newer snapshot is acknowledged and emitted, the handles of refused dishes are let go of, and the playout
 ## moves on a frame.
 func poll() -> void:
+	if not _failed:
+		var state := backend.status()
+		if bool(state.get("failed", false)) and bool(state.get("alive", false)):
+			_failed = true
+			var errors: Array = state.get("errors", [])
+			failed.emit(String(errors[-1]) if not errors.is_empty() else "the simulation stopped")
 	_polls += 1
 	var snap := backend.latest()
 	var arrived: Array = []

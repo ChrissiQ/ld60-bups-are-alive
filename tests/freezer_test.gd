@@ -3,7 +3,8 @@ extends SceneTree
 ## The freezer and the save, on the game screen over FakeWorld (a small world kept on the main thread: SimService.use_backend): a dish is frozen
 ## (the simulation takes it out of the world whole, and answers a frame later), thawed under its own number at the world's time, or trashed; a
 ## freeze that the family tree's worker is slow to answer; the question after a pipette; the sections of the tray; the save, which holds every
-## running and frozen dish; the game that cannot be played while its last dish is empty; and its end when the freezer is empty and no running dish has bups.
+## running and frozen dish; the game that cannot be played while its last dish is empty; its end when the freezer is empty and no running dish has bups;
+## and the dialog that takes over when the running world fails.
 ##
 ## Expected values are derived from the rules in game.gd and FakeWorld, not read off the result. The fake's clock starts at 3,661 s and each
 ## frame stands for 1/60 s of real time, times the speed. A frozen blob is handed to the world as it was frozen, and its history is padded from
@@ -240,6 +241,7 @@ func _run() -> void:
 	await _game_ends()
 	await _empty_last_dish()
 	await _refused_continue()
+	await _world_stopped()
 	TestUtil.finish(self, "FREEZER TESTS OK")
 
 
@@ -505,6 +507,26 @@ func _refused_thaw() -> void:
 	m.queue_free()
 	await process_frame
 	SaveGame.delete(SCRATCH)
+
+
+## A running world failure puts its dialog over another open one, and the dialog comes back if it is dismissed.
+func _world_stopped() -> void:
+	var fake := TestUtil.use_fake_world(self)
+	var m: Node = TestUtil.game_screen(self, TestUtil.small_start())
+	await process_frame
+	m.old_dish_dialog.popup_centered()
+	TestUtil.check(m.old_dish_dialog.visible, "another dialog is open before the failure")
+	fake.fail("the device did not finish")
+	for i in 3:
+		await process_frame
+	TestUtil.check(m.game.stopped and m.world_stopped_dialog.visible and not m.old_dish_dialog.visible, "the stopped world's dialog replaces the open dialog")
+	TestUtil.check(m.world_stopped_dialog.dialog_text == Strings.t("hud.world_stopped_text") and m.world_stopped_dialog.ok_button_text == Strings.t("hud.world_stopped_ok"), "the dialog says what happened and what its button does")
+	m.world_stopped_dialog.hide()
+	await process_frame
+	await process_frame
+	TestUtil.check(m.world_stopped_dialog.visible, "the stopped world's dialog returns if it is dismissed")
+	m.queue_free()
+	await process_frame
 
 
 ## The end of the game: it comes whenever the freezer is empty and no running dish has bups, however it came to that — the last running dish

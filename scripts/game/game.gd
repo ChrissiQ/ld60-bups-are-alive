@@ -18,6 +18,9 @@ enum Notice {
 ## What becomes of the dish a pipette took bups from.
 enum OldDish { KEEP, FREEZE, TRASH }
 
+## The result of asking for a save. An asynchronous save is known in a later frame.
+enum Saved { WRITTEN, NOTHING, FAILED, LATER }
+
 signal play_changed  ## paused or playing, the speed, whether only the game can resume it (`resume_locked`), or whether it waits for the simulation
 signal pipette_wait(on: bool)  ## the timer has run out, and the game waits for the pipette; or it no longer does
 signal pipette_answered(source: Dish, receiver: Dish, moved: int, left: int)  ## `moved` bups of `source` are in the new dish `receiver` and `left` are still in `source` (as the simulation counted them when it answered): `answer_old_dish` says what becomes of `source`
@@ -32,6 +35,7 @@ signal freezer_changed  ## a dish went in or came out, or what is known of one c
 signal place_taken(d: Dish)  ## an unfrozen dish takes the place of the last one, left empty, which goes next
 signal left_empty_changed  ## `left_empty` is another dish, or none
 signal notice(text: String, kind: Notice)  ## something for the player to read
+signal world_stopped  ## the simulation failed; its last save is kept and the screen asks what to do
 
 const MAX_DISHES := 999  ## the most dishes running at once, and the highest number a dish is shown by: an interface choice (three digits), not the world's limit (GpuLayout.D_MAX rows)
 const RECORD_BUDGET_USEC := 1000  ## the most of a frame spent recording the parked dishes' history samples (about 10 us a dish)
@@ -65,6 +69,7 @@ var resume_locked := false:  ## only a hold's release resumes play (`PlayHolds`)
 var holds := PlayHolds.new(self)  ## what holds the game besides the player: the pipette's timer (&"pipette"), the question about the old dish (&"old_dish"), the tour (&"tour"), the last dish left empty (&"empty"), the end of the game (&"end"), and quietly the wait for the simulation's answer to a pipette, an unfreeze or a save (&"sim_reply"; a freeze holds nothing: its row in the freezer says it is under way)
 var old_dish: Dish = null  ## the dish a pipette took bups from, while the question about it is up (null: no question)
 var saving: SimReply = null  ## a save waiting for the simulation's dishes
+var stopped := false  ## the simulation failed; no dish can be added, thawed or pipetted and no save can be asked for
 var _pipette_hours := 0.0  ## the pipette timer: the game pauses for the pipette every this many simulated hours (0: off)
 var _pipette_clock := 0.0  ## simulated seconds since the last pause for the pipette
 var _world_last := -1.0  ## the world's time at the last frame (-1: none yet)
@@ -84,6 +89,7 @@ func _init(free: bool, start: StartConditions, save_path := "") -> void:
 	_save_path = save_path
 	tracker.goal_completed.connect(_on_goal_completed)
 	WorldClient.shared().snapshot_changed.connect(_on_snapshot)
+	WorldClient.shared().failed.connect(_on_world_failed)
 
 
 ## The game's screen goes: every dish leaves the world, the one a pipette still under way makes too, and the family tree lets go of what it kept for the
@@ -100,6 +106,8 @@ func leave() -> void:
 		w.remove_dish((pipetting["reply"] as SimReply).new_dish)  # (if it is not made yet this does nothing, and the simulation then refuses the pipette: its source has left)
 	if w.snapshot_changed.is_connected(_on_snapshot):
 		w.snapshot_changed.disconnect(_on_snapshot)
+	if w.failed.is_connected(_on_world_failed):
+		w.failed.disconnect(_on_world_failed)
 
 
 ## Begins the game: the one saved, when `load_saved` asks for it, or a new one. A save that will not load is no save, and is deleted: the title screen
@@ -198,6 +206,8 @@ func _begin_new() -> void:
 ## A frame of `real_dt` real seconds (`frozen_behind_menu`: a menu is up, and the game stands still behind it). What the simulation has answered is taken before
 ## it is told of the frame, and what follows its clock comes after.
 func frame(real_dt: float, frozen_behind_menu := false) -> void:
+	if stopped:
+		return
 	holds.enforce()  # (the game waits while the tour is up, even on a step that asks the player to act)
 	_take_pipette()
 	take_answers()
@@ -337,6 +347,8 @@ func all_unlocked() -> bool:
 ## Another dish, run beside the others in the same world. It is started as `start` says (null: the usual dish) at the world's time. Returns it, or null
 ## when no dish can be added (`at_dish_limit`: nothing changes then); a dish the graphics memory has no room for goes again (`_on_refused`).
 func add_dish(start: StartConditions) -> Dish:
+	if stopped:
+		return null
 	if at_dish_limit():
 		return null
 	var d := Dish.new()
@@ -431,6 +443,8 @@ func end_pipette_wait(resume: bool) -> void:
 ## a few later (`_take_pipette`); a circle with nothing in it, or no room, makes no dish. The world stands still meanwhile, so the circle takes the bups that
 ## were in it.
 func pipette(d: Dish, at: Vector2, circle_radius: float) -> void:
+	if stopped:
+		return
 	if at_dish_limit() or not pipetting.is_empty():
 		return
 	var reply := d.pipette(at, circle_radius)
@@ -556,6 +570,8 @@ func trash_frozen(entry: FrozenDish) -> void:
 ## under the number it had. It leaves the freezer when a snapshot shows it (`_thawed`), which does not wait for a freeze still under way;
 ## its bups' family records come when the family tree gets to them. Not while its own freeze has not answered: its dish has no blob yet.
 func thaw(entry: FrozenDish) -> void:
+	if stopped:
+		return
 	if not frozen.has(entry) or entry.thawing:
 		return
 	if too_many_running():
@@ -679,17 +695,18 @@ func _on_goal_completed(goal: Goal) -> void:
 ## freezer holds a dish, or a saved running dish is still waiting to be put back (`thawing`), so a wipe-out with nothing frozen never overwrites a good save.
 ## With dishes frozen it is saved even when no running dish has a bup alive, holding one empty running dish in its place (`_write_save`). The simulation
 ## gathers every running dish for it; the quit save (`now`) is the one place the game waits for its answer, any other save is written when the answer comes.
-func save(now := true) -> void:
-	if free_mode:
-		return
+func save(now := true) -> Saved:
+	if free_mode or stopped:
+		return Saved.NOTHING
 	if not dishes.any(func(d: Dish) -> bool: return d.population() > 0 and d.handle >= 0) and frozen.is_empty() and thawing.is_empty():
-		return
+		return Saved.NOTHING
 	var reply := WorldClient.shared().save_all()
 	if now:
 		_write_save(reply.wait())
-	else:
-		saving = reply
-		sync_waiting()
+		return Saved.WRITTEN
+	saving = reply
+	sync_waiting()
+	return Saved.LATER
 
 
 ## Writes the save from the running dishes' blobs (`save_all`). The frozen dishes' blobs are the replies of their freezes, which the simulation answers in order
@@ -851,11 +868,28 @@ func too_many_running() -> bool:
 	return true
 
 
+## The simulation stopped: replies that were under way cannot bring a dish back, and no later snapshot can do so either. Keep the freezer's
+## entries, but take their thaw wait out of the game; the screen shows why and what to do next.
+func _on_world_failed(_why: String) -> void:
+	if stopped:
+		return
+	stopped = true
+	for d: Dish in thawing:
+		(thawing[d] as FrozenDish).thawing = false
+	thawing.clear()
+	pipetting.clear()
+	saving = null
+	sync_waiting()
+	world_stopped.emit()
+
+
 ## The simulation refused a dish of the game: there was no room for it in the graphics memory (with MAX_DISHES rows far below the world's, that is the only
 ## refusal it can have). The dish has let go of its handle, so it goes without the world being told. An unfrozen dish's entry stays in the freezer, as it
 ## was. A running dish of a save being continued joins the freezer under its shown number, and the notice names the refused saved dishes. A pipette's
 ## refusal comes with its reply.
 func _on_refused(d: Dish) -> void:
+	if stopped:
+		return
 	var thawed := thawing.has(d)
 	var why := Strings.t("banner.memory_budget")
 	if thawed:
@@ -879,6 +913,8 @@ func _on_refused(d: Dish) -> void:
 ## The newest snapshot: the parked dishes hear only what they must not miss (new history samples, a new copy of their world, dying out),
 ## and an unfrozen dish it shows is in the world for good.
 func _on_snapshot(snap: Snapshot) -> void:
+	if stopped:
+		return
 	var due := {}
 	for handle: int in snap.history:
 		if not (snap.history[handle] as Array).is_empty():

@@ -43,7 +43,8 @@ extends SceneTree
 ##    [derived: after a refusal of one step the thread waits for a command that may make room or the retry time; a frame's set_time is
 ##    not such a command].
 ## E  a read back that fails the world during a save or a freeze (a core whose `gather` sets `failure`): both reply with nothing and the reason, and
-##    the dish stays mapped, so no save is written from what was read.
+##    the dish stays mapped, so no save is written from what was read. Through a running SimThread, a pipette whose grid is still being made gets
+##    the same reason when an Inspect command fails the world in the same command drain; its reply is done within 5 s, not left waiting.
 ## S  through SimThread with a LineageStore (the path WorldClient's calls take): a dish of 20 founders run a few iterations and frozen
 ##    replies with lineage bytes of more than 8 and lineage ids holding every live id of its blob; for a second dish of 40 founders,
 ##    asking for two of its ids and a probe gives, in a later snapshot, their records (ANSWER_BYTES each, the right ids), a steering
@@ -78,6 +79,7 @@ func _init() -> void:
 	_refused()
 	_refused_through_thread()
 	_failed_read()
+	_failed_world_through_thread()
 	_memory_fraction()
 	_give_back()
 	_give_back_through_thread()
@@ -667,6 +669,30 @@ func _failed_read() -> void:
 	TestUtil.show(freeze.is_done() and freeze.value() == null and freeze.error() == thread._core.failure and thread._dishes.has(0), "E ...and so does a freeze, which takes no dish away")
 	thread._core.release()
 	thread._core = null
+
+
+## A pipette already waiting for its grid is answered when the world fails, before the thread refuses later commands. The Inspect command
+## sets the failure in the same drain as the pipette, so the pipette cannot finish first.
+func _failed_world_through_thread() -> void:
+	var thread := SimThread.new(PoolLimits.new(), null)
+	thread.start()
+	var until := Time.get_ticks_msec() + 20000
+	while not thread.status()["ready"] and Time.get_ticks_msec() < until:
+		OS.delay_msec(10)
+	thread.submit(SimCommand.AddDish.new(0, _spec(1, Scenario.small(20, 1000.0).seed(5))))
+	var pip := SimReply.new()
+	thread.submit(SimCommand.Pipette.new(0, Vector2.ZERO, 300.0, 1, pip))
+	var inspect := SimReply.new()
+	thread.submit(SimCommand.Inspect.new(func(core: SimCore, _rows: Dictionary) -> bool:
+		core.failure = "the device did not finish"
+		return true, inspect))
+	var deadline := Time.get_ticks_msec() + 5000
+	while not pip.is_done() and Time.get_ticks_msec() < deadline:
+		OS.delay_msec(10)
+	TestUtil.show(pip.is_done() and pip.error() == "the device did not finish", "E a pipette waiting for its grid gets the world's failure within 5 s (%s)" % pip.error())
+	TestUtil.show(thread.status()["failed"] and thread.status()["alive"] and thread._pipettes.is_empty(), "E the failed status is set before the pending pipette is answered")
+	thread.stop()
+	TestUtil.show(not thread.status()["alive"], "E the failed thread stops and joins")
 
 
 func _through_thread() -> void:

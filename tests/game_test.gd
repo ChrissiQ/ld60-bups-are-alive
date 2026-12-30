@@ -36,6 +36,7 @@ func _run() -> void:
 	_extinction_beside_others()
 	_pipette_takes_everything()
 	_goals_and_save()
+	_world_failed()
 	TestUtil.finish(self, "OK game_test")
 
 
@@ -436,6 +437,56 @@ func _continue_refused_more() -> void:
 	TestUtil.check(g.left_empty == null and g.dishes.size() == 1 and g.dishes[0].population() > 0, "the unfrozen dish takes the empty dish's place")
 	g.leave()
 	SaveGame.delete(SCRATCH)
+
+
+## A running world fails while a pipette, an unfreeze and a save are under way. The failure is said once, all three waits are let go,
+## and a failed status that is not alive is only a start-up failure, which the game already handles.
+func _world_failed() -> void:
+	var g := _game(true)
+	fake.reply_frames = 0
+	var first := g.dishes[0]
+	var second := g.add_dish(TestUtil.small_start())
+	_frames(g)
+	g.freeze(second)
+	_frames(g)
+	g.take_answers()
+	var entry: FrozenDish = g.frozen[0]
+	TestUtil.check(entry.blob() != null, "the unfreeze has a blob before the world fails")
+	fake.silent = true  # (no later snapshot or reply can take the waits before the failure is polled)
+	g.thaw(entry)
+	g.pipette(first, Vector2.ZERO, first.radius * 2.0)
+	var due_save := g.save(false)
+	var stopped := [0]
+	g.world_stopped.connect(func() -> void: stopped[0] += 1)
+	fake.status_calls = 0
+	fake.fail("the device did not finish")
+	for i in 4:
+		WorldClient.shared().poll()
+	TestUtil.check(stopped[0] == 1 and g.stopped, "a failed and alive world is reported once over several polls")
+	TestUtil.check(fake.status_calls == 1, "the world's status is not asked again after the failure")
+	TestUtil.check(due_save == Game.Saved.LATER and g.thawing.is_empty() and not entry.thawing and g.frozen.has(entry) and g.pipetting.is_empty() and g.saving == null and not g.holds.stills_world(), "the pipette, unfreeze and save waits are let go, and the freezer keeps its entry")
+	var calls := fake.calls.size()
+	if g.stopped:
+		TestUtil.check(g.save() == Game.Saved.NOTHING, "a stopped game does not ask for a save")
+	else:
+		TestUtil.check(false, "a stopped game does not ask for a save")
+	g.pipette(first, Vector2.ZERO, first.radius * 2.0)
+	g.thaw(entry)
+	var added := g.add_dish(TestUtil.small_start())
+	TestUtil.check(added == null and fake.calls.size() == calls, "a stopped game does not add, thaw or pipette")
+	g.leave()
+
+	var h := _game()
+	var h_stopped := [0]
+	h.world_stopped.connect(func() -> void: h_stopped[0] += 1)
+	fake.status_calls = 0
+	fake.failed = true
+	fake.alive = false
+	fake.failure = "the device could not be made"
+	for i in 4:
+		WorldClient.shared().poll()
+	TestUtil.check(h_stopped[0] == 0 and not h.stopped and fake.status_calls == 4, "failed without alive is a start-up failure, not a stopped running world")
+	h.leave()
 
 
 func _play(g: Game, frames := 4) -> void:

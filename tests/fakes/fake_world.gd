@@ -35,6 +35,11 @@ var need_fraction := 0.0  ## the share of it the running dishes are said to need
 var device := "fake world"  ## what device_name() answers ("": a world with no device)
 var means := {}  ## dish -> the mean every statistic of that dish shows (1 when not set)
 var hold_worker := false  ## the family tree's work waits (in order) until `release_worker`
+var failed := false  ## the world has failed; `status` reports it, and `can_simulate` is false
+var alive := true  ## the thread's `alive` flag, for a failure at start-up as well as a running world
+var failure := ""  ## the reason `fail` was given
+var silent := false  ## commands are logged but publish nothing and answer no reply
+var status_calls := 0  ## how often `status` was asked (WorldClient asks it until it reports a failure)
 
 var _dishes := {}  ## dish -> {number, spec: DishSpec, bups: {id: Vector2 (dish-local)}, had_bups, asked: ids, over: {id: {word: value}}, world: DishWorld, world_version, world_sent}
 var _next_number := 1
@@ -56,7 +61,19 @@ func _init() -> void:
 
 
 func can_simulate() -> bool:
-	return true
+	return not failed
+
+
+func status() -> Dictionary:
+	status_calls += 1
+	return {"ready": true, "alive": alive, "failed": failed, "device": device, "errors": [failure] if failed else []}
+
+
+## The running world fails with `why`: failed and alive, so WorldClient reports it once.
+func fail(why: String) -> void:
+	failure = why
+	failed = true
+	alive = true
 
 
 func device_name() -> String:
@@ -241,6 +258,8 @@ func place_of(dish: int, id: int) -> Vector2:
 
 func submit(cmd: SimCommand) -> void:
 	calls.append(cmd)
+	if silent:
+		return
 	if cmd is SimCommand.AddDish:
 		var c := cmd as SimCommand.AddDish
 		_add(c.dish, c.spec)

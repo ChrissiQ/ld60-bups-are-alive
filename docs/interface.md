@@ -89,6 +89,8 @@ Interface text (banners, status lines, row details, labels, tooltips, dialogs) i
 
 Dialogs are styled in `ui/dialog_style.gd`; the look is in the design system page under "Floating surfaces".
 
+When the running simulation fails, `WorldStoppedDialog` says that it has stopped, that the last save is kept, and that the game must be started again. It replaces any other open dialog, does not close on Escape, returns if dismissed, and its button quits. A failure while the device is being made is not this dialog: the game handles that before play begins.
+
 ### Interface size
 
 How the interface scales is in the design system page under "Interface size". For layout, never place a panel at a fixed pixel offset that a bigger font can overrun: use containers, a title's measured bottom, or a `ScrollContainer` as the fallback.

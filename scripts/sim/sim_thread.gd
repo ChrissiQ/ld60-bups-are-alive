@@ -266,11 +266,7 @@ func _run() -> void:
 		var busy := _iterate(k)
 		_busy_ema = busy if _busy_ema == 0.0 else lerpf(_busy_ema, busy, 0.1)
 		_rest(governor.rest_ms(busy))
-	for p: Dictionary in _pipettes:
-		WorkerThreadPool.wait_for_task_completion(p["task"])
-		if p["reply"] != null:
-			p["reply"].complete(null, "shutdown")
-	_pipettes.clear()
+	_answer_pipettes("shutdown")
 	for key: Array in _grids:
 		WorkerThreadPool.wait_for_task_completion(_grids[key]["task"])
 	_grids.clear()
@@ -298,12 +294,24 @@ func _refuse_all(why := "the simulation could not start") -> void:
 		queue.wait()
 
 
+## A pipette already waiting for its new dish's grid cannot wait for the result worker after the world has failed. Each grid task is
+## finished, its reply is completed with the reason, and the list is emptied; the same cleanup is used when the thread stops.
+func _answer_pipettes(why: String) -> void:
+	for p: Dictionary in _pipettes:
+		WorkerThreadPool.wait_for_task_completion(p["task"])
+		if p["reply"] != null:
+			p["reply"].complete(null, why)
+	_pipettes.clear()
+
+
 ## The core can no longer be trusted (SimCore.failure: a read back the device never finished, or one no state of the world explains): the
 ## error is recorded in the status, the status is failed, and every command that wants a reply is answered with the reason until the
-## thread is stopped. Nothing the failed read back held is used: the iteration that met it hands nothing on.
+## thread is stopped. Nothing the failed read back held is used: the iteration that met it hands nothing on. The status is failed before
+## a pipette's reply is completed, so the game reports the stopped world rather than mistaking its error for a memory refusal.
 func _fail_world() -> void:
 	_error(_core.failure)
 	_set_status("failed", true)
+	_answer_pipettes(_core.failure)
 	_refuse_all(_core.failure)
 
 
