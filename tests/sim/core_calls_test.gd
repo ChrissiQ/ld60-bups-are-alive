@@ -751,7 +751,7 @@ func _failed_world_through_thread() -> void:
 	while not pip.is_done() and Time.get_ticks_msec() < deadline:
 		OS.delay_msec(10)
 	TestUtil.show(pip.is_done() and pip.error() == "the device did not finish", "E a pipette waiting for its grid gets the world's failure within 5 s (%s)" % pip.error())
-	TestUtil.show(thread.status()["failed"] and thread.status()["alive"] and thread._pipettes.is_empty(), "E the failed status is set before the pending pipette is answered")
+	TestUtil.show(thread.status()["failed"] and thread.status()["alive"] and thread._pipettes.is_empty(), "E the failed status is set, the thread stays alive, and pending pipettes are cleared")
 	thread.stop()
 	TestUtil.show(not thread.status()["alive"], "E the failed thread stops and joins")
 
