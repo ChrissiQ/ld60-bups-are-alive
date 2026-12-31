@@ -756,7 +756,7 @@ func _failed_world_through_thread() -> void:
 	TestUtil.show(not thread.status()["alive"], "E the failed thread stops and joins")
 
 
-## A failure found by the pipette's own retarget leaves its reply for _fail_world, which sets the failed status first.
+## A failure found by the pipette's own retarget leaves its reply pending until _fail_world answers it and clears the entry.
 func _failed_pipette_retarget() -> void:
 	var thread := SimThread.new(PoolLimits.new(), null)  # (not started: its commands are called here)
 	var core := FailingPipetteCore.new()
@@ -770,10 +770,10 @@ func _failed_pipette_retarget() -> void:
 	var reply := SimReply.new()
 	thread._pipettes.append({"dish_handle": 0, "centre": Vector2.ZERO, "radius": 300.0, "dest": 1, "reply": reply, "spec": spec, "made": ahead["made"], "task": task})
 	thread._finish_pipettes()
-	TestUtil.show(not reply.is_done() and thread._pipettes.size() == 1, "E a pipette whose retarget fails the world stays pending")
+	TestUtil.show(not reply.is_done() and thread._pipettes.size() == 1 and thread._pipettes[0]["task"] == -1, "E a pipette whose retarget fails the world stays pending with its waited task cleared")
 	thread._stop = true
 	thread._fail_world()
-	TestUtil.show(thread.status()["failed"] and reply.is_done() and reply.error() == "the device did not finish" and thread._pipettes.is_empty(), "E _fail_world sets failed before answering that pipette")
+	TestUtil.show(thread.status()["failed"] and reply.is_done() and reply.error() == "the device did not finish" and thread._pipettes.is_empty(), "E _fail_world sets failed, answers that pipette with the reason, and clears pending pipettes")
 	core.release()
 	thread._core = null
 
