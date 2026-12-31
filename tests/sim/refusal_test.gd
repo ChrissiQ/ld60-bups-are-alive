@@ -22,6 +22,8 @@ extends SceneTree
 ##    `refused` names the first and not the second, and the second dish runs.
 ##  - Dishes of 400 um (and of 1500 um) added one at a time under a budget the pool passes only by growing a capacity: no accepted add
 ##    leaves the pool over the budget, a capacity does grow, and one add is refused.
+##  - An add and a resize that need both squares and bins, each at the exact-fit budget: the square capacity stays at the aligned top (not
+##    grown by GROW before reserving bins) and the held bytes stay within the budget plus the arena's per-buffer rounding slack.
 ##  - A blob whose limit does not fit the budget loads into an empty world and steps, and beside another dish it is refused [derived: a
 ##    limit raised while the dish ran asked for no room (`set_params`), so the dish must be able to come back; `load_dish` into an empty
 ##    world asks for the bups only].

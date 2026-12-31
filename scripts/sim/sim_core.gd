@@ -86,7 +86,7 @@ var _births_per_step := 0.0
 var _husk_due := PackedInt64Array()  ## bucket b: the pieces the husks have that fall due within Governor.MAX_STEP x 2^b s (and not the bucket before): taken from the device after each iteration that stepped (`pool_husk_due`), and the husks `load_dish` puts in added to it
 var _need_bytes := -1  ## the bytes the running dishes need (`need_bytes`), -1 when a dish came or went since it was worked out
 var _leave_owed := false  ## a dish left and the arena has not yet given back what it held (`_give_back`)
-var _gap_steps := 0  ## the steps the compactions' cadence still needs to close the slots a dish that left held (0: none are open; `_close_gaps` closes them at once)
+var _gap_steps := 0  ## the steps the compactions' cadence still needs to close the slots a leaver or a shrinking resize emptied (0: none are open; `_close_gaps` closes them at once)
 var _last_steps := 0  ## the steps of the last iteration that stepped (a dish's DS_BIRTHS are that iteration's)
 var _textures := {}  ## kind -> Array of `ring_of(kind)` texture RIDs (publish)
 var _texture_seqs := {}  ## kind -> Array: the publish each texture holds (-1: never written)
@@ -341,12 +341,12 @@ func remove_dish(row: int) -> PackedInt64Array:
 	return ids
 
 
-## Closes the gaps a dish that left owes, without a step, when an ask for room is refused for them (the record slots, cloud slots and husk
-## slots the leaver held are in the world's counts until a compaction, and no step runs while the iterations are refused): the records are
-## laid out again by the pipette's pass, moving nothing, and the cloud and husk slots compacted as a step's cadence does. Then the arena gives
-## back what the dishes that are left do not need (`_give_back`: for an ask of `steps` steps, if any). Returns whether the gaps were closed
-## (false: none were open, or no row of no bups to name as the pass's source, and nothing was done). Only for an ask that would be refused:
-## a leave costs a step nothing.
+## Closes the gaps a dish that left or a shrinking resize owes, without a step, when an ask for room is refused for them (the record slots a
+## leaver held and the cloud and husk slots a leaver or a shrinking resize emptied are in the world's counts until a compaction, and no step
+## runs while the iterations are refused): the records are laid out again by the pipette's pass, moving nothing, and the cloud and husk slots
+## compacted as a step's cadence does. Then the arena gives back what the dishes that are left do not need (`_give_back`: for an ask of `steps`
+## steps, if any). Returns whether the gaps were closed (false: none were open, or no row of no bups to name as the pass's source, and nothing
+## was done). Only for an ask that would be refused: a leave costs a step nothing.
 func _close_gaps(steps := 0, world_clouds := 0) -> bool:
 	if _gap_steps <= 0:
 		return false

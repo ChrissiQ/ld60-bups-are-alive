@@ -671,7 +671,7 @@ static func _growth_for(free: Array, top: int, cap: int, size: int, given_at: in
 
 
 ## A block of `squares` field squares (256-aligned). With no room for it the cell buffers grow, by GROW when that fits the budget (with
-## `beside`, [slots, clouds, husks] still to be asked for, left free), and `extra_bins` the bin growth still to be asked for), else to what is
+## `beside`, [slots, clouds, husks] still to be asked for, left free, and `extra_bins` the bin growth still to be asked for), else to what is
 ## asked: ask `field_growth` and `fits` first.
 func alloc_squares(squares: int, beside: Array = [0, 0, 0], extra_bins := 0) -> int:
 	var at := _take(_square_free, squares)
