@@ -738,8 +738,16 @@ class FailingPreGrowThread extends SimThread:
 
 	func _quiet_pass() -> void:
 		super()
-		armed = true
 		(_core as FailingPreGrowCore).armed = true
+		_state.lock()
+		armed = true
+		_state.unlock()
+
+	func is_armed() -> bool:
+		_state.lock()
+		var value := armed
+		_state.unlock()
+		return value
 
 	func _wait_for_tick() -> void:
 		waits += 1
@@ -756,6 +764,10 @@ func _failed_read() -> void:
 	var freeze := SimReply.new()
 	thread._freeze(0, freeze)
 	TestUtil.show(freeze.is_done() and freeze.value() == null and freeze.error() == thread._core.failure and thread._dishes.has(0), "E ...and so does a freeze, which takes no dish away")
+	thread._core.failure = ""
+	var resize := SimReply.new()
+	thread._resize(0, 500.0, -1, resize)
+	TestUtil.show(resize.is_done() and resize.value() == null and resize.error() == thread._core.failure and thread.status()["errors"].is_empty(), "E ...and so does a resize, without logging a refusal (%s)" % resize.error())
 	thread._core.release()
 	thread._core = null
 
@@ -833,7 +845,7 @@ func _failed_world_preparing_pipette_room() -> void:
 	var thread := FailingPreGrowThread.new(PoolLimits.new(), null)
 	thread.start()
 	var until := Time.get_ticks_msec() + 20000
-	while not thread.armed and Time.get_ticks_msec() < until:
+	while not thread.is_armed() and Time.get_ticks_msec() < until:
 		OS.delay_msec(10)
 	thread.submit(SimCommand.DiscardFrozen.new(1))  # (wakes the thread without setting _changed)
 	var failed := false

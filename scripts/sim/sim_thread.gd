@@ -1293,9 +1293,14 @@ func _resize(dish_handle: int, radius: float, resolution: int, reply: SimReply) 
 		return
 	var res := _core.resize(dish.core_row, radius, resolution)
 	if res.is_empty():
-		_error(_core.errors[-1] if not _core.errors.is_empty() else "the resize was refused")
+		if _core.failure != "":
+			if reply != null:
+				reply.complete(null, _core.failure)
+			return
+		var err := _core.errors[-1] if not _core.errors.is_empty() else "the resize was refused"
+		_error(err)
 		if reply != null:
-			reply.complete(null, _core.errors[-1] if not _core.errors.is_empty() else "the resize was refused")
+			reply.complete(null, err)
 		return
 	var s := _core.spec_of(dish.core_row)
 	var w := dish.world
