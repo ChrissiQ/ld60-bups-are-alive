@@ -48,7 +48,8 @@ extends SceneTree
 ## E  a read back that fails the world during a save or a freeze (a core whose `gather` sets `failure`): both reply with nothing and the reason, and
 ##    the dish stays mapped, so no save is written from what was read. Through a running SimThread, a pipette whose grid is still being made gets
 ##    the same reason when an Inspect command fails the world in the same command drain; its reply is done within 5 s, not left waiting.
-##    A retarget that finds the core failed leaves its reply pending until _fail_world sets failed; a paused quiet pass does the same without sleeping.
+##    A retarget that finds the core failed leaves its reply pending until _fail_world sets failed; a paused quiet pass and a pipette-room growth
+##    failure do the same without sleeping.
 ## S  through SimThread with a LineageStore (the path WorldClient's calls take): a dish of 20 founders run a few iterations and frozen
 ##    replies with lineage bytes of more than 8 and lineage ids holding every live id of its blob; for a second dish of 40 founders,
 ##    asking for two of its ids and a probe gives, in a later snapshot, their records (ANSWER_BYTES each, the right ids), a steering
@@ -87,6 +88,7 @@ func _init() -> void:
 	_failed_world_through_thread()
 	_failed_pipette_retarget()
 	_failed_world_while_paused()
+	_failed_world_preparing_pipette_room()
 	_memory_fraction()
 	_give_back()
 	_give_back_through_thread()
@@ -718,6 +720,32 @@ class FailingQuietThread extends SimThread:
 		super()
 
 
+class FailingPreGrowCore extends SimCore:
+	var armed := false
+
+	func prepare_pipette_room() -> bool:
+		if armed:
+			failure = "the device did not finish"
+		return false
+
+
+class FailingPreGrowThread extends SimThread:
+	var armed := false
+	var waits := 0
+
+	func _make_core() -> SimCore:
+		return FailingPreGrowCore.new(limits)
+
+	func _quiet_pass() -> void:
+		super()
+		armed = true
+		(_core as FailingPreGrowCore).armed = true
+
+	func _wait_for_tick() -> void:
+		waits += 1
+		super()
+
+
 func _failed_read() -> void:
 	var thread := SimThread.new(PoolLimits.new(), null)  # (never started: its commands are called here)
 	thread._core = FailingCore.new()
@@ -797,6 +825,27 @@ func _failed_world_while_paused() -> void:
 	TestUtil.show(failed and thread.quiet_called and not thread.waited, "E a paused quiet pass sets failed without entering the thread's sleep")
 	thread.stop()
 	TestUtil.show(not thread.status()["alive"], "E the paused failed thread stops and joins")
+
+
+## A failure found while preparing a pipette's room stops the world without sleeping. The growth watch is armed only after the startup
+## quiet pass, and the command that wakes the thread sets nothing changed, so without the check after prepare_pipette_room the loop sleeps.
+func _failed_world_preparing_pipette_room() -> void:
+	var thread := FailingPreGrowThread.new(PoolLimits.new(), null)
+	thread.start()
+	var until := Time.get_ticks_msec() + 20000
+	while not thread.armed and Time.get_ticks_msec() < until:
+		OS.delay_msec(10)
+	thread.submit(SimCommand.DiscardFrozen.new(1))  # (wakes the thread without setting _changed)
+	var failed := false
+	until = Time.get_ticks_msec() + 2000
+	while Time.get_ticks_msec() < until:
+		if thread.status()["failed"]:
+			failed = true
+			break
+		OS.delay_msec(10)
+	TestUtil.show(failed and thread.waits == 1, "E a pipette-room growth failure sets failed without a second sleep (waits %d)" % thread.waits)
+	thread.stop()
+	TestUtil.show(not thread.status()["alive"], "E the failed pipette-room thread stops and joins")
 
 
 func _through_thread() -> void:

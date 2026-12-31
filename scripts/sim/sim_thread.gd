@@ -215,8 +215,13 @@ func _error(what: String) -> void:
 
 # ---- the loop ------------------------------------------------------------------------------------------------------------------------
 
+## The core this thread makes on its own thread.
+func _make_core() -> SimCore:
+	return SimCore.new(limits)
+
+
 func _run() -> void:
-	_core = SimCore.new(limits)
+	_core = _make_core()
 	_core.cpu_handover = cpu_handover
 	_set_status("device", _core.rd.get_device_name() if _core.rd != null else "")
 	if not _core.errors.is_empty():
@@ -250,6 +255,8 @@ func _run() -> void:
 			break
 		if _refusal == "" and _retry_msec < 0:
 			_core.prepare_pipette_room()  # (between iterations and never while a pipette runs: both are this thread's)
+		if _core.failure != "":
+			continue  # (the top of the loop stops the world)
 		_give_bound()
 		var k := _plan_steps()
 		if k <= 0:
