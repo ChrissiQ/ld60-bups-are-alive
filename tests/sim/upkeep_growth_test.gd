@@ -16,8 +16,7 @@ extends SceneTree
 ## Needs a GPU (windowed).
 
 const MASS := 12.0  ## the reference mass, where the floor (`Bup.FLOOR_PER_MASS` x mass) is 5
-const HEAVY_MASS := 24.0  ## twice it, where they do not
-const MASSES := [MASS, HEAVY_MASS]
+const HEAVY_MASS := 24.0  ## twice it, where a fixed floor and a scaled one disagree
 const SPEEDS := [5.0, 20.0, 40.0]
 
 
@@ -38,7 +37,7 @@ func _growth_when_food_is_short() -> void:
 	var spares: Array = []
 	for kind: String in kinds:
 		var mass: float = HEAVY_MASS if kind == "heavy" else MASS
-		var upkeep := (Bup.BASE_UPKEEP + Bup.MAINTENANCE_PER_MASS * mass + Bup.DRAG_UPKEEP * 400.0 * sqrt(mass) + Bup.SENSE_UPKEEP * 50.0) * step
+		var upkeep := (Bup.BASE_UPKEEP + Bup.MAINTENANCE_PER_MASS * mass + Bup.DRAG_UPKEEP * Biology.SWIM_SPEED * Biology.SWIM_SPEED * sqrt(mass) + Bup.SENSE_UPKEEP * Bup.REFERENCE_SENSE) * step
 		var spare := Bup.COST_PER_MASS * Bup.GROWTH_RATE * mass * step / 3.0
 		spares.append(spare)
 		var s := _dish(8)
@@ -48,7 +47,7 @@ func _growth_when_food_is_short() -> void:
 	var h := SimHarness.make(rows, {"delta": step})
 	h.step(1)
 	for i in kinds.size():
-		var mass: float = MASSES[1] if kinds.keys()[i] == "heavy" else MASSES[0]
+		var mass: float = HEAVY_MASS if kinds.keys()[i] == "heavy" else MASS
 		var recs: PackedByteArray = h.dump(i)["records"]
 		var grown := recs.decode_float(GpuLayout.R_MASS * 4) - mass
 		var expected: float = spares[i] / (Bup.COST_PER_MASS / float(kinds.values()[i]) + Bup.FLOOR_PER_MASS)
