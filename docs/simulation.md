@@ -416,7 +416,7 @@ A bup takes in at most `Bup.UPTAKE_PER_MASS x mass x metabolism` of nutrient a s
 
 ### What a trait costs
 
-The F factor, raised ceilings and the acetate key each take a share of a bup's growth (`Genome.DONOR_COST`, `REACH_COST` a raise, `KEY_COST`). What they leave, multiplied together, is `share` in `include/upkeep_growth.glsl`. It lowers the fastest growth, and each unit of body costs the bup `Bup.COST_PER_MASS / share`, so the bup loses the same share when food is short, which is most of the time: taken from the fastest growth alone the traits would cost nothing there. `tests/sim/upkeep_growth_test.gd` checks the growth of each.
+The F factor, raised ceilings and the acetate key each take a share of a bup's growth (`Genome.DONOR_COST`, `REACH_COST` a raise, `KEY_COST`). What they leave, multiplied together, is `share` in `include/upkeep_growth.glsl`. It lowers the fastest growth, and each unit of body costs the bup `Bup.COST_PER_MASS / share`, so the bup loses nearly the same share when food is short, which is most of the time: the reserve floor (`Bup.FLOOR_PER_MASS` per unit of mass) does not shrink with `share`, so a food-limited carrier keeps slightly more than `share` of a plain bup's growth. Taken from the fastest growth alone the traits would cost nothing there. `tests/sim/upkeep_growth_test.gd` checks the growth of each.
 
 ### Death returns nutrient
 

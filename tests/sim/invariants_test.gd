@@ -13,11 +13,12 @@ extends SceneTree
 ##   took, a yield above 1, which a metabolism gene below 1 gives), where E is the glucose (the grid's cells x
 ##   the cell area, the deposits waiting, the live clouds' masses, the energy the live husks still hold), the acetate (cells x area) and
 ##   the bups' reserves and bodies (energy + COST_PER_MASS x mass), and the four sums are the ledger's (LG_*) [derived: every other
-##   change of E in a step moves energy between these stocks: growth turns reserve into body at COST_PER_MASS, a death gives P_DEATH_GIVE
-##   x its mass to a cloud, a husk or the grid, a husk lets go its shares (summing to 1), a cloud hands its mass to the grid, diffusion
-##   and the bups' uptake move nutrient between cells and bups]. Tolerance: 1e-5 of E_before plus every amount the ledger counts [the empty
-##   dish's float32 bound, placeholder], plus 2^-21 a fixed-point add, at most 8 a bup a step [derived: the ledger's four terms and the
-##   deposits round to 2^-20]. Each dish's upkeep and uptake terms are above 0, and life's in at least one dish (the pool has deaths).
+##   change of E in a step moves energy between these stocks: growth turns reserve into body at COST_PER_MASS / share (what costly traits burn
+##   above COST_PER_MASS is upkeep, LG_UPKEEP), a death gives P_DEATH_GIVE x its mass to a cloud, a husk or the grid, a husk lets go its shares
+##   (summing to 1), a cloud hands its mass to the grid, diffusion and the bups' uptake move nutrient between cells and bups]. Tolerance: 1e-5
+##   of E_before plus every amount the ledger counts [the empty dish's float32 bound, placeholder], plus 2^-21 a fixed-point add, at most 8 a bup
+##   a step [derived: the ledger's four terms and the deposits round to 2^-20]. Each dish's upkeep and uptake terms are above 0, and life's in
+##   at least one dish (the pool has deaths).
 ## Needs a GPU (windowed).
 
 const STEPS := 300

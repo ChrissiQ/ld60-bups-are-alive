@@ -55,7 +55,7 @@ void life_slot(uint i, uint d, uint l) {
 		trim = (over + (room - over) * nearby_local(d, BUPS[b + R_X], BUPS[b + R_Y])) / float(n_now);
 	}
 	bool natural;
-	if (FLAG(d, DPF_STATIONARY)) {  // the stationary phase: a starving bup (at the growth floor) dies at a constant rate that grows with its metabolism, or when it has shrunk to a share of its birth mass
+	if (FLAG(d, DPF_STATIONARY)) {  // the stationary phase: a starving bup (at the growth floor) dies at a constant rate that grows with its metabolism and the square of its speed, or when it has shrunk to a share of its birth mass
 		natural = u01(s) < P[P_DEATH_CHANCE];
 		if (!natural && energy <= P[P_FLOOR_PER_MASS] * mass) natural = mass < P[P_STARVE_MIN_MASS_SHARE] * birth || u01(s) < 1.0 - exp(-P[P_STARVE_DEATH_RATE] * (P[P_STARVE_STILL] + P[P_STARVE_SWIM] * BUPS[b + R_SPEED] * BUPS[b + R_SPEED]) * exp(P[P_STARVE_DEATH_EXPONENT] * BUPS[b + R_METABOLISM]) * P[P_DELTA]);
 	} else {

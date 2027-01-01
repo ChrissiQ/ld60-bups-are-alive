@@ -21,7 +21,8 @@ extends SceneTree
 ##   `SimHarness.set_field` and the questions; mutation rate near TRAIT_MUTATIONS + HARMFUL_MUTATIONS per daughter:
 ##   needs the births events in the dump; cloud variance 2Dt with D = 600 / 25 = 24 µm2/s, within 3%: needs the
 ##   clouds' dump layout; DEATH_RELEASE 0.25 of a body returned as a cloud: the same; acetate excretion and
-##   uptake and conjugation rate: not read by the harness yet.
+##   uptake: a harness reading of the acetate field; absolute conjugation rate against CONJ_RATE: a count of
+##   contacts (`tests/sim/conjugation_rate_test.gd` checks step-length invariance, not the absolute rate).
 ## Needs a GPU (windowed).
 
 const DOUBLING := 2400.0  ## Biology.DOUBLING_SECONDS
@@ -63,7 +64,7 @@ func _init() -> void:
 		["cloud variance 2Dt", "the clouds in the dump"],
 		["DEATH_RELEASE as a cloud", "the clouds in the dump"],
 		["acetate excretion and uptake", "a harness reading of the acetate field"],
-		["conjugation rate", "a harness reading of the donors"],
+		["absolute conjugation rate against CONJ_RATE", "a count of contacts"],
 	]:
 		print("SKIP biology_test: %s, needs %s" % stub)
 	TestUtil.finish(self, "OK biology_test (six rows skipped, each names what it needs)")
